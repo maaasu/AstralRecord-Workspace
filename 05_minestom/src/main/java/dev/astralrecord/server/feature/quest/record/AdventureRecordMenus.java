@@ -3,9 +3,11 @@ package dev.astralrecord.server.feature.quest.record;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.challenge.ChallengeLoot;
+import dev.astralrecord.server.feature.challenge.ChallengeMasterValues;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
@@ -16,11 +18,17 @@ import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,8 +36,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
+import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -42,26 +56,73 @@ import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
-/** 冒険記録（モブ図鑑・カテゴリ絞込・ドロップ検索・詳細・レベル選択・ステータス詳細）を提供する GUI。 */
+/** 冒険記録（モブ図鑑・カテゴリ絞込・ドロップ検索・詳細・ドロップ一覧・レベル選択）を提供する GUI。 */
 public final class AdventureRecordMenus {
+    private static final System.Logger LOG = System.getLogger(AdventureRecordMenus.class.getName());
     private static final String TOOLTIP_STYLE = "astralrecord:shared_item";
     private static final Component DIVIDER = Component.text("◈───────────◈", NamedTextColor.DARK_GRAY)
             .decoration(TextDecoration.ITALIC, false);
     private static final int PAGE_SIZE = 45;
-    private static final int[] DROP_SLOTS = {
-            28, 29, 30, 31, 32, 33, 34,
-            37, 38, 39, 40, 41, 42, 43
-    };
+    private static final int MAX_DROP_LORE_LINES = 15;
+    private static final int MAX_MOB_FETCH_CONCURRENCY = 16;
+
+    // モブ詳細画面（5行・45スロット）の配置
+    private static final int DETAIL_HEAD_SLOT = 4;
+    private static final int DETAIL_REWARDS_SLOT = 29;
+    private static final int DETAIL_DROPS_SLOT = 31;
+    private static final int DETAIL_LEVEL_SLOT = 33;
+    private static final int DETAIL_BACK_SLOT = 40;
+
+    private static final List<StatusDef> STATUSES = readStatuses();
+    private static final Set<String> KNOWN_STATUS_IDS = STATUSES.stream()
+            .map(StatusDef::id)
+            .collect(Collectors.toUnmodifiableSet());
 
     private enum Filter { ALL, ENEMY, BOSS, DEFEATED, UNDEFEATED }
 
+    private enum StatusCategory {
+        RESOURCE(10, Material.GOLDEN_APPLE, "◆", NamedTextColor.GOLD, "player_info_resource"),
+        PRIMARY(11, Material.DIAMOND, "◇", NamedTextColor.YELLOW, "player_info_primary"),
+        OFFENSE(12, Material.NETHERITE_SWORD, "⚔", NamedTextColor.RED, "player_info_offense"),
+        DEFENSE(13, Material.SHIELD, "✚", NamedTextColor.BLUE, "player_info_defense"),
+        ELEMENT(14, Material.PRISMARINE_CRYSTALS, "✧", NamedTextColor.LIGHT_PURPLE, "player_info_element"),
+        CONDITION(15, Material.FERMENTED_SPIDER_EYE, "☣", NamedTextColor.DARK_PURPLE, "player_info_condition"),
+        UTILITY(16, Material.FEATHER, "✦", NamedTextColor.GREEN, "player_info_utility");
+
+        final int slot;
+        final Material material;
+        final String glyph;
+        final NamedTextColor color;
+        final String labelKey;
+
+        StatusCategory(int slot, Material material, String glyph, NamedTextColor color, String labelKey) {
+            this.slot = slot;
+            this.material = material;
+            this.glyph = glyph;
+            this.color = color;
+            this.labelKey = labelKey;
+        }
+    }
+
+    private record StatusDef(String id, String label, StatusCategory category, String unit) {
+        String format(double value) {
+            return formatStatNumber(value) + unit;
+        }
+    }
+
     private record DropEntry(String itemId, double rate, int minAmount, int maxAmount, boolean luckAffected) {}
 
-    private record LevelProfile(int level, double maxHp, double atk, double def, double matk, double mdef,
-                                double speed, long exp, long gold, List<DropEntry> drops, Map<String, Double> extraStats) {}
+    private record LevelProfile(int level, String name, String title, String entityType, String icon, String iconModel,
+                                String iconTexture, String variantKind, List<String> lore,
+                                Map<String, Double> stats, long exp, long goldMin, long goldMax,
+                                List<DropEntry> drops) {
+        double maxHp() {
+            return stats.getOrDefault("MAX_HEALTH", 0d);
+        }
+    }
 
     private record MobEntry(String id, String name, String category, String entityType, String icon, String iconModel,
-                            String iconTexture, String variantKind, List<String> description,
+                            String iconTexture, String variantKind,
                             List<LevelProfile> levels, Set<String> allDropIds) {}
 
     private record DefeatRecord(String mobId, long defeatCount, String firstDefeatedAt, String lastDefeatedAt) {}
@@ -87,6 +148,8 @@ public final class AdventureRecordMenus {
     private final AstralApi api;
     private final MasterData masters;
     private final PlayerSessions sessions;
+    private final Object catalogLock = new Object();
+    private final Map<String, CompletableFuture<Catalog>> inFlightCatalogs = new HashMap<>();
     private volatile Catalog cachedCatalog;
 
     public AdventureRecordMenus(AstralApi api, MasterData masters, PlayerSessions sessions) {
@@ -117,13 +180,13 @@ public final class AdventureRecordMenus {
 
         CompletableFuture.supplyAsync(() -> {
             try {
-                Catalog catalog = loadCatalog(defs.revision());
+                Catalog catalog = loadCatalog(defs);
                 Map<String, DefeatRecord> records = loadRecords(accountId);
                 return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, Filter.ALL, null, 0, back);
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
-        }).whenComplete((state, error) -> {
+        }, task -> Thread.ofVirtual().name("adventure-record-open").start(task)).whenComplete((state, error) -> {
             if (error != null) ServerExceptions.report("AdventureRecordMenus#open", error);
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 if (!player.isOnline() || !request.getAsBoolean()) return;
@@ -137,22 +200,108 @@ public final class AdventureRecordMenus {
         });
     }
 
-    private Catalog loadCatalog(String revision) throws IOException {
+    private Catalog loadCatalog(MasterData.Snapshot defs) throws IOException {
+        String revision = defs.revision();
         Catalog current = cachedCatalog;
         if (current != null && Objects.equals(current.revision(), revision)) return current;
-        JsonArray rawMobs = api.readMaster("Mob").getAsJsonArray();
+
+        CompletableFuture<Catalog> flight;
+        boolean owner = false;
+        synchronized (catalogLock) {
+            current = cachedCatalog;
+            if (current != null && Objects.equals(current.revision(), revision)) return current;
+            flight = inFlightCatalogs.get(revision);
+            if (flight == null) {
+                flight = new CompletableFuture<>();
+                inFlightCatalogs.put(revision, flight);
+                owner = true;
+            }
+        }
+
+        if (!owner) {
+            try {
+                return flight.get();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("冒険記録カタログの読み込みが中断されました", interrupted);
+            } catch (ExecutionException failed) {
+                Throwable cause = failed.getCause();
+                if (cause instanceof IOException io) throw io;
+                if (cause instanceof RuntimeException runtime) throw runtime;
+                if (cause instanceof Error error) throw error;
+                throw new IOException("冒険記録カタログの読み込みに失敗しました", cause);
+            }
+        }
+
+        Catalog built = null;
+        Throwable failure = null;
+        try {
+            CatalogBuild result = buildCatalog(defs);
+            built = result.catalog();
+            synchronized (catalogLock) {
+                if (result.cacheable() && isCurrentRevision(revision)) {
+                    cachedCatalog = built;
+                }
+            }
+            return built;
+        } catch (Throwable thrown) {
+            failure = thrown;
+            if (thrown instanceof IOException io) throw io;
+            if (thrown instanceof RuntimeException runtime) throw runtime;
+            if (thrown instanceof Error error) throw error;
+            throw new IOException("冒険記録カタログの読み込みに失敗しました", thrown);
+        } finally {
+            synchronized (catalogLock) {
+                inFlightCatalogs.remove(revision, flight);
+            }
+            if (built != null) {
+                flight.complete(built);
+            } else {
+                flight.completeExceptionally(failure != null ? failure : new IOException("冒険記録カタログの読み込みに失敗しました"));
+            }
+        }
+    }
+
+    private boolean isCurrentRevision(String revision) {
+        try {
+            MasterData.Snapshot latest = masters.snapshot();
+            return latest != null && Objects.equals(latest.revision(), revision);
+        } catch (IllegalStateException ignored) {
+            return false;
+        }
+    }
+
+    private record CatalogBuild(Catalog catalog, boolean cacheable) {}
+
+    private CatalogBuild buildCatalog(MasterData.Snapshot defs) throws IOException {
+        String revision = defs.revision();
+        JsonArray summaries = api.readMaster("Mob").getAsJsonArray();
+        List<String> targetIds = new ArrayList<>();
+        Set<String> seenIds = new LinkedHashSet<>();
+        for (JsonElement element : summaries) {
+            if (!element.isJsonObject()) continue;
+            JsonObject summary = element.getAsJsonObject();
+            String id = text(summary, "id", "");
+            String category = text(summary, "category", "").trim().toUpperCase(Locale.ROOT);
+            if (!id.matches("[a-zA-Z0-9_-]+") || (!"ENEMY".equals(category) && !"BOSS".equals(category))) continue;
+            if (seenIds.add(id)) targetIds.add(id);
+        }
+
         ChallengeLoot loot = null;
+        boolean lootLoaded = true;
         try {
             loot = ChallengeLoot.loadFieldTables(api::readMaster);
         } catch (IOException failure) {
-            // ルートテーブル読込失敗時は直接ドロップのみで継続する
+            // ルートテーブル読込失敗時は直接ドロップのみで継続し、次回以降に再取得できるようキャッシュしない
+            lootLoaded = false;
             ServerExceptions.report("AdventureRecordMenus#loadCatalog", failure);
         }
+
+        List<JsonObject> rawDetails = fetchMobDetails(targetIds);
         List<MobEntry> mobs = new ArrayList<>();
         Set<String> droppable = new LinkedHashSet<>();
-        for (JsonElement element : rawMobs) {
-            if (!element.isJsonObject()) continue;
-            MobEntry entry = parseMob(element.getAsJsonObject(), loot);
+        for (JsonObject detail : rawDetails) {
+            MobEntry entry = parseMob(detail, loot, defs);
             if (entry != null) {
                 mobs.add(entry);
                 droppable.addAll(entry.allDropIds());
@@ -161,9 +310,46 @@ public final class AdventureRecordMenus {
         mobs.sort(Comparator.comparing((MobEntry m) -> !"BOSS".equals(m.category()))
                 .thenComparing(m -> m.levels().isEmpty() ? Integer.MAX_VALUE : m.levels().getFirst().level())
                 .thenComparing(MobEntry::id));
-        Catalog built = new Catalog(revision, List.copyOf(mobs), List.copyOf(droppable));
-        cachedCatalog = built;
-        return built;
+        return new CatalogBuild(new Catalog(revision, List.copyOf(mobs), List.copyOf(droppable)), lootLoaded);
+    }
+
+    private List<JsonObject> fetchMobDetails(List<String> ids) throws IOException {
+        if (ids.isEmpty()) return List.of();
+        Semaphore limiter = new Semaphore(MAX_MOB_FETCH_CONCURRENCY);
+        List<Future<JsonObject>> futures = new ArrayList<>(ids.size());
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (String id : ids) {
+                futures.add(pool.submit(() -> {
+                    limiter.acquire();
+                    try {
+                        JsonElement response = api.readMaster("Mob/" + id);
+                        if (response == null || !response.isJsonObject()) {
+                            throw new IOException("Mob 詳細の応答が不正です: " + id);
+                        }
+                        return response.getAsJsonObject();
+                    } finally {
+                        limiter.release();
+                    }
+                }));
+            }
+            List<JsonObject> results = new ArrayList<>(ids.size());
+            try {
+                for (Future<JsonObject> future : futures) {
+                    results.add(future.get());
+                }
+            } catch (InterruptedException interrupted) {
+                futures.forEach(f -> f.cancel(true));
+                Thread.currentThread().interrupt();
+                throw new IOException("Mob 詳細の読み込みが中断されました", interrupted);
+            } catch (ExecutionException failed) {
+                futures.forEach(f -> f.cancel(true));
+                Throwable cause = failed.getCause();
+                if (cause instanceof IOException io) throw io;
+                if (cause instanceof RuntimeException runtime) throw runtime;
+                throw new IOException("Mob 詳細の読み込みに失敗しました", cause);
+            }
+            return results;
+        }
     }
 
     private Map<String, DefeatRecord> loadRecords(UUID accountId) throws IOException {
@@ -273,7 +459,7 @@ public final class AdventureRecordMenus {
                         DIVIDER,
                         msg(lang, "adventure_summary_discovered", Component.text(discovered),
                                 Component.text(current.catalog().mobs().size())).color(NamedTextColor.YELLOW),
-                        msg(lang, "adventure_summary_total_defeats", Component.text(totalDefeats)).color(NamedTextColor.GRAY)))
+                        msg(lang, "adventure_summary_total_defeats", Component.text(formatWhole(totalDefeats))).color(NamedTextColor.GRAY)))
                 .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
 
         if (BedrockInventoryBridge.open(player, menu) != null && cue != null) cue.play(player);
@@ -364,28 +550,36 @@ public final class AdventureRecordMenus {
 
         Component title = ChestGuiTitle.plain(msg(lang, "adventure_detail_title")
                 .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
-        ActionMenu menu = framed(title);
+        ActionMenu menu = framed(InventoryType.CHEST_5_ROW, title);
 
-        // 上段中央：モブ頭＋討伐記録
-        List<Component> headerLore = new ArrayList<>();
-        headerLore.add(DIVIDER);
-        headerLore.add(msg(lang, "adventure_category_line", Component.text(categoryLabel(lang, mob.category())))
-                .color(NamedTextColor.AQUA));
-        headerLore.add(msg(lang, "adventure_defeats_line", Component.text(defeats)).color(NamedTextColor.GOLD));
-        if (profile != null) {
-            headerLore.add(msg(lang, "adventure_level_line", Component.text(profile.level())).color(NamedTextColor.YELLOW));
-        }
-        if (!mob.description().isEmpty()) {
-            headerLore.add(Component.empty());
-            for (String line : mob.description()) headerLore.add(legacy(line).colorIfAbsent(NamedTextColor.GRAY));
-        }
-        menu.setItemStack(13, AdventureRecordMobIcon.create(mob.id(), mob.entityType(), mob.icon(),
-                mob.iconModel(), mob.iconTexture(), mob.variantKind(),
-                legacy(mob.name()).colorIfAbsent(NamedTextColor.GOLD).decorate(TextDecoration.BOLD), headerLore));
+        // 最上段中央（スロット 4）：モブ頭＋基本プロフィール＋討伐記録
+        menu.setItemStack(DETAIL_HEAD_SLOT, mobProfileHead(mob, profile, defeats, lang));
 
-        // レベル選択ボタン（スロット 20）
-        if (mob.levels().size() > 1) {
-            menu.button(20, InventoryMenusPaperArt.icon("settings",
+        // 2段目（スロット 10..16）：カテゴリ別ステータスカード（ホバーで全ステータスを直接確認可能）
+        Map<String, Double> stats = profile == null ? Map.of() : profile.stats();
+        for (StatusCategory category : StatusCategory.values()) {
+            menu.setItemStack(category.slot, statusCategoryCard(lang, category, stats));
+        }
+
+        // 4段目左（スロット 29）：討伐報酬（EXP / GOLD）
+        menu.setItemStack(DETAIL_REWARDS_SLOT, rewardsCard(lang, profile));
+
+        // 4段目中央（スロット 31）：ドロップ一覧カード（1アイテムのLoreに全ドロップ表示＋クリックで実アイテム一覧GUI）
+        List<DropEntry> drops = profile == null ? List.of() : profile.drops();
+        boolean revealItem = state.superMode() || defeats >= 1;
+        ItemStack dropSummary = dropSummaryCard(state, drops, defeats, revealItem);
+        if (revealItem && !drops.isEmpty()) {
+            menu.button(DETAIL_DROPS_SLOT, dropSummary, () -> {
+                GuiSound.SELECT.play(player);
+                showDropList(player, state, mob, safeIdx, 0);
+            });
+        } else {
+            menu.setItemStack(DETAIL_DROPS_SLOT, dropSummary);
+        }
+
+        // 4段目右（スロット 33）：レベル切替 / 現在レベル表示
+        if (mob.levels().size() > 1 && profile != null) {
+            menu.button(DETAIL_LEVEL_SLOT, InventoryMenusPaperArt.icon("settings",
                     control(Material.COMPARATOR, msg(lang, "adventure_level_select_button").color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD),
                             DIVIDER,
                             msg(lang, "adventure_level_line", Component.text(profile.level())).color(NamedTextColor.GOLD),
@@ -395,58 +589,77 @@ public final class AdventureRecordMenus {
                 showLevelSelect(player, state, mob, safeIdx, 0);
             });
         } else if (profile != null) {
-            menu.setItemStack(20, InventoryMenusPaperArt.icon("settings",
+            menu.setItemStack(DETAIL_LEVEL_SLOT, InventoryMenusPaperArt.icon("settings",
                     control(Material.COMPARATOR, msg(lang, "adventure_level_line", Component.text(profile.level()))
-                            .color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD), DIVIDER))
+                            .color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD),
+                            DIVIDER,
+                            msg(lang, "adventure_level_single").color(NamedTextColor.GRAY)))
                     .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
         }
 
-        // ステータス詳細ボタン（スロット 24）
-        if (profile != null) {
-            menu.button(24, InventoryMenusPaperArt.icon("skill",
-                    control(Material.ENCHANTING_TABLE, msg(lang, "adventure_status_button").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD),
-                            DIVIDER,
-                            Component.text("HP: " + formatNum(profile.maxHp()) + "  ATK: " + formatNum(profile.atk()), NamedTextColor.GRAY),
-                            msg(lang, "adventure_status_hint").color(NamedTextColor.YELLOW)))
-                    .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE), () -> {
-                GuiSound.SELECT.play(player);
-                showStatusDetail(player, state, mob, safeIdx);
-            });
-        }
-
-        // ドロップ一覧（スロット 28..34, 37..43）
-        List<DropEntry> drops = profile == null ? List.of() : profile.drops();
-        for (int i = 0; i < Math.min(drops.size(), DROP_SLOTS.length); i++) {
-            DropEntry drop = drops.get(i);
-            boolean revealItem = state.superMode() || defeats >= 1;
-            boolean revealRate = state.superMode() || defeats >= 10 || drop.rate() >= 10.0;
-            if (!revealItem) {
-                menu.setItemStack(DROP_SLOTS[i], InventoryMenusPaperArt.icon("unset",
-                        control(Material.GRAY_DYE, Component.text("???", NamedTextColor.DARK_GRAY).decorate(TextDecoration.BOLD),
-                                DIVIDER, msg(lang, "adventure_drop_locked").color(NamedTextColor.GRAY)))
-                        .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
-            } else {
-                List<Component> dropLore = new ArrayList<>();
-                dropLore.add(DIVIDER);
-                String qty = drop.minAmount() == drop.maxAmount()
-                        ? String.valueOf(drop.minAmount())
-                        : drop.minAmount() + "〜" + drop.maxAmount();
-                dropLore.add(msg(lang, "adventure_drop_amount", Component.text(qty)).color(NamedTextColor.GRAY));
-                if (revealRate) {
-                    dropLore.add(msg(lang, "adventure_drop_rate", Component.text(formatNum(drop.rate()) + "%"))
-                            .color(NamedTextColor.GOLD));
-                } else {
-                    dropLore.add(msg(lang, "adventure_drop_rate_hidden").color(NamedTextColor.DARK_GRAY));
-                }
-                menu.setItemStack(DROP_SLOTS[i], itemPreview(state, drop.itemId(), dropLore));
-            }
-        }
-
-        menu.button(49, InventoryMenusPaperArt.navigation("back",
+        // 最下段中央（スロット 40）：冒険記録一覧へ戻る
+        menu.button(DETAIL_BACK_SLOT, InventoryMenusPaperArt.navigation("back",
                 control(Material.PLAYER_HEAD, msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
                         msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
             showMobList(player, state, GuiSound.SELECT);
         });
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    private void showDropList(Player player, State state, MobEntry mob, int levelIdx, int pageIndex) {
+        String lang = state.lang();
+        int safeIdx = mob.levels().isEmpty() ? 0 : Math.clamp(levelIdx, 0, mob.levels().size() - 1);
+        LevelProfile profile = mob.levels().isEmpty() ? null : mob.levels().get(safeIdx);
+        List<DropEntry> drops = profile == null ? List.of() : profile.drops();
+        DefeatRecord rec = state.records().get(mob.id());
+        long defeats = rec == null ? 0L : rec.defeatCount();
+
+        int totalPages = Math.max(1, Math.ceilDiv(drops.size(), PAGE_SIZE));
+        int page = Math.clamp(pageIndex, 0, totalPages - 1);
+
+        Component title = ChestGuiTitle.plain(msg(lang, "adventure_drop_list_title")
+                .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
+        ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        ItemStack panel = blankPanel();
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+
+        int start = page * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, drops.size());
+        for (int i = start; i < end; i++) {
+            DropEntry drop = drops.get(i);
+            boolean revealRate = isRateRevealed(state, defeats, drop);
+            List<Component> dropLore = new ArrayList<>();
+            dropLore.add(DIVIDER);
+            dropLore.add(msg(lang, "adventure_drop_amount", Component.text(formatDropAmount(drop))).color(NamedTextColor.GRAY));
+            if (revealRate) {
+                dropLore.add(msg(lang, "adventure_drop_rate", Component.text(formatRate(drop.rate()) + "%"))
+                        .color(NamedTextColor.GOLD));
+            } else {
+                dropLore.add(msg(lang, "adventure_drop_rate_hidden").color(NamedTextColor.DARK_GRAY));
+            }
+            menu.setItemStack(i - start, itemPreview(state, drop.itemId(), dropLore));
+        }
+
+        // ナビゲーション（左右対称配置：45 前ページ / 47 モブ情報 / 49 戻る / 51 件数案内 / 53 次ページ）
+        menu.button(45, pageButton(lang, "previous", page > 0, page, totalPages),
+                page > 0 ? () -> { GuiSound.PAGE.play(player); showDropList(player, state, mob, safeIdx, page - 1); }
+                        : () -> GuiSound.DENY.play(player));
+        menu.setItemStack(47, mobProfileHead(mob, profile, defeats, lang));
+        menu.button(49, InventoryMenusPaperArt.navigation("back",
+                control(Material.PLAYER_HEAD, msg(lang, "adventure_back_detail").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                        msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
+            GuiSound.SELECT.play(player);
+            showMobDetail(player, state, mob, safeIdx);
+        });
+        menu.setItemStack(51, InventoryMenusPaperArt.icon("inventory",
+                control(Material.CHEST, msg(lang, "adventure_drop_button").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
+                        DIVIDER,
+                        msg(lang, "adventure_drop_list_count", Component.text(drops.size())).color(NamedTextColor.YELLOW),
+                        msg(lang, "adventure_drop_list_hint").color(NamedTextColor.GRAY)))
+                .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
+        menu.button(53, pageButton(lang, "next", page + 1 < totalPages, page + 2, totalPages),
+                page + 1 < totalPages ? () -> { GuiSound.PAGE.play(player); showDropList(player, state, mob, safeIdx, page + 1); }
+                        : () -> GuiSound.DENY.play(player));
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -473,7 +686,7 @@ public final class AdventureRecordMenus {
                             Component.text("Lv." + lp.level(), selected ? NamedTextColor.GREEN : NamedTextColor.GOLD)
                                     .decorate(TextDecoration.BOLD),
                             DIVIDER,
-                            Component.text("HP: " + formatNum(lp.maxHp()) + "  EXP: " + lp.exp(), NamedTextColor.GRAY),
+                            Component.text("HP: " + formatStatNumber(lp.maxHp()) + "  EXP: " + formatWhole(lp.exp()), NamedTextColor.GRAY),
                             msg(lang, "adventure_level_pick").color(NamedTextColor.YELLOW)))
                     .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE);
             menu.button(i - start, btn, () -> {
@@ -497,47 +710,123 @@ public final class AdventureRecordMenus {
         BedrockInventoryBridge.open(player, menu);
     }
 
-    private void showStatusDetail(Player player, State state, MobEntry mob, int levelIdx) {
-        String lang = state.lang();
-        LevelProfile profile = mob.levels().get(levelIdx);
-        Component title = ChestGuiTitle.plain(msg(lang, "adventure_status_title")
-                .color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD));
-        ActionMenu menu = framed(title);
+    private ItemStack mobProfileHead(MobEntry mob, LevelProfile profile, long defeats, String lang) {
+        String displayName = profile == null ? mob.name() : profile.name();
+        String entityType = profile == null ? mob.entityType() : profile.entityType();
+        String icon = profile == null ? mob.icon() : profile.icon();
+        String iconModel = profile == null ? mob.iconModel() : profile.iconModel();
+        String iconTexture = profile == null ? mob.iconTexture() : profile.iconTexture();
+        String variantKind = profile == null ? mob.variantKind() : profile.variantKind();
 
-        menu.setItemStack(13, AdventureRecordMobIcon.create(mob.id(), mob.entityType(), mob.icon(),
-                mob.iconModel(), mob.iconTexture(), mob.variantKind(),
-                legacy(mob.name()).colorIfAbsent(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
-                List.of(DIVIDER, msg(lang, "adventure_level_line", Component.text(profile.level())).color(NamedTextColor.YELLOW))));
-
-        // 基本戦闘ステータスカード（スロット 20..24）
-        menu.setItemStack(20, statCard(Material.REDSTONE, NamedTextColor.RED, "HP", formatNum(profile.maxHp())));
-        menu.setItemStack(21, statCard(Material.IRON_SWORD, NamedTextColor.GOLD, "ATK", formatNum(profile.atk())));
-        menu.setItemStack(22, statCard(Material.SHIELD, NamedTextColor.AQUA, "DEF", formatNum(profile.def())));
-        menu.setItemStack(23, statCard(Material.AMETHYST_SHARD, NamedTextColor.LIGHT_PURPLE, "MATK", formatNum(profile.matk())));
-        menu.setItemStack(24, statCard(Material.ENDER_PEARL, NamedTextColor.BLUE, "MDEF", formatNum(profile.mdef())));
-
-        // 報酬・機動（スロット 30..32）
-        menu.setItemStack(30, statCard(Material.FEATHER, NamedTextColor.WHITE, "SPD", formatNum(profile.speed())));
-        menu.setItemStack(31, statCard(Material.EXPERIENCE_BOTTLE, NamedTextColor.GREEN, "EXP", String.valueOf(profile.exp())));
-        menu.setItemStack(32, InventoryMenusPaperArt.navigation("currency",
-                control(Material.PLAYER_HEAD, Component.text("GOLD", NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
-                        DIVIDER, Component.text(profile.gold() + " G", NamedTextColor.YELLOW)))
-                .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
-
-        menu.button(49, InventoryMenusPaperArt.navigation("back",
-                control(Material.PLAYER_HEAD, msg(lang, "adventure_back_detail").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                        msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-            GuiSound.SELECT.play(player);
-            showMobDetail(player, state, mob, levelIdx);
-        });
-        BedrockInventoryBridge.open(player, menu);
+        List<Component> lore = new ArrayList<>();
+        lore.add(DIVIDER);
+        if (profile != null && !profile.title().isBlank()) {
+            lore.add(msg(lang, "adventure_title_line", legacy(profile.title())).color(NamedTextColor.LIGHT_PURPLE));
+        }
+        lore.add(msg(lang, "adventure_category_line", Component.text(categoryLabel(lang, mob.category())))
+                .color(NamedTextColor.AQUA));
+        if (profile != null) {
+            lore.add(msg(lang, "adventure_level_line", Component.text(profile.level())).color(NamedTextColor.YELLOW));
+        }
+        lore.add(msg(lang, "adventure_defeats_line", Component.text(formatWhole(defeats))).color(NamedTextColor.GOLD));
+        if (profile != null && !profile.lore().isEmpty()) {
+            lore.add(Component.empty());
+            for (String line : profile.lore()) lore.add(legacy(line).colorIfAbsent(NamedTextColor.GRAY));
+        }
+        return AdventureRecordMobIcon.create(mob.id(), entityType, icon, iconModel, iconTexture, variantKind,
+                legacy(displayName).colorIfAbsent(NamedTextColor.GOLD).decorate(TextDecoration.BOLD), lore);
     }
 
-    private static ItemStack statCard(Material material, NamedTextColor color, String label, String value) {
-        return ActionMenu.control(ItemStack.of(material)
-                .withCustomName(Component.text("◆ " + label, color).decorate(TextDecoration.BOLD))
-                .withLore(List.of(DIVIDER, Component.text(value, NamedTextColor.WHITE))))
+    private ItemStack statusCategoryCard(String lang, StatusCategory category, Map<String, Double> stats) {
+        List<Component> lore = new ArrayList<>();
+        lore.add(DIVIDER);
+        boolean hasEntries = false;
+        for (StatusDef def : STATUSES) {
+            if (def.category() != category) continue;
+            Double val = stats.get(def.id());
+            if (val == null || val == 0d || !Double.isFinite(val)) continue;
+            hasEntries = true;
+            lore.add(Component.text(" ▸ " + def.label(), category.color)
+                    .append(Component.text("  " + def.format(val), NamedTextColor.WHITE, TextDecoration.BOLD)));
+        }
+        if (!hasEntries) {
+            lore.add(msg(lang, "player_info_status_none").color(NamedTextColor.GRAY));
+        }
+        lore.add(DIVIDER);
+        Component title = Component.text(category.glyph + " ", category.color)
+                .append(msg(lang, category.labelKey).color(category.color).decorate(TextDecoration.BOLD))
+                .append(Component.text(" " + category.glyph, category.color));
+        return ActionMenu.control(ItemStack.of(category.material).withCustomName(title).withLore(lore))
                 .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE);
+    }
+
+    private ItemStack rewardsCard(String lang, LevelProfile profile) {
+        List<Component> lore = new ArrayList<>();
+        lore.add(DIVIDER);
+        long exp = profile == null ? 0L : profile.exp();
+        long goldMin = profile == null ? 0L : profile.goldMin();
+        long goldMax = profile == null ? 0L : profile.goldMax();
+        if (exp > 0L) {
+            lore.add(msg(lang, "adventure_rewards_exp", Component.text(formatWhole(exp))).color(NamedTextColor.GREEN));
+        }
+        if (goldMax > 0L) {
+            String goldText = goldMin == goldMax
+                    ? formatWhole(goldMin)
+                    : formatWhole(goldMin) + "〜" + formatWhole(goldMax);
+            lore.add(msg(lang, "adventure_rewards_gold", Component.text(goldText)).color(NamedTextColor.YELLOW));
+        }
+        if (exp <= 0L && goldMax <= 0L) {
+            lore.add(msg(lang, "adventure_rewards_none").color(NamedTextColor.GRAY));
+        }
+        return ActionMenu.control(ItemStack.of(Material.EXPERIENCE_BOTTLE)
+                .withCustomName(msg(lang, "adventure_rewards_title").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD))
+                .withLore(lore))
+                .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE);
+    }
+
+    private ItemStack dropSummaryCard(State state, List<DropEntry> drops, long defeats, boolean revealItem) {
+        String lang = state.lang();
+        List<Component> lore = new ArrayList<>();
+        lore.add(DIVIDER);
+        if (!revealItem) {
+            lore.add(msg(lang, "adventure_drop_locked").color(NamedTextColor.GRAY));
+        } else if (drops.isEmpty()) {
+            lore.add(msg(lang, "adventure_drop_none").color(NamedTextColor.GRAY));
+        } else {
+            int limit = Math.min(drops.size(), MAX_DROP_LORE_LINES);
+            for (int i = 0; i < limit; i++) {
+                DropEntry drop = drops.get(i);
+                boolean revealRate = isRateRevealed(state, defeats, drop);
+                Component ratePart = revealRate
+                        ? Component.text(" (" + formatRate(drop.rate()) + "%)", NamedTextColor.GOLD)
+                        : Component.text(" (" + msgPlain(lang, "adventure_drop_rate_short_hidden") + ")", NamedTextColor.DARK_GRAY);
+                lore.add(Component.text(" ▸ ", NamedTextColor.DARK_GRAY)
+                        .append(itemStyledName(state.defs(), drop.itemId()))
+                        .append(Component.text(" x" + formatDropAmount(drop), NamedTextColor.GRAY))
+                        .append(ratePart));
+            }
+            if (drops.size() > MAX_DROP_LORE_LINES) {
+                lore.add(msg(lang, "adventure_drop_more", Component.text(drops.size() - MAX_DROP_LORE_LINES))
+                        .color(NamedTextColor.GRAY));
+            }
+            lore.add(DIVIDER);
+            lore.add(msg(lang, "adventure_drop_open_hint", Component.text(drops.size())).color(NamedTextColor.GREEN));
+        }
+        return InventoryMenusPaperArt.icon("inventory",
+                ActionMenu.control(ItemStack.of(Material.CHEST)
+                        .withCustomName(msg(lang, "adventure_drop_button").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD))
+                        .withLore(lore)))
+                .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE);
+    }
+
+    private static boolean isRateRevealed(State state, long defeats, DropEntry drop) {
+        return state.superMode() || defeats >= 10 || drop.rate() >= 10.0;
+    }
+
+    private static String formatDropAmount(DropEntry drop) {
+        return drop.minAmount() == drop.maxAmount()
+                ? String.valueOf(drop.minAmount())
+                : drop.minAmount() + "〜" + drop.maxAmount();
     }
 
     private List<MobEntry> filterMobs(State state) {
@@ -575,7 +864,7 @@ public final class AdventureRecordMenus {
         lore.add(DIVIDER);
         lore.add(msg(lang, "adventure_category_line", Component.text(categoryLabel(lang, mob.category())))
                 .color(NamedTextColor.AQUA));
-        lore.add(msg(lang, "adventure_defeats_line", Component.text(defeats)).color(NamedTextColor.GOLD));
+        lore.add(msg(lang, "adventure_defeats_line", Component.text(formatWhole(defeats))).color(NamedTextColor.GOLD));
         if (!mob.levels().isEmpty()) {
             int min = mob.levels().getFirst().level();
             int max = mob.levels().getLast().level();
@@ -591,12 +880,27 @@ public final class AdventureRecordMenus {
 
     private ItemStack itemPreview(State state, String itemId, List<Component> extraLore) {
         JsonObject master = state.defs().item(itemId);
-        String name = itemName(state.defs(), itemId);
-        ItemStack stack = ItemAppearance.displayStack(master, itemId, name, 1L, false, state.javaPack(),
-                state.bedrock(), null, state.defs()::item, state.defs()::characterClass);
+        String rawName = master == null ? itemId : text(master, "name", itemId);
+        ItemStack stack = ItemAppearance.shopDisplayStack(master, itemId, rawName, 1L, false, state.javaPack(),
+                state.bedrock(), state.defs()::item, state.defs()::characterClass);
         List<Component> lore = new ArrayList<>(stack.get(DataComponents.LORE, List.of()));
         lore.addAll(extraLore);
         return ActionMenu.control(stack.withLore(lore));
+    }
+
+    private static Component itemStyledName(MasterData.Snapshot defs, String itemId) {
+        JsonObject master = defs.item(itemId);
+        if (master == null) return Component.text(itemId, NamedTextColor.WHITE);
+        String raw = text(master, "name", itemId);
+        NamedTextColor rarityColor = switch (text(master, "rarity", "").trim().toUpperCase(Locale.ROOT)) {
+            case "UNCOMMON" -> NamedTextColor.GREEN;
+            case "RARE" -> NamedTextColor.AQUA;
+            case "EPIC" -> NamedTextColor.LIGHT_PURPLE;
+            case "LEGENDARY" -> NamedTextColor.GOLD;
+            case "MYTHIC" -> NamedTextColor.RED;
+            default -> NamedTextColor.WHITE;
+        };
+        return legacy(raw).colorIfAbsent(rarityColor);
     }
 
     private static String itemName(MasterData.Snapshot defs, String itemId) {
@@ -606,7 +910,7 @@ public final class AdventureRecordMenus {
         return PlainTextComponentSerializer.plainText().serialize(legacy(raw)).strip();
     }
 
-    private static MobEntry parseMob(JsonObject raw, ChallengeLoot loot) {
+    private static MobEntry parseMob(JsonObject raw, ChallengeLoot loot, MasterData.Snapshot defs) {
         String id = text(raw, "id", "");
         String category = text(raw, "category", "ENEMY").trim().toUpperCase(Locale.ROOT);
         if (id.isBlank() || (!"ENEMY".equals(category) && !"BOSS".equals(category))) return null;
@@ -615,86 +919,216 @@ public final class AdventureRecordMenus {
         String icon = text(raw, "icon", "");
         String iconModel = text(raw, "iconModel", "");
         String iconTexture = text(raw, "iconTexture", "");
-        String variantKind = raw.has("variant") && raw.get("variant").isJsonObject()
-                ? text(raw.getAsJsonObject("variant"), "kind", "") : "";
-        List<String> description = new ArrayList<>();
-        if (raw.has("description") && raw.get("description").isJsonArray()) {
-            for (JsonElement line : raw.getAsJsonArray("description")) {
-                if (line.isJsonPrimitive()) description.add(line.getAsString());
-            }
-        }
+        String variantKind = variantKind(raw);
 
-        List<LevelProfile> profiles = new ArrayList<>();
-        Set<String> allDrops = new LinkedHashSet<>();
-        JsonArray levelArray = raw.has("levelProfiles") && raw.get("levelProfiles").isJsonArray()
-                ? raw.getAsJsonArray("levelProfiles") : null;
+        TreeMap<Integer, LevelProfile> byLevel = new TreeMap<>();
+        JsonArray levelArray = raw.get("levels") instanceof JsonArray arr ? arr
+                : raw.get("levelProfiles") instanceof JsonArray legacyArr ? legacyArr : null;
         if (levelArray != null && !levelArray.isEmpty()) {
             for (JsonElement el : levelArray) {
                 if (!el.isJsonObject()) continue;
-                LevelProfile lp = parseLevelProfile(id, raw, el.getAsJsonObject(), loot);
-                profiles.add(lp);
-                lp.drops().forEach(d -> allDrops.add(d.itemId()));
+                JsonObject override = el.getAsJsonObject();
+                int lv = (int) number(override, "level", 0);
+                if (lv <= 0 || byLevel.containsKey(lv)) continue;
+                JsonObject merged = merge(raw, override);
+                byLevel.put(lv, parseLevelProfile(id, lv, merged, loot, defs));
             }
-        } else {
-            LevelProfile fallback = parseLevelProfile(id, raw, raw, loot);
-            profiles.add(fallback);
-            fallback.drops().forEach(d -> allDrops.add(d.itemId()));
         }
-        profiles.sort(Comparator.comparingInt(LevelProfile::level));
+        if (byLevel.isEmpty()) {
+            int lv = Math.max(1, (int) number(raw, "level", 1));
+            byLevel.put(lv, parseLevelProfile(id, lv, raw, loot, defs));
+        }
+
+        List<LevelProfile> profiles = List.copyOf(byLevel.values());
+        Set<String> allDrops = new LinkedHashSet<>();
+        for (LevelProfile lp : profiles) {
+            for (DropEntry drop : lp.drops()) allDrops.add(drop.itemId());
+        }
         return new MobEntry(id, name, category, entityType, icon, iconModel, iconTexture, variantKind,
-                List.copyOf(description), List.copyOf(profiles), Set.copyOf(allDrops));
+                profiles, Set.copyOf(allDrops));
     }
 
-    private static LevelProfile parseLevelProfile(String mobId, JsonObject root, JsonObject obj, ChallengeLoot loot) {
-        int level = (int) number(obj, "level", number(root, "level", 1));
-        JsonObject stats = obj.has("baseStats") && obj.get("baseStats").isJsonObject()
-                ? obj.getAsJsonObject("baseStats")
-                : root.has("baseStats") && root.get("baseStats").isJsonObject()
-                ? root.getAsJsonObject("baseStats") : new JsonObject();
-        double hp = statNumber(stats, "maxHp", "HP", 20);
-        double atk = statNumber(stats, "attack", "ATK", 1);
-        double def = statNumber(stats, "defense", "DEF", 0);
-        double matk = statNumber(stats, "magicAttack", "MATK", 0);
-        double mdef = statNumber(stats, "magicDefense", "MDEF", 0);
-        double spd = statNumber(stats, "moveSpeed", "SPEED", 0.25);
-        long exp = (long) number(obj, "exp", number(root, "exp", 0));
-        long gold = (long) number(obj, "gold", number(root, "gold", 0));
+    private static LevelProfile parseLevelProfile(String mobId, int level, JsonObject merged,
+                                                  ChallengeLoot loot, MasterData.Snapshot defs) {
+        String name = text(merged, "name", mobId);
+        String title = text(merged, "title", "");
+        String entityType = text(merged, "entityType", "ZOMBIE");
+        String icon = text(merged, "icon", "");
+        String iconModel = text(merged, "iconModel", "");
+        String iconTexture = text(merged, "iconTexture", "");
+        String variantKind = variantKind(merged);
+        List<String> lore = parseLoreLines(merged);
+        Map<String, Double> stats = parseStats(mobId, level, merged);
 
+        long exp = 0L;
+        long goldMin = 0L;
+        long goldMax = 0L;
         List<DropEntry> drops = new ArrayList<>();
-        JsonObject dropObj = obj.has("drops") && obj.get("drops").isJsonObject()
-                ? obj.getAsJsonObject("drops")
-                : root.has("drops") && root.get("drops").isJsonObject()
-                ? root.getAsJsonObject("drops") : null;
+        JsonObject dropObj = merged.get("drops") instanceof JsonObject obj ? obj : null;
         if (dropObj != null) {
-            for (var item : ChallengeLoot.fieldItems(dropObj, mobId)) {
-                drops.add(new DropEntry(item.itemId(), item.rate(), item.quantity().min(), item.quantity().max(), item.luckAffected()));
+            exp = Math.max(0L, (long) number(dropObj, "exp", 0));
+            if (dropObj.get("money") instanceof JsonObject money) {
+                long first = Math.max(0L, (long) number(money, "min", 0));
+                long last = Math.max(0L, (long) number(money, "max", first));
+                goldMin = Math.min(first, last);
+                goldMax = Math.max(first, last);
             }
-            if (loot != null && dropObj.has("lootTableId") && !dropObj.get("lootTableId").isJsonNull()) {
-                String ref = dropObj.get("lootTableId").isJsonObject()
-                        ? text(dropObj.getAsJsonObject("lootTableId"), "ref", "")
-                        : text(dropObj, "lootTableId", "");
-                String tableId = ref.contains(":") ? ref.substring(ref.indexOf(':') + 1).trim() : ref.trim();
-                ChallengeLoot.Table table = loot.table(tableId);
-                if (table != null) {
-                    for (var pool : table.pools()) {
-                        for (var entry : pool.entries()) {
-                            drops.add(new DropEntry(entry.itemId(), entry.rate(),
-                                    entry.quantity().min(), entry.quantity().max(), entry.luckAffected()));
+            if (dropObj.get("items") instanceof JsonArray items) {
+                for (JsonElement element : items) {
+                    if (!element.isJsonObject()) continue;
+                    JsonObject entry = element.getAsJsonObject();
+                    if (bool(entry, "hidden", false)) continue;
+                    try {
+                        String itemId = ChallengeMasterValues.ref(entry.get("itemId"), "item");
+                        if (!isVisibleDrop(defs, itemId)) continue;
+                        double rate = ChallengeMasterValues.number(entry, "rate");
+                        ChallengeLoot.Range amount = ChallengeLoot.range(entry, "amount");
+                        boolean luckAffected = bool(entry, "luckAffected", true);
+                        drops.add(new DropEntry(itemId, rate, amount.min(), amount.max(), luckAffected));
+                    } catch (RuntimeException invalid) {
+                        LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} の直接ドロップ定義を除外します: {2}",
+                                mobId, level, invalid.getMessage());
+                    }
+                }
+            }
+            if (loot != null) {
+                String tableId = resolveLootTableId(dropObj, mobId, level);
+                if (tableId != null) {
+                    ChallengeLoot.Table table = loot.table(tableId);
+                    if (table == null) {
+                        LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} のルートテーブルが未定義です: {2}",
+                                mobId, level, tableId);
+                    } else {
+                        for (var pool : table.pools()) {
+                            for (var entry : pool.entries()) {
+                                if (!isVisibleDrop(defs, entry.itemId())) continue;
+                                drops.add(new DropEntry(entry.itemId(), entry.rate(),
+                                        entry.quantity().min(), entry.quantity().max(), entry.luckAffected()));
+                            }
                         }
                     }
                 }
             }
         }
-        return new LevelProfile(level, hp, atk, def, matk, mdef, spd, exp, gold, List.copyOf(drops), Map.of());
+        return new LevelProfile(level, name, title, entityType, icon, iconModel, iconTexture, variantKind,
+                List.copyOf(lore), Map.copyOf(stats), exp, goldMin, goldMax, List.copyOf(drops));
     }
 
-    private ActionMenu framed(Component title) {
-        ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+    private static Map<String, Double> parseStats(String mobId, int level, JsonObject merged) {
+        Map<String, Double> stats = new LinkedHashMap<>();
+        JsonElement rawStats = merged.get("baseStats");
+        if (rawStats instanceof JsonArray arr) {
+            for (JsonElement el : arr) {
+                if (!el.isJsonObject()) continue;
+                JsonObject stat = el.getAsJsonObject();
+                String key = text(stat, "status", "").trim().toUpperCase(Locale.ROOT);
+                if (key.isEmpty()) continue;
+                if (!KNOWN_STATUS_IDS.contains(key)) {
+                    LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} の未定義ステータスをスキップします: {2}",
+                            mobId, level, key);
+                    continue;
+                }
+                double val = number(stat, "value", 0);
+                if (Double.isFinite(val)) stats.put(key, val);
+            }
+        } else if (rawStats instanceof JsonObject obj) {
+            for (var entry : obj.entrySet()) {
+                String key = entry.getKey().trim().toUpperCase(Locale.ROOT);
+                if (!KNOWN_STATUS_IDS.contains(key)) {
+                    LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} の未定義ステータスをスキップします: {2}",
+                            mobId, level, key);
+                    continue;
+                }
+                double val = number(obj, entry.getKey(), Double.NaN);
+                if (Double.isFinite(val)) stats.put(key, val);
+            }
+        }
+        if (merged.get("shield") instanceof JsonObject shield) {
+            if (bool(shield, "enabled", false)) {
+                double max = number(shield, "max", 0);
+                if (Double.isFinite(max) && max > 0) stats.put("MAX_SHIELD", max);
+            } else {
+                stats.remove("MAX_SHIELD");
+            }
+        }
+        return stats;
+    }
+
+    private static List<String> parseLoreLines(JsonObject merged) {
+        List<String> lines = new ArrayList<>();
+        JsonArray arr = merged.get("lore") instanceof JsonArray loreArr ? loreArr
+                : merged.get("description") instanceof JsonArray descArr ? descArr : null;
+        if (arr != null) {
+            for (JsonElement el : arr) {
+                if (el.isJsonPrimitive()) lines.add(el.getAsString());
+            }
+        }
+        return lines;
+    }
+
+    private static String resolveLootTableId(JsonObject dropObj, String mobId, int level) {
+        try {
+            String id = ChallengeLoot.tableId(dropObj);
+            if (id != null) return id;
+        } catch (RuntimeException invalid) {
+            LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} のルートテーブル参照が不正です: {2}",
+                    mobId, level, invalid.getMessage());
+            return null;
+        }
+        if (dropObj.has("lootTableId") && !dropObj.get("lootTableId").isJsonNull()) {
+            try {
+                return ChallengeMasterValues.ref(dropObj.get("lootTableId"), "loot_table");
+            } catch (RuntimeException invalid) {
+                LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} のルートテーブル参照が不正です: {2}",
+                        mobId, level, invalid.getMessage());
+            }
+        }
+        return null;
+    }
+
+    private static boolean isVisibleDrop(MasterData.Snapshot defs, String itemId) {
+        JsonObject master = defs.item(itemId);
+        return master == null || !"PET_EGG".equalsIgnoreCase(text(master, "category", "").trim());
+    }
+
+    private static String variantKind(JsonObject raw) {
+        return raw.get("variant") instanceof JsonObject variant ? text(variant, "kind", "") : "";
+    }
+
+    private static JsonObject merge(JsonObject base, JsonObject override) {
+        JsonObject target = base.deepCopy();
+        override.entrySet().forEach(entry -> {
+            JsonElement old = target.get(entry.getKey());
+            JsonElement added = entry.getValue();
+            target.add(entry.getKey(), old instanceof JsonObject oldObject && added instanceof JsonObject newObject
+                    ? merge(oldObject, newObject) : added.deepCopy());
+        });
+        return target;
+    }
+
+    private static List<StatusDef> readStatuses() {
+        String resource = "/dev/astralrecord/server/shared/item/tooltip-statuses.tsv";
+        try (var reader = new BufferedReader(new InputStreamReader(
+                Objects.requireNonNull(AdventureRecordMenus.class.getResourceAsStream(resource), resource),
+                StandardCharsets.UTF_8))) {
+            return reader.lines()
+                    .map(line -> line.split("\t"))
+                    .map(row -> new StatusDef(row[0], row[1], StatusCategory.valueOf(row[2]), "-".equals(row[3]) ? "" : row[3]))
+                    .toList();
+        } catch (IOException error) {
+            throw new IllegalStateException(resource, error);
+        }
+    }
+
+    private ActionMenu framed(InventoryType type, Component title) {
+        ActionMenu menu = new ActionMenu(type, title);
         ItemStack frame = InventoryMenusPaperArt.icon("frame", control(Material.BLACK_STAINED_GLASS_PANE, Component.space()));
         ItemStack panel = blankPanel();
-        for (int slot = 0; slot < menu.getSize(); slot++) {
+        int size = menu.getSize();
+        int lastRowStart = size - 9;
+        for (int slot = 0; slot < size; slot++) {
             int col = slot % 9;
-            menu.setItemStack(slot, (slot < 9 || slot >= 45 || col == 0 || col == 8) ? frame : panel);
+            menu.setItemStack(slot, (slot < 9 || slot >= lastRowStart || col == 0 || col == 8) ? frame : panel);
         }
         return menu;
     }
@@ -734,6 +1168,11 @@ public final class AdventureRecordMenus {
         return el.isJsonPrimitive() ? el.getAsString() : fallback;
     }
 
+    private static boolean bool(JsonObject obj, String key, boolean fallback) {
+        if (obj == null || !(obj.get(key) instanceof JsonPrimitive primitive) || !primitive.isBoolean()) return fallback;
+        return primitive.getAsBoolean();
+    }
+
     private static double number(JsonObject obj, String key, double fallback) {
         if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) return fallback;
         try {
@@ -744,12 +1183,16 @@ public final class AdventureRecordMenus {
         }
     }
 
-    private static double statNumber(JsonObject stats, String primary, String alt, double fallback) {
-        if (stats.has(primary) && !stats.get(primary).isJsonNull()) return number(stats, primary, fallback);
-        return number(stats, alt, fallback);
+    private static String formatWhole(long value) {
+        return String.format(Locale.ROOT, "%,d", value);
     }
 
-    private static String formatNum(double value) {
+    private static String formatStatNumber(double value) {
+        if (!Double.isFinite(value)) return "0";
+        return new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value);
+    }
+
+    private static String formatRate(double value) {
         if (!Double.isFinite(value)) return "0";
         return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
