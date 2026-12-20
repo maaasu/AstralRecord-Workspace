@@ -661,10 +661,25 @@ public final class DungeonRooms {
         };
     }
 
+    /** 施錠ゲートの前面（親部屋側）へ案内テキストを配置する座標と向きを返す。 */
     public Pos gateDisplayPosition(int connection) {
         var plane = gatePlane(connection);
-        double y = layout.baseY() + Math.min(2.6, generation.corridorHeight() - 0.3);
-        return new Pos(plane.center().x() + 0.5, y, plane.center().z() + 0.5);
+        var edge = layout.connections().get(connection);
+        var toRole = layout.rooms().get(edge.toRoomId()).role();
+        double offset = Math.max(
+                gateFrontOffset(closedGateMaterial(toRole, true)),
+                gateFrontOffset(closedGateMaterial(toRole, false)));
+        double y = layout.baseY() + Math.min(2.2, Math.max(1.4, generation.corridorHeight() - 0.8));
+        double x = plane.center().x() + 0.5 - plane.dx() * offset;
+        double z = plane.center().z() + 0.5 - plane.dz() * offset;
+        float yaw = (float) Math.toDegrees(Math.atan2(plane.dx(), -plane.dz()));
+        return new Pos(x, y, z, yaw, 0f);
+    }
+
+    private static double gateFrontOffset(Block block) {
+        if (block.compare(Block.IRON_BARS) || block.name().endsWith("_pane")) return 0.22;
+        if (block.name().endsWith("_fence") || block.name().endsWith("_wall")) return 0.30;
+        return 0.64;
     }
 
     /** 施錠ゲートの開錠アニメーション（下段から順に開き、パーティクルと効果音を再生する）。 */

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
@@ -85,7 +86,9 @@ public final class DungeonRoomGuides {
                         entity.editEntityMeta(TextDisplayMeta.class, meta -> {
                             meta.setText(text);
                             meta.setSeeThrough(false);
-                            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                            meta.setBillboardRenderConstraints(BillboardConstraints.FIXED);
+                            meta.setScale(new Vec(0.85, 0.85, 0.85));
+                            meta.setBrightness(15, 15);
                             meta.setShadow(true);
                             meta.setLineWidth(240);
                             meta.setViewRange(24f);
