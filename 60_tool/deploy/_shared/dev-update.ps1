@@ -253,7 +253,8 @@ try {
         -ServerAlreadyRunning:$ServerAlreadyRunning -AutomaticWritersStopped:$AutomaticWritersStopped `
         -AllowSameSessionPublication:($MasterDataOnly -and $workflow.seedMasterData) `
         -SkipRuntimeWaitAndPublish:($minestomDevMasterReload -and $ServerAlreadyRunning) `
-        -Recovery $Recovery -RecoveryChecked:$RecoveryChecked -GateContext $gateContext -PreferredRunDirectory $resumeReference
+        -Recovery $Recovery -RecoveryChecked:$RecoveryChecked -GateContext $gateContext `
+        -PreferredRunDirectory $(if ($gateContext -and $gateContext.Mode -ceq 'Managed' -and $gateContext.RunReference) { $gateContext.RunReference } else { $resumeReference })
     if ($workflowResult.Status -cne 'COMPLETED') { throw 'Control gate retained: workflow did not reach completion.' }
     Complete-ControlGate $gateContext $workflowResult.RunDirectory
 } catch {

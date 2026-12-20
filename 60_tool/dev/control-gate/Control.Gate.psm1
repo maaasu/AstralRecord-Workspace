@@ -1,4 +1,4 @@
-Set-StrictMode -Version Latest
+﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Get-DeploymentGateRuntimeServerIds {
@@ -262,12 +262,30 @@ function Enter-ControlGate {
         if (!$ReservationId -or !$RunReference) { throw 'Control gate resume requires the saved reservation and run reference.' }
         $lease=Find-ControlGateResumeLease $WorkflowId $ReservationId $Operation $RunReference
         $remote=Get-ControlGateInspectedLease $cli $lease $serverUrl $WorkflowId $ReservationId $Operation $RunReference $resources.Keys
-        if (!$CompletedRun -and $remote.status -cne 'Prepared') { throw 'Incomplete run cannot resume a releasing or released Control reservation.' }
-        if (!$CompletedRun) { $null=Invoke-ControlGateCli $cli @('gate','validate','--lease-file',$lease,'--step',$InitialStep,'--expected-server-url',$serverUrl) }
-        [Environment]::SetEnvironmentVariable('ASTRALRECORD_CONTROL_GATE_LEASE', $lease, 'Process')
-        return [pscustomobject]@{ Mode='Managed'; Owner=$true; LeaseFile=$lease; CliPath=$cli; ServerUrl=$serverUrl;
-            WorkflowId=$WorkflowId; ReservationId=$ReservationId; AdapterId=$Operation; RunReference=$RunReference;
-            ResourceKeys=$resources.Keys; CompletedRun=[bool]$CompletedRun; RemoteStatus=[string]$remote.status; DirectoriesOnly=[bool]$DirectoriesOnly }
+        if (!$CompletedRun -and $remote.status -ceq 'Released') {
+            $runRoot = Split-Path -Parent $RunReference
+            $activePath = Join-Path $runRoot 'active-run.json'
+            $runName = Split-Path -Leaf $RunReference
+            if (Test-Path -LiteralPath $activePath -PathType Leaf) {
+                $active = Get-Content -Raw -Encoding UTF8 -LiteralPath $activePath | ConvertFrom-Json
+                if ($active.relativeRunDirectory -ceq $runName -and $active.status -cne 'Completed') {
+                    Remove-Item -LiteralPath $activePath -Force
+                }
+            }
+            Write-Warning "前回の未完了 run ($runName) の Control 予約 ($ReservationId) は既に解放済みのため、記録を整理して新しい実行を開始します。"
+            $WorkflowId = ''
+            $ReservationId = ''
+            $RunReference = New-ControlGateRunReference $runRoot
+            $InitialStep = if ($DevLifecycleServerId) { 'StopForDeploy' } else { 'Deploy' }
+        } elseif (!$CompletedRun -and $remote.status -cne 'Prepared') {
+            throw 'Incomplete run cannot resume a releasing or released Control reservation.'
+        } else {
+            if (!$CompletedRun) { $null=Invoke-ControlGateCli $cli @('gate','validate','--lease-file',$lease,'--step',$InitialStep,'--expected-server-url',$serverUrl) }
+            [Environment]::SetEnvironmentVariable('ASTRALRECORD_CONTROL_GATE_LEASE', $lease, 'Process')
+            return [pscustomobject]@{ Mode='Managed'; Owner=$true; LeaseFile=$lease; CliPath=$cli; ServerUrl=$serverUrl;
+                WorkflowId=$WorkflowId; ReservationId=$ReservationId; AdapterId=$Operation; RunReference=$RunReference;
+                ResourceKeys=$resources.Keys; CompletedRun=[bool]$CompletedRun; RemoteStatus=[string]$remote.status; DirectoriesOnly=[bool]$DirectoriesOnly }
+        }
     }
     if ($ReservationId -or $CompletedRun) { throw 'Control gate resume metadata is incomplete.' }
     $inherited = [Environment]::GetEnvironmentVariable('ASTRALRECORD_CONTROL_GATE_LEASE', 'Process')
