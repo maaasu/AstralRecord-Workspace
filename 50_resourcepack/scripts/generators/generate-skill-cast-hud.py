@@ -1,9 +1,10 @@
-"""スキル詠唱・発動サブタイトルHUD用のテクスチャとフォント定義を生成する。"""
+"""スキル詠唱・発動サブタイトルHUD用のピクセルアートテクスチャとフォント定義を生成する。"""
 
 from __future__ import annotations
 
+import argparse
 import json
-import math
+import sys
 from pathlib import Path
 from PIL import Image
 
@@ -13,268 +14,323 @@ TEXTURE_DIR = ROOT / "assets" / "astralrecord" / "textures" / "font" / "skill_ca
 VERSION_PATH = ROOT / "versions" / "skill-cast-hud-version.txt"
 
 BAR_STEPS = 24
-BAR_W = 168
-BAR_H = 20
+# Title(4x)で height=5 描画すると 20 論理px高。高さ10px・幅84pxにすることで
+# 1原画px = 2論理px となり、Subtitle(2x)の文字・9x9アイコンと完全に同じドット密度になる。
+BAR_W = 84
+BAR_H = 10
+
+# Minecraft バニラ / AstralRecord HUD 準拠のパキッとしたピクセルアート用パレット（ぼかし・AAなし）
+TRANSPARENT = (0, 0, 0, 0)
+OUTLINE = (16, 16, 16, 255)
+
+# スレート＋控えめなアンティーク金枠
+GOLD_HI = (238, 206, 118, 255)
+GOLD_MID = (196, 152, 68, 255)
+GOLD_LO = (132, 96, 40, 255)
+
+FRAME_LO = (60, 68, 84, 255)
+
+# 空スロット（インセット影付き）
+EMPTY_TOP = (22, 26, 36, 235)
+EMPTY_MID = (32, 38, 52, 235)
+EMPTY_BOT = (40, 48, 64, 235)
+NOTCH_EMPTY = (18, 22, 30, 245)
+
+# 詠唱ゲージ（アストラルシアン 3段フラット配色）
+FILL_HI = (146, 244, 255, 255)
+FILL_MID = (52, 198, 228, 255)
+FILL_LO = (28, 128, 168, 255)
+FILL_TIP = (232, 252, 255, 255)
+NOTCH_FILL = (24, 96, 132, 255)
+
+# 満タン時アクセント（金白）
+FULL_HI = (255, 248, 204, 255)
+FULL_MID = (242, 204, 96, 255)
+FULL_LO = (184, 134, 48, 255)
+NOTCH_FULL = (146, 102, 34, 255)
+
+# アイコン共通色
+CYAN_WHITE = (234, 252, 255, 255)
+CYAN_HI = (128, 238, 255, 255)
+CYAN_MID = (46, 190, 224, 255)
+CYAN_LO = (24, 114, 154, 255)
+SAND_HI = (255, 236, 160, 255)
+GLASS_HI = (196, 228, 244, 255)
 
 
-def clamp(v: float, lo: float = 0.0, hi: float = 1.0) -> float:
-    return max(lo, min(hi, v))
-
-
-def lerp(a: float, b: float, t: float) -> float:
-    return a + (b - a) * t
-
-
-def lerp_rgb(c1: tuple[int, int, int], c2: tuple[int, int, int], t: float) -> tuple[int, int, int]:
-    t = clamp(t)
-    return (
-        int(round(lerp(c1[0], c2[0], t))),
-        int(round(lerp(c1[1], c2[1], t))),
-        int(round(lerp(c1[2], c2[2], t))),
-    )
-
-
-def blend_pixel(img: Image.Image, x: int, y: int, rgba: tuple[int, int, int, int]) -> None:
-    if x < 0 or y < 0 or x >= img.width or y >= img.height:
-        return
-    sr, sg, sb, sa = rgba
-    if sa <= 0:
-        return
-    dr, dg, db, da = img.getpixel((x, y))
-    if sa >= 255 or da == 0:
-        img.putpixel((x, y), (sr, sg, sb, sa))
-        return
-    a = sa / 255.0
-    da_f = da / 255.0
-    out_a = a + da_f * (1.0 - a)
-    if out_a <= 0:
-        return
-    r = int(round((sr * a + dr * da_f * (1.0 - a)) / out_a))
-    g = int(round((sg * a + dg * da_f * (1.0 - a)) / out_a))
-    b = int(round((sb * a + db * da_f * (1.0 - a)) / out_a))
-    img.putpixel((x, y), (r, g, b, int(round(out_a * 255))))
-
-
-def draw_diamond(img: Image.Image, cx: float, cy: float, rx: float, ry: float,
-                 core_rgb: tuple[int, int, int], edge_rgb: tuple[int, int, int], max_a: int = 255) -> None:
-    x0 = max(0, int(math.floor(cx - rx - 1)))
-    x1 = min(img.width - 1, int(math.ceil(cx + rx + 1)))
-    y0 = max(0, int(math.floor(cy - ry - 1)))
-    y1 = min(img.height - 1, int(math.ceil(cy + ry + 1)))
-    for y in range(y0, y1 + 1):
-        for x in range(x0, x1 + 1):
-            d = abs(x - cx) / max(rx, 0.01) + abs(y - cy) / max(ry, 0.01)
-            if d <= 1.0:
-                t = clamp(d)
-                rgb = lerp_rgb(core_rgb, edge_rgb, t)
-                alpha = int(round(max_a * clamp(1.0 - max(0.0, (d - 0.72) / 0.28))))
-                blend_pixel(img, x, y, (*rgb, alpha))
+def draw_pixel_art(rows: tuple[str, ...], palette: dict[str, tuple[int, int, int, int]]) -> Image.Image:
+    height = len(rows)
+    width = len(rows[0])
+    img = Image.new("RGBA", (width, height), TRANSPARENT)
+    px = img.load()
+    for y, row in enumerate(rows):
+        if len(row) != width:
+            raise ValueError(f"Row {y} width mismatch: {len(row)} != {width}")
+        for x, ch in enumerate(row):
+            px[x, y] = palette[ch]
+    return img
 
 
 def render_cast_bar(step: int) -> Image.Image:
-    """進捗 0..BAR_STEPS の詠唱バー（168x20）を描画する。"""
-    img = Image.new("RGBA", (BAR_W, BAR_H), (0, 0, 0, 0))
-    ratio = step / BAR_STEPS
+    """進捗 0..BAR_STEPS のドット絵詠唱バー（84x10）を描画する。"""
+    img = Image.new("RGBA", (BAR_W, BAR_H), TRANSPARENT)
+    px = img.load()
 
-    # バー本体領域（両端に装飾キャップ用余白を確保）
-    left_x = 12
-    right_x = BAR_W - 13
-    top_y = 5
-    bot_y = 14
-    mid_y = (top_y + bot_y) / 2.0
+    # 本体バー枠: x=4..79 (幅76px), y=2..7 (高さ6px)
+    # 内部バー領域: x=6..77 (幅72px = 24ステップ * 3px), y=3..6 (高さ4px)
+    left_x = 4
+    right_x = BAR_W - 5  # 79
+    top_y = 2
+    bot_y = 7
+    fill_x0 = 6
+    fill_x1 = 77
+    fill_y0 = 3
+    fill_y1 = 6
 
-    # 外側の柔らかなドロップシャドウ
-    for y in range(top_y - 2, bot_y + 3):
-        for x in range(left_x - 3, right_x + 4):
-            dx = max(left_x - x, 0, x - right_x)
-            dy = max(top_y - y, 0, y - bot_y)
-            dist = math.hypot(dx, dy)
-            if dist <= 3.0:
-                a = int(round(125 * (1.0 - dist / 3.2)))
-                blend_pixel(img, x, y, (8, 12, 24, a))
-
-    # 装飾フレーム背景（深い夜空色の半透明）
-    for y in range(top_y, bot_y + 1):
-        for x in range(left_x, right_x + 1):
-            t_y = (y - top_y) / max(1, bot_y - top_y)
-            bg = lerp_rgb((16, 22, 38), (10, 14, 26), t_y)
-            blend_pixel(img, x, y, (*bg, 225))
-
-    # 上下左右の枠線（アンティークゴールド＋内縁ハイライト）
-    gold_top = (228, 198, 132)
-    gold_bot = (146, 114, 64)
-    inner_trim = (44, 62, 92)
+    # 外周 1px 黒アウトライン（角を1px欠けさせてMinecraft HUD風の端正な輪郭に）
     for x in range(left_x, right_x + 1):
-        edge_t = abs((x - (left_x + right_x) / 2.0) / ((right_x - left_x) / 2.0))
-        top_c = lerp_rgb((252, 228, 168), gold_top, edge_t * 0.7)
-        bot_c = lerp_rgb((184, 148, 88), gold_bot, edge_t * 0.8)
-        blend_pixel(img, x, top_y, (*top_c, 245))
-        blend_pixel(img, x, bot_y, (*bot_c, 240))
-        blend_pixel(img, x, top_y + 1, (*inner_trim, 190))
-        blend_pixel(img, x, bot_y - 1, (22, 30, 48, 210))
+        px[x, top_y - 1] = OUTLINE
+        px[x, bot_y + 1] = OUTLINE
     for y in range(top_y, bot_y + 1):
-        t_y = (y - top_y) / max(1, bot_y - top_y)
-        side_c = lerp_rgb(gold_top, gold_bot, t_y)
-        blend_pixel(img, left_x, y, (*side_c, 240))
-        blend_pixel(img, right_x, y, (*side_c, 240))
+        px[left_x - 1, y] = OUTLINE
+        px[right_x + 1, y] = OUTLINE
 
-    # 内部バー塗りつぶし領域
-    fill_x0 = left_x + 2
-    fill_x1 = right_x - 2
-    fill_y0 = top_y + 2
-    fill_y1 = bot_y - 2
-    inner_w = fill_x1 - fill_x0 + 1
-    filled_px = int(round(inner_w * ratio))
+    # 上下ベベル枠（控えめなアンティーク金）
+    for x in range(left_x, right_x + 1):
+        px[x, top_y] = GOLD_HI if (left_x + 2 <= x <= right_x - 2) else GOLD_MID
+        px[x, bot_y] = GOLD_LO
 
-    # 25% / 50% / 75% の控えめな目盛り
-    for frac in (0.25, 0.50, 0.75):
-        tx = fill_x0 + int(round(inner_w * frac))
-        for y in range(fill_y0, fill_y1 + 1):
-            blend_pixel(img, tx, y, (72, 96, 132, 110))
+    # 左右端の金具キャップ（x=1..5, x=78..82 のドット絵エンドキャップ）
+    # 内側枠線
+    for y in range(top_y + 1, bot_y):
+        px[left_x, y] = GOLD_MID
+        px[left_x + 1, y] = FRAME_LO
+        px[right_x, y] = GOLD_MID
+        px[right_x - 1, y] = FRAME_LO
+
+    # 左端装飾キャップ（小さな3x4の金ドット＋黒縁）
+    cap_lit_l = step > 0
+    cap_lit_r = step == BAR_STEPS
+    for side, cx, lit in (("L", 2, cap_lit_l), ("R", BAR_W - 3, cap_lit_r)):
+        px[cx, 2] = OUTLINE
+        px[cx, 7] = OUTLINE
+        px[cx - 1 if side == "L" else cx + 1, 3] = OUTLINE
+        px[cx - 1 if side == "L" else cx + 1, 4] = OUTLINE
+        px[cx - 1 if side == "L" else cx + 1, 5] = OUTLINE
+        px[cx - 1 if side == "L" else cx + 1, 6] = OUTLINE
+        # 外側の先端 1px
+        tip_x = cx - 2 if side == "L" else cx + 2
+        px[tip_x, 4] = OUTLINE
+        px[tip_x, 5] = OUTLINE
+
+        core_hi = FULL_HI if (step == BAR_STEPS) else (CYAN_HI if lit else GOLD_HI)
+        core_mid = FULL_MID if (step == BAR_STEPS) else (CYAN_MID if lit else GOLD_MID)
+        core_lo = FULL_LO if (step == BAR_STEPS) else (CYAN_LO if lit else GOLD_LO)
+
+        px[cx, 3] = core_hi
+        px[cx, 4] = FULL_HI if (step == BAR_STEPS) else (CYAN_WHITE if lit else GOLD_HI)
+        px[cx, 5] = core_mid
+        px[cx, 6] = core_lo
+        inner_cap_x = cx + 1 if side == "L" else cx - 1
+        px[inner_cap_x, 3] = GOLD_HI
+        px[inner_cap_x, 4] = GOLD_MID
+        px[inner_cap_x, 5] = GOLD_MID
+        px[inner_cap_x, 6] = GOLD_LO
+
+    # 内部スロット背景（インセット表現）
+    for x in range(fill_x0, fill_x1 + 1):
+        px[x, fill_y0] = EMPTY_TOP
+        px[x, fill_y0 + 1] = EMPTY_MID
+        px[x, fill_y0 + 2] = EMPTY_MID
+        px[x, fill_y1] = EMPTY_BOT
+
+    # 塗りつぶし（1ステップ = 3px、合計 72px）
+    filled_px = step * 3
+    is_full = step == BAR_STEPS
+    hi_col = FULL_HI if is_full else FILL_HI
+    mid_col = FULL_MID if is_full else FILL_MID
+    lo_col = FULL_LO if is_full else FILL_LO
+    notch_filled_col = NOTCH_FULL if is_full else NOTCH_FILL
 
     if filled_px > 0:
-        tip_x = fill_x0 + filled_px - 1
-        for x in range(fill_x0, tip_x + 1):
-            u = (x - fill_x0) / max(1, inner_w - 1)
-            # 左（深いアストラルシアン）→中央（鮮やかなアクア）→終端（金白）
-            if u < 0.72:
-                base = lerp_rgb((36, 148, 232), (88, 238, 255), u / 0.72)
-            else:
-                base = lerp_rgb((88, 238, 255), (255, 238, 178), (u - 0.72) / 0.28)
-            for y in range(fill_y0, fill_y1 + 1):
-                v = (y - fill_y0) / max(1, fill_y1 - fill_y0)
-                # 上半分に光沢ハイライト、下端に深い陰影
-                if v < 0.35:
-                    col = lerp_rgb((235, 252, 255), base, v / 0.35 * 0.65)
-                elif v > 0.75:
-                    col = lerp_rgb(base, (18, 72, 136), (v - 0.75) / 0.25 * 0.6)
-                else:
-                    col = base
-                blend_pixel(img, x, y, (*col, 250))
+        end_x = fill_x0 + filled_px - 1
+        for x in range(fill_x0, end_x + 1):
+            px[x, fill_y0] = hi_col
+            px[x, fill_y0 + 1] = mid_col
+            px[x, fill_y0 + 2] = mid_col
+            px[x, fill_y1] = lo_col
+        # 進行中のみ先端1pxをパキッと明るく（ぼかしなし）
+        if not is_full:
+            px[end_x, fill_y0] = FILL_TIP
+            px[end_x, fill_y0 + 1] = FILL_HI
+            px[end_x, fill_y0 + 2] = FILL_HI
 
-        # 先端のグロー演出（詠唱進行の勢いを強調）
-        for dy in range(-4, 5):
-            for dx in range(-5, 4):
-                d = math.hypot(dx / 4.2, dy / 3.4)
-                if d <= 1.0:
-                    glow_a = int(round(190 * (1.0 - d) ** 1.6))
-                    glow_c = lerp_rgb((255, 252, 230), (110, 238, 255), d)
-                    blend_pixel(img, tip_x + dx, int(round(mid_y)) + dy, (*glow_c, glow_a))
-        for y in range(fill_y0, fill_y1 + 1):
-            blend_pixel(img, tip_x, y, (255, 252, 235, 255))
-
-    # 両端のダイヤ装飾キャップ
-    for cap_x, lit in ((left_x - 3, filled_px > 0), (right_x + 3, step == BAR_STEPS)):
-        core = (255, 246, 196) if lit else (220, 192, 128)
-        edge = (96, 224, 255) if lit else (128, 98, 52)
-        draw_diamond(img, cap_x, mid_y, 5.2, 5.2, (20, 26, 42), (10, 14, 24), 210)
-        draw_diamond(img, cap_x, mid_y, 4.0, 4.0, core, edge, 255)
-        blend_pixel(img, cap_x, int(round(mid_y)), (255, 255, 248, 255))
-
-    # 装飾エンドテール（両端に伸びる細い金線）
-    for offset in range(1, 7):
-        a = int(round(200 * (1.0 - offset / 7.0)))
-        blend_pixel(img, left_x - 7 - offset, int(round(mid_y)), (214, 184, 118, a))
-        blend_pixel(img, right_x + 7 + offset, int(round(mid_y)), (214, 184, 118, a))
+    # 4等分（25% / 50% / 75%）の 1px 目盛りノッチ（バニラ BossBar 風）
+    for notch_idx in (1, 2, 3):
+        nx = fill_x0 + notch_idx * 18 - 1
+        is_in_fill = (nx - fill_x0) < filled_px
+        ncol = notch_filled_col if is_in_fill else NOTCH_EMPTY
+        px[nx, fill_y0] = ncol
+        px[nx, fill_y1] = ncol
+        if not is_in_fill:
+            px[nx, fill_y0 + 1] = ncol
+            px[nx, fill_y0 + 2] = ncol
 
     return img
 
 
 def render_activation_banner() -> Image.Image:
-    """スキル発動時の装飾ライン＋中央アストラル紋章（168x20）を描画する。"""
-    img = Image.new("RGBA", (BAR_W, BAR_H), (0, 0, 0, 0))
-    cx = (BAR_W - 1) / 2.0
-    cy = 9.5
+    """スキル発動時のドット絵装飾ライン＋中央星紋章（84x10）を描画する。"""
+    img = Image.new("RGBA", (BAR_W, BAR_H), TRANSPARENT)
+    px = img.load()
+    cx = (BAR_W - 1) / 2.0  # 41.5
 
-    # 柔らかな水平オーラグロー
-    for y in range(2, BAR_H - 2):
-        for x in range(8, BAR_W - 8):
-            nx = abs(x - cx) / (BAR_W * 0.44)
-            ny = abs(y - cy) / 5.5
-            if nx < 1.0 and ny < 1.0:
-                falloff = ((1.0 - nx) ** 1.3) * ((1.0 - ny) ** 2.2)
-                rgb = lerp_rgb((255, 232, 150), (96, 224, 255), nx * 0.85)
-                blend_pixel(img, x, y, (*rgb, int(round(135 * falloff))))
-
-    # テーパーする二重の金線オーナメント
-    for x in range(12, BAR_W - 12):
-        nx = abs(x - cx) / (BAR_W * 0.43)
-        if nx >= 1.0:
+    # 左右に伸びる 1px 黒縁付きドット絵ゴールドライン
+    for x in range(14, BAR_W - 14):
+        dist = abs(x - cx)
+        if dist <= 3.5:
             continue
-        a = int(round(245 * (1.0 - nx ** 1.8)))
-        line_c = lerp_rgb((255, 246, 206), (222, 180, 96), nx)
-        blend_pixel(img, x, 9, (*line_c, a))
-        blend_pixel(img, x, 10, (*lerp_rgb((248, 220, 146), (168, 128, 62), nx), int(a * 0.85)))
-        if nx < 0.62:
-            sub_a = int(round(140 * (1.0 - nx / 0.62)))
-            blend_pixel(img, x, 7, (124, 236, 255, sub_a))
-            blend_pixel(img, x, 12, (124, 236, 255, sub_a))
+        px[x, 3] = OUTLINE
+        px[x, 6] = OUTLINE
+        if dist <= 18.5:
+            px[x, 4] = FULL_HI if dist <= 10.5 else GOLD_HI
+            px[x, 5] = GOLD_MID if dist <= 10.5 else GOLD_LO
+        else:
+            px[x, 4] = GOLD_MID
+            px[x, 5] = GOLD_LO
+    # ライン両端の黒縁閉じ
+    px[13, 4] = OUTLINE
+    px[13, 5] = OUTLINE
+    px[BAR_W - 14, 4] = OUTLINE
+    px[BAR_W - 14, 5] = OUTLINE
 
-    # 左右の小さな装飾菱形
-    for dx in (-26, 26):
-        draw_diamond(img, cx + dx, cy, 3.2, 3.2, (255, 246, 200), (112, 230, 255), 240)
+    # 左右の小さなドット菱形（中心 41.5 に対して完全対称: x=25, x=58）
+    for mx in (25, 58):
+        px[mx, 2] = OUTLINE
+        px[mx, 7] = OUTLINE
+        px[mx - 1, 3] = OUTLINE
+        px[mx + 1, 3] = OUTLINE
+        px[mx - 1, 6] = OUTLINE
+        px[mx + 1, 6] = OUTLINE
+        px[mx, 3] = CYAN_HI
+        px[mx - 1, 4] = CYAN_MID
+        px[mx, 4] = CYAN_WHITE
+        px[mx + 1, 4] = CYAN_MID
+        px[mx - 1, 5] = CYAN_LO
+        px[mx, 5] = CYAN_HI
+        px[mx + 1, 5] = CYAN_LO
+        px[mx, 6] = CYAN_LO
 
-    # 中央の輝星紋章
-    draw_diamond(img, cx, cy, 8.5, 7.5, (255, 252, 232), (96, 228, 255), 140)
-    draw_diamond(img, cx, cy, 5.5, 5.5, (255, 248, 214), (232, 186, 86), 255)
-    draw_diamond(img, cx, cy, 2.5, 2.5, (255, 255, 255), (255, 248, 210), 255)
+    # 中央のドット絵星紋章（10x10 内に綺麗に収める）
+    emblem = (
+        "....oo....",
+        "...oHMo...",
+        "..oHWWHo..",
+        ".oHWWWWMo.",
+        "oMWWCCWWMo",
+        "oMWWCCWWMo",
+        ".oLWWWWLo.",
+        "..oLHHLo..",
+        "...oLLo...",
+        "....oo....",
+    )
+    pal = {
+        ".": TRANSPARENT,
+        "o": OUTLINE,
+        "W": FULL_HI,
+        "H": GOLD_HI,
+        "M": GOLD_MID,
+        "L": GOLD_LO,
+        "C": CYAN_HI,
+    }
+    emblem_img = draw_pixel_art(emblem, pal)
+    ex0 = (BAR_W - emblem_img.width) // 2
+    for y in range(emblem_img.height):
+        for x in range(emblem_img.width):
+            col = emblem_img.getpixel((x, y))
+            if col[3] > 0:
+                px[ex0 + x, y] = col
+
     return img
 
 
 def render_cast_orb_icon() -> Image.Image:
-    """詠唱中サブタイトル左端の魔導紋章アイコン（18x18）。"""
-    img = Image.new("RGBA", (18, 18), (0, 0, 0, 0))
-    cx, cy = 8.5, 8.5
-    for y in range(18):
-        for x in range(18):
-            r = math.hypot(x - cx, y - cy)
-            if 5.2 <= r <= 7.8:
-                ring_t = abs(r - 6.5) / 1.3
-                a = int(round(235 * (1.0 - ring_t)))
-                col = lerp_rgb((250, 224, 148), (92, 224, 255), (x + y) / 34.0)
-                blend_pixel(img, x, y, (*col, a))
-            elif r < 5.2:
-                a = int(round(115 * (1.0 - r / 5.2)))
-                blend_pixel(img, x, y, (68, 210, 255, a))
-    draw_diamond(img, cx, cy, 4.6, 4.6, (255, 252, 232), (82, 230, 255), 255)
-    draw_diamond(img, cx, cy, 2.0, 2.0, (255, 255, 255), (255, 246, 198), 255)
-    return img
+    """詠唱中サブタイトル左端のドット絵クリスタル星アイコン（9x9）。"""
+    art = (
+        "...ooo...",
+        "..oHHMo..",
+        ".oHWWCHo.",
+        "oHWCCCHMo",
+        "oHWCWCMLo",
+        "oHMCCCMLo",
+        ".oLMMMLo.",
+        "..oLLLo..",
+        "...ooo...",
+    )
+    palette = {
+        ".": TRANSPARENT,
+        "o": OUTLINE,
+        "W": CYAN_WHITE,
+        "C": CYAN_HI,
+        "H": GOLD_HI,
+        "M": CYAN_MID,
+        "L": CYAN_LO,
+    }
+    return draw_pixel_art(art, palette)
 
 
 def render_wing_icon(mirror: bool) -> Image.Image:
-    """発動時サブタイトル両端の装飾ウィング（24x18）。"""
-    img = Image.new("RGBA", (24, 18), (0, 0, 0, 0))
-    cy = 8.5
-    # 右側（スキル名の左に置く）にダイヤ、左側へ伸びる光の尾
-    for x in range(2, 20):
-        t = (x - 2) / 17.0
-        a = int(round(235 * (t ** 0.9)))
-        col = lerp_rgb((94, 224, 255), (255, 234, 162), t)
-        blend_pixel(img, x, 8, (*col, a))
-        blend_pixel(img, x, 9, (*lerp_rgb((66, 188, 235), (218, 176, 86), t), int(a * 0.85)))
-        if t > 0.35:
-            spread = int(round((t - 0.35) * 4.5))
-            wing_a = int(round(170 * (t - 0.35) / 0.65))
-            blend_pixel(img, x, 8 - spread, (244, 214, 134, wing_a))
-            blend_pixel(img, x, 9 + spread, (244, 214, 134, wing_a))
-    draw_diamond(img, 19.0, cy, 3.8, 3.8, (255, 252, 236), (242, 198, 96), 255)
-    draw_diamond(img, 19.0, cy, 1.8, 1.8, (255, 255, 255), (255, 248, 216), 255)
+    """発動時サブタイトル両端のドット絵ウィング装飾（11x9）。"""
+    art = (
+        "...........",
+        "......ooo..",
+        "...oooHHMo.",
+        ".ooHHMMWMLo",
+        "oHHWWWWWMLo",
+        ".ooLLMMLLo.",
+        "...oooLLo..",
+        "......ooo..",
+        "...........",
+    )
+    palette = {
+        ".": TRANSPARENT,
+        "o": OUTLINE,
+        "W": FULL_HI,
+        "H": GOLD_HI,
+        "M": GOLD_MID,
+        "L": GOLD_LO,
+    }
+    img = draw_pixel_art(art, palette)
     return img.transpose(Image.FLIP_LEFT_RIGHT) if mirror else img
 
 
 def render_timer_icon() -> Image.Image:
-    """残り時間横の小さなアストラル砂時計・ダイヤアクセント（14x18）。"""
-    img = Image.new("RGBA", (14, 18), (0, 0, 0, 0))
-    draw_diamond(img, 6.5, 8.5, 4.4, 5.4, (255, 242, 176), (214, 162, 68), 245)
-    draw_diamond(img, 6.5, 8.5, 2.2, 2.8, (255, 255, 244), (255, 236, 160), 255)
-    return img
+    """残り時間横のドット絵砂時計アイコン（9x9）。"""
+    art = (
+        ".ooooooo.",
+        "oHHHHHHMo",
+        ".oGSSSSo.",
+        "..oGMSo..",
+        "...oSo...",
+        "..oGGSo..",
+        ".oGSSSMo.",
+        "oMMMMMMLo",
+        ".ooooooo.",
+    )
+    palette = {
+        ".": TRANSPARENT,
+        "o": OUTLINE,
+        "H": GOLD_HI,
+        "M": GOLD_MID,
+        "L": GOLD_LO,
+        "S": SAND_HI,
+        "G": GLASS_HI,
+    }
+    return draw_pixel_art(art, palette)
 
 
-def main() -> None:
-    TEXTURE_DIR.mkdir(parents=True, exist_ok=True)
-    FONT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    VERSION_PATH.parent.mkdir(parents=True, exist_ok=True)
-
+def build_outputs() -> dict[Path, Image.Image | str]:
+    outputs: dict[Path, Image.Image | str] = {}
     providers: list[dict] = [
         {
             "type": "space",
@@ -293,7 +349,7 @@ def main() -> None:
         ("icon_timer.png", 0xE603, render_timer_icon()),
     ]
     for filename, codepoint, image in icons:
-        image.save(TEXTURE_DIR / filename, optimize=True)
+        outputs[TEXTURE_DIR / filename] = image
         providers.append(
             {
                 "type": "bitmap",
@@ -307,7 +363,7 @@ def main() -> None:
     # 詠唱バー 25フレーム（タイトル領域に描画し、負の ascent でサブタイトル直下へ配置）
     for step in range(BAR_STEPS + 1):
         filename = f"bar_{step:02d}.png"
-        render_cast_bar(step).save(TEXTURE_DIR / filename, optimize=True)
+        outputs[TEXTURE_DIR / filename] = render_cast_bar(step)
         providers.append(
             {
                 "type": "bitmap",
@@ -320,7 +376,7 @@ def main() -> None:
 
     # スキル発動時の装飾ライン＋中央紋章（サブタイトル直下）
     banner_name = "activation_banner.png"
-    render_activation_banner().save(TEXTURE_DIR / banner_name, optimize=True)
+    outputs[TEXTURE_DIR / banner_name] = render_activation_banner()
     providers.append(
         {
             "type": "bitmap",
@@ -331,10 +387,97 @@ def main() -> None:
         }
     )
 
-    FONT_PATH.write_text(json.dumps({"providers": providers}, indent=2) + "\n", encoding="utf-8", newline="\n")
-    VERSION_PATH.write_text("1", encoding="utf-8", newline="\n")
-    print(f"Generated {len(icons) + BAR_STEPS + 2} textures and {FONT_PATH}")
+    outputs[FONT_PATH] = json.dumps({"providers": providers}, indent=2) + "\n"
+    outputs[VERSION_PATH] = "1"
+    return outputs
+
+
+def is_same(path: Path, expected: Image.Image | str) -> bool:
+    if not path.exists():
+        return False
+    if isinstance(expected, Image.Image):
+        with Image.open(path) as actual:
+            actual_rgba = actual.convert("RGBA")
+            if actual_rgba.size != expected.size:
+                return False
+            return actual_rgba.tobytes() == expected.tobytes()
+    return path.read_text(encoding="utf-8") == expected
+
+
+def render_preview(outputs: dict[Path, Image.Image | str]) -> Image.Image:
+    """暗い背景・明るい背景の両方に 4x ニアレストネイバー拡大で配置した確認用プレビューを生成する。"""
+    scale = 4
+    sample_steps = (0, 6, 12, 18, 24)
+    panel_w = BAR_W * scale + 32
+    panel_h = (len(sample_steps) + 2) * (BAR_H * scale + 12) + 24
+    canvas = Image.new("RGBA", (panel_w * 2, panel_h), (0, 0, 0, 255))
+
+    # 左: 夜空/ダンジョン暗背景、右: 昼間/空背景
+    for x in range(panel_w):
+        for y in range(panel_h):
+            canvas.putpixel((x, y), (26, 30, 40, 255))
+            canvas.putpixel((panel_w + x, y), (132, 168, 204, 255))
+
+    for ox in (16, panel_w + 16):
+        y = 14
+        # アイコン行
+        ix = ox
+        for icon_name in ("icon_cast_orb.png", "icon_timer.png", "icon_wing_left.png", "icon_wing_right.png"):
+            icon = outputs[TEXTURE_DIR / icon_name]
+            assert isinstance(icon, Image.Image)
+            zoomed = icon.resize((icon.width * scale, icon.height * scale), Image.Resampling.NEAREST)
+            canvas.alpha_composite(zoomed, (ix, y))
+            ix += zoomed.width + 16
+        y += BAR_H * scale + 12
+
+        # 詠唱バー 0/25/50/75/100%
+        for step in sample_steps:
+            bar = outputs[TEXTURE_DIR / f"bar_{step:02d}.png"]
+            assert isinstance(bar, Image.Image)
+            zoomed = bar.resize((bar.width * scale, bar.height * scale), Image.Resampling.NEAREST)
+            canvas.alpha_composite(zoomed, (ox, y))
+            y += BAR_H * scale + 12
+
+        # 発動バナー
+        banner = outputs[TEXTURE_DIR / "activation_banner.png"]
+        assert isinstance(banner, Image.Image)
+        zoomed = banner.resize((banner.width * scale, banner.height * scale), Image.Resampling.NEAREST)
+        canvas.alpha_composite(zoomed, (ox, y))
+
+    return canvas
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="生成結果と既存ファイルの一致を検証する")
+    parser.add_argument("--preview", type=Path, help="確認用の静的プレビューPNGを書き出す")
+    args = parser.parse_args()
+
+    outputs = build_outputs()
+    if args.check:
+        stale = [path for path, data in outputs.items() if not is_same(path, data)]
+        for path in stale:
+            print(f"stale: {path.relative_to(ROOT).as_posix()}", file=sys.stderr)
+        if stale:
+            return 1
+        print(f"skill cast HUD assets: {len(outputs)} files up to date")
+    else:
+        TEXTURE_DIR.mkdir(parents=True, exist_ok=True)
+        FONT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        VERSION_PATH.parent.mkdir(parents=True, exist_ok=True)
+        for path, data in outputs.items():
+            if isinstance(data, Image.Image):
+                data.save(path, optimize=True)
+            else:
+                path.write_text(data, encoding="utf-8", newline="\n")
+        print(f"Generated {len(outputs) - 2} textures and {FONT_PATH}")
+
+    if args.preview:
+        args.preview.parent.mkdir(parents=True, exist_ok=True)
+        render_preview(outputs).save(args.preview)
+        print(f"preview: {args.preview}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
