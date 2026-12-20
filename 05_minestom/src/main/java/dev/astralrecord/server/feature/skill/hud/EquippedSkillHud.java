@@ -249,9 +249,9 @@ public final class EquippedSkillHud {
             int preferred = Math.max(CHALLENGE_COLUMN_SPLIT, LEFT + challengeCellWidth(left) + CHALLENGE_LABEL_GAP);
             // 両方のラベルを守りながら、右列が収まる範囲で左列を広げる。
             int split = Math.clamp(preferred, minimum, maximum);
-            int leftEnd = appendChallengeCell(foreground, left, LEFT, split - CHALLENGE_LABEL_GAP,
+            int leftEnd = appendChallengeCell(foreground, left, LEFT, Math.min(RIGHT, split - CHALLENGE_LABEL_GAP),
                     textMarker, encoded, false);
-            int rightEnd = appendChallengeCell(foreground, right, split, RIGHT, textMarker, encoded, false);
+            int rightEnd = appendChallengeCell(foreground, right, Math.max(LEFT, split), RIGHT, textMarker, encoded, false);
             inkRight = Math.max(leftEnd, rightEnd);
         }
         if (inkRight > LEFT) appendBackground(background, rows, row, LEFT, inkRight);
@@ -265,6 +265,7 @@ public final class EquippedSkillHud {
 
     private static int appendChallengeCell(TextComponent.Builder foreground, ChallengeHud.Cell cell, int left, int right,
                                            int textMarker, int encoded, boolean alignValueRight) {
+        if (right <= left) return left;
         int tone = switch (cell.tone()) {
             case GRAY -> GRAY;
             case WHITE -> WHITE;
@@ -277,15 +278,18 @@ public final class EquippedSkillHud {
                     textMarker + tone, encoded, true);
         }
         int labelGap = alignValueRight ? CHALLENGE_LABEL_GAP : CHALLENGE_SPLIT_GAP;
-        int labelWidth = Math.min(HudGlyphs.pixelWidth(cell.label()), right - left);
+        int labelMax = Math.max(0, right - left);
+        int labelWidth = Math.min(HudGlyphs.pixelWidth(cell.label()), labelMax);
         int labelRight = HudGlyphs.appendPixelText(foreground, cell.label(), labelWidth, left,
                 textMarker + GRAY, encoded, true);
         int valueLeft = labelWidth == 0 ? left : Math.min(right, left + labelWidth + labelGap);
         if (alignValueRight) {
             value = fit(value, right - valueLeft);
-            valueLeft = right - HudGlyphs.pixelWidth(value);
+            valueLeft = Math.max(valueLeft, right - HudGlyphs.pixelWidth(value));
         }
-        return Math.max(labelRight, HudGlyphs.appendPixelText(foreground, value, right - valueLeft, valueLeft,
+        int valueMax = Math.max(0, right - valueLeft);
+        if (valueMax <= 0) return labelRight;
+        return Math.max(labelRight, HudGlyphs.appendPixelText(foreground, value, valueMax, valueLeft,
                 textMarker + tone, encoded, true));
     }
 

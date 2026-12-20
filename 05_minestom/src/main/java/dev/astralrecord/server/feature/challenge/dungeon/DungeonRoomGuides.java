@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.challenge.dungeon;
 
+import dev.astralrecord.server.feature.challenge.ChallengeRuns.GateGuide;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.RoomGuide;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.HashMap;
@@ -16,6 +17,7 @@ import net.minestom.server.instance.Instance;
 public final class DungeonRoomGuides {
     private record Visible(Entity entity, Component text) {}
     private final Map<UUID, Map<Integer, Visible>> runs = new HashMap<>();
+    private final Map<UUID, Map<Integer, Visible>> gateRuns = new HashMap<>();
 
     public void refresh(UUID run, Instance instance, List<RoomGuide> rooms, MessageCatalog messages, String language) {
         if (rooms.isEmpty()) return;
@@ -57,11 +59,74 @@ public final class DungeonRoomGuides {
         }
     }
 
+    public void refreshGates(UUID run, Instance instance, List<GateGuide> gates, MessageCatalog messages, String language) {
+        var displayed = gateRuns.computeIfAbsent(run, ignored -> new HashMap<>());
+        var activeIds = new java.util.HashSet<Integer>();
+        for (var gate : gates) activeIds.add(gate.connectionId());
+        var it = displayed.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            if (!activeIds.contains(entry.getKey())) {
+                try { entry.getValue().entity().remove(); } catch (RuntimeException failure) { report(failure); }
+                it.remove();
+            }
+        }
+        for (var gate : gates) {
+            try {
+                var text = renderGate(gate, messages, language);
+                var existing = displayed.get(gate.connectionId());
+                if (existing == null && instance.isChunkLoaded(gate.position())) {
+                    var entity = new Entity(EntityType.TEXT_DISPLAY);
+                    try {
+                        entity.setHasPhysics(false);
+                        entity.setNoGravity(true);
+                        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
+                            meta.setText(text);
+                            meta.setSeeThrough(false);
+                            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                            meta.setShadow(true);
+                            meta.setLineWidth(240);
+                            meta.setViewRange(24f);
+                            meta.setUseDefaultBackground(false);
+                            meta.setBackgroundColor(0);
+                        });
+                        var mount = entity.setInstance(instance, gate.position());
+                        if (mount == null || !mount.isDone()) throw new IllegalStateException("扉案内の配置が未完了です");
+                        mount.join();
+                        displayed.put(gate.connectionId(), new Visible(entity, text));
+                    } catch (RuntimeException failure) {
+                        entity.remove();
+                        throw failure;
+                    }
+                } else if (existing != null && !text.equals(existing.text())) {
+                    existing.entity().editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(text));
+                    displayed.put(gate.connectionId(), new Visible(existing.entity(), text));
+                }
+            } catch (RuntimeException failure) {
+                report(failure);
+            }
+        }
+    }
+
+    private static Component renderGate(GateGuide gate, MessageCatalog messages, String language) {
+        String key = gate.role() == DungeonLayout.RoomRole.TREASURE
+                ? (gate.hasKey() ? "dungeon_gate_unlock_treasure" : "dungeon_gate_locked_treasure")
+                : (gate.hasKey() ? "dungeon_gate_unlock_elite" : "dungeon_gate_locked_elite");
+        return messages.component(language, key);
+    }
+
     public void close(UUID run) {
         var displayed = runs.remove(run);
-        if (displayed == null) return;
-        for (var nameplate : displayed.values()) {
-            try { nameplate.entity().remove(); } catch (RuntimeException failure) { report(failure); }
+        if (displayed != null) {
+            for (var nameplate : displayed.values()) {
+                try { nameplate.entity().remove(); } catch (RuntimeException failure) { report(failure); }
+            }
+        }
+        var gates = gateRuns.remove(run);
+        if (gates != null) {
+            for (var nameplate : gates.values()) {
+                try { nameplate.entity().remove(); } catch (RuntimeException failure) { report(failure); }
+            }
         }
     }
 

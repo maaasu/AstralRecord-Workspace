@@ -22,6 +22,7 @@ import dev.astralrecord.server.feature.challenge.ChallengeRuns.Outcome;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
+import dev.astralrecord.server.feature.combat.CombatDisplay;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonBossBlessing;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonLayout;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonRooms;
@@ -1194,7 +1195,18 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     private void refreshDungeonGuides(Run run) {
         if (run.instance() == null) return;
-        roomGuides.refresh(run.id(), run.instance(), runs.roomGuides(run), api.messages(), sessions.language(run.leader()));
+        String language = sessions.language(run.leader());
+        roomGuides.refresh(run.id(), run.instance(), runs.roomGuides(run), api.messages(), language);
+        roomGuides.refreshGates(run.id(), run.instance(), runs.gateGuides(run), api.messages(), language);
+        invalidateDungeonHud(run);
+    }
+
+    private void invalidateDungeonHud(Run run) {
+        for (var member : run.members()) {
+            if (member.isOnline() && member.getInstance() == run.instance()) {
+                CombatDisplay.invalidateHud(member);
+            }
+        }
     }
 
     private void showChallengeCancelMarker(Run run) {
@@ -1443,6 +1455,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                         api.messages().sendSystem(member, sessions.language(member), key, Component.text(player.getUsername()));
                     }
                 }
+                refreshDungeonGuides(run);
             }
             case NO_KEY -> {
                 var edge = rooms.layout.connections().get(connection);
@@ -1541,6 +1554,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 api.messages().sendSystem(member, sessions.language(member), msgKey);
             }
         }
+        refreshDungeonGuides(run);
         // 鍵獲得アニメーション（浮上・回転しながらパーティクルを散らして消滅）
         Entity display = new Entity(EntityType.ITEM_DISPLAY);
         display.setNoGravity(true);
@@ -1600,6 +1614,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                         resolved[0] = true;
                     }
                     runs.addBossBlessing(run, blessing);
+                    invalidateDungeonHud(run);
                     for (var target : run.members()) {
                         var opened = activeBlessingMenus.remove(target.getUuid());
                         if (opened != null && target.getOpenInventory() instanceof ActionMenu cur

@@ -59,7 +59,7 @@ public final class CombatDisplay {
      * 40 tickを過ぎると薄れ始めるため、その前に送り直す。
      * 統合版はタイトルの表示時間やアクションリングの案内の影響を受けるため、従来どおり更新ごとに送る。
      */
-    private static final int HUD_RESEND_TICKS = 20;
+    private static final int HUD_RESEND_TICKS = 15;
     private static final int NUMBER_TICKS = 32;
     private static final int NUMBER_FIRST_FRAME_TICK = 2;
     private static final int TARGET_TICKS = 80;
@@ -158,7 +158,8 @@ public final class CombatDisplay {
         boolean fixedLocation = hudPack && resourceHud.features().locationHudVersion() != 0 && !session.reloading;
         boolean fallbackLocation = !fixedLocation && !session.reloading;
         boolean bedrockQuestReady = bedrockQuestPanel != null && bedrockQuestPanel.ready(player);
-        if (now < state.nextHudTick && pack == state.lastHudUsedPack && hudPack == state.lastFeatureHudPack && casting.equals(state.lastCasting)
+        if (now < state.nextHudTick && now - state.lastHudSentAt < HUD_RESEND_TICKS
+                && pack == state.lastHudUsedPack && hudPack == state.lastFeatureHudPack && casting.equals(state.lastCasting)
                 && dodgeWindowTicks == state.lastDodgeWindowTicks
                 && fallbackLocation == state.lastFallbackLocation && bedrockQuestReady == state.lastBedrockQuestReady
                 && questHud == state.lastQuestHud && showDps == state.lastShowDps
@@ -180,9 +181,11 @@ public final class CombatDisplay {
             state.sidebar.clear(player);
         }
 
+        if (state.scriptActionBar != null && now >= state.scriptActionBarUntil) state.scriptActionBar = null;
         if (state.target != null && now >= state.targetUntil) state.target = null;
         double averageDps = dps.averageDps(player.getUuid(), character.accountId());
         Component details = castingActive ? casting : targetDetails(state, now, pack, fixedProfile);
+        if (state.scriptActionBar != null) details = join(details, state.scriptActionBar);
         if (showDps) details = join(details, dpsText(averageDps, fixedProfile));
         if (dodgeWindowTicks > 0L) details = join(details, dodgeWindowText(dodgeWindowTicks));
         // 統合版ではクエスト追跡をサイドバーまたは専用パネルへ出し、アクションバーに混ぜない。
@@ -234,7 +237,8 @@ public final class CombatDisplay {
                 && !BedrockInventoryBridge.isBedrock(player);
         if (!session.reloading && previous != null && previous.challengeOnly
                 && previous.matches(player, session, character.accountId())
-                && fixed == previous.lastFeatureHudPack && now < previous.nextHudTick) return;
+                && fixed == previous.lastFeatureHudPack
+                && now < previous.nextHudTick && now - previous.lastHudSentAt < HUD_RESEND_TICKS) return;
 
         var challenge = session.reloading ? List.<ChallengeHud.Row>of() : challengeRows.apply(player);
         if (challenge.isEmpty()) {
@@ -246,7 +250,12 @@ public final class CombatDisplay {
         State current = state(player, session, character.accountId());
         if (fixed) {
             current.sidebar.clear(player);
-            player.sendActionBar(resourceHud.location().render(player, session, challenge));
+            Component hud = resourceHud.location().render(player, session, challenge);
+            if (!hud.equals(current.lastHud) || now - current.lastHudSentAt >= HUD_RESEND_TICKS) {
+                player.sendActionBar(hud);
+                current.lastHud = hud;
+                current.lastHudSentAt = now;
+            }
         } else {
             current.sidebar.show(player, LocationSidebar.withChallenge(Map.of(), challenge));
             if (!current.challengeOnly || current.lastFeatureHudPack) player.sendActionBar(Component.empty());
@@ -405,7 +414,24 @@ public final class CombatDisplay {
         state.sidebar.clear(player);
         if (bedrockQuestPanel != null) bedrockQuestPanel.clear(player, state.bedrockQuest);
         state.target = null;
+        state.scriptActionBar = null;
+        state.lastHud = null;
+        state.lastHudSentAt = 0;
         state.nextHudTick = 0;
+    }
+
+    /** スクリプトからのActionBar通知をHUDへ統合し、サイドバー等が上書き消去されるのを防ぐ。 */
+    public static void showScriptActionBar(Player player, Component message) {
+        if (player == null || !player.isOnline()) return;
+        State state = player.getTag(STATE);
+        if (state == null) {
+            player.sendActionBar(message);
+            return;
+        }
+        state.scriptActionBar = message;
+        state.scriptActionBarUntil = player.getAliveTicks() + 60L;
+        state.nextHudTick = 0;
+        state.lastHud = null;
     }
 
     /** 設定変更直後の次ティックでHUDを再描画させる。 */
@@ -617,6 +643,8 @@ public final class CombatDisplay {
         public final BedrockQuestPanel.State bedrockQuest = new BedrockQuestPanel.State();
         public Hit target;
         public long targetUntil;
+        public Component scriptActionBar;
+        public long scriptActionBarUntil;
         public long numberUntil;
         public long nextHudTick;
         public boolean challengeOnly;
