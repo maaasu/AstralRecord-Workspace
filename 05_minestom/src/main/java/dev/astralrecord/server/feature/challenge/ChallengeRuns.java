@@ -490,9 +490,21 @@ public final class ChallengeRuns implements AutoCloseable {
                 ? run.seconds : 0;
         long elapsed = run.victorySummary == null ? elapsedSeconds(run) : run.victorySummary.elapsedSeconds();
         int totalRooms = run.dungeon() ? run.arena.rooms().layout.rooms().size() : 0;
+        int treasureUnlocked = 0;
+        int eliteUnlocked = 0;
+        if (run.dungeon() && run.progress != null) {
+            for (var room : run.arena.rooms().layout.rooms()) {
+                if (room.role() == DungeonLayout.RoomRole.TREASURE && !run.progress.isKeyLocked(room.id())) {
+                    treasureUnlocked++;
+                } else if (room.role() == DungeonLayout.RoomRole.ELITE && !run.progress.isKeyLocked(room.id())) {
+                    eliteUnlocked++;
+                }
+            }
+        }
         return new ChallengeHud.Snapshot(run.definition, phase, phaseSeconds, elapsed,
                 run.deaths, run.stage(), totalRooms, members,
-                run.treasureKeys, run.treasureKeysMax, run.eliteKeys, run.eliteKeysMax, run.bossBlessings.size());
+                run.treasureKeys, run.treasureKeysMax, treasureUnlocked,
+                run.eliteKeys, run.eliteKeysMax, eliteUnlocked, run.bossBlessings.size());
     }
 
     private static long elapsedSeconds(Run run) {
@@ -1532,6 +1544,25 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     public record RoomGuide(int number, Pos position, DungeonLayout.RoomRole role, DungeonMapRoomState state) {}
+
+    public record GateGuide(int connectionId, Pos position, DungeonLayout.RoomRole role, boolean hasKey) {}
+
+    public synchronized List<GateGuide> gateGuides(Run run) {
+        if (runs.get(run.id()) != run || !run.dungeon() || run.progress == null
+                || run.state() != State.RUNNING) return List.of();
+        var rooms = run.arena.rooms();
+        var guides = new ArrayList<GateGuide>();
+        for (var edge : rooms.layout.connections()) {
+            int toRoom = edge.toRoomId();
+            if (!run.progress.isKeyLocked(toRoom)) continue;
+            if (run.progress.state(toRoom) == DungeonMapRoomState.LOCKED) continue;
+            var role = rooms.layout.rooms().get(toRoom).role();
+            if (role != DungeonLayout.RoomRole.TREASURE && role != DungeonLayout.RoomRole.ELITE) continue;
+            boolean hasKey = role == DungeonLayout.RoomRole.TREASURE ? run.treasureKeys > 0 : run.eliteKeys > 0;
+            guides.add(new GateGuide(edge.id(), rooms.gateDisplayPosition(edge.id()), role, hasKey));
+        }
+        return List.copyOf(guides);
+    }
 
     /** 地図と同じ状態から、読み込み済み部屋に出す案内の座標を返す。 */
     public synchronized List<RoomGuide> roomGuides(Run run) {

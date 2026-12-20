@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.skill.input;
 
+import dev.astralrecord.server.feature.combat.CombatDisplay;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.world.NpcAttackTargeting;
@@ -598,9 +599,11 @@ public final class ActionRing {
             if (restore) {
                 player.sendPacket(new HeldItemChangePacket(player.getHeldSlot()));
                 player.sendActionBar(Component.empty());
+                CombatDisplay.invalidateHud(player);
             }
         } else if (removed instanceof JavaSession java && restore) {
             java.hud.clear(player);
+            CombatDisplay.invalidateHud(player);
         }
     }
 

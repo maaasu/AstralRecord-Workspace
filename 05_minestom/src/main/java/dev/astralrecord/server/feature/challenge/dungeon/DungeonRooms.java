@@ -559,9 +559,8 @@ public final class DungeonRooms {
             var b = room.bounds();
             int cx = b.centerX(), cz = b.centerZ();
             if (room.role() == DungeonLayout.RoomRole.TREASURE) {
-                instance.setBlock(cx, y, cz, Block.CHEST.withProperty("facing", "south"));
-                if (room.interior(cx - 2, cz)) instance.setBlock(cx - 2, y, cz, Block.GOLD_BLOCK);
-                if (room.interior(cx + 2, cz)) instance.setBlock(cx + 2, y, cz, Block.GOLD_BLOCK);
+                String facing = chestFacingTowardEntrance(room.id(), cx, cz);
+                instance.setBlock(cx, y, cz, Block.CHEST.withProperty("facing", facing));
             } else if (room.role() == DungeonLayout.RoomRole.REST) {
                 instance.setBlock(cx, y, cz, Block.RED_BED.withProperty("part", "foot").withProperty("facing", "north"));
                 instance.setBlock(cx, y, cz - 1, Block.RED_BED.withProperty("part", "head").withProperty("facing", "north"));
@@ -570,6 +569,17 @@ public final class DungeonRooms {
                 if (room.interior(cx - 1, cz)) instance.setBlock(cx - 1, y, cz, Block.BOOKSHELF);
             }
         }
+    }
+
+    private String chestFacingTowardEntrance(int roomId, int cx, int cz) {
+        Pos landing = entranceLandings.get(roomId);
+        if (landing == null) return "south";
+        double dx = landing.x() - (cx + 0.5);
+        double dz = landing.z() - (cz + 0.5);
+        if (Math.abs(dx) >= Math.abs(dz)) {
+            return dx >= 0 ? "east" : "west";
+        }
+        return dz >= 0 ? "south" : "north";
     }
 
     public void gate(InstanceContainer instance, int connection, boolean open) {
@@ -608,10 +618,16 @@ public final class DungeonRooms {
 
     private Block closedGateMaterial(DungeonLayout.RoomRole toRole, boolean centerColumn) {
         return switch (toRole) {
-            case TREASURE -> centerColumn ? Block.GOLD_BLOCK : Block.IRON_BARS;
+            case TREASURE -> themeBlock("gateMaterial", Block.IRON_BARS);
             case ELITE -> centerColumn ? Block.RED_NETHER_BRICKS : Block.NETHER_BRICK_FENCE;
             default -> themeBlock("gateMaterial", Block.IRON_BARS);
         };
+    }
+
+    public Pos gateDisplayPosition(int connection) {
+        var plane = gatePlane(connection);
+        double y = layout.baseY() + Math.min(2.6, generation.corridorHeight() - 0.3);
+        return new Pos(plane.center().x() + 0.5, y, plane.center().z() + 0.5);
     }
 
     /** 施錠ゲートの開錠アニメーション（下段から順に開き、パーティクルと効果音を再生する）。 */

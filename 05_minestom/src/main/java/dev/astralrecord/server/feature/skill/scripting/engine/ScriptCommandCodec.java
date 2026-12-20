@@ -8,6 +8,7 @@ import dev.astralrecord.server.feature.skill.effect.ScriptEntityTags;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
+import dev.astralrecord.server.feature.combat.CombatDisplay;
 import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.concurrent.ThreadLocalRandom;
@@ -373,7 +374,7 @@ public final class ScriptCommandCodec {
         if (message.isBlank()) return;
         Component bar = Component.text(message, NamedTextColor.YELLOW);
         for (Player player : recipients) {
-            if (player.isOnline()) player.sendActionBar(bar);
+            if (player.isOnline()) CombatDisplay.showScriptActionBar(player, bar);
         }
     }
 

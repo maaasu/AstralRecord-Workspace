@@ -1970,5 +1970,15 @@
   "challenge_dungeon_key_dropped_elite": "&c✦ Obtained an &eElite Room Key&a!",
   "challenge_dungeon_blessing_title": "Choose Boss Blessing",
   "challenge_dungeon_blessing_click": "&eClick to apply this blessing to the Boss",
-  "challenge_dungeon_blessing_chosen": "&e{0} &7chose boss blessing &6[{1}] &7(&e{2}&7)!"
+  "challenge_dungeon_blessing_chosen": "&e{0} &7chose boss blessing &6[{1}] &7(&e{2}&7)!",
+  "challenge_hud_treasure_room": "Treasure",
+  "challenge_hud_elite_room": "Elite",
+  "challenge_hud_unlocked": "Open",
+  "challenge_hud_key_held": "Key Held",
+  "challenge_hud_key_missing": "No Key",
+  "challenge_hud_key_count": "{count} Key",
+  "dungeon_gate_unlock_treasure": "&6★ Treasure Gate\n&eRight-click to unlock",
+  "dungeon_gate_locked_treasure": "&7☆ Treasure Gate\n&cRequires Treasure Key",
+  "dungeon_gate_unlock_elite": "&c● Elite Gate\n&eRight-click to unlock",
+  "dungeon_gate_locked_elite": "&7○ Elite Gate\n&cRequires Elite Key"
 }

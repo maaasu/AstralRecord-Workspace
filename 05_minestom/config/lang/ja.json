@@ -1976,5 +1976,15 @@
   "challenge_dungeon_key_dropped_elite": "&c✦ &eエリート部屋の鍵 &aを獲得しました！",
   "challenge_dungeon_blessing_title": "ボス強化の祝福を選択",
   "challenge_dungeon_blessing_click": "&eクリックしてこの祝福をボスに付与",
-  "challenge_dungeon_blessing_chosen": "&e{0} &7がボス祝福 &6【{1}】 &7(&e{2}&7) を選択しました！"
+  "challenge_dungeon_blessing_chosen": "&e{0} &7がボス祝福 &6【{1}】 &7(&e{2}&7) を選択しました！",
+  "challenge_hud_treasure_room": "宝物",
+  "challenge_hud_elite_room": "精鋭",
+  "challenge_hud_unlocked": "開放済",
+  "challenge_hud_key_held": "鍵所持",
+  "challenge_hud_key_missing": "鍵なし",
+  "challenge_hud_key_count": "鍵{count}",
+  "dungeon_gate_unlock_treasure": "&6★ 宝物部屋の扉\n&e右クリックで開錠",
+  "dungeon_gate_locked_treasure": "&7☆ 宝物部屋の扉\n&c宝物鍵が必要です",
+  "dungeon_gate_unlock_elite": "&c● エリート部屋の扉\n&e右クリックで開錠",
+  "dungeon_gate_locked_elite": "&7○ エリート部屋の扉\n&c精鋭鍵が必要です"
 }

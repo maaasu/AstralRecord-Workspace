@@ -25,11 +25,19 @@ public final class ChallengeHud {
 
     public record Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
                            int deaths, int clearedRooms, int totalRooms, List<Participant> participants,
-                           int treasureKeys, int treasureKeysMax, int eliteKeys, int eliteKeysMax, int blessingCount) {
+                           int treasureKeys, int treasureKeysMax, int treasureUnlocked,
+                           int eliteKeys, int eliteKeysMax, int eliteUnlocked, int blessingCount) {
         public Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
                         int deaths, int clearedRooms, int totalRooms, List<Participant> participants) {
             this(definition, phase, phaseSeconds, elapsedSeconds, deaths, clearedRooms, totalRooms, participants,
-                    0, 0, 0, 0, 0);
+                    0, 0, 0, 0, 0, 0, 0);
+        }
+
+        public Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
+                        int deaths, int clearedRooms, int totalRooms, List<Participant> participants,
+                        int treasureKeys, int treasureKeysMax, int eliteKeys, int eliteKeysMax, int blessingCount) {
+            this(definition, phase, phaseSeconds, elapsedSeconds, deaths, clearedRooms, totalRooms, participants,
+                    treasureKeys, treasureKeysMax, 0, eliteKeys, eliteKeysMax, 0, blessingCount);
         }
 
         public Snapshot {
@@ -81,17 +89,21 @@ public final class ChallengeHud {
             }
             if (time != null) rows.add(new Row(time));
             if (view.treasureKeysMax() > 0 || view.eliteKeysMax() > 0) {
-                var treasureCell = new Cell("🗝 " + messages.text(language, "challenge_hud_treasure_key"),
-                        view.treasureKeys() + "/" + view.treasureKeysMax(), Tone.GOLD);
-                var eliteCell = new Cell("⚔ " + messages.text(language, "challenge_hud_elite_key"),
-                        view.eliteKeys() + "/" + view.eliteKeysMax(), Tone.RED);
-                rows.add(new Row(treasureCell, eliteCell));
+                Cell treasureCell = treasureStatusCell(view, messages, language);
+                Cell eliteCell = eliteStatusCell(view, messages, language);
+                if (treasureCell != null && eliteCell != null) {
+                    rows.add(new Row(treasureCell, eliteCell));
+                } else if (treasureCell != null) {
+                    rows.add(new Row(treasureCell));
+                } else if (eliteCell != null) {
+                    rows.add(new Row(eliteCell));
+                }
             }
             if (view.phase() == Phase.RUNNING) {
                 if (view.blessingCount() > 0) {
                     rows.add(new Row(
                             new Cell(messages.text(language, "P_5672"), null, Tone.GRAY),
-                            new Cell("✦ " + messages.text(language, "challenge_hud_blessing"),
+                            new Cell("★ " + messages.text(language, "challenge_hud_blessing"),
                                     Integer.toString(view.blessingCount()), Tone.GOLD)));
                 } else {
                     rows.add(text(messages.text(language, "P_5672"), Tone.GRAY));
@@ -102,6 +114,37 @@ public final class ChallengeHud {
         }
         addParticipants(rows, view.participants(), messages, language);
         return List.copyOf(rows);
+    }
+
+    private static Cell treasureStatusCell(Snapshot view, MessageCatalog messages, String language) {
+        return keyRoomStatusCell(view.treasureKeys(), view.treasureKeysMax(), view.treasureUnlocked(),
+                "challenge_hud_treasure_room", "★", "☆", Tone.GOLD, messages, language);
+    }
+
+    private static Cell eliteStatusCell(Snapshot view, MessageCatalog messages, String language) {
+        return keyRoomStatusCell(view.eliteKeys(), view.eliteKeysMax(), view.eliteUnlocked(),
+                "challenge_hud_elite_room", "●", "○", Tone.RED, messages, language);
+    }
+
+    private static Cell keyRoomStatusCell(int keys, int max, int unlocked, String roomLabelKey,
+                                          String activeGlyph, String emptyGlyph, Tone activeTone,
+                                          MessageCatalog messages, String language) {
+        if (max <= 0) return null;
+        String label = messages.text(language, roomLabelKey);
+        if (unlocked >= max) {
+            return new Cell("★ " + label, messages.text(language, "challenge_hud_unlocked"), Tone.WHITE);
+        }
+        if (keys > 0) {
+            String value = max == 1
+                    ? messages.text(language, "challenge_hud_key_held")
+                    : messages.format(language, "challenge_hud_key_count", "count", keys)
+                            + " (" + unlocked + "/" + max + ")";
+            return new Cell(activeGlyph + " " + label, value, activeTone);
+        }
+        String value = max == 1
+                ? messages.text(language, "challenge_hud_key_missing")
+                : unlocked + "/" + max;
+        return new Cell(emptyGlyph + " " + label, value, Tone.GRAY);
     }
 
     private record Names(String text, Tone tone, int count) {}
