@@ -4,6 +4,7 @@ import dev.astralrecord.server.feature.mob.MobOverhead;
 import dev.astralrecord.server.feature.mob.scripting.AnimatedEntityModels;
 import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.server.feature.skill.input.HotbarProjection;
+import dev.astralrecord.server.feature.world.WorldChunkRecovery;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import java.util.ArrayList;
@@ -51,6 +52,13 @@ public final class HudPlayer extends Player {
 
     public HudPlayer(PlayerConnection connection, GameProfile profile) {
         super(connection, profile);
+    }
+
+    @Override
+    public void sendChunk(Chunk chunk) {
+        // キュー投入から記録までの間に、復旧処理が同じ送信を追加しないよう先に知らせる。
+        WorldChunkRecovery.noteSending(this, chunk);
+        super.sendChunk(chunk);
     }
 
     public static void register() {

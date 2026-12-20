@@ -43,6 +43,7 @@
 環境ごとに 1 プロセスの Minestom を起動し、Velocity・既存ロビー・Geyser・Floodgate・Modern Forwarding を入口として共用します。
 
 - **通常ワールド・拠点**: `Worlds` がマスターのワールド ID ごとに 1 つの `InstanceContainer` を管理し、`WorldTransfer` でチャンクを先読みして移動します。
+  - `WorldChunkUnloader` は各プレイヤーの `effectiveViewDistance()` の外周まで保護します。Minestom は移動時に視野の差分だけを読み込むため、外周を解放すると近づいても再要求されないことがあります。`WorldChunkRecovery` は近くの欠落を非同期で補い、`HudPlayer` の通常配信と照合して再送します。
 - **ダンジョン・ボス挑戦**: `ChallengeRuns` が挑戦ごとに独立した `Instance` とライフサイクルを管理します（可変地形・扉・敵状態の隔離のため `SharedInstance` は使いません）。同時実行上限は環境変数 `ASTRAL_BOSS_RUN_LIMIT`・`ASTRAL_DUNGEON_RUN_LIMIT` で制御できます（未指定時は上限なし、`0` は新規受付停止）。
 - **スクリプト実行境界**: TypeScript スキル定義（[scripts/](../scripts/README.md)）は開発時にビルド・検証した JS バンドルとマニフェスト（`current.json`）を `infrastructure/scripting/` の GraalJS 基盤で読み込みます。権限・対象・世代・座標・スレッド安全性・保存確定は Java 側が所有し、本番ノードに Node.js は不要です。
 
