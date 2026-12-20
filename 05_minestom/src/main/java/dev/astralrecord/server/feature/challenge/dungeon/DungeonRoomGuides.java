@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.challenge.dungeon;
 
+import dev.astralrecord.server.feature.challenge.ChallengeRuns.AltarGuide;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.GateGuide;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.RoomGuide;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -18,6 +19,7 @@ public final class DungeonRoomGuides {
     private record Visible(Entity entity, Component text) {}
     private final Map<UUID, Map<Integer, Visible>> runs = new HashMap<>();
     private final Map<UUID, Map<Integer, Visible>> gateRuns = new HashMap<>();
+    private final Map<UUID, Map<Integer, Visible>> altarRuns = new HashMap<>();
 
     public void refresh(UUID run, Instance instance, List<RoomGuide> rooms, MessageCatalog messages, String language) {
         if (rooms.isEmpty()) return;
@@ -115,6 +117,58 @@ public final class DungeonRoomGuides {
         return messages.component(language, key);
     }
 
+    public void refreshAltars(UUID run, Instance instance, List<AltarGuide> altars, MessageCatalog messages, String language) {
+        var displayed = altarRuns.computeIfAbsent(run, ignored -> new HashMap<>());
+        var activeIds = new java.util.HashSet<Integer>();
+        for (var altar : altars) activeIds.add(altar.roomId());
+        var it = displayed.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            if (!activeIds.contains(entry.getKey())) {
+                try { entry.getValue().entity().remove(); } catch (RuntimeException failure) { report(failure); }
+                it.remove();
+            }
+        }
+        for (var altar : altars) {
+            try {
+                var text = altar.resolvedName() == null
+                        ? messages.component(language, "dungeon_altar_voting",
+                                Component.text(altar.votedCount()), Component.text(altar.totalVoters()))
+                        : messages.component(language, "dungeon_altar_resolved", Component.text(altar.resolvedName()));
+                var existing = displayed.get(altar.roomId());
+                if (existing == null && instance.isChunkLoaded(altar.position())) {
+                    var entity = new Entity(EntityType.TEXT_DISPLAY);
+                    try {
+                        entity.setHasPhysics(false);
+                        entity.setNoGravity(true);
+                        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
+                            meta.setText(text);
+                            meta.setSeeThrough(false);
+                            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                            meta.setShadow(true);
+                            meta.setLineWidth(240);
+                            meta.setViewRange(28f);
+                            meta.setUseDefaultBackground(false);
+                            meta.setBackgroundColor(0);
+                        });
+                        var mount = entity.setInstance(instance, altar.position());
+                        if (mount == null || !mount.isDone()) throw new IllegalStateException("祭壇案内の配置が未完了です");
+                        mount.join();
+                        displayed.put(altar.roomId(), new Visible(entity, text));
+                    } catch (RuntimeException failure) {
+                        entity.remove();
+                        throw failure;
+                    }
+                } else if (existing != null && !text.equals(existing.text())) {
+                    existing.entity().editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(text));
+                    displayed.put(altar.roomId(), new Visible(existing.entity(), text));
+                }
+            } catch (RuntimeException failure) {
+                report(failure);
+            }
+        }
+    }
+
     public void close(UUID run) {
         var displayed = runs.remove(run);
         if (displayed != null) {
@@ -125,6 +179,12 @@ public final class DungeonRoomGuides {
         var gates = gateRuns.remove(run);
         if (gates != null) {
             for (var nameplate : gates.values()) {
+                try { nameplate.entity().remove(); } catch (RuntimeException failure) { report(failure); }
+            }
+        }
+        var altars = altarRuns.remove(run);
+        if (altars != null) {
+            for (var nameplate : altars.values()) {
                 try { nameplate.entity().remove(); } catch (RuntimeException failure) { report(failure); }
             }
         }

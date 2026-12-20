@@ -12,6 +12,7 @@ public final class DungeonProgress {
     private final DungeonLayout layout;
     private final DungeonMapRoomState[] states;
     private final Set<Integer> keyLockedRooms = new HashSet<>();
+    private final Set<Integer> unblessedEliteRooms = new HashSet<>();
     private final boolean hasEliteRooms;
     private volatile int cleared;
 
@@ -26,6 +27,7 @@ public final class DungeonProgress {
                 keyLockedRooms.add(room.id());
             }
             if (room.role() == DungeonLayout.RoomRole.ELITE) {
+                unblessedEliteRooms.add(room.id());
                 elites = true;
             }
         }
@@ -60,12 +62,36 @@ public final class DungeonProgress {
         if (!hasEliteRooms) {
             return cleared >= states.length - 1;
         }
+        if (!unblessedEliteRooms.isEmpty()) {
+            return false;
+        }
         for (var room : layout.rooms()) {
             if (room.role() == DungeonLayout.RoomRole.ELITE && state(room.id()) != CLEARED) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** エリート部屋の祝福確定を記録し、これによりボス部屋が開放可能になればその接続を返す。 */
+    public List<DungeonLayout.Connection> completeEliteBlessing(int roomId) {
+        unblessedEliteRooms.remove(roomId);
+        if (!bossUnlockReady()) return List.of();
+        int bossId = layout.bossRoomId();
+        if (state(bossId) != LOCKED) return List.of();
+        var opened = layout.connections().stream()
+                .filter(edge -> edge.toRoomId() == bossId && state(edge.fromRoomId()) == CLEARED)
+                .toList();
+        for (var edge : opened) states[edge.toRoomId()] = AVAILABLE;
+        return opened;
+    }
+
+    public int pendingBlessingCount() {
+        int count = 0;
+        for (int roomId : unblessedEliteRooms) {
+            if (state(roomId) == CLEARED) count++;
+        }
+        return count;
     }
 
     public List<DungeonLayout.Connection> clear(int id) {
@@ -89,6 +115,7 @@ public final class DungeonProgress {
         DungeonMapRoomState bossState = state(bossId);
         if (bossState == ACTIVE || bossState == CLEARED) return List.of();
         keyLockedRooms.clear();
+        unblessedEliteRooms.clear();
         for (int id = 0; id < states.length; id++) {
             if (id != bossId) states[id] = CLEARED;
         }

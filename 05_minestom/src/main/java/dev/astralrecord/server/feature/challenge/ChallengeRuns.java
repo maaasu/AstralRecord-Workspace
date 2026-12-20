@@ -64,6 +64,36 @@ public final class ChallengeRuns implements AutoCloseable {
 
     public enum UnlockGateResult { UNLOCKED, NO_KEY, NOT_LOCKED, PARENT_LOCKED, BUSY, INVALID }
 
+    public record BlessingAltarView(
+            int roomId,
+            List<DungeonBossBlessing> choices,
+            Map<UUID, String> votes,
+            DungeonBossBlessing resolved,
+            int eligibleVoters
+    ) {
+        public int voteCount(String blessingId) {
+            int count = 0;
+            for (var v : votes.values()) if (blessingId.equals(v)) count++;
+            return count;
+        }
+    }
+
+    public record BlessingVoteOutcome(boolean accepted, DungeonBossBlessing resolved, boolean bossUnlocked) {}
+
+    public record AltarGuide(int roomId, Pos position, int votedCount, int totalVoters, String resolvedName) {}
+
+    private static final class EliteBlessingVote {
+        public final int roomId;
+        public final List<DungeonBossBlessing> choices;
+        public final Map<UUID, String> votes = new LinkedHashMap<>();
+        public DungeonBossBlessing resolved;
+
+        private EliteBlessingVote(int roomId, List<DungeonBossBlessing> choices) {
+            this.roomId = roomId;
+            this.choices = List.copyOf(choices);
+        }
+    }
+
     public interface Hooks {
         boolean isCurrent(Player player);
 
@@ -109,6 +139,10 @@ public final class ChallengeRuns implements AutoCloseable {
         default void keyDropped(Run run, Player killer, DungeonKeyKind kind, Pos position) {}
 
         default void eliteCleared(Run run, int roomId) {}
+
+        default void blessingResolved(Run run, int roomId, DungeonBossBlessing chosen, boolean bossUnlocked) {}
+
+        default void memberDeparted(Run run, Player player) {}
     }
 
     public record ResultMember(UUID id, String name) {}
@@ -202,6 +236,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private final Map<UUID, Integer> customRespawnRooms = new HashMap<>();
         private final Map<Integer, Set<UUID>> claimedTreasures = new HashMap<>();
         private final List<DungeonBossBlessing> bossBlessings = new ArrayList<>();
+        private final Map<Integer, EliteBlessingVote> blessingVotes = new HashMap<>();
         private final Set<Integer> unlockingConnections = new HashSet<>();
 
         private Run(
@@ -501,10 +536,11 @@ public final class ChallengeRuns implements AutoCloseable {
                 }
             }
         }
+        int pendingBlessings = run.dungeon() && run.progress != null ? run.progress.pendingBlessingCount() : 0;
         return new ChallengeHud.Snapshot(run.definition, phase, phaseSeconds, elapsed,
                 run.deaths, run.stage(), totalRooms, members,
                 run.treasureKeys, run.treasureKeysMax, treasureUnlocked,
-                run.eliteKeys, run.eliteKeysMax, eliteUnlocked, run.bossBlessings.size());
+                run.eliteKeys, run.eliteKeysMax, eliteUnlocked, run.bossBlessings.size(), pendingBlessings);
     }
 
     private static long elapsedSeconds(Run run) {
@@ -1141,6 +1177,13 @@ public final class ChallengeRuns implements AutoCloseable {
         dungeonMapChanged.accept(run);
         hooks.progressed(run, run.stage());
         if (rooms.layout.rooms().get(room).role() == DungeonLayout.RoomRole.ELITE) {
+            Set<String> exclude = new HashSet<>(chosenBlessingIds(run));
+            for (var existing : run.blessingVotes.values()) {
+                for (var choice : existing.choices) exclude.add(choice.id());
+            }
+            var choices = DungeonBossBlessing.pickChoices(java.util.concurrent.ThreadLocalRandom.current(), 3, exclude);
+            run.blessingVotes.put(room, new EliteBlessingVote(room, choices));
+            rooms.placeEliteAltar(run.instance(), room);
             try {
                 hooks.eliteCleared(run, room);
             } catch (RuntimeException failed) {
@@ -1495,12 +1538,6 @@ public final class ChallengeRuns implements AutoCloseable {
         return set != null && set.contains(player.getUuid());
     }
 
-    public synchronized boolean addBossBlessing(Run run, DungeonBossBlessing blessing) {
-        if (run == null || blessing == null || run.state != State.RUNNING) return false;
-        run.bossBlessings.add(blessing);
-        return true;
-    }
-
     public synchronized Set<String> chosenBlessingIds(Run run) {
         if (run == null) return Set.of();
         Set<String> ids = new HashSet<>();
@@ -1511,6 +1548,131 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized DungeonBossBlessing.Modifiers bossModifiers(Run run) {
         if (run == null || run.bossBlessings.isEmpty()) return DungeonBossBlessing.Modifiers.IDENTITY;
         return DungeonBossBlessing.Modifiers.combine(run.bossBlessings);
+    }
+
+    public synchronized boolean canForceConfirmBlessing(Run run, Player player) {
+        if (run == null || player == null || run.state != State.RUNNING) return false;
+        var voters = activeVoters(run);
+        if (voters.size() <= 1) return false;
+        boolean leaderPresent = voters.stream().anyMatch(m -> m.getUuid().equals(run.leader.getUuid()));
+        if (leaderPresent) return player.getUuid().equals(run.leader.getUuid());
+        return voters.getFirst().getUuid().equals(player.getUuid());
+    }
+
+    public synchronized BlessingAltarView blessingAltarView(Run run, int roomId) {
+        if (run == null || run.state != State.RUNNING) return null;
+        var vote = run.blessingVotes.get(roomId);
+        if (vote == null) return null;
+        var voters = activeVoters(run);
+        var filtered = activeVotes(voters, vote);
+        return new BlessingAltarView(roomId, vote.choices, filtered, vote.resolved, Math.max(1, voters.size()));
+    }
+
+    public synchronized BlessingVoteOutcome voteBlessing(Player player, int roomId, String blessingId) {
+        Run run = participants.get(player.getUuid());
+        if (run == null || run.state != State.RUNNING || !run.dungeon() || !run.containsMember(player)
+                || player.getInstance() != run.instance() || run.leaving.contains(player.getUuid())) {
+            return new BlessingVoteOutcome(false, null, false);
+        }
+        var vote = run.blessingVotes.get(roomId);
+        if (vote == null || vote.resolved != null) return new BlessingVoteOutcome(false, null, false);
+        boolean valid = vote.choices.stream().anyMatch(c -> c.id().equals(blessingId));
+        if (!valid) return new BlessingVoteOutcome(false, null, false);
+        if (blessingId.equals(vote.votes.get(player.getUuid()))) {
+            // 既に同一祝福へ投票済みの再クリックはスパム防止のため無視する
+            return new BlessingVoteOutcome(false, null, false);
+        }
+        vote.votes.put(player.getUuid(), blessingId);
+        var voters = activeVoters(run);
+        var filtered = activeVotes(voters, vote);
+        if (filtered.size() >= Math.max(1, voters.size())) {
+            return finalizeBlessingVote(run, vote, voters);
+        }
+        return new BlessingVoteOutcome(true, null, false);
+    }
+
+    public synchronized BlessingVoteOutcome forceFinalizeBlessing(Player player, int roomId) {
+        Run run = participants.get(player.getUuid());
+        if (run == null || run.state != State.RUNNING || !run.dungeon() || !run.containsMember(player)
+                || !canForceConfirmBlessing(run, player) || player.getInstance() != run.instance()) {
+            return new BlessingVoteOutcome(false, null, false);
+        }
+        var vote = run.blessingVotes.get(roomId);
+        var voters = activeVoters(run);
+        if (vote == null || vote.resolved != null || activeVotes(voters, vote).isEmpty()) {
+            return new BlessingVoteOutcome(false, null, false);
+        }
+        return finalizeBlessingVote(run, vote, voters);
+    }
+
+    private BlessingVoteOutcome finalizeBlessingVote(Run run, EliteBlessingVote vote, List<Player> voters) {
+        var filtered = activeVotes(voters, vote);
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (var c : vote.choices) counts.put(c.id(), 0);
+        for (var chosenId : filtered.values()) counts.merge(chosenId, 1, Integer::sum);
+        int maxVotes = counts.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        List<DungeonBossBlessing> leaders = vote.choices.stream()
+                .filter(c -> counts.getOrDefault(c.id(), 0) == maxVotes)
+                .toList();
+        DungeonBossBlessing selected;
+        UUID tieBreaker = voters.stream().anyMatch(m -> m.getUuid().equals(run.leader.getUuid()))
+                ? run.leader.getUuid() : (voters.isEmpty() ? null : voters.getFirst().getUuid());
+        String leaderChoice = tieBreaker == null ? null : filtered.get(tieBreaker);
+        if (leaders.size() == 1) {
+            selected = leaders.getFirst();
+        } else if (leaderChoice != null && leaders.stream().anyMatch(c -> c.id().equals(leaderChoice))) {
+            selected = leaders.stream().filter(c -> c.id().equals(leaderChoice)).findFirst().orElse(leaders.getFirst());
+        } else {
+            selected = leaders.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(leaders.size()));
+        }
+        vote.resolved = selected;
+        run.bossBlessings.add(selected);
+        var rooms = run.arena.rooms();
+        var opened = run.progress.completeEliteBlessing(vote.roomId);
+        boolean bossUnlocked = false;
+        for (var edge : opened) {
+            if (!run.progress.isKeyLocked(edge.toRoomId())) {
+                rooms.gate(run.instance(), edge.id(), true);
+                if (edge.toRoomId() == rooms.layout.bossRoomId()) bossUnlocked = true;
+            }
+        }
+        dungeonMapChanged.accept(run);
+        return new BlessingVoteOutcome(true, selected, bossUnlocked);
+    }
+
+    private List<Player> activeVoters(Run run) {
+        var list = new ArrayList<Player>();
+        for (var m : run.members.values()) {
+            if (m.isOnline() && m.getInstance() == run.instance() && !run.leaving.contains(m.getUuid())) {
+                list.add(m);
+            }
+        }
+        return list;
+    }
+
+    private static Map<UUID, String> activeVotes(List<Player> voters, EliteBlessingVote vote) {
+        var result = new LinkedHashMap<UUID, String>();
+        for (var m : voters) {
+            String choice = vote.votes.get(m.getUuid());
+            if (choice != null) result.put(m.getUuid(), choice);
+        }
+        return Map.copyOf(result);
+    }
+
+    public synchronized List<AltarGuide> altarGuides(Run run) {
+        if (runs.get(run.id()) != run || !run.dungeon() || run.state() != State.RUNNING) return List.of();
+        var rooms = run.arena.rooms();
+        var voters = activeVoters(run);
+        int totalVoters = Math.max(1, voters.size());
+        var list = new ArrayList<AltarGuide>();
+        for (var vote : run.blessingVotes.values()) {
+            Pos base = rooms.eliteAltarPosition(vote.roomId);
+            if (base == null) continue;
+            int voted = activeVotes(voters, vote).size();
+            list.add(new AltarGuide(vote.roomId, base.add(0, 1.5, 0), voted, totalVoters,
+                    vote.resolved == null ? null : vote.resolved.name()));
+        }
+        return List.copyOf(list);
     }
 
     private boolean sameAccount(Run run, Player player) {
@@ -1737,6 +1899,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 }
             }
             run.emergencyInvitations.values().removeIf(target -> target != bossRoomId);
+            run.blessingVotes.clear();
             var opened = run.progress.skipToBoss();
             for (var room : rooms.layout.rooms()) {
                 if (room.id() != rooms.layout.startRoomId() && room.id() != bossRoomId) {
@@ -2012,6 +2175,30 @@ public final class ChallengeRuns implements AutoCloseable {
                 || run.state == State.COUNTDOWN) {
             if (run.outcome == null) finish(run, Outcome.ABANDONED);
             else beginClose(run);
+            return;
+        }
+        // 離脱者の未確定票を除外し、残存メンバー全員が投票済みなら自動確定させる
+        if (run.state == State.RUNNING && run.dungeon() && !run.blessingVotes.isEmpty()) {
+            var voters = activeVoters(run);
+            for (var vote : List.copyOf(run.blessingVotes.values())) {
+                if (vote.resolved != null) continue;
+                vote.votes.remove(id);
+                if (!voters.isEmpty() && activeVotes(voters, vote).size() >= voters.size()) {
+                    var outcome = finalizeBlessingVote(run, vote, voters);
+                    if (outcome.resolved() != null) {
+                        try {
+                            hooks.blessingResolved(run, vote.roomId, outcome.resolved(), outcome.bossUnlocked());
+                        } catch (RuntimeException failed) {
+                            ServerExceptions.report("ChallengeRuns#blessingResolved:" + run.id(), failed);
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            hooks.memberDeparted(run, player);
+        } catch (RuntimeException failed) {
+            ServerExceptions.report("ChallengeRuns#memberDeparted:" + run.id(), failed);
         }
     }
 

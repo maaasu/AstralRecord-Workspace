@@ -1614,6 +1614,60 @@
       "role": "equipment_broken_generic",
       "base_item": "minecraft:barrier",
       "custom_model_data": 910269
+    },
+    {
+      "id": "gui_cartograph_room_treasure_chest",
+      "role": "cartograph_room_treasure",
+      "base_item": "minecraft:chest",
+      "custom_model_data": 910270
+    },
+    {
+      "id": "gui_cartograph_room_treasure_cleared_chest",
+      "role": "cartograph_room_treasure_cleared",
+      "base_item": "minecraft:chest",
+      "custom_model_data": 910271
+    },
+    {
+      "id": "gui_cartograph_room_rest_emerald",
+      "role": "cartograph_room_rest",
+      "base_item": "minecraft:emerald",
+      "custom_model_data": 910272
+    },
+    {
+      "id": "gui_cartograph_room_elite_iron_sword",
+      "role": "cartograph_room_elite",
+      "base_item": "minecraft:iron_sword",
+      "custom_model_data": 910273
+    },
+    {
+      "id": "gui_cartograph_room_elite_active_iron_sword",
+      "role": "cartograph_room_elite_active",
+      "base_item": "minecraft:iron_sword",
+      "custom_model_data": 910274
+    },
+    {
+      "id": "gui_cartograph_room_elite_cleared_iron_sword",
+      "role": "cartograph_room_elite_cleared",
+      "base_item": "minecraft:iron_sword",
+      "custom_model_data": 910275
+    },
+    {
+      "id": "gui_cartograph_room_boss_wither_skeleton_skull",
+      "role": "cartograph_room_boss",
+      "base_item": "minecraft:wither_skeleton_skull",
+      "custom_model_data": 910276
+    },
+    {
+      "id": "gui_cartograph_room_boss_active_wither_skeleton_skull",
+      "role": "cartograph_room_boss_active",
+      "base_item": "minecraft:wither_skeleton_skull",
+      "custom_model_data": 910277
+    },
+    {
+      "id": "gui_cartograph_room_boss_cleared_wither_skeleton_skull",
+      "role": "cartograph_room_boss_cleared",
+      "base_item": "minecraft:wither_skeleton_skull",
+      "custom_model_data": 910278
     }
   ]
 }

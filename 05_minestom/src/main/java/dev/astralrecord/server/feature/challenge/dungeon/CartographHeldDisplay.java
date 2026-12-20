@@ -77,20 +77,28 @@ public final class CartographHeldDisplay {
         player.sendPacket(new SetPlayerInventorySlotPacket(PlayerInventoryUtils.convertMinestomSlotToPlayerInventorySlot(slot), item));
     }
 
-    // 旧Paper 1.21.11のMapPaletteで、ラスタに使う10色を同じパレット番号に解決済み。
+    // Minecraft 1.21 の MapPalette で、ラスタに使うファンタジー古地図の全色をパレット番号へ解決。
     public static byte palette(int rgb) {
         return (byte) switch (rgb & 0xffffff) {
             case 0xd5c98c -> 9;
             case 0xaea473 -> 8;
             case 0x827b56 -> 11;
-            case 0x0b4246 -> 223;
-            case 0x7fa796 -> 246;
+            case 0x36281b -> 107;
+            case 0x667f33 -> 110;
             case 0xf7e9a3 -> 10;
             case 0x835d19 -> 160;
-            case 0xba8524 -> 162;
-            case 0x0f585e -> 220;
+            case 0xd87f33 -> 62;
+            case 0x58412c -> 105;
+            case 0x6d9930 -> 5;
+            case 0xfaee4d -> 122;
+            case 0xb0a836 -> 120;
+            case 0x00bb32 -> 117;
+            case 0x993333 -> 114;
+            case 0x6c2424 -> 112;
+            case 0x7f3fb2 -> 98;
+            case 0x5a2d7e -> 96;
             case 0xffffff -> 34;
-            default -> throw new IllegalArgumentException("Unsupported cartograph color");
+            default -> throw new IllegalArgumentException("Unsupported cartograph color: #" + Integer.toHexString(rgb & 0xffffff));
         };
     }
 }

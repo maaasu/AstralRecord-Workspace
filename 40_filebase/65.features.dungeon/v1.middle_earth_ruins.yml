@@ -152,12 +152,12 @@ encounter:
     min: 2
     max: 3
   eliteMobPool:
-    - mobId: mob:moss_tomb_moss_rusher
+    - mobId: mob:moss_tomb_elite_warden
       weight: 3
-    - mobId: mob:moss_tomb_ruin_guard
+    - mobId: mob:moss_tomb_elite_stalker
       weight: 2
   elitesPerRoom:
-    min: 2
-    max: 3
+    min: 1
+    max: 2
   firstCombatRoomMaxMobLevel: 5
   bossMobId: mob:morgras

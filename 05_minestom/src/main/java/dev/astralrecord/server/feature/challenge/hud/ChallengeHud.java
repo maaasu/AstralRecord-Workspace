@@ -26,18 +26,28 @@ public final class ChallengeHud {
     public record Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
                            int deaths, int clearedRooms, int totalRooms, List<Participant> participants,
                            int treasureKeys, int treasureKeysMax, int treasureUnlocked,
-                           int eliteKeys, int eliteKeysMax, int eliteUnlocked, int blessingCount) {
+                           int eliteKeys, int eliteKeysMax, int eliteUnlocked,
+                           int blessingCount, int pendingBlessings) {
         public Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
                         int deaths, int clearedRooms, int totalRooms, List<Participant> participants) {
             this(definition, phase, phaseSeconds, elapsedSeconds, deaths, clearedRooms, totalRooms, participants,
-                    0, 0, 0, 0, 0, 0, 0);
+                    0, 0, 0, 0, 0, 0, 0, 0);
         }
 
         public Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
                         int deaths, int clearedRooms, int totalRooms, List<Participant> participants,
                         int treasureKeys, int treasureKeysMax, int eliteKeys, int eliteKeysMax, int blessingCount) {
             this(definition, phase, phaseSeconds, elapsedSeconds, deaths, clearedRooms, totalRooms, participants,
-                    treasureKeys, treasureKeysMax, 0, eliteKeys, eliteKeysMax, 0, blessingCount);
+                    treasureKeys, treasureKeysMax, 0, eliteKeys, eliteKeysMax, 0, blessingCount, 0);
+        }
+
+        public Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
+                        int deaths, int clearedRooms, int totalRooms, List<Participant> participants,
+                        int treasureKeys, int treasureKeysMax, int treasureUnlocked,
+                        int eliteKeys, int eliteKeysMax, int eliteUnlocked, int blessingCount) {
+            this(definition, phase, phaseSeconds, elapsedSeconds, deaths, clearedRooms, totalRooms, participants,
+                    treasureKeys, treasureKeysMax, treasureUnlocked, eliteKeys, eliteKeysMax, eliteUnlocked,
+                    blessingCount, 0);
         }
 
         public Snapshot {
@@ -100,7 +110,15 @@ public final class ChallengeHud {
                 }
             }
             if (view.phase() == Phase.RUNNING) {
-                if (view.blessingCount() > 0) {
+                if (view.pendingBlessings() > 0) {
+                    rows.add(new Row(
+                            new Cell("★ " + messages.text(language, "challenge_hud_blessing_pending"),
+                                    Integer.toString(view.pendingBlessings()), Tone.RED),
+                            view.blessingCount() > 0
+                                    ? new Cell("★ " + messages.text(language, "challenge_hud_blessing"),
+                                            Integer.toString(view.blessingCount()), Tone.GOLD)
+                                    : null));
+                } else if (view.blessingCount() > 0) {
                     rows.add(new Row(
                             new Cell(messages.text(language, "P_5672"), null, Tone.GRAY),
                             new Cell("★ " + messages.text(language, "challenge_hud_blessing"),

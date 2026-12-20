@@ -85,7 +85,6 @@ import net.minestom.server.network.packet.server.play.BlockActionPacket;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.sound.SoundEvent;
-import net.minestom.server.tag.Tag;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.entity.EntityDeathEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
@@ -179,8 +178,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private volatile Consumer<Player> revivalRefill = ignored -> {};
     private volatile Consumer<Player> restRecover = ignored -> {};
     private final Map<UUID, ActionMenu> activeBlessingMenus = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> activeBlessingRooms = new ConcurrentHashMap<>();
     private final Map<UUID, Long> restCooldowns = new ConcurrentHashMap<>();
-    private static final Tag<UUID> BLESSING_RUN_TAG = Tag.Transient("astralrecord.dungeon_blessing_run");
     private final Map<UUID, FieldDeathMarker> deathMarkers = new ConcurrentHashMap<>();
     private final Object catalogLock = new Object();
     private volatile String appliedRevision;
@@ -343,6 +342,13 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         if (treasureRoom != null && event.getBlock().compare(Block.CHEST)) {
             if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
                 handleTreasureInteract(player, run, treasureRoom, position);
+            }
+            return true;
+        }
+        Integer altarRoom = rooms.eliteAltarRoomAt(position);
+        if (altarRoom != null && event.getBlock().compare(Block.ENCHANTING_TABLE)) {
+            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+                handleAltarInteract(player, run, altarRoom);
             }
             return true;
         }
@@ -1198,6 +1204,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         String language = sessions.language(run.leader());
         roomGuides.refresh(run.id(), run.instance(), runs.roomGuides(run), api.messages(), language);
         roomGuides.refreshGates(run.id(), run.instance(), runs.gateGuides(run), api.messages(), language);
+        roomGuides.refreshAltars(run.id(), run.instance(), runs.altarGuides(run), api.messages(), language);
         invalidateDungeonHud(run);
     }
 
@@ -1432,6 +1439,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             clearDeathMarker(member.getUuid());
             entryGlow.clear(member);
             restCooldowns.remove(member.getUuid());
+            activeBlessingRooms.remove(member.getUuid());
             var blessingMenu = activeBlessingMenus.remove(member.getUuid());
             if (blessingMenu != null && member.getOpenInventory() instanceof ActionMenu open
                     && BedrockInventoryBridge.logical(open) == blessingMenu) {
@@ -1589,52 +1597,142 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     @Override public void eliteCleared(Run run, int roomId) {
-        var choices = DungeonBossBlessing.pickChoices(
-                java.util.concurrent.ThreadLocalRandom.current(), 3, runs.chosenBlessingIds(run));
-        if (choices.isEmpty()) return;
-        boolean[] resolved = {false};
+        for (var member : run.members()) {
+            if (member.isOnline() && member.getInstance() == run.instance()) {
+                api.messages().sendSystem(member, sessions.language(member),
+                        "challenge_dungeon_altar_spawned", Component.text(roomId + 1));
+            }
+        }
+        refreshDungeonGuides(run);
+    }
+
+    private void handleAltarInteract(Player player, Run run, int roomId) {
+        var view = runs.blessingAltarView(run, roomId);
+        if (view == null) return;
+        String language = sessions.language(player);
+        if (view.resolved() != null) {
+            api.messages().sendSystem(player, language, "challenge_dungeon_altar_already_resolved",
+                    Component.text(view.resolved().name()), Component.text(view.resolved().description()));
+            GuiSound.DENY.play(player);
+            return;
+        }
+        openBlessingAltarMenu(player, run, roomId, view, GuiSound.OPEN);
+    }
+
+    private void openBlessingAltarMenu(Player player, Run run, int roomId,
+                                       ChallengeRuns.BlessingAltarView view, GuiSound sound) {
+        String language = sessions.language(player);
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
+                api.messages().component(language, "challenge_dungeon_blessing_title"));
+        fillChallengePanel(menu);
         int[] slots = {11, 13, 15};
+        String myVote = view.votes().get(player.getUuid());
+        for (int i = 0; i < view.choices().size() && i < slots.length; i++) {
+            var blessing = view.choices().get(i);
+            int votes = view.voteCount(blessing.id());
+            boolean mine = blessing.id().equals(myVote);
+            var lore = new ArrayList<Component>();
+            lore.add(Component.text(blessing.description(), NamedTextColor.YELLOW));
+            lore.add(api.messages().component(language, "challenge_dungeon_blessing_votes",
+                    Component.text(votes), Component.text(view.eligibleVoters())));
+            lore.add(api.messages().component(language, mine
+                    ? "challenge_dungeon_blessing_voted_mine" : "challenge_dungeon_blessing_vote_click"));
+            var icon = ItemStack.of(blessing.icon())
+                    .withCustomName(Component.text(blessing.name(), mine ? NamedTextColor.GREEN : NamedTextColor.GOLD))
+                    .withLore(lore);
+            menu.button(slots[i], icon, () -> handleBlessingVote(player, run, roomId, blessing));
+        }
+        if (runs.canForceConfirmBlessing(run, player) && !view.votes().isEmpty()) {
+            var confirm = ItemStack.of(Material.EMERALD_BLOCK)
+                    .withCustomName(api.messages().component(language, "challenge_dungeon_blessing_force_confirm"))
+                    .withLore(List.of(api.messages().component(language, "challenge_dungeon_blessing_force_confirm_lore")));
+            menu.button(22, confirm, () -> {
+                var outcome = runs.forceFinalizeBlessing(player, roomId);
+                if (outcome.accepted() && outcome.resolved() != null) {
+                    announceBlessingResolved(run, roomId, outcome.resolved(), outcome.bossUnlocked());
+                }
+            });
+        }
+        activeBlessingMenus.put(player.getUuid(), menu);
+        activeBlessingRooms.put(player.getUuid(), roomId);
+        if (BedrockInventoryBridge.open(player, menu) != null && sound != null) sound.play(player);
+    }
+
+    @Override public void blessingResolved(Run run, int roomId, DungeonBossBlessing chosen, boolean bossUnlocked) {
+        announceBlessingResolved(run, roomId, chosen, bossUnlocked);
+    }
+
+    @Override public void memberDeparted(Run run, Player player) {
+        UUID departedId = player.getUuid();
+        restCooldowns.remove(departedId);
+        activeBlessingRooms.remove(departedId);
+        activeBlessingMenus.remove(departedId);
+        // 残存メンバーが開いている祭壇投票GUIの分母・リーダー確定ボタンを最新化する
         for (var member : run.members()) {
             if (!member.isOnline() || member.getInstance() != run.instance()) continue;
-            String language = sessions.language(member);
-            var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
-                    api.messages().component(language, "challenge_dungeon_blessing_title"));
-            menu.setTag(BLESSING_RUN_TAG, run.id());
-            fillChallengePanel(menu);
-            for (int i = 0; i < choices.size() && i < slots.length; i++) {
-                var blessing = choices.get(i);
-                var icon = ItemStack.of(blessing.icon())
-                        .withCustomName(Component.text(blessing.name(), NamedTextColor.GOLD))
-                        .withLore(List.of(
-                                Component.text(blessing.description(), NamedTextColor.YELLOW),
-                                api.messages().component(language, "challenge_dungeon_blessing_click")));
-                menu.button(slots[i], icon, () -> {
-                    synchronized (resolved) {
-                        if (resolved[0]) return;
-                        resolved[0] = true;
-                    }
-                    runs.addBossBlessing(run, blessing);
-                    invalidateDungeonHud(run);
-                    for (var target : run.members()) {
-                        var opened = activeBlessingMenus.remove(target.getUuid());
-                        if (opened != null && target.getOpenInventory() instanceof ActionMenu cur
-                                && BedrockInventoryBridge.logical(cur) == opened) {
-                            target.closeInventory();
-                        }
-                        if (target.isOnline() && target.getInstance() == run.instance()) {
-                            GuiSound.SUCCESS.play(target);
-                            api.messages().sendSystem(target, sessions.language(target),
-                                    "challenge_dungeon_blessing_chosen",
-                                    Component.text(member.getUsername()),
-                                    Component.text(blessing.name()),
-                                    Component.text(blessing.description()));
-                        }
-                    }
-                });
+            Integer openRoom = activeBlessingRooms.get(member.getUuid());
+            var opened = activeBlessingMenus.get(member.getUuid());
+            if (openRoom != null && opened != null
+                    && member.getOpenInventory() instanceof ActionMenu cur
+                    && BedrockInventoryBridge.logical(cur) == opened) {
+                var view = runs.blessingAltarView(run, openRoom);
+                if (view != null && view.resolved() == null) {
+                    openBlessingAltarMenu(member, run, openRoom, view, null);
+                }
             }
-            activeBlessingMenus.put(member.getUuid(), menu);
-            if (BedrockInventoryBridge.open(member, menu) != null) GuiSound.OPEN.play(member);
         }
+        refreshDungeonGuides(run);
+    }
+
+    private void handleBlessingVote(Player voter, Run run, int roomId, DungeonBossBlessing blessing) {
+        var outcome = runs.voteBlessing(voter, roomId, blessing.id());
+        if (!outcome.accepted()) return;
+        if (outcome.resolved() != null) {
+            announceBlessingResolved(run, roomId, outcome.resolved(), outcome.bossUnlocked());
+            return;
+        }
+        GuiSound.SELECT.play(voter);
+        var updated = runs.blessingAltarView(run, roomId);
+        if (updated == null) return;
+        for (var member : run.members()) {
+            if (!member.isOnline() || member.getInstance() != run.instance()) continue;
+            api.messages().sendSystem(member, sessions.language(member), "challenge_dungeon_blessing_voted_notice",
+                    Component.text(voter.getUsername()), Component.text(blessing.name()),
+                    Component.text(updated.votes().size()), Component.text(updated.eligibleVoters()));
+            Integer openRoom = activeBlessingRooms.get(member.getUuid());
+            var opened = activeBlessingMenus.get(member.getUuid());
+            if (openRoom != null && openRoom == roomId && opened != null
+                    && member.getOpenInventory() instanceof ActionMenu cur
+                    && BedrockInventoryBridge.logical(cur) == opened) {
+                openBlessingAltarMenu(member, run, roomId, updated, null);
+            }
+        }
+        refreshDungeonGuides(run);
+    }
+
+    private void announceBlessingResolved(Run run, int roomId, DungeonBossBlessing chosen, boolean bossUnlocked) {
+        for (var target : run.members()) {
+            Integer openRoom = activeBlessingRooms.get(target.getUuid());
+            if (openRoom != null && openRoom == roomId) {
+                activeBlessingRooms.remove(target.getUuid());
+                var opened = activeBlessingMenus.remove(target.getUuid());
+                if (opened != null && target.getOpenInventory() instanceof ActionMenu cur
+                        && BedrockInventoryBridge.logical(cur) == opened) {
+                    target.closeInventory();
+                }
+            }
+            if (target.isOnline() && target.getInstance() == run.instance()) {
+                GuiSound.SUCCESS.play(target);
+                api.messages().sendSystem(target, sessions.language(target),
+                        "challenge_dungeon_blessing_resolved",
+                        Component.text(chosen.name()),
+                        Component.text(chosen.description()));
+                if (bossUnlocked) {
+                    api.messages().sendSystem(target, sessions.language(target), "challenge_dungeon_boss_unlocked");
+                }
+            }
+        }
+        refreshDungeonGuides(run);
     }
 
     @Override public List<ChallengeCommands.Active> activeChallenges() {
