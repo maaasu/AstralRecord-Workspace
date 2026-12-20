@@ -35,11 +35,22 @@ public interface IBuildTicketRepository
     IssueBuilderTokenResponse IssueToken(Guid userUuid);
     bool RevokeToken(Guid userUuid);
     Guid? ResolveTokenOwner(string token);
-    BuilderRuntimeSyncResponse SyncRuntime(string serverId, IReadOnlyCollection<Guid> onlineBuilderUuids);
+    BuilderRuntimeSyncResponse SyncRuntime(
+        string serverId,
+        IReadOnlyCollection<Guid> onlineBuilderUuids,
+        IReadOnlyCollection<BuilderRuntimeWorldReport>? loadedWorlds = null);
     BuilderOnlinePresenceResponse GetOnlinePresence(Guid userUuid);
     BuilderServerStatusResponse GetServerStatus();
     RequestBuildTicketTeleportResponse? RequestTeleport(string idOrShortId, Guid userUuid);
     RequestBuildTicketApplyResponse? RequestApply(string idOrShortId, int? revision, Guid? requestedByUuid, string sourceLabel);
     BuildTicketApplyStatusResponse? GetApplyRequest(Guid requestId);
     BuildTicketApplyStatusResponse? CompleteApplyRequest(Guid requestId, CompleteBuildTicketApplyRequest request);
+
+    (BuilderServerStatusResponse Server, IReadOnlyList<BuilderRuntimeWorldReport> Worlds) GetWorldSnapshots();
+    QueueBuilderWorldActionResponse QueueCreateTemporaryWorld(Guid? requestedByUuid, CreateTemporaryWorldRequest request);
+    QueueBuilderWorldActionResponse? QueueCloneTemporaryWorld(string sourceWorldId, Guid? requestedByUuid, CloneTemporaryWorldRequest request);
+    QueueBuilderWorldActionResponse? QueueDeleteTemporaryWorld(string worldId, Guid? requestedByUuid);
+    BuilderWorldActionStatusResponse? GetWorldAction(Guid requestId);
+    BuilderWorldActionStatusResponse? CompleteWorldAction(Guid requestId, CompleteBuilderWorldActionRequest request);
+    RequestBuilderWorldTeleportResponse? RequestWorldTeleport(string worldId, Guid userUuid);
 }

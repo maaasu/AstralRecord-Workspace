@@ -39,10 +39,39 @@ public final class BuildTicketApiClient {
     public record ApplyCommand(
             UUID requestId, UUID ticketId, String shortId, String worldId, Bounds bounds, int revision, String sourceLabel) {}
 
+    public record LoadedWorldReport(
+            String worldId,
+            String displayName,
+            String category,
+            boolean isTemporary,
+            String iconMaterial,
+            String description,
+            String generatorType,
+            String dimension,
+            Long seed,
+            String flatPreset,
+            String flatLayers,
+            String sourceWorldId,
+            boolean daylightCycle,
+            int fixedTime,
+            String weather,
+            double spawnX,
+            double spawnY,
+            double spawnZ,
+            String createdAtUtc) {}
+
+    public record WorldActionCommand(
+            UUID requestId, String actionType, String worldId, UUID requestedByUuid, String payloadJson) {}
+
+    public record WorldTeleportCommand(
+            UUID requestId, UUID userUuid, String worldId) {}
+
     public record RuntimeSyncResult(
             List<TeleportCommand> teleportCommands,
             List<String> openTicketShortIds,
-            List<ApplyCommand> applyCommands) {}
+            List<ApplyCommand> applyCommands,
+            List<WorldActionCommand> worldActionCommands,
+            List<WorldTeleportCommand> worldTeleportCommands) {}
 
     public record TicketSummary(
             UUID ticketId, String shortId, String title, String status, String worldId,
@@ -138,7 +167,8 @@ public final class BuildTicketApiClient {
         return true;
     }
 
-    public RuntimeSyncResult syncRuntime(String serverId, List<UUID> onlineBuilderUuids) throws IOException {
+    public RuntimeSyncResult syncRuntime(
+            String serverId, List<UUID> onlineBuilderUuids, List<LoadedWorldReport> loadedWorlds) throws IOException {
         JsonObject body = new JsonObject();
         body.addProperty("serverId", serverId == null || serverId.isBlank() ? "dev" : serverId);
         JsonArray uuids = new JsonArray();
@@ -148,6 +178,33 @@ public final class BuildTicketApiClient {
             }
         }
         body.add("onlineBuilderUuids", uuids);
+        if (loadedWorlds != null) {
+            JsonArray worldsArr = new JsonArray();
+            for (LoadedWorldReport w : loadedWorlds) {
+                JsonObject wo = new JsonObject();
+                wo.addProperty("worldId", w.worldId());
+                wo.addProperty("displayName", w.displayName());
+                wo.addProperty("category", w.category());
+                wo.addProperty("isTemporary", w.isTemporary());
+                if (w.iconMaterial() != null) wo.addProperty("iconMaterial", w.iconMaterial());
+                if (w.description() != null) wo.addProperty("description", w.description());
+                if (w.generatorType() != null) wo.addProperty("generatorType", w.generatorType());
+                if (w.dimension() != null) wo.addProperty("dimension", w.dimension());
+                if (w.seed() != null) wo.addProperty("seed", w.seed());
+                if (w.flatPreset() != null) wo.addProperty("flatPreset", w.flatPreset());
+                if (w.flatLayers() != null) wo.addProperty("flatLayers", w.flatLayers());
+                if (w.sourceWorldId() != null) wo.addProperty("sourceWorldId", w.sourceWorldId());
+                wo.addProperty("daylightCycle", w.daylightCycle());
+                wo.addProperty("fixedTime", w.fixedTime());
+                wo.addProperty("weather", w.weather() == null ? "CLEAR" : w.weather());
+                wo.addProperty("spawnX", w.spawnX());
+                wo.addProperty("spawnY", w.spawnY());
+                wo.addProperty("spawnZ", w.spawnZ());
+                if (w.createdAtUtc() != null) wo.addProperty("createdAtUtc", w.createdAtUtc());
+                worldsArr.add(wo);
+            }
+            body.add("loadedWorlds", worldsArr);
+        }
         HttpRequest request = baseBuilder("build-tickets/runtime/sync")
                 .timeout(Duration.ofSeconds(8))
                 .header("Content-Type", "application/json")
@@ -200,7 +257,53 @@ public final class BuildTicketApiClient {
                         optString(a, "sourceLabel")));
             }
         }
-        return new RuntimeSyncResult(List.copyOf(commands), List.copyOf(openIds), List.copyOf(applyCommands));
+        List<WorldActionCommand> worldActions = new ArrayList<>();
+        JsonElement actionsEl = obj.get("worldActionCommands");
+        if (actionsEl != null && actionsEl.isJsonArray()) {
+            for (JsonElement el : actionsEl.getAsJsonArray()) {
+                JsonObject wa = el.getAsJsonObject();
+                String reqBy = optString(wa, "requestedByUuid");
+                worldActions.add(new WorldActionCommand(
+                        UUID.fromString(wa.get("requestId").getAsString()),
+                        wa.get("actionType").getAsString(),
+                        wa.get("worldId").getAsString(),
+                        reqBy == null || reqBy.isBlank() ? null : UUID.fromString(reqBy),
+                        optString(wa, "payloadJson")));
+            }
+        }
+        List<WorldTeleportCommand> worldTeleports = new ArrayList<>();
+        JsonElement wtpEl = obj.get("worldTeleportCommands");
+        if (wtpEl != null && wtpEl.isJsonArray()) {
+            for (JsonElement el : wtpEl.getAsJsonArray()) {
+                JsonObject wt = el.getAsJsonObject();
+                worldTeleports.add(new WorldTeleportCommand(
+                        UUID.fromString(wt.get("requestId").getAsString()),
+                        UUID.fromString(wt.get("userUuid").getAsString()),
+                        wt.get("worldId").getAsString()));
+            }
+        }
+        return new RuntimeSyncResult(
+                List.copyOf(commands), List.copyOf(openIds), List.copyOf(applyCommands),
+                List.copyOf(worldActions), List.copyOf(worldTeleports));
+    }
+
+    public void reportWorldActionResult(UUID requestId, boolean succeeded, String resultWorldId, String errorMessage)
+            throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("succeeded", succeeded);
+        if (resultWorldId != null && !resultWorldId.isBlank()) {
+            body.addProperty("resultWorldId", resultWorldId);
+        }
+        if (errorMessage != null && !errorMessage.isBlank()) {
+            body.addProperty("errorMessage", errorMessage);
+        }
+        HttpRequest request = baseBuilder("builder-worlds/actions/" + encode(requestId.toString()) + "/complete")
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> response = sendString(request);
+        if (response.statusCode() != 200) throw apiError(response.statusCode(), response.body());
     }
 
     public void reportApplyResult(

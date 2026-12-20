@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.world;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.feature.world.buildticket.BuildDecorationEntities;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
@@ -68,7 +69,7 @@ public final class Worlds {
     private volatile BiPredicate<Player, String> travelGuard = (player, world) -> true;
     private volatile NpcLayout npcs = new NpcLayout(-1L, Map.of(), Map.of());
 
-    private record Area(InstanceContainer instance, Pos spawn) {}
+    private record Area(InstanceContainer instance, Pos spawn, Path folder) {}
 
     /** チャンク管理等で参照する通常ワールドとスポーン座標の組。 */
     public record ManagedWorld(InstanceContainer instance, Pos spawn) {}
@@ -89,7 +90,7 @@ public final class Worlds {
     private record WorldLayout(Map<String, Area> areas, Map<String, String> aliases,
                                Map<String, String> types, Map<String, String> paperNames,
                                Map<String, String> displayNames, Set<String> particleSpawns, Set<String> daylightWorlds,
-                               List<SpawnWorldNavigation.Destination> destinations) {
+                               List<SpawnWorldNavigation.Destination> destinations, Set<String> temporaryIds) {
         String resolve(String reference) {
             if (reference == null) return null;
             String normalized = normalize(reference).toLowerCase(Locale.ROOT);
@@ -275,6 +276,12 @@ public final class Worlds {
     }
 
     private WorldLayout worldLayout(Map<String, Area> loaded, JsonArray definitions) {
+        return worldLayout(loaded, definitions, Set.of(), Map.of(), Set.of());
+    }
+
+    private WorldLayout worldLayout(
+            Map<String, Area> loaded, JsonArray definitions,
+            Set<String> temporaryIds, Map<String, String> temporaryDisplayNames, Set<String> temporaryDaylightWorlds) {
         Map<String, String> loadedAliases = new HashMap<>();
         Map<String, String> loadedTypes = new HashMap<>();
         Map<String, String> loadedPaperNames = new HashMap<>();
@@ -307,9 +314,23 @@ public final class Worlds {
             if (name != null && name.isJsonPrimitive() && !name.getAsString().isBlank())
                 loadedDisplayNames.put(mounted, name.getAsString());
         }
+        Set<String> preservedTempIds = new LinkedHashSet<>();
+        for (String tempId : temporaryIds) {
+            if (!loaded.containsKey(tempId)) continue;
+            preservedTempIds.add(tempId);
+            loadedTypes.put(tempId, "TEMP");
+            String tempName = temporaryDisplayNames.get(tempId);
+            if (tempName != null && !tempName.isBlank()) {
+                loadedDisplayNames.put(tempId, tempName);
+            }
+            if (temporaryDaylightWorlds.contains(tempId)) {
+                daylightWorlds.add(tempId);
+            }
+        }
         return new WorldLayout(Map.copyOf(loaded), Map.copyOf(loadedAliases),
                 Map.copyOf(loadedTypes), Map.copyOf(loadedPaperNames), Map.copyOf(loadedDisplayNames),
-                Set.copyOf(particleSpawns), Set.copyOf(daylightWorlds), SpawnWorldNavigation.destinations(definitions));
+                Set.copyOf(particleSpawns), Set.copyOf(daylightWorlds), SpawnWorldNavigation.destinations(definitions),
+                Set.copyOf(preservedTempIds));
     }
 
     private static Area loadArea(Path folder, String id, Pos spawn) throws IOException {
@@ -324,7 +345,8 @@ public final class Worlds {
         InstanceContainer instance = manager.createInstanceContainer(loader);
         try {
             requireTerrain(instance.loadChunk(spawn).join(), spawn, id);
-            return new Area(instance, spawn);
+            BuildDecorationEntities.loadWorldDecorations(folder, instance);
+            return new Area(instance, spawn, folder);
         } catch (RuntimeException failure) {
             MinecraftServer.getInstanceManager().unregisterInstance(instance);
             throw failure;
@@ -359,9 +381,78 @@ public final class Worlds {
                 var updated = new HashMap<>(current.areas());
                 updated.put(id.toLowerCase(Locale.ROOT), prepared);
                 layout = new WorldLayout(Map.copyOf(updated), current.aliases(), current.types(), current.paperNames(),
-                        current.displayNames(), current.particleSpawns(), current.daylightWorlds(), current.destinations());
+                        current.displayNames(), current.particleSpawns(), current.daylightWorlds(), current.destinations(),
+                        current.temporaryIds());
             }
         }
+    }
+
+    public Path worldsRoot() {
+        return worldsRoot;
+    }
+
+    public Path folder(String reference) {
+        WorldLayout current = layout;
+        String mounted = current.resolve(reference);
+        Area found = mounted == null ? null : current.areas().get(mounted);
+        return found == null ? null : found.folder();
+    }
+
+    public boolean isTemporaryWorld(String reference) {
+        WorldLayout current = layout;
+        String mounted = current.resolve(reference);
+        return mounted != null && current.temporaryIds().contains(mounted);
+    }
+
+    public boolean isTemporaryWorld(Instance instance) {
+        String resolved = id(instance);
+        return resolved != null && layout.temporaryIds().contains(resolved);
+    }
+
+    /** Dev 環境のテンポラリワールドを動的登録する。 */
+    public synchronized void registerTemporaryWorld(
+            String id, Path folder, InstanceContainer instance, Pos spawn, String displayName, boolean daylightCycle) {
+        String key = id.toLowerCase(Locale.ROOT);
+        WorldLayout current = layout;
+        if (current.areas().containsKey(key)) {
+            throw new IllegalStateException("ワールド ID がすでに登録されています: " + key);
+        }
+        var areas = new HashMap<>(current.areas());
+        areas.put(key, new Area(instance, spawn, folder));
+        var types = new HashMap<>(current.types());
+        types.put(key, "TEMP");
+        var displayNames = new HashMap<>(current.displayNames());
+        displayNames.put(key, displayName == null || displayName.isBlank() ? key : displayName);
+        var daylight = new LinkedHashSet<>(current.daylightWorlds());
+        if (daylightCycle) daylight.add(key);
+        var tempIds = new LinkedHashSet<>(current.temporaryIds());
+        tempIds.add(key);
+        layout = new WorldLayout(Map.copyOf(areas), current.aliases(), Map.copyOf(types), current.paperNames(),
+                Map.copyOf(displayNames), current.particleSpawns(), Set.copyOf(daylight), current.destinations(),
+                Set.copyOf(tempIds));
+    }
+
+    /** Dev 環境のテンポラリワールドを登録解除し、解放対象の InstanceContainer を返す。 */
+    public synchronized InstanceContainer unregisterTemporaryWorld(String id) {
+        String key = id == null ? null : id.toLowerCase(Locale.ROOT);
+        WorldLayout current = layout;
+        if (key == null || !current.temporaryIds().contains(key)) return null;
+        Area removed = current.areas().get(key);
+        if (removed == null) return null;
+        var areas = new HashMap<>(current.areas());
+        areas.remove(key);
+        var types = new HashMap<>(current.types());
+        types.remove(key);
+        var displayNames = new HashMap<>(current.displayNames());
+        displayNames.remove(key);
+        var daylight = new LinkedHashSet<>(current.daylightWorlds());
+        daylight.remove(key);
+        var tempIds = new LinkedHashSet<>(current.temporaryIds());
+        tempIds.remove(key);
+        layout = new WorldLayout(Map.copyOf(areas), current.aliases(), Map.copyOf(types), current.paperNames(),
+                Map.copyOf(displayNames), current.particleSpawns(), Set.copyOf(daylight), current.destinations(),
+                Set.copyOf(tempIds));
+        return removed.instance();
     }
 
     public boolean isBaseOrHub(Instance instance) {
@@ -408,6 +499,13 @@ public final class Worlds {
         var current = layout;
         String id = current.resolve(worldName);
         return id == null ? null : current.areas().get(id).instance();
+    }
+
+    public Pos findSpawn(String worldName) {
+        var current = layout;
+        String id = current.resolve(worldName);
+        Area found = id == null ? null : current.areas().get(id);
+        return found == null ? null : found.spawn();
     }
 
     public boolean isBase(String reference) {
@@ -609,12 +707,20 @@ public final class Worlds {
 
     /** 検査済みのスポーン地点と対応する世界名・種別をまとめて公開します。 */
     public synchronized void replaceDefinitions(Map<String, Pos> spawns, JsonArray definitions) {
-        Map<String, Area> updated = new HashMap<>(layout.areas());
+        WorldLayout current = layout;
+        Map<String, Area> updated = new HashMap<>(current.areas());
         spawns.forEach((id, position) -> {
             Area previous = area(id);
-            updated.put(resolve(id), new Area(previous.instance(), position));
+            updated.put(resolve(id), new Area(previous.instance(), position, previous.folder()));
         });
-        layout = worldLayout(updated, definitions);
+        Map<String, String> tempDisplayNames = new HashMap<>();
+        Set<String> tempDaylight = new LinkedHashSet<>();
+        for (String tempId : current.temporaryIds()) {
+            String dn = current.displayNames().get(tempId);
+            if (dn != null) tempDisplayNames.put(tempId, dn);
+            if (current.daylightWorlds().contains(tempId)) tempDaylight.add(tempId);
+        }
+        layout = worldLayout(updated, definitions, current.temporaryIds(), tempDisplayNames, tempDaylight);
     }
 
     /** 待機中の生きたNPCにだけ、同一インスタンスの最寄りプレイヤーを追わせる。 */

@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.world;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
+import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import com.google.gson.JsonArray;
@@ -11,17 +12,22 @@ import dev.astralrecord.server.feature.world.admin.WorldAdminMenu;
 import dev.astralrecord.server.feature.world.admin.WorldAdministration;
 import dev.astralrecord.server.feature.world.admin.WorldDefinition;
 import dev.astralrecord.server.feature.world.admin.WorldTimeArgument;
+import dev.astralrecord.server.feature.world.buildticket.TemporaryWorlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
@@ -40,19 +46,25 @@ import dev.astralrecord.server.shared.command.AdminCommandAccess;
 /** ワールド管理コマンドと管理アイテムのゲーム内入口。 */
 public final class WorldAdminCommands {
     private static final System.Logger LOG = System.getLogger(WorldAdminCommands.class.getName());
-    private static final String WORLD_USAGE =
+    private static final String WORLD_USAGE_PROD =
             "/world [list|info <worldId>|tp <worldId>|loaded|reload|time <時刻> [<worldId>]]";
+    private static final String WORLD_USAGE_DEV =
+            "/world [list|info <worldId>|tp <worldId>|loaded|reload|time <時刻> [<worldId>]|temp <list|create|clone|delete>]";
     private static final String TELEPORT_USAGE = "/wtp <worldId>";
     private final Worlds worlds;
     private final WorldAdministration administration;
+    private final TemporaryWorlds temporaryWorlds;
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final AdminCommandAccess access;
     private final MessageCatalog messages;
     private final AtomicBoolean reloading = new AtomicBoolean();
 
-    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
+    private WorldAdminCommands(
+            Worlds worlds, TemporaryWorlds temporaryWorlds, AstralApi api, PlayerSessions sessions,
+            AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
         this.worlds = worlds;
+        this.temporaryWorlds = temporaryWorlds;
         this.sessions = sessions;
         this.api = api;
         messages = api.messages();
@@ -60,8 +72,10 @@ public final class WorldAdminCommands {
         administration = new WorldAdministration(worlds, initial, refreshWorldDisplays);
     }
 
-    public static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
-        var actions = new WorldAdminCommands(worlds, api, sessions, access, initial, refreshWorldDisplays);
+    public static WorldAdministration register(
+            Worlds worlds, TemporaryWorlds temporaryWorlds, AstralApi api, PlayerSessions sessions,
+            AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
+        var actions = new WorldAdminCommands(worlds, temporaryWorlds, api, sessions, access, initial, refreshWorldDisplays);
         var clockPeriod = TaskSchedule.tick(WorldAdministration.COMMON_CLOCK_PERIOD);
         MinecraftServer.getSchedulerManager().scheduleTask(actions.administration::tickCommonClock, clockPeriod, clockPeriod);
         MinecraftServer.getCommandManager().register(actions.worldCommand(), actions.teleportCommand(),
@@ -79,6 +93,7 @@ public final class WorldAdminCommands {
             event.setBlockingItemUse(true);
             actions.useItem(player, event.getHand());
         });
+        return actions.administration;
     }
 
     private Command worldCommand() {
@@ -90,12 +105,35 @@ public final class WorldAdminCommands {
         }
         command.addConditionalSyntax(access.condition(false), this::execute, Literal("reload"));
         command.addSyntax(this::execute, Literal("info"),
-                suggest("worldId", () -> administration.catalog().keySet()));
+                suggest("worldId", this::allKnownWorldIds));
         command.addSyntax(this::execute, Literal("tp"), suggest("worldId", administration::loadedNames));
         var time = suggest("time", WorldTimeArgument::completions);
         command.addSyntax(this::execute, Literal("time"), time);
         command.addSyntax(this::execute, Literal("time"), time, suggest("worldId", administration::loadedNames));
+        if (temporaryWorlds != null && temporaryWorlds.isEnabled()) {
+            command.addSyntax(this::execute, Literal("temp"), Literal("list"));
+            var genType = suggest("type", () -> List.of("superflat", "void", "noise"));
+            command.addSyntax(this::execute, Literal("temp"), Literal("create"), genType);
+            command.addSyntax(this::execute, Literal("temp"), Literal("create"), genType, StringArray("name"));
+            command.addSyntax(this::execute, Literal("temp"), Literal("clone"),
+                    suggest("sourceId", this::tempWorldIds), StringArray("newName"));
+            command.addSyntax(this::execute, Literal("temp"), Literal("delete"),
+                    suggest("worldId", this::tempWorldIds));
+        }
         return command;
+    }
+
+    private Iterable<String> allKnownWorldIds() {
+        Set<String> ids = new LinkedHashSet<>(administration.catalog().keySet());
+        if (temporaryWorlds != null && temporaryWorlds.isEnabled()) {
+            temporaryWorlds.listMetas().forEach(m -> ids.add(m.worldId()));
+        }
+        return ids;
+    }
+
+    private Iterable<String> tempWorldIds() {
+        if (temporaryWorlds == null || !temporaryWorlds.isEnabled()) return List.of();
+        return temporaryWorlds.listMetas().stream().map(TemporaryWorlds.TempWorldMeta::worldId).toList();
     }
 
     private Command teleportCommand() {
@@ -150,6 +188,10 @@ public final class WorldAdminCommands {
         else access.runBuilder(player, action);
     }
 
+    private String worldUsage() {
+        return temporaryWorlds != null && temporaryWorlds.isEnabled() ? WORLD_USAGE_DEV : WORLD_USAGE_PROD;
+    }
+
     private void world(Player player, Session session, String[] args) {
         if (args.length == 1) {
             openMenu(player, session);
@@ -158,27 +200,125 @@ public final class WorldAdminCommands {
         switch (args[1].toLowerCase(Locale.ROOT)) {
             case "list" -> {
                 if (args.length == 2) list(player, session);
-                else usage(player, session, WORLD_USAGE);
+                else usage(player, session, worldUsage());
             }
             case "info" -> {
                 if (args.length == 3) info(player, session, args[2]);
-                else usage(player, session, WORLD_USAGE);
+                else usage(player, session, worldUsage());
             }
             case "tp" -> {
                 if (args.length == 3) teleport(player, session, args[2]);
-                else usage(player, session, WORLD_USAGE);
+                else usage(player, session, worldUsage());
             }
             case "loaded" -> {
                 if (args.length == 2) send(player, session, "P_5762",
                         Component.text(String.join(", ", administration.loadedNames())));
-                else usage(player, session, WORLD_USAGE);
+                else usage(player, session, worldUsage());
             }
             case "reload" -> {
                 if (args.length == 2) reload(player, session);
-                else usage(player, session, WORLD_USAGE);
+                else usage(player, session, worldUsage());
             }
             case "time" -> time(player, session, args);
-            default -> usage(player, session, WORLD_USAGE);
+            case "temp" -> temp(player, session, args);
+            default -> usage(player, session, worldUsage());
+        }
+    }
+
+    private void temp(Player player, Session session, String[] args) {
+        if (temporaryWorlds == null || !temporaryWorlds.isEnabled()) {
+            player.sendMessage(Component.text("テンポラリワールド機能は Dev 環境でのみ利用できます。", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 3) {
+            usage(player, session, "/world temp <list|create [superflat|void|noise] <名称>|clone <元ID> <新名称>|delete <ID>>");
+            return;
+        }
+        switch (args[2].toLowerCase(Locale.ROOT)) {
+            case "list" -> {
+                var list = temporaryWorlds.listMetas();
+                if (list.isEmpty()) {
+                    player.sendMessage(Component.text("テンポラリワールドはまだ作成されていません。", NamedTextColor.GRAY));
+                    return;
+                }
+                player.sendMessage(Component.text("=== テンポラリワールド一覧 (" + list.size() + " 件) ===", NamedTextColor.GOLD));
+                for (var meta : list) {
+                    player.sendMessage(Component.text("• " + meta.worldId() + " : " + meta.displayName()
+                            + " [" + meta.generatorType() + " / " + meta.dimension() + "]", NamedTextColor.WHITE));
+                }
+            }
+            case "create" -> {
+                if (args.length < 4) {
+                    usage(player, session, "/world temp create [superflat|void|noise] <名称>");
+                    return;
+                }
+                String maybeType = args[3].toUpperCase(Locale.ROOT);
+                String genType = List.of("SUPERFLAT", "VOID", "NOISE").contains(maybeType) ? maybeType : "SUPERFLAT";
+                int nameStart = List.of("SUPERFLAT", "VOID", "NOISE").contains(maybeType) ? 4 : 3;
+                if (args.length <= nameStart) {
+                    usage(player, session, "/world temp create [superflat|void|noise] <名称>");
+                    return;
+                }
+                String displayName = String.join(" ", java.util.Arrays.copyOfRange(args, nameStart, args.length));
+                player.sendMessage(Component.text("テンポラリワールド「" + displayName + "」を作成中...", NamedTextColor.GRAY));
+                Thread.startVirtualThread(() -> {
+                    try {
+                        var created = temporaryWorlds.create(new TemporaryWorlds.CreateSpec(
+                                null, displayName, "", genType, "OVERWORLD", null, "CLASSIC", null, null,
+                                false, 6000, "CLEAR", null, null, null));
+                        sessions.onTick(player, session, () -> {
+                            player.sendMessage(Component.text("テンポラリワールドを作成しました: " + created.displayName()
+                                    + " (" + created.worldId() + ")", NamedTextColor.GREEN));
+                            teleport(player, session, created.worldId());
+                        });
+                    } catch (IOException | RuntimeException ex) {
+                        ServerExceptions.report("WorldAdminCommands#tempCreate", ex);
+                        sessions.onTick(player, session, () ->
+                                player.sendMessage(Component.text("作成に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
+                    }
+                });
+            }
+            case "clone" -> {
+                if (args.length < 5) {
+                    usage(player, session, "/world temp clone <元ID> <新名称>");
+                    return;
+                }
+                String sourceId = args[3];
+                String newName = String.join(" ", java.util.Arrays.copyOfRange(args, 4, args.length));
+                player.sendMessage(Component.text("テンポラリワールド " + sourceId + " を複製中...", NamedTextColor.GRAY));
+                Thread.startVirtualThread(() -> {
+                    try {
+                        var cloned = temporaryWorlds.cloneWorld(sourceId, null, newName);
+                        sessions.onTick(player, session, () ->
+                                player.sendMessage(Component.text("複製しました: " + cloned.displayName()
+                                        + " (" + cloned.worldId() + ")", NamedTextColor.GREEN)));
+                    } catch (IOException | RuntimeException ex) {
+                        ServerExceptions.report("WorldAdminCommands#tempClone", ex);
+                        sessions.onTick(player, session, () ->
+                                player.sendMessage(Component.text("複製に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
+                    }
+                });
+            }
+            case "delete" -> {
+                if (args.length != 4) {
+                    usage(player, session, "/world temp delete <ID>");
+                    return;
+                }
+                String targetId = args[3];
+                Thread.startVirtualThread(() -> {
+                    try {
+                        boolean ok = temporaryWorlds.delete(targetId);
+                        sessions.onTick(player, session, () -> player.sendMessage(ok
+                                ? Component.text("テンポラリワールドを削除しました: " + targetId, NamedTextColor.GREEN)
+                                : Component.text("対象のテンポラリワールドが見つかりません: " + targetId, NamedTextColor.RED)));
+                    } catch (IOException | RuntimeException ex) {
+                        ServerExceptions.report("WorldAdminCommands#tempDelete", ex);
+                        sessions.onTick(player, session, () ->
+                                player.sendMessage(Component.text("削除に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
+                    }
+                });
+            }
+            default -> usage(player, session, "/world temp <list|create|clone|delete>");
         }
     }
 
@@ -196,7 +336,11 @@ public final class WorldAdminCommands {
     }
 
     private void info(Player player, Session session, String name) {
-        var definition = administration.catalog().get(administration.commandId(name));
+        String id = administration.commandId(name);
+        var definition = administration.catalog().get(id);
+        if (definition == null && temporaryWorlds != null) {
+            definition = temporaryWorlds.findDefinition(id);
+        }
         if (definition == null) {
             send(player, session, "P_5754", Component.text(name));
             return;
@@ -218,8 +362,12 @@ public final class WorldAdminCommands {
     private void teleport(Player player, Session session, String name) {
         String id = administration.commandId(name);
         var definition = administration.catalog().get(id);
+        if (definition == null && temporaryWorlds != null) {
+            definition = temporaryWorlds.findDefinition(id);
+        }
+        final var resolvedDefinition = definition;
         if (!worlds.contains(id)) {
-            send(player, session, definition == null ? "P_5754" : "P_5760", Component.text(name));
+            send(player, session, resolvedDefinition == null ? "P_5754" : "P_5760", Component.text(name));
             return;
         }
         var instance = worlds.instance(id);
@@ -233,7 +381,7 @@ public final class WorldAdminCommands {
             sessions.onTick(player, session, () -> {
                 if (!access.ready(player, session)) return;
                 if (error == null && player.getInstance() == instance) {
-                    send(player, session, "P_5761", definition == null ? Component.text(id) : definition.display());
+                    send(player, session, "P_5761", resolvedDefinition == null ? Component.text(id) : resolvedDefinition.display());
                 } else {
                     send(player, session, "P_5766", Component.text(id), Component.text(id));
                 }
@@ -314,7 +462,11 @@ public final class WorldAdminCommands {
     }
 
     private void openMenu(Player player, Session session) {
-        new WorldAdminMenu(player, messages, session.language, List.copyOf(administration.catalog().values()),
+        List<WorldDefinition> all = new ArrayList<>(administration.catalog().values());
+        if (temporaryWorlds != null && temporaryWorlds.isEnabled()) {
+            all.addAll(temporaryWorlds.definitions());
+        }
+        new WorldAdminMenu(player, messages, session.language, all,
                 worlds::contains, (menu, id) -> access.runBuilder(player, current -> {
                     if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
                     if (!worlds.contains(id)) {

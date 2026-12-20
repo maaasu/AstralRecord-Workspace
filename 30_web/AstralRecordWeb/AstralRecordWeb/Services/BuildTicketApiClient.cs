@@ -268,6 +268,114 @@ public sealed class BuildTicketApiClient(HttpClient httpClient, ILogger<BuildTic
         }
     }
 
+    public async Task<(HttpStatusCode Status, BuilderWorldsOverviewResponse? Overview, string? Error)> GetWorldsOverviewAsync(
+        Guid actor, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await httpClient.GetAsync($"/api/builder-worlds?actor_user_uuid={actor:D}", ct);
+            if (!response.IsSuccessStatusCode) return (response.StatusCode, null, await ReadErrorAsync(response, ct));
+            var overview = await response.Content.ReadFromJsonAsync<BuilderWorldsOverviewResponse>(JsonOptions, ct);
+            return (response.StatusCode, overview, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to get builder worlds overview.");
+            return (HttpStatusCode.ServiceUnavailable, null, "ワールド一覧APIへ接続できませんでした。");
+        }
+    }
+
+    public async Task<(HttpStatusCode Status, QueueBuilderWorldActionResponse? Result, string? Error)> CreateTemporaryWorldAsync(
+        Guid actor, CreateTemporaryWorldRequest request, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await httpClient.PostAsJsonAsync(
+                $"/api/builder-worlds/temp?actor_user_uuid={actor:D}", request, JsonOptions, ct);
+            if (!response.IsSuccessStatusCode) return (response.StatusCode, null, await ReadErrorAsync(response, ct));
+            var result = await response.Content.ReadFromJsonAsync<QueueBuilderWorldActionResponse>(JsonOptions, ct);
+            return (response.StatusCode, result, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to create temporary world.");
+            return (HttpStatusCode.ServiceUnavailable, null, "テンポラリワールド作成要求を送信できませんでした。");
+        }
+    }
+
+    public async Task<(HttpStatusCode Status, QueueBuilderWorldActionResponse? Result, string? Error)> CloneTemporaryWorldAsync(
+        string worldId, Guid actor, CloneTemporaryWorldRequest request, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await httpClient.PostAsJsonAsync(
+                $"/api/builder-worlds/temp/{Uri.EscapeDataString(worldId)}/clone?actor_user_uuid={actor:D}",
+                request, JsonOptions, ct);
+            if (!response.IsSuccessStatusCode) return (response.StatusCode, null, await ReadErrorAsync(response, ct));
+            var result = await response.Content.ReadFromJsonAsync<QueueBuilderWorldActionResponse>(JsonOptions, ct);
+            return (response.StatusCode, result, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to clone temporary world {WorldId}.", worldId);
+            return (HttpStatusCode.ServiceUnavailable, null, "テンポラリワールド複製要求を送信できませんでした。");
+        }
+    }
+
+    public async Task<(HttpStatusCode Status, QueueBuilderWorldActionResponse? Result, string? Error)> DeleteTemporaryWorldAsync(
+        string worldId, Guid actor, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await httpClient.DeleteAsync(
+                $"/api/builder-worlds/temp/{Uri.EscapeDataString(worldId)}?actor_user_uuid={actor:D}", ct);
+            if (!response.IsSuccessStatusCode) return (response.StatusCode, null, await ReadErrorAsync(response, ct));
+            var result = await response.Content.ReadFromJsonAsync<QueueBuilderWorldActionResponse>(JsonOptions, ct);
+            return (response.StatusCode, result, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to delete temporary world {WorldId}.", worldId);
+            return (HttpStatusCode.ServiceUnavailable, null, "テンポラリワールド削除要求を送信できませんでした。");
+        }
+    }
+
+    public async Task<(HttpStatusCode Status, BuilderWorldActionStatusResponse? Action, string? Error)> GetWorldActionAsync(
+        Guid requestId, Guid actor, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await httpClient.GetAsync(
+                $"/api/builder-worlds/actions/{requestId:D}?actor_user_uuid={actor:D}", ct);
+            if (!response.IsSuccessStatusCode) return (response.StatusCode, null, await ReadErrorAsync(response, ct));
+            var action = await response.Content.ReadFromJsonAsync<BuilderWorldActionStatusResponse>(JsonOptions, ct);
+            return (response.StatusCode, action, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to get world action {RequestId}.", requestId);
+            return (HttpStatusCode.ServiceUnavailable, null, "操作状態を取得できませんでした。");
+        }
+    }
+
+    public async Task<(HttpStatusCode Status, RequestBuilderWorldTeleportResponse? Result, string? Error)> RequestWorldTeleportAsync(
+        string worldId, Guid actor, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await httpClient.PostAsync(
+                $"/api/builder-worlds/{Uri.EscapeDataString(worldId)}/teleport?actor_user_uuid={actor:D}", null, ct);
+            if (!response.IsSuccessStatusCode) return (response.StatusCode, null, await ReadErrorAsync(response, ct));
+            var result = await response.Content.ReadFromJsonAsync<RequestBuilderWorldTeleportResponse>(JsonOptions, ct);
+            return (response.StatusCode, result, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to request world teleport for {WorldId}.", worldId);
+            return (HttpStatusCode.ServiceUnavailable, null, "ワールドへのテレポート要求を送信できませんでした。");
+        }
+    }
+
     private static async Task<string?> ReadErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try
