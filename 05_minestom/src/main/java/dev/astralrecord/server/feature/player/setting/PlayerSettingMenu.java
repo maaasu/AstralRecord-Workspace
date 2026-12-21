@@ -206,10 +206,15 @@ public final class PlayerSettingMenu {
                 save();
                 navigation.openSettingsPage(player, session, true, returnAction);
             });
+            boolean englishAvailable = settings.messages.englishAvailable();
+            var languageLore = new ArrayList<Component>();
+            languageLore.add(msg("option_" + session.language));
+            languageLore.add(msg("ja".equals(session.language) && !englishAvailable
+                    ? "option_unavailable" : "P_6825"));
+            if (englishAvailable) languageLore.add(msg("language_en_notice_1"));
+            languageLore.add(msg("language_en_notice_2"));
             button(LANGUAGE_SLOT, ItemStack.of(Material.WRITABLE_BOOK).withCustomName(msg("language_title"))
-                    .withLore(msg("option_" + session.language),
-                            msg("ja".equals(session.language) && !settings.messages.englishAvailable()
-                                    ? "option_unavailable" : "P_6825")), () ->
+                    .withLore(languageLore), () ->
                     navigation.changeLanguage(player, session.language.equals("ja") ? "en" : "ja", () -> {
                         if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu) refresh(player);
                     }));

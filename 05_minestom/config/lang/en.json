@@ -54,6 +54,8 @@
   "option_unavailable": "English display is coming soon",
   "option_current": "Currently Selected",
   "option_select": "Click to select",
+  "language_en_notice_1": "&eNote: English support is currently minimal.",
+  "language_en_notice_2": "&7Full English localization is planned for a future update.",
   "gui_back_to": "&f&lBack to {0}",
   "gui_back_help": "&7Click to go back",
   "gui_main_menu": "Menu",

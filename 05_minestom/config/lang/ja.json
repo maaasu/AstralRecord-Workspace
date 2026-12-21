@@ -60,6 +60,8 @@
   "option_unavailable": "英語表示は準備中です",
   "option_current": "現在選択中",
   "option_select": "クリックして選択",
+  "language_en_notice_1": "&e※ 英語表示は現在、最小限の対応のみです。",
+  "language_en_notice_2": "&7本格的な英語対応は今後のアップデートで予定しています。",
   "gui_back_to": "&f&l{0}画面へ戻る",
   "gui_back_help": "&7クリックして戻ります",
   "gui_main_menu": "メニュー",
