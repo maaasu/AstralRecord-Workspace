@@ -152,7 +152,7 @@ public partial class MainWindow : Window
             LoadingPanel.Visibility = Visibility.Collapsed;
             Browser.Visibility = Visibility.Visible;
         };
-        core.WebMessageReceived += OnWebMessageReceived;
+        core.WebMessageReceived += (_, e) => OnWebMessageReceived(core, e);
     }
 
     private void ConfigureBrowser(CoreWebView2 core)
@@ -239,7 +239,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    private async void OnWebMessageReceived(CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!IsAppUri(e.Source)) return;
         try
@@ -255,6 +255,12 @@ public partial class MainWindow : Window
                 return;
             }
             if (message.ValueKind != JsonValueKind.Object || !message.TryGetProperty("type", out var type)) return;
+            if (type.ValueKind == JsonValueKind.String && type.GetString() is
+                "project-folder" or "project-settings" or "project-status" or "project-credential")
+            {
+                await HandleProjectMessageAsync(core, type.GetString()!, message);
+                return;
+            }
             if (type.ValueKind == JsonValueKind.String && type.GetString() == "close-popout"
                 && message.TryGetProperty("id", out var id)
                 && id.ValueKind == JsonValueKind.String && popouts.TryGetValue(id.GetString()!, out var popout))
