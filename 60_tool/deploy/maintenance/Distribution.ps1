@@ -197,12 +197,6 @@ function Get-MaintenanceDistributionRule([string]$Kind, [string]$Relative) {
             }
             return [pscustomobject]@{ IsDirectory = $true; Validator = 'ScriptsDir' }
         }
-        'Data' {
-            if ($Relative -cne 'data/text_displays.yml') {
-                throw "Data で許可されている relativePath は data/text_displays.yml のみです: $Relative"
-            }
-            return [pscustomobject]@{ IsDirectory = $false; Validator = 'File' }
-        }
         'World' {
             if ($Relative -cnotmatch '^worlds/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$') {
                 throw "World の relativePath は worlds/<category>/<name> 形式で指定してください: $Relative"
@@ -235,6 +229,7 @@ function Get-MaintenancePlan($Config) {
 
         $kind = [string]$entry['kind']
         $relative = ([string]$entry['relativePath']).Replace('\', '/').Trim('/')
+        if ($kind -ceq 'Data' -and $relative -ceq 'data/text_displays.yml') { continue }
         $rule = Get-MaintenanceDistributionRule $kind $relative
         $sourceRoot = if ($kind -in @('Runtime','Scripts') -and $Config['releaseRuntime']) { $Config.releaseRuntime } else { $dev.RootPath }
         $source = Resolve-MaintenanceChild $sourceRoot $relative
@@ -287,6 +282,19 @@ function Get-MaintenancePlan($Config) {
         })
     }
 
+    if ($Config['releaseRuntime'] -and @($plan | Where-Object { $_.kind -in @('Runtime','Scripts') }).Count) {
+        # 定義は確認版を配布し、秘密を含む runtime は Prod 上のステージだけで更新する。
+        $definition = Resolve-MaintenanceChild $Config.releaseRuntime 'config/skilltree-definition.json'
+        $generation = Get-ReleaseHash $definition
+        foreach ($part in @('definition','runtime')) {
+            $plan.Add([ordered]@{
+                index=$plan.Count; id="skilltree-$part"; kind=if ($part -eq 'runtime') { 'SkillRuntime' } else { 'SkillDefinition' }
+                label="スキルツリー $part ($generation)"; source=$definition
+                destination=Resolve-MaintenanceChild $prod.RootPath "config/skilltree-$part.json"
+                serverId=$prod.Id; root=$prod.RootPath; directory=$false
+            })
+        }
+    }
     if ($Config['releaseFilebase']) {
         $files = $Config.releaseFilebase
         $plan.Add([ordered]@{
@@ -374,6 +382,8 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$Allow
     $maintenanceDiagnosticFile = New-MaintenanceDiagnosticLog $RunDirectory 'Deploy'
     Write-MaintenanceDiagnostic 'deploy.begin' @{role='Deploy'; powershell=$PSVersionTable.PSVersion.ToString()}
     $plan = @(Get-MaintenancePlan $Config)
+    Assert-ProdPlacementTarget (Get-MaintenanceEnvironments $Config).Prod.RootPath
+    Assert-WorldRelease $Config
     if (@($plan | Where-Object { $_.kind -in @('Runtime','Scripts') }).Count -and !$Config['releaseRuntime']) {
         throw '本体またはスクリプトの配布には確認済み Minestom の版が必要です。'
     }
@@ -386,7 +396,7 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$Allow
     foreach ($item in $plan) {
         $work = Resolve-MaintenanceChild $item.root ".astral-maintenance/$runId/$($item.index)"
         $journal.operations += [ordered]@{
-            index=$item.index; kind=$item.kind; source=$item.source; destination=$item.destination; root=$item.root
+            index=$item.index; id=$item.id; kind=$item.kind; source=$item.source; destination=$item.destination; root=$item.root
             stage=(Join-Path $work 'stage'); backup=(Join-Path $work 'backup'); displaced=(Join-Path $work 'displaced')
             existed=(Test-Path -LiteralPath $item.destination); status='Pending'; manifest=''; originalManifest=''
         }
@@ -400,6 +410,9 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$Allow
                 Write-MaintenanceDiagnostic 'capture.begin' @{index=$op.index; kind=$op.kind; source=$op.source}
                 $snapshot = Join-Path $RunDirectory "source-$($op.index)"
                 $before = Get-MaintenanceManifest $op.source -World:($op.kind -eq 'World')
+                if ($op.kind -eq 'World' -and (Get-SkillTreeMigrationSha256 $before) -cne $Config.releaseWorld.worlds[$op.id].digest) {
+                    throw '確認後にワールド地形が変更されました。'
+                }
                 Copy-MaintenanceArtifact $op.source $snapshot -World:($op.kind -eq 'World')
                 $after = Get-MaintenanceManifest $op.source -World:($op.kind -eq 'World')
                 if ($before -cne $after -or $before -cne (Get-MaintenanceManifest $snapshot)) { throw 'Source changed while capturing release; retry after stopping its writer.' }
@@ -434,7 +447,22 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$Allow
             }
             Assert-MaintenanceNoLinks $op.stage
             New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($op.stage)) -Force | Out-Null
-            Copy-MaintenanceArtifact $snapshots[$op.source].path $op.stage
+            if ($op.kind -eq 'SkillRuntime') {
+                $runtime = Get-ValidatedSkillRuntime $op.root
+                $generation = Get-ReleaseHash $snapshots[$op.source].path
+                if ($runtime.generation -ceq $generation) {
+                    $op.manifest = $op.originalManifest
+                    $op.status = 'Unchanged'
+                    Write-MaintenanceJson $journal $journalPath
+                    continue
+                }
+                $runtime.generation = $generation
+                $runtime.publication_revision = [long]$runtime.publication_revision + 1L
+                [IO.File]::WriteAllText($op.stage, ($runtime | ConvertTo-Json -Depth 50))
+                $op.manifest = Get-MaintenanceManifest $op.stage
+            } else {
+                Copy-MaintenanceArtifact $snapshots[$op.source].path $op.stage
+            }
             if ($op.manifest -cne (Get-MaintenanceManifest $op.stage)) { throw 'Staged artifact verification failed.' }
             if ($op.kind -eq 'World' -and $op.existed) {
                 Assert-MaintenanceTreeNoLinks $op.destination
@@ -455,6 +483,8 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$Allow
             Write-MaintenanceJson $journal $journalPath
             Write-MaintenanceDiagnostic 'prepare.end' @{index=$op.index}
         }
+        Assert-ProdPlacementTarget (Get-MaintenanceEnvironments $Config).Prod.RootPath
+        Assert-WorldRelease $Config
         $journal.status = 'Applying'
         Write-MaintenanceJson $journal $journalPath
         foreach ($op in $journal.operations) {

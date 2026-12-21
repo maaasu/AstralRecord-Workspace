@@ -143,6 +143,7 @@ function Get-WebDeploymentPlan {
             $PSCommandPath
             (Join-Path $toolRoot 'invoke-powershell7.ps1')
             (Join-Path $toolRoot 'deploy/_shared/deploy-debug.ps1')
+            (Join-Path $toolRoot 'deploy/_shared/ReleaseArtifacts.ps1')
             if (!$BuildOnly) {
                 (Join-Path $toolRoot 'dev/control-gate/Control.Gate.psm1')
                 (Join-Path $toolRoot 'dev/control-gate/Control.DevLifecycle.ps1')
@@ -162,6 +163,44 @@ function Assert-WebDirectory {
             throw "Web のディレクトリにファイルやリンクを指定できません: $current"
         }
     }
+}
+
+# 公開ノートはエディタからも更新される。古い作業ツリーで /MIR を実行して記事を巻き戻さない。
+function Assert-WebReleaseNotes([string]$Site,[string]$Output) {
+    $live = Join-Path $Site 'release-notes'
+    $build = Join-Path $Output 'release-notes'
+    if (![IO.Directory]::Exists($live)) { return }
+    Assert-ReleasePath $build
+    foreach ($name in Get-ReleaseFiles $live) {
+        if ($name -notmatch '\.md$' -or [IO.Path]::GetFileName($name) -ieq 'README.md') { continue }
+        $current = [IO.File]::ReadAllText((Join-Path $live $name)).ReplaceLineEndings()
+        $header = ($current -split '(?m)^---\r?$',3)
+        if ($header.Count -eq 3 -and $header[1] -match '(?im)^\s*status:\s*draft\s*$' -and
+            ([regex]::Matches($header[1],'(?im)^\s*status\s*:')).Count -eq 1) { continue }
+        $next = Join-Path $build $name
+        Assert-ReleasePath $next
+        if (![IO.File]::Exists($next) -or $current -cne [IO.File]::ReadAllText($next).ReplaceLineEndings()) {
+            throw "公開済みノート $name が不足または相違しています。リリースノートの公開内容を配布元の作業ツリーに反映してください。"
+        }
+    }
+}
+
+function Save-WebRelease([string]$Output) {
+    $stage = New-ReleaseStage Web
+    try {
+        # 配置環境の設定・接続情報を保管せず、発行された Web のファイル名とハッシュだけを記録する。
+        $assets = [ordered]@{}
+        foreach ($name in Get-ReleaseFiles $Output) {
+            if ($name -match '(^|/)(appsettings[^/]*\.json|web\.config|token\.txt|\.astralrecord[^/]*)$') { continue }
+            $assets[$name] = Get-ReleaseHash (Join-Path $Output $name)
+        }
+        if (!$assets['AstralRecordWeb.dll']) { throw 'Web の成果物を確認できません。' }
+        $dir = Join-Path $stage 'payload'
+        $null = [IO.Directory]::CreateDirectory($dir)
+        [IO.File]::WriteAllText((Join-Path $dir 'artifacts.json'), ($assets | ConvertTo-Json -Compress))
+        $id = Save-ReleaseCandidate Web $stage
+        Write-ReleaseDeployment Web $id
+    } finally { Remove-ReleaseStage Web $stage }
 }
 
 function Invoke-WebDeployment {
@@ -231,7 +270,9 @@ function Invoke-WebDeployment {
             Component = $Component; Name = 'Web'; RestoreOnFailure = $true; RecoveryRequired = [ref]$recoveryRequired
             DeploymentLockName = $script:webDeploymentLockName; SiteOnly = $true
         }
+        Assert-WebReleaseNotes $Plan.DeployPath $Plan.BuildOutputPath
         Deploy-WebArtifact @deployment
+        Save-WebRelease $Plan.BuildOutputPath
         $outcome = 'Succeeded'
     } finally {
         if ($buildLock) { $buildLock.Dispose() }

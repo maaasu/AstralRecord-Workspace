@@ -35,10 +35,12 @@ const maintenanceCatalog: MaintenanceDistributionOptions = {
 const candidate = { kind: 'Api' as const, releaseId: 'a'.repeat(64), createdAtUtc: '2026-10-01T10:00:00Z',
   commit: '123abc', confirmedAtUtc: '2026-10-02T10:00:00Z', deployedAtUtc: '' }
 beforeEach(() => {
-  vi.spyOn(toolJobApi, 'releases').mockResolvedValue([candidate, { ...candidate, kind: 'Minestom' }, { ...candidate, kind: 'Filebase' }])
+  vi.spyOn(toolJobApi, 'releases').mockResolvedValue([candidate, { ...candidate, kind: 'Minestom' }, { ...candidate, kind: 'Filebase' }, { ...candidate, kind: 'World' }])
 })
 async function selectMaintenanceVersions() {
-  for (const label of ['ゲームの版', 'マスタの版']) {
+  const labels = ['ゲームの版', 'マスタの版']
+  if (screen.queryByLabelText('ワールドの版')) labels.push('ワールドの版')
+  for (const label of labels) {
     const field = await screen.findByLabelText(label)
     await waitFor(() => expect(field).toBeEnabled())
     fireEvent.change(field, { target: { value: candidate.releaseId } })
@@ -563,13 +565,15 @@ it('plans dev-to-prod maintenance with fine-grained item and workflow selections
   expect(lang).not.toBeChecked()
   expect(screen.getByLabelText('実行フロー')).toHaveValue('DeployOnly')
   expect(screen.queryByLabelText('マスタ投入 (seed)')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '実行計画を確認' })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('ワールドの版'), { target: { value: candidate.releaseId } })
   fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
   await waitFor(() => expect(makePlan).toHaveBeenLastCalledWith({
     toolId: '16',
     recovery: 'Auto',
     seedMasterData: 'Config',
     workflowMode: 'DeployOnly',
-    minestomReleaseId: candidate.releaseId,
+    minestomReleaseId: candidate.releaseId, worldReleaseId: candidate.releaseId,
     distributionSelection: ['runtime-server-jar', 'world-hub-skill-tree'],
     distributionConfigurationDigest: maintenanceCatalog.configurationDigest,
   }))

@@ -61,12 +61,18 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         return ReadWorkerAsync<ReleaseCandidate[]>("Releases", "releases.json", null, token);
     }
 
+    public Task<ReleaseCandidate[]> CaptureWorldAsync(CancellationToken token)
+    {
+        RequireEnabled();
+        return ReadWorkerAsync<ReleaseCandidate[]>("CaptureWorld", "releases.json", null, token);
+    }
+
     private static bool IsReleaseId(string? id) => id is { Length: 64 } && Regex.IsMatch(id, @"\A[0-9a-f]{64}\z");
 
     public Task<ReleaseCandidate[]> ConfirmReleaseAsync(ReleaseConfirmation confirmation, CancellationToken token)
     {
         RequireEnabled();
-        if (confirmation.Kind is not ("Api" or "Minestom" or "Filebase") || !IsReleaseId(confirmation.ReleaseId))
+        if (confirmation.Kind is not ("Api" or "Minestom" or "Filebase" or "World" or "Web") || !IsReleaseId(confirmation.ReleaseId))
             throw new ToolJobException(400, "動作確認する版を一覧から選び直してください。");
         return ReadWorkerAsync<ReleaseCandidate[]>("ConfirmRelease", "releases.json", confirmation, token);
     }
@@ -296,7 +302,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             || request.ToolId != "06" && request.WebMode is not null
             || request.ToolId != "api-resourcepack-dev" && request.RunMinestomAfter05 is not null
             || request.ToolId != "05" && request.ApiReleaseId is not null
-            || request.ToolId != "16" && (request.MinestomReleaseId is not null || request.FilebaseReleaseId is not null)
+            || request.ToolId != "16" && (request.MinestomReleaseId is not null || request.FilebaseReleaseId is not null || request.WorldReleaseId is not null)
             || request.SkipCompanionSync is not null && (request.ToolId != "minestom" || request.MinestomUpdateMode is "BuildOnly" or "RecoverOnly")
             || request.ToolId is not ("03" or "16") && request.Recovery is not null
             || request.ToolId != "minestom" && request.MinestomUpdateMode is not null
@@ -320,6 +326,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
 
         if (request.ToolId == "05" && !IsReleaseId(request.ApiReleaseId)
             || request.MinestomReleaseId is not null && !IsReleaseId(request.MinestomReleaseId)
+            || request.WorldReleaseId is not null && !IsReleaseId(request.WorldReleaseId)
             || request.FilebaseReleaseId is not null && !IsReleaseId(request.FilebaseReleaseId))
             throw new ToolJobException(400, "本番に反映する確認済みの版を選択してください。");
 
@@ -382,7 +389,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
             var error = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromMinutes(2));
+            timeout.CancelAfter(TimeSpan.FromMinutes(mode == "CaptureWorld" || request is ReleaseConfirmation { Kind: "World" } or ExecutionRequest { Options.WorldReleaseId: not null } ? 15 : 2));
             try
             {
                 await process.WaitForExitAsync(timeout.Token);

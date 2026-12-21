@@ -92,8 +92,10 @@ function Get-MaintenanceWorldPlacementSyncCredentials {
 function Invoke-MaintenanceWorldPlacementSync {
     param(
         [Parameter(Mandatory)] $SyncConfig,
-        [Parameter(Mandatory)][string] $RunDirectory,
-        [scriptblock] $HttpInvoker
+        [string] $RunDirectory,
+        [scriptblock] $HttpInvoker,
+        [switch] $ReadOnly,
+        [string] $ExpectedDevRevision
     )
 
     $normalized = ConvertTo-MaintenanceWorldPlacementSyncConfig $SyncConfig
@@ -156,6 +158,11 @@ function Invoke-MaintenanceWorldPlacementSync {
     $channelRevision = [string](Get-SkillTreeMigrationValue $channelSnapshot 'revision')
     if ($devRevision -notmatch '^\d+$' -or $channelRevision -notmatch '^\d+$') {
         throw 'Failed to read valid dev/channels world placement revisions.'
+    }
+
+    if ($ReadOnly) { return $devRevision }
+    if (!$RunDirectory -or !$ExpectedDevRevision -or $devRevision -cne $ExpectedDevRevision) {
+        throw '確認時からワールド配置 DB の revision が変化しました。同期を中止します。'
     }
 
     $startedPath = Join-Path $RunDirectory 'world-placement-sync-started.json'

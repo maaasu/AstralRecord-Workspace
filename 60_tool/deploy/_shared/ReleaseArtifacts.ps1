@@ -1,6 +1,6 @@
 # 成果物と操作履歴は分離する。配布時は manifest の ID と全ファイルを再確認する。
 function Get-ReleaseRoot {
-    param([ValidateSet('Api','Filebase','Minestom')][string]$Kind)
+    param([ValidateSet('Api','Filebase','Minestom','World','Web')][string]$Kind)
     $root = Join-Path $PSScriptRoot "runs/releases/$Kind"
     Assert-ReleasePath $root
     return $root
@@ -81,7 +81,7 @@ function Save-ReleaseCandidate {
     [IO.File]::WriteAllText($file, ($manifest | ConvertTo-Json -Compress -Depth 5))
     $id = Get-ReleaseHash $file
     [IO.Directory]::Move($Stage,(Join-Path $root $id))
-    Write-Host "Dev 配布済み $Kind の確認候補を保存しました。版 ID $id"
+    Write-Host "$Kind の版を保存しました。版 ID $id"
     return $id
 }
 
@@ -103,7 +103,10 @@ function Get-ReleaseRecord {
     if ($MigrationHash -and $m['MigrationHash'] -cne $MigrationHash) {
         throw 'Dev 候補作成時と DB 移行入力が一致しません。移行ツール・設定・SQL を照合し、必要な変更を含む候補を再作成してください。'
     }
+    $legacy = $Kind -eq 'Minestom' -and !$m.Files.Contains('config/skilltree-definition.json')
     if ($Verify -or $RequireConfirmed) {
+        if ($legacy) { throw 'スキルツリー定義を含まない旧版です。Dev 更新で新しい候補を作成してください。' }
+        if ($Kind -eq 'Minestom' -and $m.Files.Contains('config/skilltree-runtime.json')) { throw '環境設定が混入した版です。' }
         $files = Get-ReleaseInventory (Join-Path $dir 'payload')
         if ($files.Count -ne $m.Files.Count) { throw "$Kind のファイル構成が変化しています。" }
         foreach ($name in $files.Keys) {
@@ -113,7 +116,7 @@ function Get-ReleaseRecord {
     $last = [IO.Directory]::GetFiles($dir,'prod-*.txt') | Sort-Object -Descending | Select-Object -First 1
     $created = if ($m.CreatedAtUtc -is [datetime]) { $m.CreatedAtUtc.ToUniversalTime().ToString('o') } else { [string]$m.CreatedAtUtc }
     return [pscustomobject]@{
-        Kind=$Kind; ReleaseId=$ReleaseId; CreatedAtUtc=$created; Commit=[string]$m.Commit
+        Kind=$Kind; ReleaseId=$ReleaseId; Legacy=$legacy; CreatedAtUtc=$created; Commit=[string]$m.Commit
         ConfirmedAtUtc=$date; DeployedAtUtc=$(if ($last) { Assert-ReleasePath $last; [IO.File]::ReadAllText($last) } else { '' })
     }
 }
@@ -208,13 +211,23 @@ function Copy-DevFilebaseSnapshot([string]$Source,[string]$Destination) {
 }
 
 function Set-MaintenanceReleaseSources {
-    param([hashtable]$Config,[string]$MinestomReleaseId,[string]$FilebaseReleaseId,[bool]$IncludeFilebase)
+    param([hashtable]$Config,[string]$MinestomReleaseId,[string]$FilebaseReleaseId,[bool]$IncludeFilebase,[string]$WorldReleaseId)
+    $Config.Remove('releaseWorld')
     $Config.Remove('releaseRuntime')
     $Config.Remove('releaseFilebase')
     $hasRuntime = @($Config.distributions | Where-Object { $_.enabled -and $_.kind -in @('Runtime','Scripts') }).Count -gt 0
     if ($hasRuntime) {
         $Config.releaseRuntime = Resolve-ConfirmedRelease Minestom $MinestomReleaseId
     } elseif ($MinestomReleaseId) { throw 'Minestom の版を指定する場合は Runtime または Scripts を選択してください。' }
+    $prodRoot = (Get-MaintenanceEnvironments $Config).Prod.RootPath
+    Assert-ProdPlacementTarget $prodRoot
+    if ($hasRuntime) { $null = Get-ValidatedSkillRuntime $prodRoot }
+    $world = @($Config.distributions | Where-Object { $_.enabled -and $_.kind -eq 'World' }).Count -gt 0
+    if ($world -or (Test-MaintenanceHasWorldPlacementSync $Config)) {
+        $payload = Resolve-ConfirmedRelease World $WorldReleaseId
+        $Config.releaseWorld = Read-ReleaseConfig (Join-Path $payload 'world.json')
+        Assert-WorldRelease $Config
+    } elseif ($WorldReleaseId) { throw 'ワールド版を指定する場合は地形または配置 DB を選択してください。' }
     if ($IncludeFilebase) {
         $source = Resolve-ConfirmedRelease Filebase $FilebaseReleaseId
         $targets = Get-IsolatedFilebaseTargets
@@ -237,6 +250,13 @@ function Save-MinestomRelease([string]$Project,[string]$Target) {
             Copy-ReleaseFile $src $payload $file
             if ((Get-ReleaseHash $dest) -cne (Get-ReleaseHash (Join-Path $payload $file))) { throw "Dev の配置内容が異なります。 $file" }
         }
+        $runtime = Get-ValidatedSkillRuntime $Target
+        $definition = 'config/skilltree-definition.json'
+        Copy-ReleaseFile $Target $payload $definition
+        if ((Get-ReleaseHash (Join-Path $payload $definition)) -cne $runtime.generation -or
+            (Get-ReleaseHash (Join-Path $Project 'target/skilltree-definition.json')) -cne $runtime.generation) {
+            throw 'Dev の定義と今回のビルドの世代が異なります。'
+        }
         $manifest = Read-ReleaseConfig (Join-Path $payload 'scripts/dist/current.json')
         foreach ($entry in $manifest.entries) {
             if ($entry.file -cnotmatch '\Abundles/[a-f0-9]{64}\.js\z') { throw 'スクリプトの参照先が不正です。' }
@@ -248,4 +268,78 @@ function Save-MinestomRelease([string]$Project,[string]$Target) {
         }
         $null = Save-ReleaseCandidate Minestom $stage
     } finally { Remove-ReleaseStage Minestom $stage }
+}
+
+function Assert-ProdPlacementTarget([string]$Root) {
+    $path = Join-Path $Root 'config/api.json'
+    Assert-ReleasePath $path
+    $api = Read-ReleaseConfig $path
+    $target = $null
+    if ($api['server_id'] -ine 'prod' -or $api['placement_environment'] -cne 'channels' -or
+        ![uri]::TryCreate([string]$api['placement_base'],[UriKind]::Absolute,[ref]$target) -or
+        $target.Scheme -ne 'https' -or $target.Port -ne 444 -or $target.UserInfo -or
+        $target.Query -or $target.Fragment -or $target.AbsolutePath.TrimEnd('/') -ne '/api' -or
+        $target.AbsoluteUri.TrimEnd('/') -ine ([string]$api['api_base']).TrimEnd('/')) {
+        throw 'Prod の config/api.json は server_id=prod、placement_environment=channels、placement_base は本番 api_base（HTTPS 444 /api）と同じ値にしてください。'
+    }
+}
+
+function Get-ValidatedSkillRuntime([string]$Root) {
+    $path = Join-Path $Root 'config/skilltree-runtime.json'
+    $definition = Join-Path $Root 'config/skilltree-definition.json'
+    Assert-ReleasePath $path
+    Assert-ReleasePath $definition
+    $runtime = Read-ReleaseConfig $path
+    if ([string]::IsNullOrWhiteSpace($runtime['runtime_key']) -or $runtime['generation'] -cne (Get-ReleaseHash $definition) -or
+        $runtime['publication_revision'] -notmatch '^[1-9][0-9]*$') {
+        throw 'スキルツリーの現行定義・世代・公開番号または環境固有の設定が不整合です。'
+    }
+    return $runtime
+}
+
+function New-WorldRelease([hashtable]$Config) {
+    $envs = Get-MaintenanceEnvironments $Config
+    $world = @{ worlds = @{}; placementRevision = $null; placementApi = $null }
+    foreach ($option in Get-MaintenanceDistributionOptions $Config) {
+        if ($option.kind -eq 'World') {
+            $entry = $Config.distributions | Where-Object id -CEQ $option.id
+            $dir = Resolve-MaintenanceChild $envs.Dev.RootPath $entry.relativePath
+            if (![IO.File]::Exists((Join-Path $dir 'level.dat'))) { throw "ワールドに level.dat がありません。 $dir" }
+            $world.worlds[$entry.id] = @{
+                path = $entry.relativePath
+                digest = Get-SkillTreeMigrationSha256 (Get-MaintenanceManifest $dir -World)
+            }
+        }
+    }
+    if (Test-MaintenanceHasWorldPlacementSync $Config) {
+        $world.placementRevision = Invoke-MaintenanceWorldPlacementSync $Config.worldPlacementSync -ReadOnly
+        $world.placementApi = (ConvertTo-MaintenanceWorldPlacementSyncConfig $Config.worldPlacementSync).BaseUrl
+    }
+    if (!$world.worlds.Count -and !$world.placementRevision) { throw 'ワールド地形または配置 DB 同期を有効にしてください。' }
+    $stage = New-ReleaseStage World
+    try {
+        $payload = Join-Path $stage 'payload'
+        $null = [IO.Directory]::CreateDirectory($payload)
+        Write-MaintenanceJson $world (Join-Path $payload 'world.json')
+        Save-ReleaseCandidate World $stage
+    } finally { Remove-ReleaseStage World $stage }
+}
+
+function Assert-WorldRelease([hashtable]$Config) {
+    $evidence = $Config['releaseWorld']
+    $dev = (Get-MaintenanceEnvironments $Config).Dev.RootPath
+    foreach ($entry in $Config.distributions) {
+        if (!$entry.enabled -or $entry.kind -cne 'World') { continue }
+        $dir = Resolve-MaintenanceChild $dev $entry.relativePath
+        if (!$evidence -or !$evidence.worlds[$entry.id] -or $evidence.worlds[$entry.id].path -cne $entry.relativePath -or
+            $evidence.worlds[$entry.id].digest -cne (Get-SkillTreeMigrationSha256 (Get-MaintenanceManifest $dir -World))) {
+            throw "確認したワールドと異なります。 $($entry.id) の候補を再作成してください。"
+        }
+    }
+    if (Test-MaintenanceHasWorldPlacementSync $Config) {
+        if (!$evidence -or $evidence.placementApi -cne (ConvertTo-MaintenanceWorldPlacementSyncConfig $Config.worldPlacementSync).BaseUrl -or
+            $evidence.placementRevision -cne (Invoke-MaintenanceWorldPlacementSync $Config.worldPlacementSync -ReadOnly)) {
+            throw '確認したワールド配置 DB の接続先または revision と異なります。候補を再作成してください。'
+        }
+    }
 }

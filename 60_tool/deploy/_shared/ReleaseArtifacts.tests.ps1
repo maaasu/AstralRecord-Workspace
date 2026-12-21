@@ -21,7 +21,7 @@ function Check-Rejected([scriptblock]$Action,[string]$Message) {
     }
     throw "拒否されませんでした。 $Message"
 }
-foreach ($path in @('deploy/_shared/ReleaseArtifacts.ps1','deploy/_shared/deploy-debug.ps1','deploy/_shared/DevRunRoot.ps1',
+foreach ($path in @('deploy/_shared/ReleaseArtifacts.ps1','deploy/web/WebDeployment.ps1','deploy/_shared/deploy-debug.ps1','deploy/_shared/DevRunRoot.ps1',
     'deploy/api-resourcepack/Deploy-ApiResourcePack.ps1','deploy/api-resourcepack/DeploymentPlan.ps1','deploy/api-resourcepack/Release.ps1',
     'deploy/maintenance/Distribution.ps1','deploy/maintenance/Diagnostics.ps1','deploy/maintenance/DeploymentSelection.ps1',
     'deploy/maintenance/WorldPlacementSync.ps1','deploy/maintenance/SkillTreeMigration.ps1','deploy/minestom-dev/Deploy-MinestomProd.ps1')) {
@@ -38,6 +38,9 @@ function dotnet {
 . (Join-Path $tool 'deploy/api-resourcepack/DeploymentPlan.ps1')
 . (Join-Path $tool 'deploy/maintenance/Distribution.ps1')
 . (Join-Path $tool 'deploy/maintenance/DeploymentSelection.ps1')
+. (Join-Path $tool 'deploy/maintenance/SkillTreeMigration.ps1')
+. (Join-Path $tool 'deploy/maintenance/WorldPlacementSync.ps1')
+. (Join-Path $tool 'deploy/web/WebDeployment.ps1')
 $devSite = Join-Path $testRoot 'AstralRecordApiDev'
 $prodSite = Join-Path $testRoot 'AstralRecordApi'
 $prodCfg = Join-Path $shared 'deploy-debug.local.json'
@@ -61,6 +64,10 @@ $cfg = @{api=$api;databaseMigrations=$runner;managementDatabaseMigrations=$runne
     fileDatabase=@{enabled=$true;deployPath=$prodRoot}}
 Set-Fixture $prodCfg ($cfg | ConvertTo-Json -Depth 5)
 $settings = @{FileDatabase=@{RootPath=$prodRoot};ApiKey=@{Key='fixture-a'};SkillTreeRuntime=@{Key='fixture-b';MigrationKey='fixture-c'}}
+$settings.ConnectionStrings = @{
+    SqlServer='Server=mock;Database=AstralRecord'; MasterData='Server=mock;Database=MasterDataDB'
+    History='Server=mock;Database=HistoryDB'; Management='Server=mock;Database=ManagementDB'
+}
 Set-Fixture $prodSettings ($settings|ConvertTo-Json)
 Set-Fixture (Join-Path $prodRoot '99.work/local.txt') 'preserve'
 Set-Fixture (Join-Path $devRoot 'item.yml') 'dev'
@@ -74,6 +81,12 @@ Check-Rejected { Assert-DevFilebaseIsolation $devCfg } '一致しません'
 $settings.FileDatabase.RootPath=$devRoot
 Set-Fixture $devSettings ($settings|ConvertTo-Json)
 Assert-DevFilebaseIsolation $devCfg
+foreach ($name in @('SqlServer','MasterData','History','Management')) { $settings.ConnectionStrings[$name] += '_Dev' }
+Set-Fixture $devSettings ($settings|ConvertTo-Json)
+Check-Rejected { Assert-ApiDatabaseTargets $devSite dev } '共通 ManagementDB'
+$settings.ConnectionStrings.Management='Server=mock;Initial Catalog=ManagementDB'
+Set-Fixture $devSettings ($settings|ConvertTo-Json)
+Assert-ApiDatabaseTargets $devSite dev
 $packRoot = Join-Path $devSite 'resource-packs'
 $prodPacks = Join-Path $prodSite 'resource-packs'
 function New-PackFixture([string]$Content,[string]$Destination,[string]$ManifestName) {
@@ -126,11 +139,32 @@ Set-Fixture (Join-Path $stage 'payload/item.yml') 'tested'
 $fid = Save-ReleaseCandidate Filebase $stage
 $stage = New-ReleaseStage Minestom
 Set-Fixture (Join-Path $stage 'payload/config/lang/ja.json') 'tested'
+$oldId = Save-ReleaseCandidate Minestom $stage
+Check-Rejected { Confirm-ReleaseCandidate Minestom $oldId } '旧版'
+$stage = New-ReleaseStage Minestom
+Set-Fixture (Join-Path $stage 'payload/config/lang/ja.json') 'tested'
+Set-Fixture (Join-Path $stage 'payload/config/skilltree-definition.json') '{"nodes":[]}'
 $mid = Save-ReleaseCandidate Minestom $stage
 $prodGame = Join-Path $testRoot 'prod'
 $devGame = Join-Path $testRoot 'dev'
 Set-Fixture (Join-Path $prodGame 'config/lang/ja.json') 'before'
 Set-Fixture (Join-Path $devGame 'config/lang/ja.json') 'not-tested'
+$def = Join-Path $prodGame 'config/skilltree-definition.json'
+$runtime = Join-Path $prodGame 'config/skilltree-runtime.json'
+$prodApi = Join-Path $prodGame 'config/api.json'
+$settingsProd = @{api_base='https://localhost:444/api/';placement_base='https://localhost:444/api/'}
+Set-Fixture $prodApi ($settingsProd|ConvertTo-Json)
+Check-Rejected { Assert-ProdPlacementTarget $prodGame } 'channels'
+$settingsProd.placement_environment='dev'
+Set-Fixture $prodApi ($settingsProd|ConvertTo-Json)
+Check-Rejected { Assert-ProdPlacementTarget $prodGame } 'channels'
+$settingsProd.placement_environment='channels'
+Set-Fixture $prodApi ($settingsProd|ConvertTo-Json)
+Check-Rejected { Assert-ProdPlacementTarget $prodGame } 'server_id'
+$settingsProd.server_id='prod'
+Set-Fixture $prodApi ($settingsProd|ConvertTo-Json)
+Set-Fixture $def '{"nodes":[1]}'
+Set-Fixture $runtime (@{generation=(Get-ReleaseHash $def);publication_revision=4;runtime_key='prod-only';other='preserved'}|ConvertTo-Json)
 $mc = @{schemaVersion=2;environments=@{dev=@{id='Dev';rootPath=$devGame};prod=@{id='Prod';rootPath=$prodGame}}
     migration=@{apiSettingsPath=$prodSettings};distributions=@(@{id='lang';enabled=$true;kind='Runtime';relativePath='config/lang';label='lang'})}
 Check-Rejected { Set-MaintenanceReleaseSources $mc $mid $fid $true } '未確認'
@@ -158,9 +192,62 @@ Invoke-MaintenanceDeploy $mc $run
 if ([IO.File]::ReadAllText((Join-Path $prodGame 'config/lang/ja.json')) -cne 'tested' -or
     [IO.File]::ReadAllText((Join-Path $prodRoot 'item.yml')) -cne 'tested' -or
     [IO.File]::ReadAllText((Join-Path $prodRoot '99.work/local.txt')) -cne 'preserve') { throw '選択した版と違います。' }
+$rt = Get-ValidatedSkillRuntime $prodGame
+if ($rt.publication_revision -ne 5 -or $rt.runtime_key -ne 'prod-only' -or $rt.other -ne 'preserved') { throw 'Prod の設定が失われました。' }
+if (Get-ChildItem -LiteralPath $run -Recurse -File | Select-String -Encoding UTF8 -SimpleMatch 'prod-only') { throw '秘密値が実行記録に混入しました。' }
 Restore-MaintenanceDeployment $run
+if ((Get-ValidatedSkillRuntime $prodGame).publication_revision -ne 4) { throw '世代を復旧できません。' }
 if ([IO.File]::ReadAllText((Join-Path $prodGame 'config/lang/ja.json')) -cne 'before' -or
     [IO.File]::Exists((Join-Path $prodRoot 'item.yml'))) { throw '復元に失敗しました。' }
 Set-Fixture (Join-Path $mc.releaseFilebase.source 'added.yml') 'modified'
 Check-Rejected { Set-MaintenanceReleaseSources $mc $mid $fid $true } '変化'
+$world = $mc.Clone()
+$world.distributions = @(@{id='land';kind='World';relativePath='worlds/base/hub';enabled=$true;label='hub'},
+    @{id='text';kind='Data';relativePath='data/text_displays.yml';enabled=$true;label='text'})
+$land = Join-Path $devGame 'worlds/base/hub/level.dat'
+Set-Fixture $land 'one'
+$wid = New-WorldRelease $world
+$null = Confirm-ReleaseCandidate World $wid
+Set-MaintenanceReleaseSources -Config $world -WorldReleaseId $wid
+if (@(Get-MaintenanceDistributionOptions $world).Count -ne 1) { throw '旧固定テキストが残っています。' }
+Set-Fixture $land 'two'
+Check-Rejected { Set-MaintenanceReleaseSources -Config $world -WorldReleaseId $wid } 'ワールドと異なります'
+Check-Rejected { Invoke-MaintenanceDeploy $world $run } 'ワールドと異なります'
+Set-Fixture $land 'one'
+$worldRun = Join-Path $testRoot 'world-run'
+$null = [IO.Directory]::CreateDirectory($worldRun)
+Invoke-MaintenanceDeploy $world $worldRun
+if ([IO.File]::ReadAllText((Join-Path $prodGame 'worlds/base/hub/level.dat')) -ne 'one') { throw '地形の配布失敗' }
+
+$sync = $mc.worldPlacementSync.Clone()
+$sync.enabled=$true
+$sync.apiSettingsPath=Join-Path $testRoot 'mock-sync.json'
+Set-Fixture $sync.apiSettingsPath '{"ApiKey":{"Key":"fixture"},"WorldPlacements":{"SyncKey":"fixture"}}'
+$transport = {
+    param($method,$uri,$headers,$body)
+    if ($method -eq 'POST') {
+        if ($body.expectedDevRevision -ne '12' -or $body.expectedChannelRevision -ne '5') { throw '誤った revision' }
+        return @{revision=6;placements=@()}
+    }
+    if ($uri.EndsWith('/dev')) { return @{revision=12} }
+    return @{revision=5}
+}
+Check-Rejected { Invoke-MaintenanceWorldPlacementSync $sync $worldRun $transport -ExpectedDevRevision 11 } 'revision'
+$null = Invoke-MaintenanceWorldPlacementSync $sync $worldRun $transport -ExpectedDevRevision 12
+
+$site = Join-Path $testRoot 'web'
+$output = Join-Path $testRoot 'web-build'
+$note = 'release-notes/2026-02-01-v0.1.0.md'
+Set-Fixture (Join-Path $site $note) "status: published"
+Check-Rejected { Assert-WebReleaseNotes $site $output } '公開済み'
+Set-Fixture (Join-Path $output $note) "status: draft"
+Check-Rejected { Assert-WebReleaseNotes $site $output } '公開済み'
+Set-Fixture (Join-Path $output $note) "status: published"
+Assert-WebReleaseNotes $site $output
+Set-Fixture (Join-Path $output 'AstralRecordWeb.dll') 'web'
+Set-Fixture (Join-Path $output 'appsettings.json') 'site-setting'
+Save-WebRelease $output
+$webVersion = Get-ReleaseCandidates Web | Select-Object -First 1
+if (!$webVersion.DeployedAtUtc -or $webVersion.ConfirmedAtUtc) { throw 'Web 配布版を記録できません。' }
+$null = Confirm-ReleaseCandidate Web $webVersion.ReleaseId
 Write-Host '確認済み版の配布、拒否、復旧、設定保持の確認に成功しました。'

@@ -1776,6 +1776,7 @@ function Invoke-ApiResourcePackDeployment {
         $sharedLock = Enter-SharedPackLock $Configuration.api
         $apiSettingsPath = Join-Path $Plan.DeployPath 'appsettings.json'
         $settingsLocks.Add([IO.File]::Open($apiSettingsPath, 'Open', 'Read', 'Read'))
+        Assert-ApiDatabaseTargets $Plan.DeployPath $ApiEnvironment
         Assert-SkillTreeMigrationKeyReady -ApiComponent $Configuration.api
         foreach ($name in @('databaseMigrations', 'historyDatabaseMigrations', 'managementDatabaseMigrations')) {
             $migration = $Configuration.PSObject.Properties[$name]
@@ -1902,6 +1903,7 @@ $configText = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8
 try { $config = $configText | ConvertFrom-Json }
 catch { throw "配布設定の JSON を読み取れません: $ConfigPath" }
 if ($WebOnly) {
+    . (Join-Path $PSScriptRoot 'ReleaseArtifacts.ps1')
     . (Join-Path $PSScriptRoot '../web/WebDeployment.ps1')
     $plan = Get-WebDeploymentPlan -Configuration $config -ConfigPath (Resolve-Path -LiteralPath $ConfigPath).Path -BuildOnly:$WebBuildOnly
     if ($WebPlan) { return $plan }
@@ -1949,6 +1951,7 @@ if ($ApiResourcePackOnly) {
     $plan = Get-ApiResourcePackDeploymentPlan -Configuration $config -ConfigPath (Resolve-Path -LiteralPath $ConfigPath).Path `
         -AllowOptionalMigrations:($AllowOptionalMigrations -or $ResourcePackOnly)
     Assert-ApiReleaseDestination $config.api $ApiEnvironment
+    if (!$ResourcePackOnly) { Assert-ApiDatabaseTargets $plan.DeployPath $ApiEnvironment }
     if ($ApiEnvironment -eq 'prod') {
         $releasePath = Resolve-ConfirmedRelease Api $ReleaseId
         $null = Get-ReleaseRecord Api $ReleaseId -MigrationHash (Get-ApiMigrationHash $plan)

@@ -9,7 +9,7 @@ export type MaintenanceSeedMode = 'Config' | 'Enable' | 'Disable'
 export type MaintenanceWorkflowMode = 'Full' | 'DeployOnly'
 export type RecoveryMode = 'Auto' | 'Restart' | 'Restore'
 export type MinestomUpdateMode = 'Update' | 'KeepStopped' | 'BuildOnly' | 'RecoverOnly'
-export type ReleaseKind = 'Api' | 'Minestom' | 'Filebase'
+export type ReleaseKind = 'Api' | 'Minestom' | 'Filebase' | 'World' | 'Web'
 export interface ReleaseCandidate {
   kind: ReleaseKind
   releaseId: string
@@ -17,6 +17,7 @@ export interface ReleaseCandidate {
   commit: string
   confirmedAtUtc: string
   deployedAtUtc: string
+  legacy?: boolean
 }
 export type ToolSettings =
   | { toolId: 'minestom'; minestomUpdateMode: MinestomUpdateMode; skipCompanionSync?: boolean }
@@ -41,7 +42,7 @@ export interface MaintenanceDistributionSelection {
 export type ToolPlanSettings =
   | Exclude<ToolSettings, { toolId: '05' | '16' }>
   | { toolId: '05'; apiReleaseId: string }
-  | ({ toolId: '16'; seedMasterData: MaintenanceSeedMode; workflowMode: MaintenanceWorkflowMode; recovery: RecoveryMode } & MaintenanceDistributionSelection & { minestomReleaseId?: string; filebaseReleaseId?: string })
+  | ({ toolId: '16'; seedMasterData: MaintenanceSeedMode; workflowMode: MaintenanceWorkflowMode; recovery: RecoveryMode } & MaintenanceDistributionSelection & { minestomReleaseId?: string; filebaseReleaseId?: string; worldReleaseId?: string })
   | { toolId: 'world-map'; worldId: string }
 
 export interface MaintenanceDistributionOption {
@@ -116,6 +117,7 @@ const post = (body: unknown): RequestInit => ({
 
 export const toolJobApi = {
   releases: (signal?: AbortSignal) => request<ReleaseCandidate[]>(`${base}/releases`, { signal, cache: 'no-store' }),
+  captureWorld: () => request<ReleaseCandidate[]>(`${base}/releases/world`, post({})),
   confirmRelease: (kind: ReleaseKind, releaseId: string) => request<ReleaseCandidate[]>(`${base}/releases/confirm`, post({ kind, releaseId })),
   capabilities: () => request<ToolCapabilities>(`${base}/capabilities`),
   maintenanceOptions: (signal: AbortSignal) => request<MaintenanceDistributionOptions>(`${base}/maintenance-options`, { signal, cache: 'no-store' }),

@@ -32,6 +32,7 @@ function Get-MaintenanceDistributionOptions([hashtable]$Config) {
         if (!$entry['enabled']) { continue }
         $kind = [string]$entry['kind']
         $relative = ([string]$entry['relativePath']).Replace('\', '/').Trim('/')
+        if ($kind -ceq 'Data' -and $relative -ceq 'data/text_displays.yml') { continue }
         $null = Get-MaintenanceDistributionRule $kind $relative
         $label = if (![string]::IsNullOrWhiteSpace([string]$entry['label'])) { [string]$entry['label'] } else { $relative }
         @{

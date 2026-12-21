@@ -32,8 +32,8 @@ internal static class ReleaseNoteMarkdown
         if (string.IsNullOrWhiteSpace(note.Body) || note.Body.Length > 50000
             || note.Body.Contains('\0') || Regex.IsMatch(note.Body, @"</?[a-zA-Z!][^>]*>"))
             throw new ArgumentException("本文は HTML タグを含まない5万文字以内の Markdown で入力してください。");
-        if (note.Releases is null || note.Releases.Length > 3
-            || note.Releases.Any(r => r is null || r.Kind is not ("Api" or "Minestom" or "Filebase")
+        if (note.Releases is null || note.Releases.Length > 5
+            || note.Releases.Any(r => r is null || r.Kind is not ("Api" or "Minestom" or "Filebase" or "World" or "Web")
                 || r.ReleaseId is not { Length: 64 } || !Regex.IsMatch(r.ReleaseId, @"\A[0-9a-f]{64}\z"))
             || note.Releases.DistinctBy(r => r.Kind).Count() != note.Releases.Length)
             throw new ArgumentException("リリース管理の版を種類ごとに1件ずつ指定してください。");

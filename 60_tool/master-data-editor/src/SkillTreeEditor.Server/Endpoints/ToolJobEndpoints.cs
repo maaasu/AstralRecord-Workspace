@@ -36,6 +36,11 @@ public static class ToolJobEndpoints
         api.MapGet("/capabilities", (ToolJobService jobs) => Results.Ok(jobs.GetCapabilities())).AllowMobileOperations();
         planning.MapGet("/releases", async (ToolJobService jobs, CancellationToken token)
             => Results.Ok(await jobs.GetReleasesAsync(token))).AllowMobileOperations();
+        planning.MapPost("/releases/world", async (ToolJobService jobs, HttpContext context, CancellationToken token) =>
+        {
+            GetLaunchAuthorization(context)?.Invoke();
+            return Results.Ok(await jobs.CaptureWorldAsync(token));
+        }).AllowMobileOperations();
         planning.MapPost("/releases/confirm", async (ReleaseConfirmation confirmation, ToolJobService jobs, HttpContext context, CancellationToken token) =>
         {
             GetLaunchAuthorization(context)?.Invoke();

@@ -6,7 +6,7 @@ import { useReleaseCatalog } from './ReleaseManagement'
 import { displayToolDate, toolError } from './ToolRunDetails'
 import './ReleaseNotes.css'
 
-const kinds: Record<ReleaseKind, string> = { Api: 'API・両パック', Minestom: 'ゲーム', Filebase: 'マスタ' }
+const kinds: Record<ReleaseKind, string> = { Api: 'API・両パック', Minestom: 'ゲーム', Filebase: 'マスタ', World: 'ワールド', Web: 'Web サイト' }
 const base = '/api/release-notes'
 type Text = {
   slug: string; version: string; title: string; summary: string; body: string; publishedAt: string
