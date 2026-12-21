@@ -36,12 +36,50 @@ internal static class ProjectEnvironment
             IsDevMachine ? TcpAsync("placement", "127.0.0.1", 5286, token)
                 : Task.FromResult(new Service("placement", "unknown", "DEV-01 のローカル接続のみ確認できます")),
             WebAsync("web", "https://astralrecord.com/", token),
-            WebAsync("control", "https://control.astralrecord.com/health/live", token));
+            WebAsync("control", "https://control.astralrecord.com/health/live", token),
+            ProdPlacementAsync(token));
         var databases = await Task.WhenAll(DatabasesAsync("dev", token), DatabasesAsync("prod", token),
             DatabasesAsync("placement", token));
         var results = await services;
         stop.ThrowIfCancellationRequested();
         return new(DateTimeOffset.Now, results, databases.SelectMany(rows => rows).ToArray());
+    }
+
+    private static async Task<Service> ProdPlacementAsync(CancellationToken token)
+    {
+        // 固定した配置設定の適合だけを返す。URL、認証情報、JSON 本文は WebView に渡さない。
+        const string path = @"\\MC-01\mc-01\10_Prod\config\api.json";
+        try
+        {
+            return await Task.Run(() =>
+            {
+                if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+                    throw new UnauthorizedAccessException();
+                using var file = OpenSettings(path);
+                return CheckPlacement(file.RootElement);
+            }, token).WaitAsync(token);
+        }
+        catch (Exception error)
+        {
+            Report("prodPlacement", error);
+            return new("prodPlacement", "unknown", "MC-01 の配置設定を読み取れませんでした。");
+        }
+    }
+
+    internal static Service CheckPlacement(JsonElement root)
+    {
+        string? Field(string key) => root.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.String
+            ? field.GetString() : null;
+        if (Field("placement_environment") != "channels")
+            return new("prodPlacement", "failed", "placement_environment が未指定または channels 以外です。");
+        if (!string.Equals(Field("server_id"), "prod", StringComparison.OrdinalIgnoreCase)
+            || !Uri.TryCreate(Field("placement_base"), UriKind.Absolute, out var target)
+            || target.Scheme != Uri.UriSchemeHttps || target.Port != 444
+            || target.UserInfo.Length > 0 || target.Query.Length > 0 || target.Fragment.Length > 0
+            || !target.AbsolutePath.TrimEnd('/').Equals("/api", StringComparison.OrdinalIgnoreCase)
+            || !target.AbsoluteUri.TrimEnd('/').Equals(Field("api_base")?.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            return new("prodPlacement", "failed", "server_id と本番 API・配置 API の設定を確認してください。");
+        return new("prodPlacement", "ok", "prod・channels・本番 API（HTTPS 444）の指定を確認しました。");
     }
 
     private static async Task<Service> TcpAsync(string id, string host, int port, CancellationToken token)

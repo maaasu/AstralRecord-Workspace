@@ -27,6 +27,13 @@
 - パネルのタブはドラッグで分割・移動・別ウィンドウ化でき、配置はワークスペースごとに保存されます。「パネル」→「レイアウトを初期化」で元に戻せます。
 - 「プレイ統計・履歴」の参照フォルダは画面内の「フォルダ設定」から変更でき、`appsettings.local.json` に保存されます。
 
+## プロジェクト構成と移行の確認
+
+「構成図」と「反映早見表」は移行後の設計です。「実機確認」では配置ファイルの DB 名・SQL Server・本番の配置設定を照合します。旧 ManagementDB_Dev や配置環境未指定は「要移行」と表示します。読取不可は「未確認」です。
+
+- 両 API で使う ManagementDB に本人認証、入場ロール、BAN、寄付、通知、建築チケットを集約します。VIP の入場資格は本番を参照します。所持品、消費、防衛戦、履歴、マスタは各環境に分けます。[運営 DB の事前照合と移行](../db/migrate-management/README.md)を実施してください。
+- モブスポナー・NPC・テレポーター・訓練用カカシ・採集スポナー・固定テキスト・記録看板の配置は Dev の WorldPlacementDevDB から Prod の WorldPlacementDB へ同期します。[旧配置の取り込み](../db/world-placement/README.md)と [Prod の channels 設定](../deploy/maintenance/README.md)を済ませ、初回の全件同期を確認してから起動します。
+
 ## リリース管理
 
 1. 「Dev　開発」からゲーム、API・パック、マスタを更新し、保存した候補を Dev で動作確認します。APP-01 のマスタは Dev が `40_filebase-dev`、Prod が `40_filebase` を読みます。

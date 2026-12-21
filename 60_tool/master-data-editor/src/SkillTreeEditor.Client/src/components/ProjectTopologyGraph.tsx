@@ -16,6 +16,7 @@ const wide: Layout = {
   placement: [247, 0, 216, 68], dev: [245, 112, 220, 126], prod: [245, 398, 220, 126],
   devApi: [549, 105, 196, 140], prodApi: [549, 391, 196, 140],
   devFiles: [533, 0, 228, 68], prodFiles: [533, 575, 228, 68], web: [533, 284, 228, 68],
+  management: [809, 278, 251, 80],
   devDb: [809, 91, 251, 168], prodDb: [809, 377, 251, 168],
   control: [243, 575, 224, 68],
 }
@@ -24,6 +25,7 @@ const compact: Layout = {
   placement: [130, 0, 130, 60], dev: [137, 82, 116, 121], prod: [137, 309, 116, 121],
   devApi: [291, 85, 102, 115], prodApi: [291, 312, 102, 115],
   devFiles: [270, 0, 144, 60], prodFiles: [270, 453, 144, 60], web: [277, 224, 130, 64],
+  management: [435, 211, 104, 90],
   devDb: [432, 85, 102, 115], prodDb: [432, 312, 102, 115],
   control: [130, 453, 130, 60],
 }
@@ -38,6 +40,7 @@ const links = [
   link('dev', 'placement', '配置', Top, Bottom),
   link('web', 'devApi', 'ゲーム切替', Top, Bottom), link('web', 'prodApi', '共通機能・ゲーム', Bottom, Top),
   link('dev', 'devApi', 'REST'), link('prod', 'prodApi', 'REST'),
+  link('devApi', 'management', ''), link('prodApi', 'management', ''),
   link('devApi', 'devDb', 'SQL'), link('prodApi', 'prodDb', 'SQL'),
   link('devFiles', 'devApi', '読込', Bottom, Top), link('prodFiles', 'prodApi', '読込', Top, Bottom),
 ]
@@ -80,6 +83,12 @@ const symbols = {
     <path d="M9 28h8m30 0h8M9 40h8m30 0h8M15 11l7 5m27-5-7 5M32 3v8M6 55h52M3 60h58" strokeWidth="2" />
     <path d="M14 34h25l-7-7m7 7-7 7" stroke="#ddf2ff" strokeWidth="3" />
   </>,
+  management: <>
+    <path d="M32 4 55 13v16c0 15-10 25-23 31C19 54 9 44 9 29V13Z" fill="#354760" strokeWidth="2.6" />
+    <path d="M32 10 49 17v12c0 11-7 20-17 25Z" fill="currentColor" opacity=".16" />
+    <circle cx="32" cy="27" r="8" fill="currentColor" />
+    <path d="M29 31h6l2 12H27Z" fill="currentColor" />
+  </>,
   filebase: <>
     <path d="M5 51V13q0-4 4-4h15l7 7h23q4 0 4 4v31Z" fill="#ad742f" stroke="#f5bc59" strokeWidth="2" />
     <path d="M12 22h39v20H12Z" fill="#fff2ca" />
@@ -107,11 +116,11 @@ const symbols = {
 
 const roles = {
   dev: 'game', prod: 'game', devApi: 'api', prodApi: 'api', devDb: 'database', prodDb: 'database',
-  entrance: 'entrance', web: 'web', placement: 'placement', control: 'control', devFiles: 'filebase', prodFiles: 'filebase',
+  management: 'management', entrance: 'entrance', web: 'web', placement: 'placement', control: 'control', devFiles: 'filebase', prodFiles: 'filebase',
 } as const
 const titles = {
   game: 'ゲーム', api: 'API', database: 'DB', entrance: '共通入口', web: '共通 Web',
-  placement: '配置 API', control: '運転管理', filebase: 'Filebase',
+  management: '共通運営', placement: '配置 API', control: '運転管理', filebase: 'Filebase',
 }
 
 type GraphNode = Node<{ system: SystemId; compact: boolean; related: boolean; open: (id: SystemId) => void }, 'system'>
@@ -121,15 +130,17 @@ function SystemCard({ data, selected }: NodeProps<GraphNode>) {
   const role = roles[id]
   const port = item.service && services[item.service][2]
   const area = item.area === 'dev' ? 'Dev' : 'Prod'
-  const host = role === 'filebase' ? item.text[0] : item.host + (!data.compact && port && role !== 'entrance' ? ':' + port : '')
+  const host = role === 'filebase' || role === 'management' ? item.text[0] : item.host + (!data.compact && port && role !== 'entrance' ? ':' + port : '')
   const title = role === 'game' || role === 'api' || role === 'database' || role === 'filebase' ? area + ' ' + titles[role] : titles[role]
   return <>
     {links.map(edge => edge.source === id
       ? <Handle key={edge.id} type="source" position={edge.sourceHandle} id={edge.id}
-          style={id === 'entrance' ? { top: edge.target === 'dev' ? '27%' : '73%' } : undefined} />
-      : edge.target === id && <Handle key={edge.id} type="target" position={edge.targetHandle} id={edge.id} />)}
+          style={id === 'entrance' ? { top: edge.target === 'dev' ? '27%' : '73%' }
+            : edge.target === 'management' ? { top: id === 'devApi' ? '80%' : '20%' } : undefined} />
+      : edge.target === id && <Handle key={edge.id} type="target" position={edge.targetHandle} id={edge.id}
+          style={id === 'management' ? { top: edge.source === 'devApi' ? '27%' : '73%' } : undefined} />)}
     <button type="button" className={`pt-system pt-${item.area} pt-symbol-${role}${data.related ? ' related' : ''}`}
-      title={[item.title, item.host, ...item.text].join('　')} aria-pressed={selected} onClick={() => data.open(id)}>
+      aria-label={title + ' ' + host} title={[item.title, item.host, ...item.text].join('　')} aria-pressed={selected} onClick={() => data.open(id)}>
       <svg viewBox="0 0 64 64" fill="none" stroke={role === 'game' ? 'none' : 'currentColor'}
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{symbols[role]}</svg>
       <span className="pt-system-label">
@@ -188,7 +199,7 @@ function Graph({ active, selected, onSelect }: GraphProps) {
       pathOptions: { borderRadius: 10, offset: narrow ? 7 : 14 },
       style: { stroke: color, strokeDasharray: source === 'web' && target === 'devApi' ? '5 3' : undefined, strokeWidth: width, opacity: subdued ? .4 : 1 },
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 18 / width, height: 18 / width },
-      label: !narrow && sourceHandle === Right ? label : undefined,
+      label: !narrow && sourceHandle === Right && label ? label : undefined,
       labelStyle: { fill: color, fontSize: 16, fontWeight: 600, opacity: subdued ? .6 : 1 },
       labelBgStyle: { fill: '#21252b' }, labelBgPadding: [4, 3],
     }
