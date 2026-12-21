@@ -109,7 +109,8 @@ public static class LiveWebEndpoints
         {
             return "unreachable";
         }
-        catch (Exception error) when (error is FormatException or JsonException or InvalidOperationException)
+        catch (Exception error) when (error is FormatException or JsonException or InvalidOperationException
+            or IOException or UnauthorizedAccessException)
         {
             return "invalid";
         }
