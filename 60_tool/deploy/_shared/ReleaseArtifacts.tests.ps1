@@ -42,6 +42,65 @@ function dotnet {
 . (Join-Path $tool 'deploy/maintenance/SkillTreeMigration.ps1')
 . (Join-Path $tool 'deploy/maintenance/WorldPlacementSync.ps1')
 . (Join-Path $tool 'deploy/web/WebDeployment.ps1')
+if ($IsWindows) {
+    # 実際に Move を拒否するハンドルを保持し、待機の瞬間だけ解放・変更を再現する。
+    & {
+        function Start-Sleep([int]$Milliseconds) {
+            $probe.waits += $Milliseconds
+            $manifestFile = Join-Path $probe.path 'release.json'
+            $probe.id = Get-ReleaseHash $manifestFile
+            if ($scenario -eq 'locked') { return }
+            if ($probe.handle) { $probe.handle.Dispose() }
+            [Environment]::CurrentDirectory = $originalDirectory
+            switch ($scenario) {
+                'changed' { Set-Fixture $probe.item 'changed' }
+                'manifest' { Set-Fixture $manifestFile 'changed' }
+                'extra' { Set-Fixture (Join-Path $probe.path 'confirmed.txt') 'unexpected' }
+                'link' {
+                    $null = New-Item -ItemType Junction -Path (Join-Path $probe.path 'payload/link') -Target (Join-Path $tool 'dev')
+                }
+                'collision' { Set-Fixture (Join-Path $probe.root "$($probe.id)/keep.txt") 'untouched' }
+            }
+        }
+        $originalDirectory = [Environment]::CurrentDirectory
+        foreach ($scenario in @('denied','busy','locked','changed','manifest','extra','link','collision')) {
+            $probe = @{ path=New-ReleaseStage Filebase; root=Get-ReleaseRoot Filebase; handle=$null; waits=0; id='' }
+            $probe.item = Join-Path $probe.path 'payload/item.yml'
+            Set-Fixture $probe.item 'tested'
+            try {
+                if ($scenario -eq 'busy') { [Environment]::CurrentDirectory = $probe.path }
+                else { $probe.handle = [IO.File]::Open($probe.item,'Open','Read','Read') }
+                if ($scenario -in @('denied','busy')) {
+                    $saved = Save-ReleaseCandidate Filebase $probe.path
+                    if ($probe.waits -ne 80 -or $saved -cne $probe.id) { throw '同じ版の再試行に失敗しました。' }
+                    $null = Get-ReleaseRecord Filebase $saved -Verify
+                } elseif ($scenario -eq 'locked') {
+                    try { $null = Save-ReleaseCandidate Filebase $probe.path; throw '恒久ロックを拒否しませんでした。' }
+                    catch {
+                        if (($_.Exception.GetBaseException().HResult -band 0xffff) -notin @(5,32,33) -or $probe.waits -ne 1200) { throw }
+                    }
+                } else {
+                    $reason = switch ($scenario) { 'collision' { '上書き' } 'link' { 'リンク' } default { '変化' } }
+                    Check-Rejected { Save-ReleaseCandidate Filebase $probe.path } $reason
+                    if ($probe.waits -ne 80) { throw '変更検知後に再試行しました。' }
+                    if ($scenario -eq 'collision' -and [IO.File]::ReadAllText((Join-Path $probe.root "$($probe.id)/keep.txt")) -cne 'untouched') {
+                        throw '先に作成された移動先が変更されました。'
+                    }
+                }
+            } finally {
+                [Environment]::CurrentDirectory = $originalDirectory
+                if ($probe.handle) { $probe.handle.Dispose() }
+                if ($scenario -eq 'link') {
+                    $link = Join-Path $probe.path 'payload/link'
+                    if ([IO.Directory]::Exists($link) -and ([IO.File]::GetAttributes($link) -band [IO.FileAttributes]::ReparsePoint)) {
+                        [IO.Directory]::Delete($link)
+                    }
+                }
+            }
+        }
+        Write-Host '一時ロックの解放、再試行上限、内容・版情報の変更、追加ファイル、リンク、移動先競合を確認しました。'
+    }
+}
 $devSite = Join-Path $testRoot 'AstralRecordApiDev'
 $prodSite = Join-Path $testRoot 'AstralRecordApi'
 $prodCfg = Join-Path $shared 'deploy-debug.local.json'

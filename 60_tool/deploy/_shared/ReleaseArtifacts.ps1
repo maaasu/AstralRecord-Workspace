@@ -48,6 +48,14 @@ function Get-ReleaseInventory([string]$Root) {
     return $files
 }
 
+function Assert-ReleaseInventory([string]$Kind,[string]$Payload,$Expected) {
+    $files = Get-ReleaseInventory $Payload
+    if ($files.Count -ne $Expected.Count) { throw "$Kind のファイル構成が変化しています。" }
+    foreach ($name in $files.Keys) {
+        if ($Expected[$name] -cne $files[$name]) { throw "$Kind のファイルが変化しています。 $name" }
+    }
+}
+
 function New-ReleaseStage([string]$Kind) {
     $stage = Join-Path (Get-ReleaseRoot $Kind) ('.stage-' + [guid]::NewGuid().ToString('N'))
     $null = [IO.Directory]::CreateDirectory($stage)
@@ -78,9 +86,34 @@ function Save-ReleaseCandidate {
         $manifest.MigrationHash = $MigrationHash
     }
     $file = Join-Path $Stage 'release.json'
+    Assert-ReleasePath $file
     [IO.File]::WriteAllText($file, ($manifest | ConvertTo-Json -Compress -Depth 5))
     $id = Get-ReleaseHash $file
-    [IO.Directory]::Move($Stage,(Join-Path $root $id))
+    $destination = Join-Path $root $id
+    $delays = @(80,160,320,640)
+    for ($attempt = 0; ; $attempt++) {
+        Assert-ReleasePath $destination
+        if ([IO.File]::Exists($destination) -or [IO.Directory]::Exists($destination)) {
+            throw "$Kind の版 ID $id は既に存在します。上書きせず中止しました。"
+        }
+        Assert-ReleasePath $file
+        if ([IO.Directory]::GetFileSystemEntries($Stage).Length -ne 2) { throw "$Kind の保存領域の構成が変化しています。" }
+        if ($attempt) {
+            if ((Get-ReleaseHash $file) -cne $id) { throw "$Kind の版情報が変化しています。" }
+            Assert-ReleaseInventory $Kind $payload $manifest.Files
+        }
+        try {
+            [IO.Directory]::Move($Stage,$destination)
+            break
+        } catch {
+            # Windows では、子ファイルが削除共有なしで開いている間も ERROR_ACCESS_DENIED になる。
+            $failure = $_.Exception.GetBaseException()
+            if ($attempt -ge $delays.Count -or
+                ($failure -isnot [IO.IOException] -and $failure -isnot [UnauthorizedAccessException]) -or
+                ($failure.HResult -band 0xffff) -notin @(5,32,33)) { throw }
+        }
+        Start-Sleep -Milliseconds $delays[$attempt]
+    }
     Write-Host "$Kind の版を保存しました。版 ID $id"
     return $id
 }
@@ -112,11 +145,7 @@ function Get-ReleaseRecord {
         }
         if ($legacy) { throw 'スキルツリー定義を含まない旧版です。Dev 更新で新しい候補を作成してください。' }
         if ($Kind -eq 'Minestom' -and $m.Files.Contains('config/skilltree-runtime.json')) { throw '環境設定が混入した版です。' }
-        $files = Get-ReleaseInventory (Join-Path $dir 'payload')
-        if ($files.Count -ne $m.Files.Count) { throw "$Kind のファイル構成が変化しています。" }
-        foreach ($name in $files.Keys) {
-            if ($m.Files[$name] -cne $files[$name]) { throw "$Kind のファイルが変化しています。 $name" }
-        }
+        Assert-ReleaseInventory $Kind (Join-Path $dir 'payload') $m.Files
     }
     $last = [IO.Directory]::GetFiles($dir,'prod-*.txt') | Sort-Object -Descending | Select-Object -First 1
     $created = if ($m.CreatedAtUtc -is [datetime]) { $m.CreatedAtUtc.ToUniversalTime().ToString('o') } else { [string]$m.CreatedAtUtc }
