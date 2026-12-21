@@ -25,7 +25,8 @@ internal static class ProjectEnvironment
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
         var token = timeout.Token;
         var services = Task.WhenAll(
-            TcpAsync("dev", "DEV-01", 25574, token),
+            // DEV-01 は複数のアダプターを持つため、自機の IPv4 待受は名前解決を経由せず確認する。
+            TcpAsync("dev", IsDevMachine ? "127.0.0.1" : "DEV-01", 25574, token),
             TcpAsync("prod", "MC-01", 25575, token),
             TcpAsync("devApi", "APP-01", 1444, token),
             TcpAsync("prodApi", "APP-01", 444, token),
