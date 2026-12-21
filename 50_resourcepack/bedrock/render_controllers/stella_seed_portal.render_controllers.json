@@ -1,0 +1,63 @@
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.astralrecord.stella_seed_portal": {
+      "arrays": {
+        "textures": {
+          "Array.frames": [
+            "Texture.frame_00",
+            "Texture.frame_01",
+            "Texture.frame_02",
+            "Texture.frame_03",
+            "Texture.frame_04",
+            "Texture.frame_05",
+            "Texture.frame_06",
+            "Texture.frame_07",
+            "Texture.frame_08",
+            "Texture.frame_09",
+            "Texture.frame_10",
+            "Texture.frame_11",
+            "Texture.frame_12",
+            "Texture.frame_13",
+            "Texture.frame_14",
+            "Texture.frame_15",
+            "Texture.frame_16",
+            "Texture.frame_17",
+            "Texture.frame_18",
+            "Texture.frame_19",
+            "Texture.frame_20",
+            "Texture.frame_21",
+            "Texture.frame_22",
+            "Texture.frame_23",
+            "Texture.frame_24",
+            "Texture.frame_25",
+            "Texture.frame_26",
+            "Texture.frame_27",
+            "Texture.frame_28",
+            "Texture.frame_29",
+            "Texture.frame_30",
+            "Texture.frame_31"
+          ]
+        }
+      },
+      "geometry": "Geometry.default",
+      "materials": [
+        {
+          "*": "Material.default"
+        },
+        {
+          "emissive": "Material.emissive"
+        },
+        {
+          "crest_emissive": "Material.emissive"
+        },
+        {
+          "portal": "Material.portal"
+        }
+      ],
+      "textures": [
+        "Array.frames[math.mod(math.floor(query.life_time * 10.0), 32.0)]"
+      ]
+    }
+  }
+}

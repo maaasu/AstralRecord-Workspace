@@ -1,0 +1,52 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.astralrecord.stella_seed_portal.orient": {
+      "loop": true,
+      "bones": {
+        "yaw": {
+          "rotation": [
+            0,
+            "query.property('astralrecord:portal_yaw_tenths') / 10.0 - query.body_y_rotation",
+            0
+          ]
+        }
+      }
+    },
+    "animation.astralrecord.stella_seed_portal.crest_idle": {
+      "loop": true,
+      "animation_length": 2.8,
+      "bones": {
+        "crest": {
+          "position": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.7": [
+              0,
+              0.45,
+              0
+            ],
+            "1.4": [
+              0,
+              0.95,
+              0
+            ],
+            "2.1": [
+              0,
+              0.45,
+              0
+            ],
+            "2.8": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  }
+}

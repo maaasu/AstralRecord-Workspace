@@ -40,5 +40,6 @@ public sealed record JavaResourcePack(
     string? MenuPanel = null,
     string? HotbarEmptySlot = null,
     string? DungeonReturnPortal = null,
+    string? StellaSeedPortal = null,
     string? SkillCastHud = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

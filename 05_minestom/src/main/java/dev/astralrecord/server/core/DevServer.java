@@ -132,6 +132,8 @@ import dev.astralrecord.server.feature.world.WorldAdminCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuildCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuilderSessionState;
 import dev.astralrecord.server.feature.world.buildticket.TemporaryWorlds;
+import dev.astralrecord.server.feature.world.stellaseed.StellaSeedPortals;
+import dev.astralrecord.server.feature.world.stellaseed.StellaSeedWorlds;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
@@ -146,6 +148,8 @@ public final class DevServer {
     private final dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime dynamicContent;
     private final DynamicResourcePackService dynamicResourcePack;
     private final Worlds worlds;
+    private StellaSeedWorlds stellaSeedWorlds;
+    private StellaSeedPortals stellaSeedPortals;
     private final WorldChunkUnloader chunkUnloader;
     private final Predicate<Player> guideHasPackHud;
     private final CombatMobs mobs;
@@ -230,9 +234,10 @@ public final class DevServer {
     }
 
     private boolean guideHudWorld(Player player, Worlds worlds) {
-        // 挑戦ごとに生成するダンジョンは通常ワールドの一覧に登録されない。
+        // 挑戦ごとに生成するダンジョンやステラシードは通常ワールドの一覧に登録されない。
         return worlds.worldId(player.getInstance()) != null
-                || challenges != null && challenges.typeOf(player) == ChallengeType.DUNGEON;
+                || challenges != null && challenges.typeOf(player) == ChallengeType.DUNGEON
+                || stellaSeedWorlds != null && stellaSeedWorlds.isStellaSeed(player.getInstance());
     }
 
     private EquippedSkillHud.Performance hudPerformance(Player player) {
@@ -245,6 +250,9 @@ public final class DevServer {
 
     private EquippedSkillHud.Location hudLocation(Player player, Worlds worlds) {
         var raw = worlds.hudLocation(player.getInstance());
+        if (raw == null && stellaSeedWorlds != null) {
+            raw = stellaSeedWorlds.hudLocation(player.getInstance());
+        }
         if (raw == null) return null;
         var label = EquippedSkillHud.Location.of(raw,
                 PlayerSettings.enabled(player, PlayerSettingKey.WORLD_NAME_DISPLAY),
@@ -597,7 +605,11 @@ public final class DevServer {
             if (worlds.npc(entity) != null || placements.handles(entity)) return true;
             var server = this;
             var challenge = server.challenges;
-            return challenge != null && challenge.isClearPortalInteraction(entity);
+            if (challenge != null && challenge.isClearPortalInteraction(entity)) return true;
+            var stellaPortals = server.stellaSeedPortals;
+            if (stellaPortals != null && stellaPortals.isInteraction(entity)) return true;
+            var stellaWorldsRef = server.stellaSeedWorlds;
+            return stellaWorldsRef != null && stellaWorldsRef.isReturnPortalInteraction(entity);
         };
         AttackActions.HitListener ownerHits = (player, target, applied, finalDamage, critical, defeated) -> {
             hits.hit(player, target, applied, finalDamage, critical, defeated);
@@ -608,6 +620,12 @@ public final class DevServer {
         var attacks = new AttackActions(sessions, isNpc, (player, npc) -> {
             if (placements.handles(npc)) {
                 placements.attack(player, npc);
+                return;
+            }
+            if (stellaSeedPortals != null && stellaSeedPortals.handleLeftClick(player, npc)) {
+                return;
+            }
+            if (stellaSeedWorlds != null && stellaSeedWorlds.handleLeftClick(player, npc)) {
                 return;
             }
             npcMessages.leftClick(player, npc);
@@ -802,7 +820,12 @@ public final class DevServer {
         };
         GameEvents.combatDisplay(combatDisplay);
         dev.astralrecord.server.feature.world.WorldSpawnRing.register(worlds);
-        new SpawnWorldMenus(worlds, sessions, api.messages()).register();
+        Predicate<Player> stellaPortalPack = player -> ServerResourcePack.javaStellaSeedPortalReady(player, packFeatures);
+        stellaSeedWorlds = new StellaSeedWorlds(root, worlds, sessions, stellaPortalPack);
+        stellaSeedPortals = new StellaSeedPortals(worlds, sessions, party, stellaSeedWorlds, stellaPortalPack);
+        new SpawnWorldMenus(worlds, sessions, api.messages())
+                .enableStellaSeed(stellaSeedPortals::toggleForOwner, stellaSeedPortals::hasActiveGate)
+                .register();
         GameEvents.worlds(worlds, userAccess, accounts, sessions, api);
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class, event -> {
             var player = event.getPlayer();
@@ -1136,6 +1159,8 @@ public final class DevServer {
                         continue;
                     }
                     api.setWebServerBoostProcessorReady(false);
+                    if (stellaSeedPortals != null) stellaSeedPortals.close();
+                    if (stellaSeedWorlds != null) stellaSeedWorlds.close();
                     if (dynamicResourcePack != null) dynamicResourcePack.close();
                     if (dynamicContent != null) dynamicContent.close();
                     operations.close();

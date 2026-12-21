@@ -17,12 +17,15 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.collision.BoundingBox;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.EventFilter;
@@ -62,6 +65,9 @@ public final class SpawnWorldMenus {
         }
     }
 
+    /** ステラシード選択ボタンの配置スロット（エリヴァ超大陸 slot 40 の1マス上）。 */
+    public static final int STELLA_SEED_SLOT = 31;
+
     private final Worlds worlds;
     private final PlayerSessions sessions;
     private final MessageCatalog messages;
@@ -70,11 +76,20 @@ public final class SpawnWorldMenus {
     private final Map<Player, ClearBlockRange> clearBlockRanges = new ConcurrentHashMap<>();
     private final Map<InstanceContainer, EventNode<InstanceEvent>> basePortalNodes = new ConcurrentHashMap<>();
     private final Object basePortalNodesLock = new Object();
+    private volatile Consumer<Player> stellaSeedAction;
+    private volatile Predicate<Player> stellaSeedActive = player -> false;
 
     public SpawnWorldMenus(Worlds worlds, PlayerSessions sessions, MessageCatalog messages) {
         this.worlds = worlds;
         this.sessions = sessions;
         this.messages = messages;
+    }
+
+    /** 拠点のワールド選択画面からステラシード・ゲートを開閉できるように接続する。 */
+    public SpawnWorldMenus enableStellaSeed(Consumer<Player> onSelect, Predicate<Player> hasOpenGate) {
+        this.stellaSeedAction = onSelect;
+        this.stellaSeedActive = hasOpenGate == null ? player -> false : hasOpenGate;
+        return this;
     }
 
     public void register() {
@@ -408,6 +423,33 @@ public final class SpawnWorldMenus {
                 GuiSound.SELECT.play(player);
                 player.closeInventory();
                 move(player, destination.id(), () -> originValid.getAsBoolean() && canEnter(player, destination.id()));
+            });
+        }
+        Consumer<Player> stellaAction = this.stellaSeedAction;
+        if (stellaAction != null) {
+            boolean openGate = stellaSeedActive.test(player);
+            var stellaLore = List.<Component>of(
+                    Component.text("自分専用の開拓空間へ通じるゲートを", NamedTextColor.GRAY),
+                    Component.text("拠点スポーン周囲へ展開します（30秒間）。", NamedTextColor.GRAY),
+                    Component.empty(),
+                    Component.text("・パーティメンバーとゲートを共有（最大6人）", NamedTextColor.DARK_AQUA),
+                    Component.text("・ゲートに触れると入場 / 再クリックで閉じる", NamedTextColor.DARK_AQUA),
+                    Component.empty(),
+                    openGate
+                            ? Component.text("▶ クリックして展開中のゲートを閉じる", NamedTextColor.GOLD, TextDecoration.BOLD)
+                            : Component.text("▶ クリックしてステラシード・ゲートを開く", NamedTextColor.AQUA, TextDecoration.BOLD));
+            var stellaIcon = ItemStack.of(Material.NETHER_STAR)
+                    .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, openGate)
+                    .withCustomName(Component.text("✦ ステラシード", NamedTextColor.AQUA, TextDecoration.BOLD))
+                    .withLore(stellaLore);
+            menu.button(STELLA_SEED_SLOT, stellaIcon, () -> {
+                if (!originValid.getAsBoolean()) {
+                    GuiSound.DENY.play(player);
+                    return;
+                }
+                GuiSound.SELECT.play(player);
+                player.closeInventory();
+                stellaAction.accept(player);
             });
         }
         if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);

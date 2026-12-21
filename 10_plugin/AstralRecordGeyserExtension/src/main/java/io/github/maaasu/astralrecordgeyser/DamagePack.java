@@ -38,7 +38,7 @@ record DamagePack(
     Set<Integer> heldWeaponModels,
     Set<ItemModel> itemModels, Set<Integer> actionRingSprites, boolean worldDisplay, boolean itemTooltips, boolean skillTooltips,
     String actionRingHudRevision, boolean questHud, boolean receptionDisplay, boolean dungeonReturnPortal,
-    boolean challengeCountdown,
+    boolean stellaSeedPortal, boolean challengeCountdown,
     boolean dungeonClearSound, boolean levelUpSounds, boolean mobOverhead, boolean decimalDamageNumbers
 ) {
     private static final String ROOT = "../resource-packs/";
@@ -158,6 +158,32 @@ record DamagePack(
         "render_controllers/dungeon_return_portal.render_controllers.json",
         "textures/entity/world/dungeon_return_portal.png"
     );
+    private static final List<String> STELLA_SEED_PORTAL_ENTRIES = List.of(
+        "entity/stella_seed_portal.entity.json", "animations/stella_seed_portal.animation.json",
+        "models/entity/stella_seed_portal.geo.json",
+        "render_controllers/stella_seed_portal.render_controllers.json",
+        "textures/entity/world/stella_seed_portal.png"
+    );
+
+    static boolean hasStellaSeedPortalTextures(ZipFile zip) throws IOException {
+        if (!STELLA_SEED_PORTAL_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present)) return false;
+        try (var stream = zip.getInputStream(zip.getEntry("entity/stella_seed_portal.entity.json"))) {
+            byte[] definition = stream.readNBytes(32_769);
+            if (definition.length > 32_768) return false;
+            var textures = JsonParser.parseString(new String(definition, StandardCharsets.UTF_8)).getAsJsonObject()
+                .getAsJsonObject("minecraft:client_entity").getAsJsonObject("description").getAsJsonObject("textures");
+            for (int frame = 0; frame < 32; frame++) {
+                String suffix = (frame < 10 ? "0" : "") + frame;
+                String name = "textures/entity/world/stella_seed_portal_animation/portal_" + suffix;
+                if (!textureAlias(textures, "frame_" + suffix, name) || !present(zip.getEntry(name + ".png"))) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (RuntimeException invalidDefinition) {
+            return false;
+        }
+    }
 
     static boolean hasDungeonReturnPortalTextures(ZipFile zip) throws IOException {
         if (!DUNGEON_RETURN_PORTAL_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present)) return false;
@@ -262,6 +288,7 @@ record DamagePack(
             boolean questHud;
             boolean receptionDisplay;
             boolean dungeonReturnPortal;
+            boolean stellaSeedPortal;
             boolean challengeCountdown;
             boolean dungeonClearSound;
             boolean mobOverhead;
@@ -332,6 +359,8 @@ record DamagePack(
                     && hasReceptionDisplayTextures(zip);
                 dungeonReturnPortal = hasVersionOne(zip, "dungeon-return-portal-version.txt")
                     && hasDungeonReturnPortalTextures(zip);
+                stellaSeedPortal = hasVersionOne(zip, "stella-seed-portal-version.txt")
+                    && hasStellaSeedPortalTextures(zip);
                 var catalog = ItemModel.read(zip);
                 itemModels = catalog.models();
                 heldWeaponModels = ItemModel.verifiedHeldWeaponModels(zip, catalog);
@@ -347,7 +376,7 @@ record DamagePack(
             return new DamagePack(sha256, file, pack, damageNumbers, actionRing, combatResult, combatRewardPlaqueVersion,
                 weaponAttack, weaponAttackProjectiles, skillEffectsV2, fishingVisuals, gameplaySounds, sunbird, sunbirdMotion, selenea, mossZombie,
                 archmagePhoenix, nyxeron, heldWeaponModels, itemModels, actionRingSprites, worldDisplay, itemTooltips, skillTooltips, actionRingHudRevision,
-                questHud, receptionDisplay, dungeonReturnPortal, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead, damageNumbers && decimalDamageNumbers);
+                questHud, receptionDisplay, dungeonReturnPortal, stellaSeedPortal, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead, damageNumbers && decimalDamageNumbers);
         } finally {
             if (!keep) Files.deleteIfExists(file);
         }

@@ -312,6 +312,11 @@ final class DamagePackDistribution {
         return selection != null && selection.forced() && selection.exactPack() && selection.pack().dungeonReturnPortal();
     }
 
+    boolean stellaSeedPortalReady(GeyserConnection connection) {
+        SessionPack selection = sessions.get(connection);
+        return selection != null && selection.forced() && selection.exactPack() && selection.pack().stellaSeedPortal();
+    }
+
     void disconnect(GeyserConnection connection) {
         sessions.remove(connection);
     }

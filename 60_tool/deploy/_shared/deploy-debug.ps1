@@ -487,6 +487,7 @@ function Publish-ResourcePacks {
     $hotbarEmptySlot = $null
     $skillCastHud = $null
     $dungeonReturnPortal = $null
+    $stellaSeedPortal = $null
     $challengeCountdown = $null
     $challengeEntry = $null
     $challengePanel = $null
@@ -894,6 +895,26 @@ function Publish-ResourcePacks {
             )) {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing dungeon return portal asset in Java pack: $asset" }
+            }
+        }
+
+        $stellaSeedPortalEntry = $archive.GetEntry('stella-seed-portal-version.txt')
+        if ($null -ne $stellaSeedPortalEntry) {
+            if ($stellaSeedPortalEntry.Length -ne 1) { throw 'Invalid Stella Seed portal version marker.' }
+            $reader = [IO.StreamReader]::new($stellaSeedPortalEntry.Open())
+            try { $stellaSeedPortal = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($stellaSeedPortal -cne '1') { throw 'Unsupported Stella Seed portal version.' }
+            foreach ($asset in @(
+                'assets/astralrecord/items/stella_seed_portal.json'
+                'assets/astralrecord/models/world/stella_seed_portal.json'
+                'assets/astralrecord/textures/item/world/stella_seed_portal.png'
+                'assets/astralrecord/textures/item/world/stella_seed_portal_animation.png'
+                'assets/astralrecord/textures/item/world/stella_seed_portal_animation.png.mcmeta'
+                'assets/minecraft/shaders/include/fog.glsl'
+            )) {
+                $entry = $archive.GetEntry($asset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing Stella Seed portal asset in Java pack: $asset" }
             }
         }
 
@@ -1462,6 +1483,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $dungeonReturnPortal) {
         $javaManifest.dungeonReturnPortal = $dungeonReturnPortal
+    }
+    if ($null -ne $stellaSeedPortal) {
+        $javaManifest.stellaSeedPortal = $stellaSeedPortal
     }
     if ($null -ne $seleneaPresentation) {
         $javaManifest.seleneaPresentation = $seleneaPresentation
