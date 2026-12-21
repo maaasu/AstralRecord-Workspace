@@ -1,31 +1,19 @@
 # 00.meta（運用メタ情報）
 
-このフォルダは、Database配下のデータ管理を「迷わず・混ぜず・増やしても崩れない」ようにするための共通ルール置き場です。
+`40_filebase/` 配下のディレクトリ採番と分類基準を定めます。読み込みパスの正本は [`config.yml`](../config.yml)、共通の作業規則は [作業ルール](../docs/作業ルール.md) を参照します。
 
-## 目的
-- item / class / quest など「機能追加の単位（features）」と、
-  buff / loot など「共通定義（shared）」が混ざらないようにする
-- Project View（名前順）でも見やすい並びを固定する
-- 新規追加時の判断基準を統一する
+## 基本方針
 
-## 基本方針（結論）
-- 並びは **番号プレフィックス（2桁固定）+ ドット** で制御する（例: `10.features.item`）
-- 番号は **レンジ（帯）** でカテゴリ分離する
-    - 00–09 : meta（このフォルダ）
-    - 10–69 : features（機能追加の単位）
-    - 70–89 : shared（共通定義）
-    - 90–99 : work/temp（作業用）
+- 並び順と分類は **2桁の番号プレフィックス + ドット** で統一します（例: `10.features.item`）。
+- 番号は帯域で役割を分離します。
+  - `00`: `meta`（運用メタ情報）
+  - `05–69`: `features`（機能単位のコンテンツマスタ。例: `05.features.mail`, `09.features.guide`, `10.features.item`, `20.features.class`, `40.features.mob`, `65.features.dungeon`）
+  - `70–90`: `shared`（複数機能から参照される共通定義。例: `70.shared.buff`, `75.shared.status`, `76.shared.tag`, `80.shared.loot`, `85.shared.recipe`, `90.shared.progression_preset`）
+  - `95`: `design`（実行時に読み込まない設計用データ。例: `95.design.game_flow`）
 
-## 迷ったときの判定
-- それは「追加していく単位」か？ → features（10–69）
-- それは「複数から参照される共通定義」か？ → shared（70–89）
-- 作業中・一時退避か？ → work（99）
+## 追加時の判定
 
-## 推奨ディレクトリ例（Database配下）
-- `00.meta`
-- `10.features.item`
-- `20.features.class`
-- `30.features.quest`
-- `60.shared.buff`
-- `70.shared.loot`
-- `99.work`
+- 機能追加の単位で増やすコンテンツか → `features`（`05–69`）
+- 複数の機能・カテゴリから共通参照する定義か → `shared`（`70–90`）
+- 実行時に読み込まず設計・検証のみで扱う図や資料か → `design`（`95`）
+- 一時作業や試作ファイルは `40_filebase/` 配下に置かず、リポジトリの作業領域で扱います。

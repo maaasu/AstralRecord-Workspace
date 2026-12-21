@@ -17,10 +17,7 @@ Material は、敵、採集、報酬などから入手し、recipe、強化、�
 - 希少素材は入手元と同値から `+1` を許容します。
 - 複数段階で使う共通素材は、最初に標準入手できる段階を記載します。
 
-## フック
-
-`10a00057` は progression 10 の通常素材です。iconは `TRIPWIRE_HOOK`、最大スタックは64で、`hookshot` の装填完了ごとに1個だけ消費します。本変更ではloot・shop・quest・recipeの入手経路は追加せず、既存の管理者付与から検証・配布します。
-
 ## 正本参照
 
-- YAML: [docs.material.YAMLスキーマ定義.md](../../10.features.item/10.material/docs.material.YAMLスキーマ定義.md)
+- YAML スキーマ: [docs.material.YAMLスキーマ定義.md](../../10.features.item/10.material/docs.material.YAMLスキーマ定義.md)
+- 個別素材 YAML: [`10.features.item/10.material/`](../../10.features.item/10.material/)
