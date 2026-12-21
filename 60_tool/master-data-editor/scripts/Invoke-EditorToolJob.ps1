@@ -1,7 +1,7 @@
 ﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Plan','Run','MaintenanceOptions')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Plan','Run','MaintenanceOptions','Releases','ConfirmRelease')][string]$Mode,
     [Parameter(Mandatory)][string]$JobDirectory,
     [Parameter(Mandatory)][string]$WorkspaceRoot
 )
@@ -10,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $workspace = [IO.Path]::GetFullPath($WorkspaceRoot)
 $toolRoot = Join-Path $workspace '60_tool'
+$releaseScript = Join-Path $toolRoot 'deploy/_shared/ReleaseArtifacts.ps1'
 $editorJobContext = @{
     Mode = $Mode
     Directory = $null
@@ -24,7 +25,7 @@ $toolLock = $null
 function Write-JobJson($Value, [string]$Path) {
     $temporary = "$Path.$([Guid]::NewGuid().ToString('N')).tmp"
     try {
-        $bytes = $editorJobContext.Encoding.GetBytes(($Value | ConvertTo-Json -Depth 20 -Compress))
+        $bytes = $editorJobContext.Encoding.GetBytes((ConvertTo-Json -InputObject $Value -Depth 20 -Compress))
         $stream = [IO.File]::Open($temporary, 'CreateNew', 'Write', 'None')
         try {
             $stream.Write($bytes, 0, $bytes.Length)
@@ -169,7 +170,17 @@ function Get-RequiredJobPlan($Options) {
     $followUpEntry = $null
     $followUpToolId = $null
 
+    if ($Options['toolId'] -cin @('minestom','api-resourcepack-dev','03','05','16')) { $scriptFiles += $releaseScript }
     if ($Options['toolId'] -ceq 'minestom') {
+        if ($Options['minestomUpdateMode'] -cin @('Update','KeepStopped')) {
+            if ($Options['skipCompanionSync']) {
+                $invoke.SkipCompanionSync = $true
+                $summary.Add('Dev API とリソースパックの自動同期は省略します。')
+            } else {
+                $summary.Add('差分がある場合はゲーム更新前に Dev API やパックも更新します。')
+                $settingsFiles += Join-Path $toolRoot 'deploy/_shared/deploy-dev.local.json'
+            }
+        }
         $entry = Join-Path $toolRoot 'deploy/minestom-dev/Update-MinestomDev.ps1'
         $scriptFiles += (Join-Path $toolRoot 'deploy/minestom-dev/Deploy-MinestomDev.ps1'),
             (Join-Path $toolRoot 'deploy/minestom-dev/MinestomDeployment.psm1')
@@ -201,10 +212,16 @@ function Get-RequiredJobPlan($Options) {
             $canRun = $false
             $warnings.Add('Dev のホットスワップは DEV-01 で実行してください。')
         }
-    } elseif ($Options['toolId'] -ceq '05') {
+    } elseif ($Options['toolId'] -cin @('05','api-resourcepack-dev')) {
+        $devApi = $Options['toolId'] -ceq 'api-resourcepack-dev'
         $entry = Join-Path $toolRoot 'deploy/api-resourcepack/Deploy-ApiResourcePack.ps1'
         if (!(Test-Path -LiteralPath $entry -PathType Leaf)) { throw "既存ツールの起動ファイルがありません: $entry" }
-        $deployment = & $entry -Plan
+        $invoke.Environment = if ($devApi) { 'dev' } else { 'prod' }
+        if (!$devApi) {
+            if ($Options['runMinestomAfter05'] -or $Options['apiReleaseId'] -cnotmatch '^[a-f0-9]{64}$') { throw '本番用に動作確認済みの API 版を選択してください。' }
+            $invoke.ReleaseId = $Options['apiReleaseId']
+        }
+        $deployment = & $entry @invoke -Plan
         $configPath = $deployment.ConfigPath
         $invoke.ConfigPath = $configPath
         $scriptFiles += @($deployment.ScriptFiles)
@@ -212,17 +229,23 @@ function Get-RequiredJobPlan($Options) {
         $secureJson = @($configPath, (Join-Path $deployment.DeployPath 'appsettings.json')) +
             @($deployment.SettingsFiles | Where-Object { [IO.Path]::GetExtension($_) -ieq '.json' }) |
             Sort-Object -Unique
-        $paths.Add(@{label='API ビルド';source=$deployment.ProjectPath;destination=$deployment.BuildOutputPath})
-        $paths.Add(@{label='API 配置';source=$deployment.BuildOutputPath;destination=$deployment.DeployPath})
-        $packDestination = Join-Path $deployment.DeployPath 'resource-packs'
-        foreach ($source in $deployment.ResourcePackPaths) {
-            $paths.Add(@{label='パック生成の入力';source=$source;destination=$packDestination})
+        if ($devApi) {
+            $paths.Add(@{label='Dev API ビルド';source=$deployment.ProjectPath;destination=$deployment.BuildOutputPath})
+            $paths.Add(@{label='Dev API 配置';source=$deployment.BuildOutputPath;destination=$deployment.DeployPath})
+            foreach ($source in $deployment.ResourcePackPaths) {
+                $paths.Add(@{label='パック生成の入力';source=$source;destination=(Join-Path $deployment.DeployPath 'resource-packs')})
+            }
+            $summary.Add('Dev API と Java・Bedrock のパックをビルドして配布し、リリース候補を保存します。')
+            $warnings.Add('配布中は Dev API が一時停止します。マスタは別途「マスタ反映」で更新してください。')
+            $confirmations.Add(@{id='deploy';label='Dev API と両パックの配布先、DB 設定と Dev API の一時停止の影響を確認した。'})
+        } else {
+            $summary.Add("Prod API・両パックの版 $($invoke.ReleaseId)")
+            $paths.Add(@{label='Prod API と両パック';source=$deployment.ReleasePath;destination=$deployment.DeployPath})
+            $summary.Add('保存した確認済みの版を再ビルドせずに本番へ反映します。')
+            $warnings.Add('配置中は本番 API が一時停止します。管理・公開 Web や利用中のサービスに影響します。')
+            $confirmations.Add(@{id='deploy';label='Prod の選択版、配布先、DB 移行、API 一時停止への影響を確認した。'})
         }
-        $summary.Add('API のビルドと Java 版・Bedrock 版のパック生成後、設定に従って DB マイグレーションを実行します。')
-        $summary.Add('共有 Filebase の同期・seed は 03 マスタ反映で行います。')
-        $warnings.Add('配置中は API サイトが停止し、共有 API を使うサービスに影響します。')
-        $confirmations.Add(@{id='deploy';label='API とリソースパックの配布先、DB 更新、共有 API の一時停止による影響を確認した。'})
-        if ($Options['runMinestomAfter05'] -eq $true) {
+        if ($devApi -and $Options['runMinestomAfter05'] -eq $true) {
             $minestomEntry = Join-Path $toolRoot 'deploy/minestom-dev/Update-MinestomDev.ps1'
             if (!(Test-Path -LiteralPath $minestomEntry -PathType Leaf)) { throw "既存ツールの起動ファイルがありません: $minestomEntry" }
             $followUpEntry = $minestomEntry
@@ -230,15 +253,15 @@ function Get-RequiredJobPlan($Options) {
             $scriptFiles += $minestomEntry,
                 (Join-Path $toolRoot 'deploy/minestom-dev/Deploy-MinestomDev.ps1'),
                 (Join-Path $toolRoot 'deploy/minestom-dev/MinestomDeployment.psm1')
-            $summary.Add('05 の配布成功後、続けて 01 Minestom Dev 更新（ビルド・テスト・配布・起動/再起動）を自動実行します。')
+            $summary.Add('Dev API・パックの配布成功後、再同期を省略して Minestom Dev 更新（ビルド・テスト・配布・起動/再起動）を自動実行します。')
             $warnings.Add('Dev の Java パックが固定 URL／SHA-1 方式の場合は、設定の参照先も更新してください。')
-            $confirmations.Add(@{id='minestomAfter05';label='05 の配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。'})
+            $confirmations.Add(@{id='minestomAfter05';label='Dev API・パックの配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。'})
             if ($env:COMPUTERNAME -ine 'DEV-01') {
                 $canRun = $false
                 $warnings.Add('Dev の配布・復旧は DEV-01 で実行してください。')
             }
-        } else {
-            $warnings.Add('Dev の Java パックがマニフェスト方式なら、05 の成功後に 01 を実行すると新しいパックを読み込みます。固定 URL／SHA-1 方式では設定も更新してください。')
+        } elseif ($devApi) {
+            $warnings.Add('Dev がマニフェスト方式なら、配布後のゲーム再起動で新しいパックを読み込みます。固定 URL／SHA-1 方式では設定も更新してください。')
         }
     } elseif ($Options['toolId'] -ceq '06') {
         $entry = Join-Path $toolRoot 'deploy/web/Deploy-Web.ps1'
@@ -376,6 +399,17 @@ function Get-RequiredJobPlan($Options) {
             $invoke.SeedMasterData = $seedMode
             $invoke.WorkflowMode = $workflowMode
 
+            . $releaseScript
+            $includeFilebase = $workflowMode -ceq 'Full' -and $effectiveWorkflow.seedMasterData
+            Set-MaintenanceReleaseSources -Config $selectedConfig -MinestomReleaseId $Options['minestomReleaseId'] -FilebaseReleaseId $Options['filebaseReleaseId'] -IncludeFilebase:$includeFilebase | Out-Null
+            if ($Options['minestomReleaseId']) {
+                $invoke.MinestomReleaseId = $Options['minestomReleaseId']
+                $summary.Add("Prod Minestom の版 $($invoke.MinestomReleaseId)")
+            }
+            if ($Options['filebaseReleaseId']) {
+                $invoke.FilebaseReleaseId = $Options['filebaseReleaseId']
+                $summary.Add("Prod Filebase の版 $($invoke.FilebaseReleaseId)")
+            }
             $distributionPaths = @(Get-MaintenancePlan $selectedConfig 6>$null)
             $hasSync = Test-MaintenanceHasWorldPlacementSync $selectedConfig
             if (!$distributionPaths.Count -and !$hasSync) {
@@ -418,13 +452,10 @@ function Get-RequiredJobPlan($Options) {
             $summary.Add('配布済みの処理は既存の記録を使って再開します。再開時は前回と同じ配布対象とオプションを選択してください。')
         } elseif ($Options['toolId'] -ceq '03') {
             $entry = Join-Path $toolRoot 'deploy/_shared/dev-update.ps1'
-            $baseConfig = Join-Path $toolRoot 'deploy/_shared/deploy-debug.config.json'
-            $devLocalConfig = Join-Path $toolRoot 'deploy/_shared/deploy-dev.local.json'
-            $localConfig = Join-Path $toolRoot 'deploy/_shared/deploy-debug.local.json'
-            $configPath = if (Test-Path -LiteralPath $devLocalConfig -PathType Leaf) { $devLocalConfig }
-                elseif (Test-Path -LiteralPath $localConfig -PathType Leaf) { $localConfig }
-                else { $baseConfig }
-            $settingsFiles += @($devLocalConfig, $localConfig, $baseConfig)
+            $configPath = Join-Path $toolRoot 'deploy/_shared/deploy-dev.local.json'
+            . $releaseScript
+            Assert-DevFilebaseIsolation -ConfigPath $configPath | Out-Null
+            $settingsFiles += $configPath
             $devRunRootScript = Join-Path $toolRoot 'deploy/_shared/DevRunRoot.ps1'
             $scriptFiles += @($devRunRootScript,
                 (Join-Path $toolRoot 'deploy/_shared/deploy-debug.ps1'))
@@ -593,7 +624,7 @@ function Get-RequiredJobPlan($Options) {
 }
 
 function Invoke-JobPlan($Plan, [string]$ToolId) {
-    if ($ToolId -cin @('05', '06', '09', '12', 'minestom', '02')) { return }
+    if ($ToolId -cin @('05', 'api-resourcepack-dev', '06', '09', '12', 'minestom', '02')) { return }
     $parameters = $Plan.Invoke.Clone()
     foreach ($name in @('ServersStopped','AutomaticWritersStopped','AdmissionClosed','Recovery','RecoveryChecked')) {
         $parameters.Remove($name)
@@ -671,6 +702,20 @@ try {
         }
     }
 
+    if ($Mode -cin @('Releases','ConfirmRelease')) {
+        . $releaseScript
+        $kinds = @('Minestom','Api','Filebase')
+        if ($Mode -ceq 'ConfirmRelease') {
+            $confirmation = Read-JobJson (Join-Path $JobDirectory 'request.json')
+            if ($confirmation.kind -cnotin $kinds -or $confirmation.releaseId -cnotmatch '^[a-f0-9]{64}$') { throw 'リリース候補を選び直してください。' }
+            Confirm-ReleaseCandidate -Kind $confirmation.kind -ReleaseId $confirmation.releaseId | Out-Null
+        }
+        $releases = @(foreach ($kind in $kinds) {
+            Get-ReleaseCandidates -Kind $kind | Select-Object Kind,ReleaseId,CreatedAtUtc,Commit,ConfirmedAtUtc,DeployedAtUtc
+        })
+        Write-JobJson $releases (Join-Path $JobDirectory 'releases.json')
+        exit 0
+    }
     if ($Mode -ceq 'MaintenanceOptions') {
         Write-JobJson (Get-JobMaintenanceOptions) (Join-Path $JobDirectory 'maintenance-options.json')
         exit 0
@@ -682,7 +727,7 @@ try {
         Write-JobJson @{pid=$PID;startedAtTicks=$process.StartTime.ToUniversalTime().Ticks} (Join-Path $JobDirectory 'worker.json')
         $editorJobContext.Log = [IO.File]::Open((Join-Path $JobDirectory 'log.jsonl'), 'Append', 'Write', 'Read')
         $toolId = $editorJobContext.Run.toolId
-        if ($toolId -cnotin @('03', '05', '06', '09', '12', '16', 'minestom', '02', 'world-map')) { throw '対応する運用ツールを選択してください。' }
+        if ($toolId -cnotin @('03', '05', 'api-resourcepack-dev', '06', '09', '12', '16', 'minestom', '02', 'world-map')) { throw '対応する運用ツールを選択してください。' }
         try { $toolLock = [IO.File]::Open((Join-Path $root "active-$toolId.lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
         catch [IO.IOException] { throw "$toolId は実行中です。完了後に再実行してください。" }
         $editorJobContext.Run.status = 'running'
@@ -739,11 +784,11 @@ try {
                         try { $followUpLock = [IO.File]::Open((Join-Path $root "active-$($current.FollowUpToolId).lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
                         catch [IO.IOException] { throw "$($current.FollowUpToolId) は実行中です。完了後に再実行してください。" }
                     }
-                    Add-JobLog '05 の配布が成功しました。続けて 01 Minestom Dev 更新を開始します。'
+                    Add-JobLog 'Dev API・パックの配布が成功しました。続けて Minestom Dev 更新を開始します。'
                     $global:LASTEXITCODE = 0
-                    & $current.FollowUpEntry *>&1 | ForEach-Object { Add-JobOutput $_ }
+                    & $current.FollowUpEntry -SkipCompanionSync *>&1 | ForEach-Object { Add-JobOutput $_ }
                     $result = $LASTEXITCODE
-                    Add-JobLog "01 Minestom Dev 更新終了 (exit code $result)"
+                    Add-JobLog "Minestom Dev 更新終了 (exit code $result)"
                 } finally {
                     if ($followUpLock) { $followUpLock.Dispose() }
                 }

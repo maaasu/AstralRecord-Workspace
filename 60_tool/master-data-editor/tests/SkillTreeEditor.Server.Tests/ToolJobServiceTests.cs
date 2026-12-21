@@ -38,7 +38,15 @@ public sealed class ToolJobServiceTests
     [Fact]
     public void ApiDeploymentDoesNotAcceptOptionsFromOtherTools()
     {
-        var request = new ToolJobPlanRequest("05");
+        var request = new ToolJobPlanRequest("api-resourcepack-dev");
+        var prod = new ToolJobPlanRequest("05", ApiReleaseId: new string('a', 64));
+        Assert.Equal(prod, ToolJobService.Normalize(prod));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("05")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(prod with { RunMinestomAfter05 = true }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { ApiReleaseId = prod.ApiReleaseId }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(prod with { ApiReleaseId = "../dev" }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(prod with { MinestomReleaseId = prod.ApiReleaseId }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { SkipCompanionSync = true }));
         Assert.Equal(request with { RunMinestomAfter05 = false }, ToolJobService.Normalize(request));
         Assert.True(ToolJobService.Normalize(request with { RunMinestomAfter05 = true }).RunMinestomAfter05);
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { Recovery = "Auto" }));
@@ -367,6 +375,8 @@ public sealed class ToolJobServiceTests
             var architect = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
                 new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("09", ArchitectMode: "Deploy")), token));
             Assert.Equal(400, architect.StatusCode);
+            await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
+                new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("api-resourcepack-dev")), token));
             var apiDeployment = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
                 new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("05")), token));
             Assert.Equal(400, apiDeployment.StatusCode);

@@ -6,6 +6,7 @@ import {
   type MaintenanceDistributionOptions,
   type MaintenanceDistributionSelection,
   type ToolCapabilities,
+  type ReleaseCandidate, type ReleaseKind,
   type ToolId,
   type ToolPage,
   type ToolPlan,
@@ -13,7 +14,8 @@ import {
   type ToolRun,
   type ToolSettings,
 } from '../api/toolJobApi'
-import { toolIds, toolJobLabel, toolSpecs } from '../data/desktopTools'
+import { ReleasePickers, useReleaseCatalog } from './ReleaseManagement'
+import { toolGroups, toolIds, toolJobLabel, toolSpecs } from '../data/desktopTools'
 import type { MaintenanceSavedOptions } from './MaintenanceDistributionFields'
 import { displayToolDate, RunStatus, ToolPlanDetails, ToolRunDetails, toolError } from './ToolRunDetails'
 import { defaultToolSettings, ToolSettingsFields } from './ToolSettingsFields'
@@ -72,9 +74,11 @@ interface DesktopToolWorkspaceProps {
   hasUnsavedSource: boolean
   onOpenHistory: (id: string) => void
   historyRunId?: string
+  release?: ReleaseCandidate
+  onManage?: () => void
 }
 
-export function DesktopToolWorkspace({ page, visible, capabilities, capabilitiesError, onRetryCapabilities, hasUnsavedSource, onOpenHistory, historyRunId }: DesktopToolWorkspaceProps) {
+export function DesktopToolWorkspace({ page, visible, capabilities, capabilitiesError, onRetryCapabilities, hasUnsavedSource, onOpenHistory, historyRunId, release, onManage }: DesktopToolWorkspaceProps) {
   const sharedHistory = useContext(RunHistoryContext)
   const localHistory = useRunHistory(!sharedHistory && capabilities?.enabled === true, visible)
   const history = sharedHistory ?? localHistory
@@ -115,7 +119,7 @@ export function DesktopToolWorkspace({ page, visible, capabilities, capabilities
   return <main ref={workspace} className="tool-workspace">
     {history.error && <div className="tool-note error" role="alert"><p>実行状況を取得できませんでした。{history.error}</p><button type="button" className="button" onClick={history.refresh}>再取得</button></div>}
     {toolIds.filter(id => id === page || visitedPages.includes(id)).map(id => <div key={id} hidden={page !== id}>
-      <ToolOperation id={id} ready={Boolean(history.runs) && !history.error} hasUnsavedSource={hasUnsavedSource}
+      <ToolOperation id={id} release={release} onManage={onManage} ready={Boolean(history.runs) && !history.error} hasUnsavedSource={hasUnsavedSource}
         latestRun={runs?.find(run => run.toolId === id)} activeRuns={activeRuns} visible={visible && page === id}
         onStarted={history.onStarted} onRefresh={history.refresh} onOpenHistory={showHistory} />
     </div>)}
@@ -141,14 +145,15 @@ export function DesktopToolWorkspace({ page, visible, capabilities, capabilities
   </main>
 }
 
-function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, visible, onStarted, onRefresh, onOpenHistory }: {
-  id: ToolId; ready: boolean; hasUnsavedSource: boolean; latestRun?: ToolRun; activeRuns: ToolRun[]; visible: boolean
+function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestRun, activeRuns, visible, onStarted, onRefresh, onOpenHistory }: {
+  id: ToolId; release?: ReleaseCandidate; onManage?: () => void; ready: boolean; hasUnsavedSource: boolean; latestRun?: ToolRun; activeRuns: ToolRun[]; visible: boolean
   onStarted: (run: ToolRun) => void; onRefresh: () => void; onOpenHistory: (id: string) => void
 }) {
   const [settings, setSettings] = useState<ToolSettings>(defaultToolSettings[id])
   const [maintenanceCatalog, setMaintenanceCatalog] = useState<MaintenanceDistributionOptions>()
   const [maintenanceSelection, setMaintenanceSelection] = useState<MaintenanceDistributionSelection | null>(null)
   const [plan, setPlan] = useState<ToolPlan>()
+  const previewRequest = useRef(0)
   const [checked, setChecked] = useState<string[]>([])
   const [reviewed, setReviewed] = useState(false)
   const [pending, setPending] = useState<'plan' | 'start'>()
@@ -158,7 +163,7 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
   const directRequestId = useRef<string>(undefined)
   const maintenance = id === '16'
   const networkDeploy = id === '12' && settings.toolId === '12' && settings.networkMode === 'Deploy'
-  const requiresReview = id === '05' || id === '06' || id === '09' || maintenance || networkDeploy
+  const requiresReview = id === 'api-resourcepack-dev' || id === '05' || id === '06' || id === '09' || maintenance || networkDeploy
   const spec = toolSpecs[id]
   const expired = requiresReview && plan && (plan.id === expiredId || Date.parse(plan.expiresAtUtc) <= Date.now())
   const activeRun = activeRuns.find(run => run.toolId === id)
@@ -174,6 +179,7 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
   }, [plan, requiresReview])
 
   const clearPlan = useCallback(() => {
+    previewRequest.current++
     setPlan(undefined)
     setChecked([])
     setReviewed(false)
@@ -202,7 +208,25 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
     clearPlan()
     setError('')
   }, [clearPlan])
+  const catalog = useReleaseCatalog(visible && (maintenance || id === '05'))
+  const [choices, setChoices] = useState<Partial<Record<ReleaseKind, string>>>({})
+  useLayoutEffect(() => {
+    if (!release || (release.kind === 'Api' ? id !== '05' : !maintenance)) return
+    setChoices(previous => ({ ...previous, [release.kind]: release.releaseId }))
+    clearPlan()
+  }, [release, id, maintenance, clearPlan])
+  const required: ReleaseKind[] = []
+  if (id === '05') required.push('Api')
+  if (settings.toolId === '16') {
+    if (maintenanceCatalog?.options.some(option => (option.kind === 'Runtime' || option.kind === 'Scripts')
+      && maintenanceSelection?.distributionSelection.includes(option.id))) required.push('Minestom')
+    if (settings.workflowMode === 'Full' && (settings.seedMasterData === 'Enable'
+      || settings.seedMasterData === 'Config' && maintenanceCatalog?.defaultSeedMasterData)) required.push('Filebase')
+  }
   const request: ToolPlanSettings | null = (() => {
+    if (required.some(kind => catalog.busy || !catalog.items.some(item => item.kind === kind && item.confirmedAtUtc
+      && item.releaseId === choices[kind]))) return null
+    if (settings.toolId === '05') return { ...settings, apiReleaseId: choices.Api! }
     if (settings.toolId === '16') {
       if (!maintenanceSelection) return null
       return {
@@ -211,6 +235,8 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
         workflowMode: settings.workflowMode,
         recovery: settings.recovery,
         ...maintenanceSelection,
+        ...(required.includes('Minestom') && { minestomReleaseId: choices.Minestom }),
+        ...(required.includes('Filebase') && { filebaseReleaseId: choices.Filebase }),
       }
     }
     return settings
@@ -219,10 +245,12 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
     if (disabled || missingDistribution || !request || inFlight.current) return
     inFlight.current = true
     clearPlan()
+    const generation = previewRequest.current
     setPending('plan')
     setError('')
     try {
-      setPlan(await toolJobApi.plan(request))
+      const current = await toolJobApi.plan(request)
+      if (generation === previewRequest.current) setPlan(current)
     } catch (reason) {
       setError(toolError(reason))
     } finally {
@@ -262,7 +290,7 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
 
   return <>
     <div className="tool-heading">
-      <div><h1>{spec.label}</h1><p className="tool-muted">{spec.description}</p></div>
+      <div><h1 className={`release-${toolGroups.find(group => group.ids.includes(id))?.area}`}>{spec.label}</h1><p className="tool-muted">{spec.description}</p></div>
       {activeRun ? <RunStatus status={activeRun.status} /> : (id === '09' || networkDeploy) && plan && !expired && <span className="tool-badge">{plan.canRun === false ? '実行条件を確認' : '計画を確認'}</span>}
     </div>
     <div className={maintenance ? 'tool-maintenance-settings' : 'tool-settings-grid'}>
@@ -278,6 +306,8 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
             onMaintenanceCatalogLoaded={setMaintenanceCatalog}
             onApplyMaintenanceSavedOptions={applyMaintenanceSavedOptions}
           />
+          {required.length > 0 && <ReleasePickers kinds={required} choices={choices} catalog={catalog}
+            onManage={onManage} onChange={(kind, releaseId) => { setChoices(previous => ({ ...previous, [kind]: releaseId })); clearPlan() }} />}
         </fieldset>
       </section>
       {!maintenance && <section className="tool-panel">
@@ -308,7 +338,7 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
     <div className={maintenance ? 'tool-actions tool-maintenance-actions' : 'tool-actions'}>
       {(!maintenance || plan && !expired) && <span className="tool-muted">{requiresReview && plan && !expired && `有効期限 ${displayToolDate(plan.expiresAtUtc)}`}</span>}
       <div className="tool-button-row">
-        <button type="button" className={maintenance && !plan ? 'button primary' : 'button'} disabled={disabled || missingDistribution} onClick={() => void requestPlan()}>
+        <button type="button" className={maintenance && !plan ? 'button primary' : 'button'} disabled={disabled || missingDistribution || !request} onClick={() => void requestPlan()}>
           {pending === 'plan' ? '計画を取得中…' : plan ? '計画を更新' : requiresReview ? '実行計画を確認' : '実行計画を表示'}
         </button>
         <button type="button" className="button primary" disabled={!canStart} onClick={() => void start()}>

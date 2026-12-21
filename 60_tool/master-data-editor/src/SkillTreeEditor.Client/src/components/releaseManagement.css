@@ -1,0 +1,15 @@
+.workspace-nav-label.release-dev, .release-confirmed { color: #5cd9cb; }
+.workspace-nav-label.release-prod { color: #c2a4ff; }
+.workspace-nav-label.release-shared { color: var(--accent); }
+.release-management, .release-pickers { overflow-wrap: anywhere; }
+.release-management .tool-panel, .release-management h2:not(:first-child) { margin-top: 16px; }
+.release-management h2:first-child { color: #5cd9cb; }
+.release-management h2:not(:first-child) { color: #c2a4ff; }
+.release-management tr[aria-selected=true] { background: var(--accent-soft); }
+.release-management tr label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.release-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.release-pickers { display: grid; gap: 10px; min-width: 0; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.release-pickers strong { color: #c2a4ff; }
+.release-pickers select { width: 100%; min-width: 0; }
+.tool-heading .release-dev { color: #5cd9cb; }
+.tool-heading .release-prod { color: #c2a4ff; }

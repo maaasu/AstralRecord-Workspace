@@ -110,7 +110,7 @@ const roles = {
 } as const
 const titles = {
   game: 'ゲーム', api: 'API', database: 'DB', entrance: '共通入口', web: '公開 Web',
-  placement: '配置 API', control: '運転管理', filebase: '共有 Filebase',
+  placement: '配置 API', control: '運転管理', filebase: 'Filebase',
 }
 
 type GraphNode = Node<{ system: SystemId; compact: boolean; related: boolean; open: (id: SystemId) => void }, 'system'>
