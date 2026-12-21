@@ -19,6 +19,12 @@
 - `DEV-01` から `ssh mc-01 "<command>"` / `ssh app-01 "<command>"` で管理者権限コマンドを実行できる（新規セットアップ手順は [AstralRecordControl README](30_web/AstralRecordControl/README.md#ローカル-pc-への管理者-ssh-リモート実行セットアップ手順)）。
 - 実機に対する破壊的操作（ファイル削除・サービス再起動・DB 変更・設定上書き等）は、対象と影響を明示してユーザーの承認を得てから実行する。
 
+## マスターデータエディタ「プロジェクト構成」の同期
+
+- サーバー・API・DB の構成、配置先 PC、ポート、接続関係、データの共有範囲、管理フォルダ、配布ツールや反映手順・反映先を変更したら、**同じ作業で**「編集ナビ → 設計・分析 → プロジェクト構成」の該当箇所も更新する。追加・廃止や実機設定だけの変更も対象とする。
+- 「構成図」「反映早見表」「実機確認」の表示とリンクは [ProjectTopologyData.ts](60_tool/master-data-editor/src/SkillTreeEditor.Client/src/components/ProjectTopologyData.ts) と同階層の `ProjectTopology*`、疎通先と DB 設定の参照元は [ProjectEnvironment.cs](60_tool/master-data-editor/src/SkillTreeEditor.Desktop/ProjectEnvironment.cs) を確認する。パスワード・鍵・接続文字列は転記しない。
+- レビューでは変更後の実装・設定と照合し、Dev・Prod・共通の区別、接続経路、フォルダとツールのリンク先を確認する。完了時に更新箇所・検証結果・実機で未確認の点を報告する。既存の表示で変更を反映できる場合は、更新不要と判断した根拠を示す。
+
 ## 開発・Git 実行ルール
 
 - 資料・画面・コードは既存の規約と同種の例に揃える。改善案は理由と適用範囲を示してユーザーの承認を得てから反映する。
