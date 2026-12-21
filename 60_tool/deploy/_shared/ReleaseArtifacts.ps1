@@ -105,6 +105,11 @@ function Get-ReleaseRecord {
     }
     $legacy = $Kind -eq 'Minestom' -and !$m.Files.Contains('config/skilltree-definition.json')
     if ($Verify -or $RequireConfirmed) {
+        if ($Kind -eq 'World') {
+            $worldPath = Join-Path $dir 'payload/world.json'
+            Assert-ReleasePath $worldPath
+            Assert-WorldPlacementEvidence (Read-ReleaseConfig $worldPath)
+        }
         if ($legacy) { throw 'スキルツリー定義を含まない旧版です。Dev 更新で新しい候補を作成してください。' }
         if ($Kind -eq 'Minestom' -and $m.Files.Contains('config/skilltree-runtime.json')) { throw '環境設定が混入した版です。' }
         $files = Get-ReleaseInventory (Join-Path $dir 'payload')
@@ -226,7 +231,7 @@ function Set-MaintenanceReleaseSources {
     if ($world -or (Test-MaintenanceHasWorldPlacementSync $Config)) {
         $payload = Resolve-ConfirmedRelease World $WorldReleaseId
         $Config.releaseWorld = Read-ReleaseConfig (Join-Path $payload 'world.json')
-        Assert-WorldRelease $Config
+        Assert-WorldRelease $Config -ResumeWorldId $WorldReleaseId
     } elseif ($WorldReleaseId) { throw 'ワールド版を指定する場合は地形または配置 DB を選択してください。' }
     if ($IncludeFilebase) {
         $source = Resolve-ConfirmedRelease Filebase $FilebaseReleaseId
@@ -312,8 +317,8 @@ function New-WorldRelease([hashtable]$Config) {
         }
     }
     if (Test-MaintenanceHasWorldPlacementSync $Config) {
-        $world.placementRevision = Invoke-MaintenanceWorldPlacementSync $Config.worldPlacementSync -ReadOnly
-        $world.placementApi = (ConvertTo-MaintenanceWorldPlacementSyncConfig $Config.worldPlacementSync).BaseUrl
+        $placement = Invoke-MaintenanceWorldPlacementSync $Config.worldPlacementSync -ReadOnly
+        foreach ($key in $placement.Keys) { $world[$key] = $placement[$key] }
     }
     if (!$world.worlds.Count -and !$world.placementRevision) { throw 'ワールド地形または配置 DB 同期を有効にしてください。' }
     $stage = New-ReleaseStage World
@@ -325,7 +330,43 @@ function New-WorldRelease([hashtable]$Config) {
     } finally { Remove-ReleaseStage World $stage }
 }
 
-function Assert-WorldRelease([hashtable]$Config) {
+function Assert-WorldPlacementEvidence($Evidence, [switch]$Required) {
+    if (!$Required -and !$Evidence['placementRevision']) { return }
+    if (!$Evidence['placementApi'] -or $Evidence['placementRevision'] -cnotmatch '\A[0-9]+\z' -or
+        $Evidence['placementChannelRevision'] -cnotmatch '\A[0-9]+\z' -or
+        $Evidence['placementSha256'] -cnotmatch '\A[a-f0-9]{64}\z' -or
+        $Evidence['placementChannelSha256'] -cnotmatch '\A[a-f0-9]{64}\z') {
+        throw '両環境の配置確認情報を含まない版です。配置 API 更新後にワールド版を再作成してください。'
+    }
+}
+
+# 同期後、起動待機中などに中断した実行は、同期で進んだ本番 revision とコピー済みの内容を確認する。
+# 配布処理そのものはこの緩和を使わず、毎回候補の値を要求する。
+function Get-PendingPlacementEvidence([hashtable]$Config, [string]$WorldReleaseId) {
+    $original = $Config.releaseWorld
+    if (!$WorldReleaseId -or !$Config['workflow']) { return $original }
+    $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+    $runRoot = Resolve-MaintenanceWorkflowRunRoot -ToolRoot $root -ConfiguredRunRoot $Config.workflow['runRoot'] `
+        -ConfigPath (Join-Path $root 'deploy/maintenance/maintenance.local.json')
+    $pending = Get-PendingUpdateRun $runRoot
+    if (!$pending) { return $original }
+    $record = Join-Path $pending.Directory 'world-placement-sync-result.json'
+    if (![IO.File]::Exists($record)) { return $original }
+    Assert-ReleasePath $record
+    $saved = Read-ReleaseConfig $record
+    if ($saved['worldReleaseId'] -cne $WorldReleaseId -or $saved['baseUrl'] -cne $original.placementApi -or
+        $saved['expectedDevRevision'] -cne $original.placementRevision -or
+        $saved['expectedChannelRevision'] -cne $original.placementChannelRevision -or
+        $saved['newChannelRevision'] -cne [string]([long]$original.placementChannelRevision + 1L)) {
+        throw '中断した配置同期の記録と確認版が異なります。元の版と実行記録を確認してください。'
+    }
+    $after = $original.Clone()
+    $after.placementChannelRevision = $saved.newChannelRevision
+    $after.placementChannelSha256 = $original.placementSha256
+    return $after
+}
+
+function Assert-WorldRelease([hashtable]$Config, [string]$ResumeWorldId) {
     $evidence = $Config['releaseWorld']
     $dev = (Get-MaintenanceEnvironments $Config).Dev.RootPath
     foreach ($entry in $Config.distributions) {
@@ -337,9 +378,9 @@ function Assert-WorldRelease([hashtable]$Config) {
         }
     }
     if (Test-MaintenanceHasWorldPlacementSync $Config) {
-        if (!$evidence -or $evidence.placementApi -cne (ConvertTo-MaintenanceWorldPlacementSyncConfig $Config.worldPlacementSync).BaseUrl -or
-            $evidence.placementRevision -cne (Invoke-MaintenanceWorldPlacementSync $Config.worldPlacementSync -ReadOnly)) {
-            throw '確認したワールド配置 DB の接続先または revision と異なります。候補を再作成してください。'
-        }
+        if (!$evidence) { throw 'ワールド版を再作成してください。' }
+        Assert-WorldPlacementEvidence $evidence -Required
+        $expected = Get-PendingPlacementEvidence $Config $ResumeWorldId
+        Invoke-MaintenanceWorldPlacementSync $Config.worldPlacementSync -ReadOnly -ExpectedPlacement $expected
     }
 }

@@ -1,4 +1,5 @@
 using AstralRecordApi.Controllers;
+using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
 using AstralRecordApi.Repositories;
 using System.Text.Json;
@@ -132,7 +133,27 @@ public sealed class WorldPlacementsControllerTests
         Assert.IsType<UnauthorizedResult>(await controller.Sync(new("0", "0"), CancellationToken.None));
         Assert.False(fake.Called);
         controller.HttpContext.Request.Headers["X-World-Placement-Key"] = "publisher";
-        Assert.IsType<OkObjectResult>(await controller.Sync(new("0", "0"), CancellationToken.None));
+        Assert.IsType<BadRequestObjectResult>(await controller.Sync(new("0", "0"), CancellationToken.None));
+        Assert.False(fake.Called);
+        var hash = WorldPlacementRepository.ContentHash("[]");
+        Assert.IsType<OkObjectResult>(await controller.Sync(new("0", "0", hash, hash), CancellationToken.None));
+    }
+
+    [Fact]
+    public void SyncRequiresBothRevisionsAndBothOriginalDatabaseValues()
+    {
+        var dev = new WorldPlacementSnapshotEntity { Revision = 7, PlacementsJson = "[{}]" };
+        var prod = new WorldPlacementSnapshotEntity { Revision = 4, PlacementsJson = "[]" };
+        var request = new WorldPlacementSyncRequest("7", "4",
+            WorldPlacementRepository.ContentHash(dev.PlacementsJson), WorldPlacementRepository.ContentHash(prod.PlacementsJson));
+        Assert.True(WorldPlacementRepository.MatchesRelease(dev, prod, request));
+        Assert.False(WorldPlacementRepository.MatchesRelease(dev, prod, request with { ExpectedDevRevision = "8" }));
+        Assert.False(WorldPlacementRepository.MatchesRelease(dev, prod, request with { ExpectedChannelRevision = "5" }));
+        dev.PlacementsJson = "[{ } ]";
+        Assert.False(WorldPlacementRepository.MatchesRelease(dev, prod, request));
+        dev.PlacementsJson = "[{}]";
+        prod.PlacementsJson = "[{}]";
+        Assert.False(WorldPlacementRepository.MatchesRelease(dev, prod, request));
     }
 
     [Fact]

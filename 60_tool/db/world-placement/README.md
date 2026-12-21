@@ -32,7 +32,7 @@ dotnet run --project 60_tool/db/world-placement/WorldPlacementDbTool.csproj -- -
 
 - **エディタ編集**: マスターデータエディタの「ワールド配置・編集」画面で Dev の配置を編集します。エディタ側の接続先とキーは `60_tool/master-data-editor/src/SkillTreeEditor.Server/appsettings.local.json` に設定します。
 - **ゲーム内編集**: Minestom Dev の管理者コマンド（`/teleporter`・`/npc` 等）からも Dev 配置を保存・再読込できます。
-- **チャンネル同期**: `60_tool/deploy/maintenance/` のメンテナンス配布、または `POST /api/world-placements/sync`（`expectedDevRevision` / `expectedChannelRevision` 指定）で同期します。
+- **チャンネル同期**: `60_tool/deploy/maintenance/` の確認済みワールド版を使います。API 更新前の配置候補は再作成してください。各環境の GET は `revision` と保存済み配置 JSON 原文の UTF-8 に対する `contentSha256` を返します。`POST /api/world-placements/sync` には確認時の `expectedDevRevision`、`expectedChannelRevision`、`expectedDevSha256`、`expectedChannelSha256` が必須です。API は両行をロックし、どれかが異なる場合は更新前に HTTP 409 を返します。
 
 ## 既存の配置ファイルを初回取り込みする
 
