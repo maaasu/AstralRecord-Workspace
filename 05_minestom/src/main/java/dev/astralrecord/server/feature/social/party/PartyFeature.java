@@ -37,7 +37,6 @@ import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
-import net.minestom.server.event.player.PlayerAnvilInputEvent;
 import net.minestom.server.event.player.PlayerChatEvent;
 
 /** パーティーのコマンド、画面、接続中の通知を扱う。 */
@@ -159,10 +158,19 @@ public final class PartyFeature {
             else send(player, "party_usage");
         });
         simple(command, "gui", this::open);
-        simple(command, "create", player -> result(player, roster.create(player.getUuid())));
+        simple(command, "create", player -> {
+            menus.clearPendingChatInput(player.getUuid());
+            result(player, roster.create(player.getUuid()));
+        });
         simple(command, "accept", this::acceptOnlyInvite);
-        simple(command, "leave", player -> result(player, roster.leave(player.getUuid())));
-        simple(command, "disband", player -> result(player, roster.disband(player.getUuid())));
+        simple(command, "leave", player -> {
+            menus.clearPendingChatInput(player.getUuid());
+            result(player, roster.leave(player.getUuid()));
+        });
+        simple(command, "disband", player -> {
+            menus.clearPendingChatInput(player.getUuid());
+            result(player, roster.disband(player.getUuid()));
+        });
         simple(command, "list", this::showList);
         simple(command, "chat", player -> result(player, roster.toggleChat(player.getUuid())));
         simple(command, "board", player -> openBoard(player, () -> open(player)));
@@ -170,7 +178,10 @@ public final class PartyFeature {
         target(command, "invite", this::inviteCandidates,
                 (player, target) -> roster.invite(player.getUuid(), target.getUuid()));
         target(command, "accept", this::inviteLeaders,
-                (player, leader) -> roster.accept(player.getUuid(), leader.getUuid()));
+                (player, leader) -> {
+                    menus.clearPendingChatInput(player.getUuid());
+                    return roster.accept(player.getUuid(), leader.getUuid());
+                });
         target(command, "decline", this::inviteLeaders,
                 (player, leader) -> roster.decline(player.getUuid(), leader.getUuid()));
         target(command, "approve", player -> players(roster.requests(player.getUuid())),
@@ -178,7 +189,10 @@ public final class PartyFeature {
         target(command, "kick", this::otherMembers,
                 (player, target) -> roster.kick(player.getUuid(), target.getUuid()));
         target(command, "promote", this::otherMembers,
-                (player, target) -> roster.promote(player.getUuid(), target.getUuid()));
+                (player, target) -> {
+                    menus.clearPendingChatInput(player.getUuid());
+                    return roster.promote(player.getUuid(), target.getUuid());
+                });
 
         var chat = StringArray("message");
         command.addSyntax((sender, context) -> {
@@ -189,6 +203,7 @@ public final class PartyFeature {
         var recruitment = StringArray("message");
         command.addSyntax((sender, context) -> {
             if (sender instanceof Player player && requireReady(player)) {
+                menus.clearPendingChatInput(player.getUuid());
                 result(player, roster.setRecruitmentMessage(player.getUuid(), String.join(" ", context.get(recruitment))));
             }
         }, Literal("recruit"), Literal("message"), recruitment);
@@ -240,6 +255,7 @@ public final class PartyFeature {
             send(player, "party_usage");
             return;
         }
+        menus.clearPendingChatInput(player.getUuid());
         result(player, roster.accept(player.getUuid(), inviters.getFirst().getUuid()));
     }
 
@@ -255,11 +271,12 @@ public final class PartyFeature {
         if (requireReady(player)) menus.openBoard(player, 0, back);
     }
 
-    public void anvilInput(PlayerAnvilInputEvent event) {
-        menus.anvilInput(event);
+    public void clearPendingChatInput(Player player) {
+        menus.clearPendingChatInput(player.getUuid());
     }
 
     public void disconnect(Player player) {
+        menus.clearPendingChatInput(player.getUuid());
         listRequests.remove(player.getUuid(), player);
         deliver(roster.disconnect(player.getUuid(), player.getUsername()));
     }
@@ -281,6 +298,10 @@ public final class PartyFeature {
     public void chat(PlayerChatEvent event) {
         if (event.isCancelled()) return;
         Player player = event.getPlayer();
+        if (menus.consumeChatInput(player, event.getRawMessage())) {
+            event.setCancelled(true);
+            return;
+        }
         View party = roster.chatParty(player.getUuid());
         if (party == null) {
             String body = chatBody(event.getRawMessage());

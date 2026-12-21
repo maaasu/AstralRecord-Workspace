@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 final class PartyRoster {
     static final int MAX_MEMBERS = 6;
     static final String RECRUITMENT_MESSAGE_UPDATED = "P_5970";
-    private static final int MAX_RECRUITMENT_LENGTH = 50;
+    static final int MAX_RECRUITMENT_LENGTH = 50;
 
     private final Map<UUID, Party> parties = new LinkedHashMap<>();
     private final Map<UUID, Party> memberships = new HashMap<>();
