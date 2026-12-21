@@ -1,0 +1,166 @@
+#requires -Version 7.2
+# 実機の設定・サービスは使用しない。成果物と配布先は一時ディレクトリに閉じ込める。
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$testRoot = Join-Path ([IO.Path]::GetTempPath()) ('ar-release-' + [guid]::NewGuid().ToString('N'))
+$shared = Join-Path $testRoot '60_tool/deploy/_shared'
+$source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$tool = Join-Path $testRoot '60_tool'
+$apiScript = Join-Path $tool 'deploy/api-resourcepack/Deploy-ApiResourcePack.ps1'
+$null = [IO.Directory]::CreateDirectory($shared)
+Write-Host "検証用の一時領域 $testRoot"
+function Set-Fixture([string]$Path,[string]$Body) {
+    $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Path))
+    [IO.File]::WriteAllText($Path,$Body)
+}
+function Check-Rejected([scriptblock]$Action,[string]$Message) {
+    try { & $Action } catch {
+        if (!$_.Exception.Message.Contains($Message)) { throw }
+        Write-Host "想定通り拒否 $Message"
+        return
+    }
+    throw "拒否されませんでした。 $Message"
+}
+foreach ($path in @('deploy/_shared/ReleaseArtifacts.ps1','deploy/_shared/deploy-debug.ps1','deploy/_shared/DevRunRoot.ps1',
+    'deploy/api-resourcepack/Deploy-ApiResourcePack.ps1','deploy/api-resourcepack/DeploymentPlan.ps1','deploy/api-resourcepack/Release.ps1',
+    'deploy/maintenance/Distribution.ps1','deploy/maintenance/Diagnostics.ps1','deploy/maintenance/DeploymentSelection.ps1',
+    'deploy/maintenance/WorldPlacementSync.ps1','deploy/maintenance/SkillTreeMigration.ps1','deploy/minestom-dev/Deploy-MinestomProd.ps1')) {
+    Set-Fixture (Join-Path $tool $path) ([IO.File]::ReadAllText((Join-Path $source $path)))
+}
+Set-Fixture (Join-Path $tool 'dev/control-gate/Control.Gate.psm1') "function Get-ControlGateMode { 'Legacy' }"
+function git { $global:LASTEXITCODE=0; 'e'*40 }
+function dotnet {
+    if ($args[0] -cne 'run') { throw '本番配布中に API の再ビルドが要求されました。' }
+    $global:LASTEXITCODE=0
+}
+. (Join-Path $shared 'ReleaseArtifacts.ps1')
+. (Join-Path $tool 'deploy/api-resourcepack/Release.ps1')
+. (Join-Path $tool 'deploy/api-resourcepack/DeploymentPlan.ps1')
+. (Join-Path $tool 'deploy/maintenance/Distribution.ps1')
+. (Join-Path $tool 'deploy/maintenance/DeploymentSelection.ps1')
+$devSite = Join-Path $testRoot 'AstralRecordApiDev'
+$prodSite = Join-Path $testRoot 'AstralRecordApi'
+$prodCfg = Join-Path $shared 'deploy-debug.local.json'
+$devCfg = Join-Path $shared 'deploy-dev.local.json'
+$prodSettings = Join-Path $prodSite 'appsettings.json'
+$devSettings = Join-Path $devSite 'appsettings.json'
+$prodRoot = Join-Path $testRoot 'workspace/40_filebase'
+$devRoot = "$prodRoot-dev"
+$api = @{ enabled=$true; projectPath=(Join-Path $testRoot 'dummy.csproj'); deployPath=$prodSite; buildOutputPath=(Join-Path $testRoot 'build')
+    preserveFilePatterns=@('appsettings*.json','web.config','token.txt'); preserveDirectories=@('logs')
+    backup=@{enabled=$true;folderName='bak'} }
+Set-Fixture $api.projectPath 'dummy'
+$runConfig = Join-Path $testRoot 'migration.json'
+Set-Fixture $runConfig (@{sourceApiAppsettingsPath=$prodSettings;migrationsRootPath='migrations'} | ConvertTo-Json)
+$sqlFile = Join-Path $testRoot 'migrations/test.sql'
+$runnerFile = Join-Path $testRoot 'Program.cs'
+Set-Fixture $sqlFile 'test sql'
+Set-Fixture $runnerFile 'test migration runner'
+$runner = @{enabled=$true;projectPath=$api.projectPath;configPath=$runConfig}
+$cfg = @{api=$api;databaseMigrations=$runner;managementDatabaseMigrations=$runner;historyDatabaseMigrations=$runner
+    fileDatabase=@{enabled=$true;deployPath=$prodRoot}}
+Set-Fixture $prodCfg ($cfg | ConvertTo-Json -Depth 5)
+$settings = @{FileDatabase=@{RootPath=$prodRoot};ApiKey=@{Key='fixture-a'};SkillTreeRuntime=@{Key='fixture-b';MigrationKey='fixture-c'}}
+Set-Fixture $prodSettings ($settings|ConvertTo-Json)
+Set-Fixture (Join-Path $prodRoot '99.work/local.txt') 'preserve'
+Set-Fixture (Join-Path $devRoot 'item.yml') 'dev'
+$cfg.api.deployPath=$devSite
+Set-Fixture $devCfg ($cfg | ConvertTo-Json -Depth 5)
+Check-Rejected { Assert-DevFilebaseIsolation $devCfg } '未分離'
+$cfg.fileDatabase.deployPath=$devRoot
+Set-Fixture $devCfg ($cfg | ConvertTo-Json -Depth 5)
+Set-Fixture $devSettings ($settings|ConvertTo-Json)
+Check-Rejected { Assert-DevFilebaseIsolation $devCfg } '一致しません'
+$settings.FileDatabase.RootPath=$devRoot
+Set-Fixture $devSettings ($settings|ConvertTo-Json)
+Assert-DevFilebaseIsolation $devCfg
+$packRoot = Join-Path $devSite 'resource-packs'
+$prodPacks = Join-Path $prodSite 'resource-packs'
+function New-PackFixture([string]$Content,[string]$Destination,[string]$ManifestName) {
+    $file = Join-Path $testRoot 'temporary'
+    Set-Fixture $file $Content
+    $java = Get-ReleaseHash $file SHA1
+    $bedrock = Get-ReleaseHash $file
+    Set-Fixture (Join-Path $Destination "$java.zip") $Content
+    Set-Fixture (Join-Path $Destination "$bedrock.mcpack") $Content
+    Set-Fixture (Join-Path $Destination $ManifestName) (@{java=@{sha1=$java};bedrock=@{sha256=$bedrock}}|ConvertTo-Json)
+}
+New-PackFixture 'tested' $packRoot 'manifest-dev.json'
+New-PackFixture 'previous' $prodPacks 'manifest.json'
+New-PackFixture 'current' $prodPacks 'manifest-dev.json'
+$old = @(Get-ReleasePackNames $prodPacks 'manifest.json')
+$current = Get-ReleaseHash (Join-Path $prodPacks 'manifest-dev.json')
+Set-Fixture (Join-Path $devSite 'AstralRecordApi.dll') 'tested'
+Set-Fixture (Join-Path $devSite 'web.config') 'dev'
+Set-Fixture (Join-Path $devSite 'token.txt') 'ignored'
+Set-Fixture (Join-Path $prodSite 'web.config') 'prod'
+$stage = New-ReleaseStage Api
+New-ApiReleasePayload $devSite (Join-Path $stage 'payload')
+$migrationPlan = Get-ApiResourcePackDeploymentPlan -Configuration (Get-Content -LiteralPath $prodCfg -Raw -Encoding UTF8 | ConvertFrom-Json) -ConfigPath $prodCfg
+$id = Save-ReleaseCandidate Api $stage -MigrationHash (Get-ApiMigrationHash $migrationPlan)
+$record = Get-ReleaseCandidates Api | Select-Object -First 1
+if ($record.ReleaseId -ne $id -or $record.ConfirmedAtUtc -or $record.DeployedAtUtc) { throw '候補の状態が不正です。' }
+Check-Rejected { & $apiScript -ConfigPath $prodCfg } '版 ID'
+Check-Rejected { & $apiScript -ConfigPath $prodCfg -ReleaseId $id } '未確認'
+$null = Confirm-ReleaseCandidate Api $id
+foreach ($changed in @($sqlFile,$runnerFile,$api.projectPath,$runConfig)) {
+    $before = [IO.File]::ReadAllText($changed)
+    Set-Fixture $changed ($before + ' ')
+    Check-Rejected { & $apiScript -ConfigPath $prodCfg -ReleaseId $id -Plan } 'DB 移行入力'
+    Set-Fixture $changed $before
+}
+Check-Rejected { & $apiScript -ConfigPath $prodCfg -ResourcePackOnly } 'まとめて配布'
+$plan = & $apiScript -ConfigPath $prodCfg -ReleaseId $id -Plan
+if (@(Get-ReleaseFiles $plan.ReleasePath).Count -ne 4) { throw '設定が混入しました。' }
+$original = Get-ReleaseHash $prodSettings
+& $apiScript -ConfigPath $prodCfg -ReleaseId $id
+if ((Get-ReleaseHash $prodSettings) -cne $original -or [IO.File]::ReadAllText((Join-Path $prodSite 'web.config')) -cne 'prod' -or
+    (Get-ReleaseHash (Join-Path $prodPacks 'manifest-dev.json')) -cne $current -or
+    (Get-ReleaseHash (Join-Path $prodPacks 'manifest.json')) -cne (Get-ReleaseHash (Join-Path $packRoot 'manifest-dev.json')) -or
+    [IO.File]::ReadAllText((Join-Path $prodSite 'AstralRecordApi.dll')) -cne 'tested' -or !(Get-ReleaseRecord Api $id).DeployedAtUtc) { throw '本番への昇格に失敗しました。' }
+foreach ($archive in $old) { if (![IO.File]::Exists((Join-Path $prodPacks $archive))) { throw '旧パックが消えました。' } }
+Set-Fixture (Join-Path $plan.ReleasePath 'AstralRecordApi.dll') 'altered'
+Check-Rejected { & $apiScript -ConfigPath $prodCfg -ReleaseId $id } '変化'
+$stage = New-ReleaseStage Filebase
+Set-Fixture (Join-Path $stage 'payload/item.yml') 'tested'
+$fid = Save-ReleaseCandidate Filebase $stage
+$stage = New-ReleaseStage Minestom
+Set-Fixture (Join-Path $stage 'payload/config/lang/ja.json') 'tested'
+$mid = Save-ReleaseCandidate Minestom $stage
+$prodGame = Join-Path $testRoot 'prod'
+$devGame = Join-Path $testRoot 'dev'
+Set-Fixture (Join-Path $prodGame 'config/lang/ja.json') 'before'
+Set-Fixture (Join-Path $devGame 'config/lang/ja.json') 'not-tested'
+$mc = @{schemaVersion=2;environments=@{dev=@{id='Dev';rootPath=$devGame};prod=@{id='Prod';rootPath=$prodGame}}
+    migration=@{apiSettingsPath=$prodSettings};distributions=@(@{id='lang';enabled=$true;kind='Runtime';relativePath='config/lang';label='lang'})}
+Check-Rejected { Set-MaintenanceReleaseSources $mc $mid $fid $true } '未確認'
+$null = Confirm-ReleaseCandidate Minestom $mid
+# 直接配布の入口だけを確認し、メンテナンスの実行先はテスト専用に置換する。
+$mc.worldPlacementSync = @{enabled=$false;baseUrl='https://localhost';apiKeyEnvironmentVariable='TEST_API';syncKeyEnvironmentVariable='TEST_SYNC'}
+Set-Fixture (Join-Path $tool 'deploy/maintenance/maintenance.local.json') ($mc | ConvertTo-Json -Depth 8)
+Set-Fixture (Join-Path $tool 'deploy/minestom-dev/MinestomDeployment.psm1') '# test'
+Set-Fixture (Join-Path $tool 'deploy/maintenance/maintenance.ps1') @'
+param($WorkflowMode,$ConfigPath,$DistributionSelection,$DistributionConfigurationDigest,$MinestomReleaseId)
+if ($WorkflowMode -cne 'DeployOnly' -or $DistributionSelection -cne 'lang' -or $MinestomReleaseId -cne $mid) { throw '直接配布の選択に誤りがあります。' }
+$global:LASTEXITCODE = 0
+return 'direct-ok'
+'@
+$direct = & (Join-Path $tool 'deploy/minestom-dev/Deploy-MinestomProd.ps1') -TargetPath $prodGame -MinestomReleaseId $mid
+if ($direct -cne 'direct-ok') { throw '本番の直接配布入口を通過できません。' }
+Check-Rejected { Set-MaintenanceReleaseSources $mc $mid $fid $true } '未確認'
+$null = Confirm-ReleaseCandidate Filebase $fid
+Set-MaintenanceReleaseSources $mc $mid $fid $true
+$scope = Get-MaintenanceControlGateScope -Config $mc -SelectedConfig $mc
+if ($scope.AffectedPaths.Count -ne 1 -or $scope.AffectedPaths[0] -ine $prodRoot) { throw '本番 Filebase が Control の予約対象にありません。' }
+$run = Join-Path $testRoot 'run'
+$null = [IO.Directory]::CreateDirectory($run)
+Invoke-MaintenanceDeploy $mc $run
+if ([IO.File]::ReadAllText((Join-Path $prodGame 'config/lang/ja.json')) -cne 'tested' -or
+    [IO.File]::ReadAllText((Join-Path $prodRoot 'item.yml')) -cne 'tested' -or
+    [IO.File]::ReadAllText((Join-Path $prodRoot '99.work/local.txt')) -cne 'preserve') { throw '選択した版と違います。' }
+Restore-MaintenanceDeployment $run
+if ([IO.File]::ReadAllText((Join-Path $prodGame 'config/lang/ja.json')) -cne 'before' -or
+    [IO.File]::Exists((Join-Path $prodRoot 'item.yml'))) { throw '復元に失敗しました。' }
+Set-Fixture (Join-Path $mc.releaseFilebase.source 'added.yml') 'modified'
+Check-Rejected { Set-MaintenanceReleaseSources $mc $mid $fid $true } '変化'
+Write-Host '確認済み版の配布、拒否、復旧、設定保持の確認に成功しました。'

@@ -11,7 +11,9 @@
 | 停止中なら停止を維持して配布 | `.\60_tool\deploy\minestom-dev\deploy-dev.bat -KeepStopped` |
 | 中断した配布の復旧 | `.\60_tool\deploy\minestom-dev\deploy-dev.bat -RecoverOnly` |
 | 付随する Dev API・RP 同期を省略して配布 | `.\60_tool\deploy\minestom-dev\deploy-dev.bat -SkipCompanionSync` |
-| Minestom `prod` へ配布（MC-01 停止中） | `.\60_tool\deploy\minestom-dev\deploy-prod.bat`（`-BuildOnly` / `-Force` 対応） |
+| Minestom `prod` へ配布（MC-01 停止中） | `.\60_tool\deploy\minestom-dev\deploy-prod.bat -MinestomReleaseId <確認済み版ID>`（メンテナンス配布の Runtime・Scripts を配布） |
+
+Dev 配布の成功時に本体・辞書・スクリプトの版を保存します。[確認登録](../api-resourcepack/README.md)後、Prod 配布で版を指定してください。本番への再ビルド配布・停止確認の省略はできません。
 
 ## 動作の要点
 

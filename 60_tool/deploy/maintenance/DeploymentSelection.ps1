@@ -394,7 +394,7 @@ function Get-MaintenanceControlGateScope {
         OrdinaryServerIds = (& $uniqueOrdinal $ordinaryServerIds)
         RuntimeServerIds = (& $uniqueOrdinal $runtimeServerIds)
         DisplayServerNames = (& $uniqueOrdinal $displayServerNames)
-        AffectedPaths = @()
+        AffectedPaths = @(if ($SelectedConfig['releaseFilebase']) { $SelectedConfig.releaseFilebase.destination })
         ServerRoots = @($serverRoots | Sort-Object -Unique)
     }
 }

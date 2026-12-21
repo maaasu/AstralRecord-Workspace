@@ -1,16 +1,21 @@
 # API とリソースパックの配布
 
-`60_tool\deploy\api-resourcepack\deploy-prod.bat`、または Master Data Editor の「ビルド・反映」から実行します。APP-01 の既存 API と Java・Bedrock のリソースパックを同じ成果物として配布します。
+Dev で一度ビルドし、動作を確認した版を Prod へ配布します。本番では API・両版パックを再生成しません。DB 移行は本番の設定と移行ツールで実行するため、版との互換性を確認してください。
 
 ```powershell
-.\60_tool\deploy\api-resourcepack\deploy-prod.bat -Plan
-.\60_tool\deploy\api-resourcepack\deploy-prod.bat
-.\60_tool\deploy\minestom-dev\deploy-dev.bat
+.\60_tool\deploy\api-resourcepack\deploy-dev.bat
+. .\60_tool\deploy\_shared\ReleaseArtifacts.ps1
+Get-ReleaseCandidates -Kind Api
+Confirm-ReleaseCandidate -Kind Api -ReleaseId $id
+.\60_tool\deploy\api-resourcepack\deploy-prod.bat -ReleaseId $id -Plan
+.\60_tool\deploy\api-resourcepack\deploy-prod.bat -ReleaseId $id
 ```
 
-`-Plan` では配布先、設定、ソースを表示します。05 の配布後に [01 番](../../deploy/minestom-dev/README.md) を実行すると、Dev のビルド・配置・再起動に進みます。共有マスターも変更した回は [03 番](../../deploy/master-data-reload/README.md) の手順で Filebase 同期と seed を行います。
-
-設定は `deploy/_shared/` と共用です。明示の `-ConfigPath`、`deploy/_shared/deploy-debug.local.json`、`deploy/_shared/deploy-debug.config.json` の順に選びます。Control 管理下では既存の API ディレクトリと Environment を予約します。
+- `$id` は Dev 配布完了時に表示された 64 桁の版 ID です。該当版を Dev でテストした後のみ確認を登録します。候補の種類は `Api`、`Filebase`、`Minestom` です。パックだけの高速更新では API 候補を作りません。
+- `_shared/runs/releases/<種類>/<版ID>` は Git 管理外のローカル保存先です。コミットは参考情報です。版 ID は作成日時・ファイル一覧・内容ハッシュを含む台帳から算出し、確認・配布時に突き合わせます。確認記録はローカルの運用記録です。書き込み権限は配布担当者だけに限定してください。
+- Dev 設定は `_shared/deploy-dev.local.json`、Prod 設定は `_shared/deploy-debug.local.json` です。Dev のパックは共通の配信先にも掲載されます。Prod 配布時は選択版を `manifest.json` として公開し、現行 `manifest-dev.json` と参照中のアーカイブを保持します。
+- Dev の全体配布に続けて Minestom Dev を更新する場合、`deploy-dev.bat -SkipCompanionSync` で同じ API とパックの二重ビルドを防ぎます。
+- 本番の DB 移行は、候補作成時に記録した移行プロジェクト・C# ソース・設定・SQL と照合した上で、配布時の作業ツリーから `dotnet run` で実行します。ハッシュのない旧候補や差分のある候補は配布できません。移行入力を元の版に戻すか、変更を含む Dev 版を再作成して動作を確認してください。DB の変更は API ファイルの復旧対象外です。
 
 配布前に設定済みのゲーム・History・Management DB の migration と対象スキーマを検査します。各 migration 設定の `sourceApiAppsettingsPath` は、API 配布先の `appsettings.json` を指す必要があります。相対パスは各 migration 設定ファイルを基準に解決します。接続文字列は同ファイルから取得します。対象の接続文字列を migration 設定へ直接入力した場合は配布前に停止します。配置工程は `app_offline.htm` を使うため、APP-01 の API を共用する接続は短時間影響を受けます。
 

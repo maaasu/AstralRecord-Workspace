@@ -21,13 +21,11 @@ try {
     # Keep child backends on the same PowerShell 7 runtime as this entry point.
     $backendPowerShell=Join-Path $PSHOME 'pwsh.exe'
     if (!$ConfigPath) {
-        $devLocalPath=Join-Path $PSScriptRoot 'deploy-dev.local.json'
-        $localPath=Join-Path $PSScriptRoot 'deploy-debug.local.json'
-        $ConfigPath=if (Test-Path -LiteralPath $devLocalPath -PathType Leaf) { $devLocalPath }
-            elseif (Test-Path -LiteralPath $localPath -PathType Leaf) { $localPath }
-            else { Join-Path $PSScriptRoot 'deploy-debug.config.json' }
+        $ConfigPath=Join-Path $PSScriptRoot 'deploy-dev.local.json'
     }
     $ConfigPath=(Resolve-Path -LiteralPath $ConfigPath).Path
+    . (Join-Path $PSScriptRoot 'ReleaseArtifacts.ps1')
+    Assert-DevFilebaseIsolation -ConfigPath $ConfigPath
     $backend=Join-Path $PSScriptRoot 'deploy-debug.ps1'
     if (!$MasterDataOnly) {
         throw 'dev-update.ps1 は現在 -MasterDataOnly（マスタ反映）専用です。Minestom Dev の更新は 60_tool/deploy/minestom-dev/ を使用してください。'
@@ -199,6 +197,12 @@ try {
         -Recovery $Recovery -RecoveryChecked:$RecoveryChecked -GateContext $gateContext `
         -PreferredRunDirectory $(if ($gateContext -and $gateContext.Mode -ceq 'Managed' -and $gateContext.RunReference) { $gateContext.RunReference } else { $resumeReference })
     if ($workflowResult.Status -cne 'COMPLETED') { throw 'Control gate retained: workflow did not reach completion.' }
+    if ($workflow.seedMasterData) {
+        $stageName = [IO.File]::ReadAllText((Join-Path $workflowResult.RunDirectory 'filebase-stage.txt'))
+        if ($stageName -cnotmatch '\A\.stage-[a-f0-9]{32}\z') { throw 'Dev に同期した版を特定できません。' }
+        $stage = Join-Path (Get-ReleaseRoot Filebase) $stageName
+        $null = Save-ReleaseCandidate Filebase $stage
+    }
     Complete-ControlGate $gateContext $workflowResult.RunDirectory
 } catch {
     $failureMessage = $_.Exception.Message

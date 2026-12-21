@@ -3,6 +3,8 @@ param(
     [switch]$MasterDataOnly,
     [switch]$ServerAlreadyRunning,
     [switch]$ApiResourcePackOnly,
+    [ValidateSet('dev','prod')][string]$ApiEnvironment = 'prod',
+    [string]$ReleaseId,
     [switch]$ApiResourcePackPlan,
     [switch]$ResourcePackOnly,
     [switch]$AllowOptionalMigrations,
@@ -1533,44 +1535,7 @@ function Publish-ResourcePacks {
         Where-Object { $_.Name -cmatch $archiveNamePattern -and $_.Name -cnotin @($javaName, $bedrockName) } |
         Remove-Item -Force
 
-    # Keep the previous hash and any sibling channel manifest/archives (e.g. prod manifest.json vs manifest-dev.json).
-    $previousOutput = Join-Path $Component.deployPath 'resource-packs'
-    if (Test-Path -LiteralPath $previousOutput -PathType Container) {
-        $protectedArchiveNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-        foreach ($channelManifest in @('manifest.json', 'manifest-dev.json')) {
-            $channelManifestPath = Join-Path $previousOutput $channelManifest
-            if (-not (Test-Path -LiteralPath $channelManifestPath -PathType Leaf)) {
-                continue
-            }
-            if ($channelManifest -cne $manifestFileName) {
-                Copy-Item -LiteralPath $channelManifestPath -Destination (Join-Path $output $channelManifest) -Force
-            }
-            $parsedManifest = Read-JsonFile -Label "Deployed resource pack manifest ($channelManifest)" -Path $channelManifestPath
-            if ($parsedManifest.java -and $parsedManifest.java.sha1) {
-                [void]$protectedArchiveNames.Add("$($parsedManifest.java.sha1).zip")
-            }
-            if ($parsedManifest.bedrock -and $parsedManifest.bedrock.sha256) {
-                [void]$protectedArchiveNames.Add("$($parsedManifest.bedrock.sha256).mcpack")
-            }
-        }
-        foreach ($protectedName in $protectedArchiveNames) {
-            if ($protectedName -cin @($javaName, $bedrockName)) {
-                continue
-            }
-            $sourceArchive = Join-Path $previousOutput $protectedName
-            if (Test-Path -LiteralPath $sourceArchive -PathType Leaf) {
-                Copy-Item -LiteralPath $sourceArchive -Destination (Join-Path $output $protectedName) -Force
-            }
-        }
-    }
-
-    if ($Component.PSObject.Properties['resourcePackSharedDeployPath'] -and -not [string]::IsNullOrWhiteSpace([string]$Component.resourcePackSharedDeployPath)) {
-        $sharedPackDir = [string]$Component.resourcePackSharedDeployPath
-        New-Item -ItemType Directory -Path $sharedPackDir -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $output $javaName) -Destination (Join-Path $sharedPackDir $javaName) -Force
-        Copy-Item -LiteralPath (Join-Path $output $bedrockName) -Destination (Join-Path $sharedPackDir $bedrockName) -Force
-        Copy-Item -LiteralPath (Join-Path $output $manifestFileName) -Destination (Join-Path $sharedPackDir $manifestFileName) -Force
-    }
+    Add-PreviousReleasePacks $Component $output $manifestFileName
     return [pscustomobject]@{
         OutputDirectory = $output
         JavaArchiveName = $javaName
@@ -1585,7 +1550,9 @@ function Invoke-ResourcePackOnlyDeployment {
     Assert-PathExists -Label 'API 配置先' -Path $Plan.DeployPath
     $apiDeploymentLock = $null
     $apiBuildLock = $null
+    $sharedLock = $null
     try {
+        $sharedLock = Enter-SharedPackLock $Configuration.api
         $apiDeploymentLock = Enter-ApiDeploymentLock $Plan.DeployPath
         $apiBuildLock = Enter-ApiDeploymentLock $Plan.BuildOutputPath -BuildOutput
         $published = Publish-ResourcePacks -Component $Configuration.api
@@ -1597,8 +1564,10 @@ function Invoke-ResourcePackOnlyDeployment {
             -Destination (Join-Path $targetPackDir $published.BedrockArchiveName) -Force
         Copy-Item -LiteralPath (Join-Path $published.OutputDirectory $published.ManifestFileName) `
             -Destination (Join-Path $targetPackDir $published.ManifestFileName) -Force
+        Publish-SharedDevPacks $Configuration.api
     }
     finally {
+        if ($sharedLock) { $sharedLock.Dispose() }
         if ($apiBuildLock) { $apiBuildLock.Dispose() }
         if ($apiDeploymentLock) { $apiDeploymentLock.Dispose() }
     }
@@ -1710,7 +1679,7 @@ function Deploy-WebArtifact {
         }
         if ($RestoreOnFailure) {
             # バックアップに含まれない運用ファイルは配布・復元の両方で保持する。
-            $excludeFiles += 'appsettings*.json'
+            $excludeFiles += @('appsettings*.json','web.config','token.txt')
             $backupExclusions = $Component.backup.PSObject.Properties['excludeFilePatterns']
             if ($Component.backup.enabled -and $backupExclusions -and $backupExclusions.Value) {
                 $excludeFiles += @($backupExclusions.Value)
@@ -1788,6 +1757,9 @@ function Invoke-ApiResourcePackDeployment {
     $apiDeploymentLock = $null
     $apiBuildLock = $null
     $settingsLocks = [Collections.Generic.List[IO.FileStream]]::new()
+    $sharedLock = $null
+    $stage = $null
+    $apiStage = $null
     $recoveryRequired = $false
     $outcome = 'Failed'
     try {
@@ -1801,6 +1773,7 @@ function Invoke-ApiResourcePackDeployment {
 
         $apiDeploymentLock = Enter-ApiDeploymentLock $Plan.DeployPath
         $apiBuildLock = Enter-ApiDeploymentLock $Plan.BuildOutputPath -BuildOutput
+        $sharedLock = Enter-SharedPackLock $Configuration.api
         $apiSettingsPath = Join-Path $Plan.DeployPath 'appsettings.json'
         $settingsLocks.Add([IO.File]::Open($apiSettingsPath, 'Open', 'Read', 'Read'))
         Assert-SkillTreeMigrationKeyReady -ApiComponent $Configuration.api
@@ -1815,10 +1788,31 @@ function Invoke-ApiResourcePackDeployment {
             }
         }
         $offlinePath = Join-Path $Plan.DeployPath 'app_offline.htm'
-        Publish-DotNetProject -Component $Configuration.api -Name 'API'
-        $null = Publish-ResourcePacks -Component $Configuration.api
+        # 共用の bin/publish は別の実行で上書きされるため、毎回空の作業領域を使う。
+        $stage = New-ReleaseStage Api
+        $Configuration.api.buildOutputPath = $stage
+        $syncPlan = $null
+        if ($ApiEnvironment -eq 'dev') {
+            # 手動の全体配布時も、次回の Dev 更新が同じ入力をビルドし直さないよう基準を揃える。
+            if ($env:COMPUTERNAME -ieq 'DEV-01' -and $Plan.ConfigPath -ieq (Join-Path $PSScriptRoot 'deploy-dev.local.json')) {
+                Import-Module (Join-Path $PSScriptRoot '../minestom-dev/MinestomDeployment.psm1')
+                $repoPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
+                $syncPlan = Get-DevCompanionSyncPlan -Repo $repoPath -Target 'C:\server\AstralRecord-Dev\10_Dev' -DevConfigPath $Plan.ConfigPath
+            }
+            Publish-DotNetProject -Component $Configuration.api -Name 'API'
+            $null = Publish-ResourcePacks -Component $Configuration.api
+            $apiStage = New-ReleaseStage Api
+            New-ApiReleasePayload $stage (Join-Path $apiStage 'payload')
+        } else {
+            Copy-ApiReleaseToStage $ReleaseId $stage
+            Add-PreviousReleasePacks $Configuration.api (Join-Path $stage 'resource-packs') 'manifest.json'
+        }
 
         if ($gate) { Assert-ControlGateStep $gate 'Deploy' }
+        if ($ApiEnvironment -eq 'prod') {
+            $currentHash = Get-ApiMigrationHash $Plan $settingsLocks
+            $null = Get-ReleaseRecord Api $ReleaseId -RequireConfirmed -MigrationHash $currentHash
+        }
         $gameMigration = $Configuration.PSObject.Properties['databaseMigrations']
         Invoke-DatabaseMigrations -MigrationConfig $(if ($gameMigration) { $gameMigration.Value })
         Invoke-HistoryDatabaseMigrations -MigrationConfig $Configuration.historyDatabaseMigrations -AllowOptional:$AllowOptionalMigrations
@@ -1829,9 +1823,17 @@ function Invoke-ApiResourcePackDeployment {
             throw '配布準備中に API が別の操作で停止しました。配置作業を中止します。'
         }
         Deploy-WebArtifact -Component $Configuration.api -Name 'API' -RestoreOnFailure -RecoveryRequired ([ref]$recoveryRequired)
+        if ($ApiEnvironment -eq 'dev') {
+            Publish-SharedDevPacks $Configuration.api
+            $null = Save-ReleaseCandidate Api $apiStage -MigrationHash $Plan.MigrationHash
+            if ($syncPlan) { Write-DevCompanionSyncState $syncPlan }
+        } else {
+            Write-ReleaseDeployment Api $ReleaseId
+        }
         $outcome = 'Succeeded'
     }
     finally {
+        if ($sharedLock) { $sharedLock.Dispose() }
         foreach ($settingsLock in $settingsLocks) { $settingsLock.Dispose() }
         if ($apiBuildLock) { $apiBuildLock.Dispose() }
         if ($apiDeploymentLock) { $apiDeploymentLock.Dispose() }
@@ -1844,6 +1846,8 @@ function Invoke-ApiResourcePackDeployment {
                 Write-Warning "Control 予約 $($gate.ReservationId) の解放に失敗しました。予約記録: $($gate.LeaseFile)  実行参照: $runReference  $($_.Exception.Message)"
             }
         }
+        Remove-ReleaseStage Api $stage
+        Remove-ReleaseStage Api $apiStage
     }
     Write-Step 'API と Java・Bedrock リソースパックの配布が完了しました。'
 }
@@ -1905,6 +1909,7 @@ if ($WebOnly) {
     return
 }
 # Keep older local settings usable while an existing run still references its original config bytes.
+function Resolve-LegacyMigrationPaths($config) {
 $toolRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 foreach ($migration in @(
     @{ Name='databaseMigrations'; LegacyDirectories=@('db-migrate', '13-db-migrate'); RunnerDirectory='db/migrate-game'; ConfigDirectory='db/migrate-game'; ConfigName='db-migrate'; Project='DbMigrateTool.csproj' },
@@ -1930,10 +1935,33 @@ foreach ($migration in @(
         }
     }
 }
+}
+Resolve-LegacyMigrationPaths $config
+. (Join-Path $PSScriptRoot 'ReleaseArtifacts.ps1')
 if ($ApiResourcePackOnly) {
     . (Join-Path $PSScriptRoot '../api-resourcepack/DeploymentPlan.ps1')
+    . (Join-Path $PSScriptRoot '../api-resourcepack/Release.ps1')
+    if ($ApiEnvironment -eq 'prod' -and ($ResourcePackOnly -or $AllowOptionalMigrations)) {
+        throw '本番は確認済み API とパックをまとめて配布します。'
+    }
+    if ($ApiEnvironment -eq 'dev' -and $ReleaseId) { throw 'Dev ビルドへ本番配布の版は指定できません。' }
+    $releasePath = ''
     $plan = Get-ApiResourcePackDeploymentPlan -Configuration $config -ConfigPath (Resolve-Path -LiteralPath $ConfigPath).Path `
         -AllowOptionalMigrations:($AllowOptionalMigrations -or $ResourcePackOnly)
+    Assert-ApiReleaseDestination $config.api $ApiEnvironment
+    if ($ApiEnvironment -eq 'prod') {
+        $releasePath = Resolve-ConfirmedRelease Api $ReleaseId
+        $null = Get-ReleaseRecord Api $ReleaseId -MigrationHash (Get-ApiMigrationHash $plan)
+    } elseif (!$ResourcePackOnly) {
+        $prodPath = Join-Path $PSScriptRoot 'deploy-debug.local.json'
+        if (![IO.File]::Exists($prodPath)) { $prodPath = Join-Path $PSScriptRoot 'deploy-debug.config.json' }
+        $prodConfig = Read-JsonFile '本番 DB 移行設定' $prodPath
+        Resolve-LegacyMigrationPaths $prodConfig
+        $prodPlan = Get-ApiResourcePackDeploymentPlan -Configuration $prodConfig -ConfigPath $prodPath
+        $plan | Add-Member NoteProperty MigrationHash (Get-ApiMigrationHash $prodPlan)
+    }
+    $plan | Add-Member NoteProperty ReleasePath $releasePath
+    $plan.ScriptFiles += @((Join-Path $PSScriptRoot 'ReleaseArtifacts.ps1'),(Join-Path $PSScriptRoot '../api-resourcepack/Release.ps1'))
     if ($ApiResourcePackPlan) { return $plan }
 
     if ($ResourcePackOnly) {
@@ -1948,6 +1976,8 @@ if (!$MasterDataOnly) {
     throw 'deploy-debug.ps1 は現在 -MasterDataOnly / -ApiResourcePackOnly / -WebOnly 専用です。'
 }
 Import-Module (Join-Path $PSScriptRoot '../../dev/control-gate/Control.Gate.psm1') -Force
+Assert-DevFilebaseIsolation -ConfigPath $ConfigPath
+if (!$WorkflowRunDirectory) { throw 'マスタ反映は master-data-reload/reload.bat から実行してください。' }
 $gateConfiguration=Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
 $gateMode=Get-ControlGateMode $gateConfiguration
 if ($gateMode -eq 'Managed') {
@@ -2019,7 +2049,17 @@ try {
     $progressStage='Files'; Write-DevDeploymentProgress $progressStage 'Running'
 
     if ($config.fileDatabase.enabled) {
-        Deploy-FolderArtifact -Component $config.fileDatabase -Name "FileDatabase"
+        $fileStage = New-ReleaseStage Filebase
+        try {
+            $copy = Join-Path $fileStage 'payload'
+            Copy-DevFilebaseSnapshot $config.fileDatabase.sourcePath $copy
+            $config.fileDatabase.sourcePath = $copy
+            Deploy-FolderArtifact -Component $config.fileDatabase -Name 'FileDatabase'
+            [IO.File]::WriteAllText((Join-Path $WorkflowRunDirectory 'filebase-stage.txt'), [IO.Path]::GetFileName($fileStage))
+        } catch {
+            Remove-ReleaseStage Filebase $fileStage
+            throw
+        }
     }
 }
 catch {

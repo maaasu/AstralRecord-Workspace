@@ -27,8 +27,8 @@ AstralRecord の運用・配布・開発ツール群です。番号採番は廃�
 | `deploy/minestom-dev/` | Minestom `dev` / `prod` のビルド・配布・復旧 | `deploy-dev.bat` / `deploy-prod.bat` ([手順](deploy/minestom-dev/README.md)) |
 | `deploy/minestom-hotswap/` | 稼働中 Minestom `dev` のメソッド差し替え | `hotswap.bat` ([手順](deploy/minestom-hotswap/README.md)) |
 | `deploy/dev-content-reload/` | TS・関連 YAML・差分 RP の高速同期（ゲーム内 `/content reload` から自動実行） | `reload.bat` ([手順](deploy/dev-content-reload/README.md)) |
-| `deploy/master-data-reload/` | 共有 Filebase 同期・API seed・パッチ公開 | `reload.bat` ([手順](deploy/master-data-reload/README.md)) |
-| `deploy/api-resourcepack/` | API と Java / Bedrock パックの配布（prod / dev） | `deploy-prod.bat` / `deploy-dev.bat` ([手順](deploy/api-resourcepack/README.md)) |
+| `deploy/master-data-reload/` | Dev 専用 Filebase 同期・API seed・候補保存 | `reload.bat` ([手順](deploy/master-data-reload/README.md)) |
+| `deploy/api-resourcepack/` | API と Java / Bedrock パックの Dev ビルド・確認版の Prod 配布 | `deploy-prod.bat` / `deploy-dev.bat` ([手順](deploy/api-resourcepack/README.md)) |
 | `deploy/web/` | AstralRecord Web のビルド・配布 | `deploy.bat` ([手順](deploy/web/README.md)) |
 | `deploy/astralarchitect/` | AstralArchitect プラグインのビルド・配置 | `deploy.bat` |
 | `deploy/network-plugins/` | Lobby / Proxy / Geyser 拡張の JAR ビルド・配置 | `build.bat` ([手順](deploy/network-plugins/README.md)) |

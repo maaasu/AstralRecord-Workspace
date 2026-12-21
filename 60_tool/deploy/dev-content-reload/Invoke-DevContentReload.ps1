@@ -19,9 +19,7 @@ function Resolve-DeployConfigPath {
         return (Resolve-Path -LiteralPath $Explicit).Path
     }
     foreach ($rel in @(
-        '60_tool/deploy/_shared/deploy-dev.local.json',
-        '60_tool/deploy/_shared/deploy-debug.local.json',
-        '60_tool/deploy/_shared/deploy-debug.config.json'
+        '60_tool/deploy/_shared/deploy-dev.local.json'
     )) {
         $candidate = Join-Path $Root $rel
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
@@ -42,6 +40,9 @@ function Read-JsonFile {
 $workspace = (Resolve-Path -LiteralPath $WorkspaceRoot).Path
 $server = [System.IO.Path]::GetFullPath($ServerRoot)
 $configPath = Resolve-DeployConfigPath -Root $workspace -Explicit $DeployConfigPath
+if (!$configPath) { throw '高速同期には deploy-dev.local.json が必要です。' }
+. (Join-Path $PSScriptRoot '../_shared/ReleaseArtifacts.ps1')
+if ($Scope -in @('all','skill','master')) { Assert-DevFilebaseIsolation -ConfigPath $configPath }
 $deployConfig = Read-JsonFile -Path $configPath
 $apiConfig = Read-JsonFile -Path (Join-Path $server 'config\api.json')
 $packConfig = Read-JsonFile -Path (Join-Path $server 'config\resource-pack.json')

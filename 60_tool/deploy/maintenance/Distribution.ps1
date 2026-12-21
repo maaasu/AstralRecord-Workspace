@@ -236,7 +236,8 @@ function Get-MaintenancePlan($Config) {
         $kind = [string]$entry['kind']
         $relative = ([string]$entry['relativePath']).Replace('\', '/').Trim('/')
         $rule = Get-MaintenanceDistributionRule $kind $relative
-        $source = Resolve-MaintenanceChild $dev.RootPath $relative
+        $sourceRoot = if ($kind -in @('Runtime','Scripts') -and $Config['releaseRuntime']) { $Config.releaseRuntime } else { $dev.RootPath }
+        $source = Resolve-MaintenanceChild $sourceRoot $relative
         $destination = Resolve-MaintenanceChild $prod.RootPath $relative
         if (!(Test-Path -LiteralPath $source)) { throw "Missing Dev source artifact: $source" }
         $isDirectory = (Get-Item -LiteralPath $source).PSIsContainer
@@ -286,6 +287,14 @@ function Get-MaintenancePlan($Config) {
         })
     }
 
+    if ($Config['releaseFilebase']) {
+        $files = $Config.releaseFilebase
+        $plan.Add([ordered]@{
+            index=$plan.Count; id='filebase'; kind='Filebase'; label='確認済みマスタ'
+            source=$files.source; destination=$files.destination; serverId=$prod.Id
+            root=[IO.Path]::GetDirectoryName($files.destination); directory=$true
+        })
+    }
     foreach ($item in $plan) {
         foreach ($other in $plan) {
             if (Test-MaintenanceOverlap $item.destination $other.source) { throw 'A destination overlaps another distribution source.' }
@@ -365,6 +374,9 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$Allow
     $maintenanceDiagnosticFile = New-MaintenanceDiagnosticLog $RunDirectory 'Deploy'
     Write-MaintenanceDiagnostic 'deploy.begin' @{role='Deploy'; powershell=$PSVersionTable.PSVersion.ToString()}
     $plan = @(Get-MaintenancePlan $Config)
+    if (@($plan | Where-Object { $_.kind -in @('Runtime','Scripts') }).Count -and !$Config['releaseRuntime']) {
+        throw '本体またはスクリプトの配布には確認済み Minestom の版が必要です。'
+    }
     if (!$plan.Count -and !$AllowEmptyFiles) { throw 'No enabled distribution targets.' }
     Assert-MaintenanceRunOutsideServers $RunDirectory $plan
     $journalPath = Join-Path $RunDirectory 'deployment.json'
@@ -399,6 +411,16 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$Allow
             }
             $op.manifest = $snapshots[$op.source].manifest
         }
+        # 取得中の候補の差し替えも、本番へ書き込む前に拒否する。
+        foreach ($kind in @('Filebase','Minestom')) {
+            $path = if ($kind -eq 'Filebase') {
+                if ($Config['releaseFilebase']) { $Config.releaseFilebase.source }
+            } else { $Config['releaseRuntime'] }
+            if ($path) {
+                $id = [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($path))
+                if ((Resolve-ConfirmedRelease $kind $id) -ine $path) { throw '選択版と配布元が一致しません。' }
+            }
+        }
         foreach ($op in $journal.operations) {
             Write-Host "PREPARE [$($op.index + 1)/$($journal.operations.Count)] $($op.destination)"
             Write-MaintenanceDiagnostic 'prepare.begin' @{index=$op.index; destination=$op.destination; stage=$op.stage}
@@ -419,6 +441,14 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$Allow
                 foreach ($name in @('uid.dat','players','playerdata','stats','advancements')) {
                     $local = Join-Path $op.destination $name
                     if (Test-Path -LiteralPath $local) { Copy-MaintenanceArtifact $local (Join-Path $op.stage $name) }
+                }
+            }
+            if ($op.kind -eq 'Filebase' -and $op.existed) {
+                $workDir = Join-Path $op.destination '99.work'
+                if (Test-Path -LiteralPath $workDir) {
+                    Assert-MaintenanceTreeNoLinks $workDir
+                    Copy-MaintenanceArtifact $workDir (Join-Path $op.stage '99.work')
+                    $op.manifest = Get-MaintenanceManifest $op.stage
                 }
             }
             $op.status = 'Prepared'

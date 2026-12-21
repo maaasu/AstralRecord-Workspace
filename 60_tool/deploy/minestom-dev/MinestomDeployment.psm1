@@ -1044,6 +1044,11 @@ function Sync-DevCompanionArtifacts {
         $null = & $deployScript -Environment dev -ConfigPath $plan.DevConfigPath -ResourcePackOnly:$resourcePackOnly
     }
 
+    Write-DevCompanionSyncState $plan
+    return $plan
+}
+
+function Write-DevCompanionSyncState($plan) {
     $parent = Split-Path -Parent $plan.StateFile
     if (!(Test-Path -LiteralPath $parent -PathType Container)) {
         $null = [IO.Directory]::CreateDirectory($parent)
@@ -1056,7 +1061,6 @@ function Sync-DevCompanionArtifacts {
     $tmp = "$($plan.StateFile).tmp.$([guid]::NewGuid().ToString('N'))"
     [IO.File]::WriteAllText($tmp, $stateJson, [Text.UTF8Encoding]::new($false))
     [IO.File]::Move($tmp, $plan.StateFile, $true)
-    return $plan
 }
 
 function Assert-MinestomDevUnoccupied {
@@ -1100,4 +1104,4 @@ function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$
     Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped -SkillTreePlan $SkillTreePlan
 }
 
-Export-ModuleMember -Function Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Build-MinestomSkillTreeDefinition,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Get-MinestomSkillTreePlan,Publish-MinestomDeployment,Publish-MinestomScripts,Publish-MinestomSkillTreePatch,Restore-MinestomDeployment,Start-MinestomDevChecked,Stop-MinestomDevSafely,Sync-DevCompanionArtifacts,Wait-DevHotSwap
+Export-ModuleMember -Function Write-DevCompanionSyncState,Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Build-MinestomSkillTreeDefinition,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Get-MinestomSkillTreePlan,Publish-MinestomDeployment,Publish-MinestomScripts,Publish-MinestomSkillTreePatch,Restore-MinestomDeployment,Start-MinestomDevChecked,Stop-MinestomDevSafely,Sync-DevCompanionArtifacts,Wait-DevHotSwap
