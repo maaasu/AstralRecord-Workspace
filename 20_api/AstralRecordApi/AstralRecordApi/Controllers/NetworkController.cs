@@ -28,10 +28,9 @@ public sealed class NetworkController(
         var settings = await management.GetSettingsAsync();
         var ban = await management.GetBanAsync(uuid);
         var access = await management.GetChannelAccessAsync(uuid, serverId ?? settings?.LobbyServerId ?? "lobby");
-        var banned = ban?.IsActive ?? (user?.BanIndefinite == true || user?.BanDate > timeProvider.GetLocalNow().DateTime);
-        var banDate = ban is null ? user?.BanDate : ban.ExpiresAtUtc is DateTimeOffset expiry
-            ? TimeZoneInfo.ConvertTime(expiry, timeProvider.LocalTimeZone).DateTime : (DateTime?)null;
-        var authorityPermission = runtimeService.IsAuthority(uuid) || user?.Permission == 99 ? 99 : 0;
+        var banned = ban?.IsActive == true;
+        DateTime? banDate = ban?.ExpiresAtUtc is DateTimeOffset expiry
+            ? TimeZoneInfo.ConvertTime(expiry, timeProvider.LocalTimeZone).DateTime : null;
         var editing = playerAdminEdits is not null && await playerAdminEdits.IsUserLockedAsync(uuid);
         var denyReason = editing ? "player_editing"
             : banned ? "banned"
@@ -40,7 +39,7 @@ public sealed class NetworkController(
             : null;
         return Ok(new NetworkAdmissionResponse(uuid, user?.Mcid ?? ban?.Mcid ?? string.Empty, user is not null,
             !editing && !banned && (settings is null || access.Allowed), denyReason,
-            settings is null ? authorityPermission : access.Permission, ban?.IsIndefinite ?? user?.BanIndefinite ?? false, banDate, user?.AccountId,
+            access.Permission, ban?.IsIndefinite ?? false, banDate, user?.AccountId,
             timeProvider.GetUtcNow().UtcDateTime, ban?.Reason, ban?.ExpiresAtUtc,
             access.DebugUser, access.Whitelisted, access.ChannelKnown, settings is not null, access.VipTier, access.VipExpiresAt,
             access.Builder, access.WebAdmin));

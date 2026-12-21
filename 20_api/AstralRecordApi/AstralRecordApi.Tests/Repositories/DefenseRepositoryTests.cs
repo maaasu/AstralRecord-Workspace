@@ -31,7 +31,7 @@ public sealed class DefenseRepositoryTests
         Assert.Equal(7, second.OrbQuantity);
         await Assert.ThrowsAsync<ArgumentException>(() => f.Repository.RewardsAsync(ServerId, runId,
             f.Reward(owner, 6, 120)));
-        Assert.Equal(2, await f.Management.DefenseRewards.CountAsync());
+        Assert.Equal(2, await f.Game.DefenseRewards.CountAsync());
         Assert.Equal(2, await f.Game.PlayerMailDeliveries.CountAsync());
     }
 
@@ -42,11 +42,11 @@ public sealed class DefenseRepositoryTests
         var owner = Guid.NewGuid();
         var replacement = Guid.NewGuid();
         var runId = await f.CreatePendingAsync(owner);
-        Assert.Equal(owner, (await f.Management.DefenseRuns.SingleAsync()).InstanceId);
+        Assert.Equal(owner, (await f.Game.DefenseRuns.SingleAsync()).InstanceId);
 
         f.Clock.UtcNow = f.Clock.UtcNow.AddSeconds(130);
         Assert.Null((await f.Repository.RuntimeAsync(ServerId, replacement)).PendingRun);
-        Assert.Equal("ABORTED", (await f.Management.DefenseRuns.SingleAsync()).Status);
+        Assert.Equal("ABORTED", (await f.Game.DefenseRuns.SingleAsync()).Status);
         await Assert.ThrowsAsync<DefenseConflictException>(() => f.Repository.ReportAsync(ServerId, runId,
             f.Report(replacement, "STARTED", 1)));
 
@@ -59,8 +59,8 @@ public sealed class DefenseRepositoryTests
         Assert.Equal("ABORTED", (await f.Repository.ReportAsync(ServerId, runId,
             f.Report(owner, "ENDED", 5))).Status);
         Assert.Single(await f.Repository.RewardsAsync(ServerId, runId, reward));
-        Assert.Equal("ABORTED", (await f.Management.DefenseRuns.SingleAsync()).Status);
-        Assert.Single(await f.Management.DefenseRewards.ToListAsync());
+        Assert.Equal("ABORTED", (await f.Game.DefenseRuns.SingleAsync()).Status);
+        Assert.Single(await f.Game.DefenseRewards.ToListAsync());
         Assert.Single(await f.Game.PlayerMailDeliveries.ToListAsync());
         await Assert.ThrowsAsync<DefenseConflictException>(() => f.Repository.RewardsAsync(ServerId, runId,
             f.Reward(replacement, 5, 120)));
@@ -79,7 +79,7 @@ public sealed class DefenseRepositoryTests
         await Assert.ThrowsAsync<ArgumentException>(() => f.Repository.RewardsAsync(ServerId, runId,
             f.Reward(owner, 10, 150)));
         Assert.Single(await f.Repository.RewardsAsync(ServerId, runId, earned));
-        Assert.Single(await f.Management.DefenseRewards.ToListAsync());
+        Assert.Single(await f.Game.DefenseRewards.ToListAsync());
         Assert.Single(await f.Game.PlayerMailDeliveries.ToListAsync());
     }
 
@@ -100,7 +100,7 @@ public sealed class DefenseRepositoryTests
         Assert.Null(channel.RegisteredCount);
         await Assert.ThrowsAsync<DefenseConflictException>(() => f.Repository.StartAsync(ServerId,
             new DefenseStartRequest(Guid.NewGuid(), 1)));
-        Assert.Empty(await f.Management.DefenseRuns.ToListAsync());
+        Assert.Empty(await f.Game.DefenseRuns.ToListAsync());
 
         await f.Repository.RuntimeAsync(ServerId, owner);
         Assert.Equal("PENDING", (await f.Repository.StartAsync(ServerId,
@@ -122,7 +122,7 @@ public sealed class DefenseRepositoryTests
         Assert.Equal("DAILY", pending.Source);
         Assert.Equal(new DateTime(2026, 10, 19, 15, 0, 0, DateTimeKind.Utc), pending.ScheduledAtUtc);
         Assert.Equal(new DateTime(2026, 10, 20),
-            (await f.Management.DefenseRuns.SingleAsync(x => x.RunId == pending.RunId)).ScheduledDateJst);
+            (await f.Game.DefenseRuns.SingleAsync(x => x.RunId == pending.RunId)).ScheduledDateJst);
         await Assert.ThrowsAsync<DefenseConflictException>(() => f.Repository.ReportAsync(ServerId, pending.RunId,
             f.Report(owner, "STARTED", 1, f.Participant())));
     }
@@ -134,22 +134,22 @@ public sealed class DefenseRepositoryTests
         var (runId, owner) = await f.StartRunningAsync();
         await f.HeartbeatAsync(runId, owner, 5, 120);
         var missingAccount = Guid.NewGuid();
-        f.Management.DefenseParticipants.Add(new DefenseParticipantEntity
+        f.Game.DefenseParticipants.Add(new DefenseParticipantEntity
         {
             RunId = runId, AccountId = missingAccount, UserUuid = Guid.NewGuid(),
         });
         for (var index = 1; index <= 50; index++)
-            f.Management.DefenseRewards.Add(new DefenseRewardEntity
+            f.Game.DefenseRewards.Add(new DefenseRewardEntity
             {
                 RunId = runId, AccountId = missingAccount, UserUuid = Guid.NewGuid(),
                 DefenseLevel = index, OrbItemId = "orb-low", OrbQuantity = 1,
                 MailId = "unavailable-" + index, CreatedAtUtc = f.Clock.UtcNow.UtcDateTime.AddMinutes(-1),
             });
-        await f.Management.SaveChangesAsync();
+        await f.Game.SaveChangesAsync();
 
         Assert.Single(await f.Repository.RewardsAsync(ServerId, runId, f.Reward(owner, 5, 120)));
         Assert.Single(await f.Game.PlayerMailDeliveries.ToListAsync());
-        Assert.Equal(50, await f.Management.DefenseRewards.CountAsync(x => x.DeliveredAtUtc == null));
+        Assert.Equal(50, await f.Game.DefenseRewards.CountAsync(x => x.DeliveredAtUtc == null));
         Assert.Equal(0, await f.Repository.DeliverPendingAsync(CancellationToken.None));
         Assert.Single(await f.Game.PlayerMailDeliveries.ToListAsync());
     }
@@ -175,7 +175,7 @@ public sealed class DefenseRepositoryTests
             (await f.Repository.RuntimeAsync(CanonicalId, Guid.NewGuid())).PendingRun);
         Assert.Equal("DAILY", canonical.Source);
         Assert.Equal(CanonicalId, canonical.ServerId);
-        Assert.Single(await f.Management.DefenseRuns.ToListAsync());
+        Assert.Single(await f.Game.DefenseRuns.ToListAsync());
         var legacySettings = await f.Repository.GetChannelAsync(ServerId);
         Assert.True(legacySettings.DailyEnabled);
         Assert.False(legacySettings.CanEditDailySchedule);
@@ -184,7 +184,7 @@ public sealed class DefenseRepositoryTests
 
         f.Clock.UtcNow = f.Clock.UtcNow.AddMinutes(1);
         await f.Repository.ReconcileScheduleAsync(CancellationToken.None);
-        var existing = Assert.Single(await f.Management.DefenseRuns.ToListAsync());
+        var existing = Assert.Single(await f.Game.DefenseRuns.ToListAsync());
         Assert.Equal(canonical.RunId, existing.RunId);
         Assert.Equal("SKIPPED", existing.Status); // Normal expiry of the previously created canonical run.
         Assert.Empty(await f.Repository.RunsAsync(ServerId, 30));
@@ -284,23 +284,18 @@ public sealed class DefenseRepositoryTests
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly SqliteConnection gameConnection = new("Data Source=:memory:");
-        private readonly SqliteConnection managementConnection = new("Data Source=:memory:");
         public Guid UserId { get; } = Guid.NewGuid();
         public Guid AccountId { get; } = Guid.NewGuid();
         public Clock Clock { get; } = new();
         public AstralRecordDbContext Game { get; private set; } = null!;
-        public ManagementDbContext Management { get; private set; } = null!;
         public DefenseRepository Repository { get; private set; } = null!;
 
         public static async Task<Fixture> Create()
         {
             var f = new Fixture();
             await f.gameConnection.OpenAsync();
-            await f.managementConnection.OpenAsync();
             f.Game = new(new DbContextOptionsBuilder<AstralRecordDbContext>().UseSqlite(f.gameConnection).Options);
-            f.Management = new(new DbContextOptionsBuilder<ManagementDbContext>().UseSqlite(f.managementConnection).Options);
             await f.Game.Database.EnsureCreatedAsync();
-            await f.Management.Database.EnsureCreatedAsync();
             f.Game.Accounts.Add(new AccountEntity
             {
                 Uuid = f.AccountId, UserId = f.UserId, AccountName = "Tester", SlotIndex = 1,
@@ -308,12 +303,12 @@ public sealed class DefenseRepositoryTests
                 CreatedBy = f.UserId, UpdatedBy = f.UserId,
             });
             await f.Game.SaveChangesAsync();
-            f.Repository = new(f.Management, f.Game, new Network(), new Mobs(), new Items(), f.Clock);
+            f.Repository = new(f.Game, new Network(), new Mobs(), new Items(), f.Clock);
             return f;
         }
 
         public void UseScope(ServerBoostScope scope)
-            => Repository = new(Management, Game, new Network(), new Mobs(), new Items(), Clock, scope);
+            => Repository = new(Game, new Network(), new Mobs(), new Items(), Clock, scope);
 
         public DefenseParticipant Participant(int activeSeconds = 0, bool eliminated = false)
             => new(UserId, AccountId, activeSeconds, false, eliminated);
@@ -356,9 +351,7 @@ public sealed class DefenseRepositoryTests
         public async ValueTask DisposeAsync()
         {
             await Game.DisposeAsync();
-            await Management.DisposeAsync();
             await gameConnection.DisposeAsync();
-            await managementConnection.DisposeAsync();
         }
     }
 

@@ -354,13 +354,13 @@ public sealed class NetworkManagementRepositoryTests
     }
 
     [Fact]
-    public async Task ManagedClear_OverridesLegacyBan_AndPersistsWithoutGameUser()
+    public async Task LegacyBanIsIgnoredAndManagedClearPersistsWithoutGameUser()
     {
         await using var fixture = await Fixture.Create();
         var user = await fixture.Game.Users.SingleAsync();
         user.BanIndefinite = true;
         await fixture.Game.SaveChangesAsync();
-        Assert.True((await fixture.Repository.GetBanAsync(fixture.UserId))!.IsActive);
+        Assert.False((await fixture.Repository.GetBanAsync(fixture.UserId))!.IsActive);
         var cleared = await fixture.Repository.UpdateBanAsync(fixture.UserId, new() { IsBanned = false }, fixture.UserId);
         Assert.False(cleared!.IsActive);
         Assert.True((await fixture.Game.Users.SingleAsync()).BanIndefinite);

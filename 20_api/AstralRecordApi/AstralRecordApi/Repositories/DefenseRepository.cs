@@ -11,9 +11,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AstralRecordApi.Repositories;
 
-/// <summary>ManagementDBに開催と報酬を保存し、ゲームDBのメールへ冪等に配送します。</summary>
+/// <summary>環境別のゲーム DB に開催と報酬を保存し、同じ DB のメールへ冪等に配送します。</summary>
 public sealed class DefenseRepository(
-    ManagementDbContext management, AstralRecordDbContext game, INetworkManagementRepository network,
+    AstralRecordDbContext game, INetworkManagementRepository network,
     IMobRepository mobs, IItemRepository items, TimeProvider clock, ServerBoostScope? serverScope = null) : IDefenseRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -23,8 +23,8 @@ public sealed class DefenseRepository(
     public async Task<DefenseChannelResponse> GetChannelAsync(string serverId)
     {
         await EnsureGameChannelAsync(serverId);
-        var channel = await management.DefenseChannels.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
-        var runs = await management.DefenseRuns.AsNoTracking().Where(x => x.ServerId == serverId)
+        var channel = await game.DefenseChannels.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
+        var runs = await game.DefenseRuns.AsNoTracking().Where(x => x.ServerId == serverId)
             .OrderByDescending(x => x.CreatedAtUtc).Take(30).ToListAsync();
         var configuration = Configuration(channel?.ConfigurationJson);
         var registrationCurrent = channel?.RegistrationReportedAtUtc is DateTime reported
@@ -65,7 +65,7 @@ public sealed class DefenseRepository(
             if (row is null)
             {
                 row = new DefenseChannelEntity { ServerId = serverId };
-                management.DefenseChannels.Add(row);
+                game.DefenseChannels.Add(row);
             }
             row.Revision++;
             row.DailyEnabled = request.DailyEnabled;
@@ -73,7 +73,7 @@ public sealed class DefenseRepository(
             row.ConfigurationJson = JsonSerializer.Serialize(request.Configuration, JsonOptions);
             row.UpdatedAtUtc = Now();
             row.UpdatedBy = actor;
-            await management.SaveChangesAsync();
+            await game.SaveChangesAsync();
             return true;
         });
         return await GetChannelAsync(serverId);
@@ -86,7 +86,7 @@ public sealed class DefenseRepository(
             throw new ArgumentException("操作IDと設定版番号を確認してください。");
         return await WriteAsync(async () =>
         {
-            var existing = await management.DefenseRuns.AsNoTracking().SingleOrDefaultAsync(x => x.OperationId == request.OperationId);
+            var existing = await game.DefenseRuns.AsNoTracking().SingleOrDefaultAsync(x => x.OperationId == request.OperationId);
             if (existing is not null)
                 return existing.ServerId == serverId && existing.Source == "MANUAL" ? Map(existing)
                     : throw new DefenseConflictException("操作IDが別の開催に使われています。");
@@ -103,8 +103,8 @@ public sealed class DefenseRepository(
                 throw new DefenseConflictException("受付中の参加者がいません。実行サーバーの受付状態を確認してください。");
             if (await ActiveRunAsync(serverId) is not null) throw new DefenseConflictException("このチャンネルでは開催が進行中です。");
             var run = NewRun(serverId, "MANUAL", request.OperationId, null, null, channel.ConfigurationJson);
-            management.DefenseRuns.Add(run);
-            await management.SaveChangesAsync();
+            game.DefenseRuns.Add(run);
+            await game.SaveChangesAsync();
             return Map(run);
         });
     }
@@ -116,7 +116,7 @@ public sealed class DefenseRepository(
             || request.Reason.Length > 500) throw new ArgumentException("開催IDと停止理由を確認してください。");
         return await WriteAsync(async () =>
         {
-            var existing = await management.DefenseReports.AsNoTracking().SingleOrDefaultAsync(x => x.OperationId == request.OperationId);
+            var existing = await game.DefenseReports.AsNoTracking().SingleOrDefaultAsync(x => x.OperationId == request.OperationId);
             var run = await LockedRunAsync(request.RunId);
             if (run is null || run.ServerId != serverId) throw new KeyNotFoundException();
             if (existing is not null)
@@ -133,12 +133,12 @@ public sealed class DefenseRepository(
                 run.Status = "STOP_REQUESTED";
                 run.Reason = request.Reason.Trim();
             }
-            management.DefenseReports.Add(new DefenseReportEntity
+            game.DefenseReports.Add(new DefenseReportEntity
             {
                 OperationId = request.OperationId, RunId = run.RunId, Kind = "STOP",
                 RequestHash = Hash(request), CreatedAtUtc = Now(),
             });
-            await management.SaveChangesAsync();
+            await game.SaveChangesAsync();
             return Map(run);
         });
     }
@@ -147,7 +147,7 @@ public sealed class DefenseRepository(
     {
         await EnsureGameChannelAsync(serverId);
         if (limit is < 1 or > 100) throw new ArgumentException("limitは1～100です。");
-        return (await management.DefenseRuns.AsNoTracking().Where(x => x.ServerId == serverId)
+        return (await game.DefenseRuns.AsNoTracking().Where(x => x.ServerId == serverId)
             .OrderByDescending(x => x.CreatedAtUtc).Take(limit).ToListAsync()).Select(Map).ToArray();
     }
 
@@ -167,12 +167,12 @@ public sealed class DefenseRepository(
             }
             row.LastRuntimePollAtUtc = Now();
             row.LastRuntimeInstanceId = instanceId;
-            await management.SaveChangesAsync();
+            await game.SaveChangesAsync();
             return true;
         });
         await ExpireStaleAsync(serverId);
         await MaterializeDailyAsync(serverId);
-        var channel = await management.DefenseChannels.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
+        var channel = await game.DefenseChannels.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
         var configuration = Configuration(channel?.ConfigurationJson);
         // 指示を初めて取得した起動世代が所有します。STARTEDの応答喪失でも所有者を変えません。
         var active = await WriteAsync(async () =>
@@ -180,7 +180,7 @@ public sealed class DefenseRepository(
             await LockedChannelAsync(serverId);
             var run = await ActiveRunAsync(serverId);
             if (run is null || run.InstanceId is Guid owner && owner != instanceId) return null;
-            if (run.InstanceId is null) { run.InstanceId = instanceId; await management.SaveChangesAsync(); }
+            if (run.InstanceId is null) { run.InstanceId = instanceId; await game.SaveChangesAsync(); }
             return Map(run);
         });
         return new DefenseRuntimeResponse(serverId, configuration,
@@ -204,7 +204,7 @@ public sealed class DefenseRepository(
             row.RegistrationStatus = request.Status;
             row.RegisteredCount = request.RegisteredCount;
             row.RegistrationReportedAtUtc = Now();
-            await management.SaveChangesAsync();
+            await game.SaveChangesAsync();
             return true;
         });
         return await GetChannelAsync(serverId);
@@ -223,7 +223,7 @@ public sealed class DefenseRepository(
         {
             var run = await LockedRunAsync(runId);
             if (run is null || run.ServerId != serverId) throw new KeyNotFoundException();
-            var previous = await management.DefenseReports.AsNoTracking()
+            var previous = await game.DefenseReports.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.OperationId == request.OperationId);
             if (previous is not null)
                 return previous.RunId == runId && previous.Kind == request.Event && previous.RequestHash == hash
@@ -253,7 +253,7 @@ public sealed class DefenseRepository(
                 run.DefenseLevel = 1;
                 run.ParticipantCount = request.Participants.Count;
                 foreach (var participant in request.Participants)
-                    management.DefenseParticipants.Add(new DefenseParticipantEntity
+                    game.DefenseParticipants.Add(new DefenseParticipantEntity
                     {
                         RunId = runId, AccountId = participant.AccountId, UserUuid = participant.UserUuid,
                     });
@@ -267,7 +267,7 @@ public sealed class DefenseRepository(
                     throw new ArgumentException("防衛レベルを下げることはできません。");
                 run.DefenseLevel = request.DefenseLevel;
                 if (run.Status is "RUNNING" or "STOP_REQUESTED") run.LastHeartbeatAtUtc = Now();
-                var participants = await management.DefenseParticipants.Where(x => x.RunId == runId).ToDictionaryAsync(x => x.AccountId);
+                var participants = await game.DefenseParticipants.Where(x => x.RunId == runId).ToDictionaryAsync(x => x.AccountId);
                 foreach (var value in request.Participants)
                 {
                     if (!participants.TryGetValue(value.AccountId, out var participant) || participant.UserUuid != value.UserUuid
@@ -281,12 +281,12 @@ public sealed class DefenseRepository(
             {
                 if (run.Status is "ABORTED" or "ENDED" or "SKIPPED")
                 {
-                    management.DefenseReports.Add(new DefenseReportEntity
+                    game.DefenseReports.Add(new DefenseReportEntity
                     {
                         OperationId = request.OperationId, RunId = runId, Kind = request.Event,
                         RequestHash = hash, CreatedAtUtc = Now(),
                     });
-                    await management.SaveChangesAsync();
+                    await game.SaveChangesAsync();
                     return Map(run);
                 }
                 if (run.Status is not ("RUNNING" or "STOP_REQUESTED" or "PENDING"))
@@ -296,12 +296,12 @@ public sealed class DefenseRepository(
                 run.Reason = request.Reason;
                 if (request.DefenseLevel > run.DefenseLevel) run.DefenseLevel = request.DefenseLevel;
             }
-            management.DefenseReports.Add(new DefenseReportEntity
+            game.DefenseReports.Add(new DefenseReportEntity
             {
                 OperationId = request.OperationId, RunId = runId, Kind = request.Event,
                 RequestHash = hash, CreatedAtUtc = Now(),
             });
-            await management.SaveChangesAsync();
+            await game.SaveChangesAsync();
             return Map(run);
         });
     }
@@ -322,17 +322,17 @@ public sealed class DefenseRepository(
             if (run is null || run.ServerId != serverId) throw new KeyNotFoundException();
             if (run.InstanceId != request.InstanceId || run.Status is not ("RUNNING" or "STOP_REQUESTED" or "ENDED" or "ABORTED"))
                 throw new DefenseConflictException("開催の起動世代または状態が一致しません。");
-            var previous = await management.DefenseReports.AsNoTracking().SingleOrDefaultAsync(x => x.OperationId == request.OperationId);
+            var previous = await game.DefenseReports.AsNoTracking().SingleOrDefaultAsync(x => x.OperationId == request.OperationId);
             if (previous is not null && (previous.RunId != runId || previous.Kind != "REWARD" || previous.RequestHash != hash))
                 throw new DefenseConflictException("報酬操作IDの内容が一致しません。");
             var configuration = Configuration(run.ConfigurationJson);
             var every = configuration.RewardEveryLevels ?? 0;
-            var participants = await management.DefenseParticipants.AsNoTracking().Where(x => x.RunId == runId)
+            var participants = await game.DefenseParticipants.AsNoTracking().Where(x => x.RunId == runId)
                 .ToDictionaryAsync(x => x.AccountId);
             var result = new List<DefenseRewardReceipt>();
             foreach (var entry in request.Rewards)
             {
-                var existing = await management.DefenseRewards.SingleOrDefaultAsync(x => x.RunId == runId
+                var existing = await game.DefenseRewards.SingleOrDefaultAsync(x => x.RunId == runId
                     && x.AccountId == entry.AccountId && x.DefenseLevel == entry.RequiredDefenseLevel);
                 if (!participants.TryGetValue(entry.AccountId, out var participant) || participant.UserUuid != entry.UserUuid
                     || entry.RequiredDefenseLevel < 1 || entry.RequiredDefenseLevel > run.DefenseLevel || every < 1
@@ -355,17 +355,17 @@ public sealed class DefenseRepository(
                         MailId = $"defense-{runId:N}-{entry.AccountId:N}-{entry.RequiredDefenseLevel}",
                         CreatedAtUtc = Now(),
                     };
-                    management.DefenseRewards.Add(existing);
+                    game.DefenseRewards.Add(existing);
                 }
                 result.Add(new DefenseRewardReceipt(existing.AccountId, existing.DefenseLevel,
                     existing.OrbItemId, existing.OrbQuantity, existing.MailId));
             }
-            if (previous is null) management.DefenseReports.Add(new DefenseReportEntity
+            if (previous is null) game.DefenseReports.Add(new DefenseReportEntity
             {
                 OperationId = request.OperationId, RunId = runId, Kind = "REWARD",
                 RequestHash = hash, CreatedAtUtc = Now(),
             });
-            await management.SaveChangesAsync();
+            await game.SaveChangesAsync();
             return result.ToArray();
         });
         await DeliverPendingAsync(CancellationToken.None);
@@ -379,7 +379,7 @@ public sealed class DefenseRepository(
         string? cursorMail = null;
         while (delivered < 50)
         {
-            var query = management.DefenseRewards.AsNoTracking().Where(x => x.DeliveredAtUtc == null);
+            var query = game.DefenseRewards.AsNoTracking().Where(x => x.DeliveredAtUtc == null);
             if (cursorTime is DateTime after)
                 query = query.Where(x => x.CreatedAtUtc > after
                     || x.CreatedAtUtc == after && string.Compare(x.MailId, cursorMail) > 0);
@@ -419,17 +419,13 @@ public sealed class DefenseRepository(
                             Version = 1, CreatedAt = Now(), UpdatedAt = Now(), CreatedBy = reward.UserUuid,
                             UpdatedBy = reward.UserUuid,
                         });
-                        await game.SaveChangesAsync(cancellationToken);
                     }
+                    var row = await game.DefenseRewards.SingleAsync(x => x.RunId == reward.RunId
+                        && x.AccountId == reward.AccountId && x.DefenseLevel == reward.DefenseLevel, cancellationToken);
+                    row.DeliveredAtUtc ??= Now();
+                    await game.SaveChangesAsync(cancellationToken);
                     await tx.CommitAsync(cancellationToken);
                 });
-                var row = await management.DefenseRewards.SingleAsync(x => x.RunId == reward.RunId
-                    && x.AccountId == reward.AccountId && x.DefenseLevel == reward.DefenseLevel, cancellationToken);
-                if (row.DeliveredAtUtc is null)
-                {
-                    row.DeliveredAtUtc = Now();
-                    await management.SaveChangesAsync(cancellationToken);
-                }
                 delivered++;
                 if (delivered == 50) break;
             }
@@ -439,7 +435,7 @@ public sealed class DefenseRepository(
 
     public async Task ReconcileScheduleAsync(CancellationToken cancellationToken)
     {
-        var ids = await management.DefenseChannels.AsNoTracking().Select(x => x.ServerId).ToListAsync(cancellationToken);
+        var ids = await game.DefenseChannels.AsNoTracking().Select(x => x.ServerId).ToListAsync(cancellationToken);
         foreach (var id in ids)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -454,7 +450,7 @@ public sealed class DefenseRepository(
     {
         // ポーリングと定期処理の共通入口。既存開催の期限切れ・報告・報酬は対象外。
         if (!CreatesNewDaily(serverId)) return;
-        var channel = await management.DefenseChannels.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
+        var channel = await game.DefenseChannels.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
         if (channel is null || !channel.DailyEnabled) return;
         var today = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Japan).Date;
         // 深夜の開始は前日中に受付を発行し、日付変更直後は前日分のスキップも確定する。
@@ -470,7 +466,7 @@ public sealed class DefenseRepository(
                 var configuration = Configuration(locked.ConfigurationJson);
                 var scheduled = TimeZoneInfo.ConvertTimeToUtc(localDate.Add(time.ToTimeSpan()), Japan);
                 if (Now() < scheduled.AddSeconds(-(configuration.RegistrationLeadSeconds ?? 0))) return false;
-                if (await management.DefenseRuns.AnyAsync(x => x.ServerId == serverId && x.Source == "DAILY"
+                if (await game.DefenseRuns.AnyAsync(x => x.ServerId == serverId && x.Source == "DAILY"
                     && x.ScheduledDateJst == localDate)) return false;
                 var active = await ActiveRunAsync(serverId);
                 var missing = Missing(configuration);
@@ -487,8 +483,8 @@ public sealed class DefenseRepository(
                     run.EndedAtUtc = Now();
                     run.Reason = reason;
                 }
-                management.DefenseRuns.Add(run);
-                await management.SaveChangesAsync();
+                game.DefenseRuns.Add(run);
+                await game.SaveChangesAsync();
                 return true;
             });
         }
@@ -517,7 +513,7 @@ public sealed class DefenseRepository(
                 run.Reason = "実行サーバーの報告が途絶えました。";
             }
             run.EndedAtUtc = Now();
-            await management.SaveChangesAsync();
+            await game.SaveChangesAsync();
             return true;
         });
     }
@@ -570,24 +566,24 @@ public sealed class DefenseRepository(
         return TimeZoneInfo.ConvertTimeToUtc(date.Add(time.ToTimeSpan()), Japan);
     }
 
-    private Task<DefenseChannelEntity?> LockedChannelAsync(string serverId) => management.Database.IsSqlServer()
-        ? management.DefenseChannels.FromSqlInterpolated($"SELECT * FROM dbo.defense_channel WITH (UPDLOCK,HOLDLOCK) WHERE server_id = {serverId}").SingleOrDefaultAsync()
-        : management.DefenseChannels.SingleOrDefaultAsync(x => x.ServerId == serverId);
+    private Task<DefenseChannelEntity?> LockedChannelAsync(string serverId) => game.Database.IsSqlServer()
+        ? game.DefenseChannels.FromSqlInterpolated($"SELECT * FROM dbo.defense_channel WITH (UPDLOCK,HOLDLOCK) WHERE server_id = {serverId}").SingleOrDefaultAsync()
+        : game.DefenseChannels.SingleOrDefaultAsync(x => x.ServerId == serverId);
 
-    private Task<DefenseRunEntity?> LockedRunAsync(Guid runId) => management.Database.IsSqlServer()
-        ? management.DefenseRuns.FromSqlInterpolated($"SELECT * FROM dbo.defense_run WITH (UPDLOCK,HOLDLOCK) WHERE run_id = {runId}").SingleOrDefaultAsync()
-        : management.DefenseRuns.SingleOrDefaultAsync(x => x.RunId == runId);
+    private Task<DefenseRunEntity?> LockedRunAsync(Guid runId) => game.Database.IsSqlServer()
+        ? game.DefenseRuns.FromSqlInterpolated($"SELECT * FROM dbo.defense_run WITH (UPDLOCK,HOLDLOCK) WHERE run_id = {runId}").SingleOrDefaultAsync()
+        : game.DefenseRuns.SingleOrDefaultAsync(x => x.RunId == runId);
 
-    private Task<DefenseRunEntity?> ActiveRunAsync(string serverId) => management.Database.IsSqlServer()
-        ? management.DefenseRuns.FromSqlInterpolated($"SELECT * FROM dbo.defense_run WITH (UPDLOCK,HOLDLOCK) WHERE server_id = {serverId} AND status IN ('PENDING','RUNNING','STOP_REQUESTED')").SingleOrDefaultAsync()
-        : management.DefenseRuns.SingleOrDefaultAsync(x => x.ServerId == serverId && ActiveStatuses.Contains(x.Status));
+    private Task<DefenseRunEntity?> ActiveRunAsync(string serverId) => game.Database.IsSqlServer()
+        ? game.DefenseRuns.FromSqlInterpolated($"SELECT * FROM dbo.defense_run WITH (UPDLOCK,HOLDLOCK) WHERE server_id = {serverId} AND status IN ('PENDING','RUNNING','STOP_REQUESTED')").SingleOrDefaultAsync()
+        : game.DefenseRuns.SingleOrDefaultAsync(x => x.ServerId == serverId && ActiveStatuses.Contains(x.Status));
 
     private async Task<T> WriteAsync<T>(Func<Task<T>> action)
     {
-        return await management.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await game.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            management.ChangeTracker.Clear();
-            await using var transaction = await management.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            game.ChangeTracker.Clear();
+            await using var transaction = await game.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             try
             {
                 var result = await action();

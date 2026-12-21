@@ -15,11 +15,11 @@ public sealed class ReleaseNoteRepositoryTests
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
 
-        var options = new DbContextOptionsBuilder<AstralRecordDbContext>()
+        var options = new DbContextOptionsBuilder<ManagementDbContext>()
             .UseSqlite(connection)
             .Options;
 
-        await using (var setupContext = new AstralRecordDbContext(options))
+        await using (var setupContext = new ManagementDbContext(options))
         {
             await CreateSchemaAsync(setupContext);
         }
@@ -37,7 +37,7 @@ public sealed class ReleaseNoteRepositoryTests
             NotifyDiscord = true,
         };
 
-        await using (var firstContext = new AstralRecordDbContext(options))
+        await using (var firstContext = new ManagementDbContext(options))
         {
             var repository = new ReleaseNoteRepository(firstContext);
             var result = await repository.PublishAsync(request, "discord-release", CancellationToken.None);
@@ -46,7 +46,7 @@ public sealed class ReleaseNoteRepositoryTests
             Assert.True(result.NotificationQueued);
         }
 
-        await using (var secondContext = new AstralRecordDbContext(options))
+        await using (var secondContext = new ManagementDbContext(options))
         {
             var repository = new ReleaseNoteRepository(secondContext);
             var result = await repository.PublishAsync(request, "discord-release", CancellationToken.None);
@@ -64,17 +64,17 @@ public sealed class ReleaseNoteRepositoryTests
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
 
-        var options = new DbContextOptionsBuilder<AstralRecordDbContext>()
+        var options = new DbContextOptionsBuilder<ManagementDbContext>()
             .UseSqlite(connection)
             .Options;
 
-        await using (var setupContext = new AstralRecordDbContext(options))
+        await using (var setupContext = new ManagementDbContext(options))
             await CreateSchemaAsync(setupContext);
 
         var publishedAt = DateTimeOffset.UtcNow.AddMinutes(5);
         var request = CreateRequest(summary: null, publishedAt);
 
-        await using var context = new AstralRecordDbContext(options);
+        await using var context = new ManagementDbContext(options);
         var repository = new ReleaseNoteRepository(context);
         await repository.PublishAsync(request, "discord-release", CancellationToken.None);
 
@@ -94,15 +94,15 @@ public sealed class ReleaseNoteRepositoryTests
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
 
-        var options = new DbContextOptionsBuilder<AstralRecordDbContext>()
+        var options = new DbContextOptionsBuilder<ManagementDbContext>()
             .UseSqlite(connection)
             .Options;
 
-        await using (var setupContext = new AstralRecordDbContext(options))
+        await using (var setupContext = new ManagementDbContext(options))
             await CreateSchemaAsync(setupContext);
 
         var publishedAt = DateTimeOffset.UtcNow.AddMinutes(5);
-        await using var context = new AstralRecordDbContext(options);
+        await using var context = new ManagementDbContext(options);
         var repository = new ReleaseNoteRepository(context);
         await repository.PublishAsync(CreateRequest(summary: "summary", publishedAt), "discord-release", CancellationToken.None);
 
@@ -122,14 +122,14 @@ public sealed class ReleaseNoteRepositoryTests
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
 
-        var options = new DbContextOptionsBuilder<AstralRecordDbContext>()
+        var options = new DbContextOptionsBuilder<ManagementDbContext>()
             .UseSqlite(connection)
             .Options;
 
-        await using (var setupContext = new AstralRecordDbContext(options))
+        await using (var setupContext = new ManagementDbContext(options))
             await CreateSchemaAsync(setupContext);
 
-        await using (var publishContext = new AstralRecordDbContext(options))
+        await using (var publishContext = new ManagementDbContext(options))
         {
             var repository = new ReleaseNoteRepository(publishContext);
             await repository.PublishAsync(
@@ -138,8 +138,8 @@ public sealed class ReleaseNoteRepositoryTests
                 CancellationToken.None);
         }
 
-        await using var firstContext = new AstralRecordDbContext(options);
-        await using var secondContext = new AstralRecordDbContext(options);
+        await using var firstContext = new ManagementDbContext(options);
+        await using var secondContext = new ManagementDbContext(options);
         var first = await new ReleaseNoteRepository(firstContext).ClaimNextNotificationAsync(
             "discord-release", DateTime.UtcNow, CancellationToken.None);
         var second = await new ReleaseNoteRepository(secondContext).ClaimNextNotificationAsync(
@@ -163,7 +163,7 @@ public sealed class ReleaseNoteRepositoryTests
             NotifyDiscord = true,
         };
 
-    private static async Task CreateSchemaAsync(AstralRecordDbContext dbContext)
+    private static async Task CreateSchemaAsync(ManagementDbContext dbContext)
     {
         await dbContext.Database.ExecuteSqlRawAsync(@"
             CREATE TABLE release_note (

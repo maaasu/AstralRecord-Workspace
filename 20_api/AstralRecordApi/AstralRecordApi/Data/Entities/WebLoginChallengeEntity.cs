@@ -5,6 +5,7 @@ public class WebLoginChallengeEntity
     public Guid ChallengeId { get; set; }
     public Guid UserId { get; set; }
     public string LoginCodeHash { get; set; } = string.Empty;
+    public string? IssuedMcid { get; set; }
     public DateTime IssuedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
     public DateTime? ConsumedAt { get; set; }

@@ -1,7 +1,7 @@
 # dbo.user テーブル定義
 
 プレイヤーごとの基本情報管理テーブル。  
-参加履歴・BAN管理・IP制限・選択中アカウントの紐付けを行います。
+環境ごとの参加履歴・IP 制限・選択中アカウントの紐付けを行います。入場ロールと BAN は ManagementDB が正本です。
 
 ---
 
@@ -27,10 +27,10 @@
 | `last_join_date` | `DATETIME2(3)`     |    |    ○    |        | 最終参加日時                                                                       |
 | `global_ip`      | `NVARCHAR(45)`     |    |    ○    |        | プレイヤーのグローバル IP（IPv6 対応）                                                      |
 | `account_id`     | `UNIQUEIDENTIFIER` |    |         |        | 現在選択中のアカウント UUID（参照先: `dbo.account.uuid`）。初回 INSERT 時は `NULL`、account 作成後に UPDATE される |
-| `ban_indefinite` | `BIT`              |    |    ○    |  `0`   | 無期限 BAN フラグ（`1`: 有効 / `0`: 無効）                                               |
-| `ban_date`       | `DATETIME2(0)`     |    |         |        | 期限付き BAN の終了日時。現在日時より未来の場合に kick                                             |
+| `ban_indefinite` | `BIT`              |    |    ○    |  `0`   | 移行照合用の旧無期限 BAN フラグ                                               |
+| `ban_date`       | `DATETIME2(0)`     |    |         |        | 移行照合用の旧期限付き BAN 終了日時                                             |
 | `kick_ip`        | `BIT`              |    |    ○    |  `1`   | 同一 IP プレイヤーの参加拒否フラグ（`1`: 有効 / `0`: 無効）                                       |
-| `permission`     | `INT`              |    |    ○    |  `0`   | 権限レベル（`0`: 一般 / `99`: 管理者）。許可値を追加する場合は API の権限定義、Plugin enum、DB CHECK 制約を同期更新する |
+| `permission`     | `INT`              |    |    ○    |  `0`   | 移行照合用の旧権限レベル。99 でも自動昇格しない |
 | `created_at`     | `DATETIME2(3)`     |    |    ○    |        | レコード作成日時                                                                     |
 | `updated_at`     | `DATETIME2(3)`     |    |    ○    |        | レコード最終更新日時                                                                   |
 | `created_by`     | `UNIQUEIDENTIFIER` |    |    ○    |        | 作成者の UUID                                                                    |
@@ -133,10 +133,9 @@ GO
 |:-------------|:-------------------------------------------------------------------------------|
 | 基本情報管理       | プレイヤーの UUID・MCID・参加日時・グローバル IP を保持する                                           |
 | 参加履歴の追跡      | `join_date`（初回）と `last_join_date`（最終）で参加状況を管理する                                |
-| 無期限 BAN 管理   | `ban_indefinite = 1` のプレイヤーをサーバー接続時に kick する                                   |
-| 期限付き BAN 管理  | `ban_date` が現在日時より未来の場合に kick する（`NULL` は無効）                                   |
+| BAN 管理 | `ManagementDB.dbo.network_ban` の有効な記録を参照する |
 | IP 制限による参加制御 | `kick_ip = 1` のプレイヤーと同一 IP の接続を拒否する                                            |
-| 権限管理         | `permission` でプレイヤーの権限レベルを管理する（`0`: 一般 / `99`: 管理者）                 |
+| 権限管理 | 共通の `ManagementDB.dbo.network_settings` を参照する |
 | 選択中アカウント管理   | `account_id` で選択中アカウントを管理する。`NULL` の場合は `dbo.account.is_active = 1` のレコードを参照する |
 | 論理削除         | `is_deleted = 1` で物理削除を行わず、データを保持したまま無効化する                                     |
 

@@ -236,37 +236,46 @@ public class PetRepositoryTests
         Assert.Equal("admin_permission_required", (await fixture.Repository.ProgressAsync(fixture.Account, pet.InstanceId,
             new PetProgressRequest { OperationId = Guid.NewGuid(), UpdatedBy = Guid.NewGuid(),
                 ExpectedVersion = pet.Version, AdminTargetLevel = 20, HealthRatio = 1 })).Failure);
-        var grown = await fixture.Repository.ProgressAsync(fixture.Account, pet.InstanceId, request);
+        Assert.Equal("admin_permission_required", (await fixture.Repository.ProgressAsync(fixture.Account, pet.InstanceId, request)).Failure);
+        await using var management = new ManagementDbContext(new DbContextOptionsBuilder<ManagementDbContext>()
+            .UseSqlite("Data Source=:memory:").Options);
+        await management.Database.OpenConnectionAsync();
+        await management.Database.EnsureCreatedAsync();
+        management.NetworkSettings.Add(new ManagedNetworkSettingsEntity
+        {
+            Id = 1, Revision = 1,
+            SettingsJson = JsonSerializer.Serialize(new { gameAdminUsers = new[] { fixture.Owner } })
+        });
+        await management.SaveChangesAsync();
+        var repository = new PetRepository(fixture.Player, fixture.MasterDb,
+            new NetworkManagementRepository(management, fixture.Player, TimeProvider.System));
+        var grown = await repository.ProgressAsync(fixture.Account, pet.InstanceId, request);
         Assert.True(grown.Succeeded);
         Assert.Equal(20, grown.Response!.Instance!.Details!.Level);
         Assert.Equal(0, grown.Response.Instance.Details.Experience);
         Assert.Equal(2, grown.Response.Instance.Details.Skills.Count);
-        var replay = await fixture.Repository.ProgressAsync(fixture.Account, pet.InstanceId, request);
+        var replay = await repository.ProgressAsync(fixture.Account, pet.InstanceId, request);
         Assert.True(replay.Succeeded);
         Assert.Equal(20, replay.Response!.Instance!.Details!.Level);
-        Assert.Equal("target_level_invalid", (await fixture.Repository.ProgressAsync(fixture.Account, pet.InstanceId,
+        Assert.Equal("target_level_invalid", (await repository.ProgressAsync(fixture.Account, pet.InstanceId,
             new PetProgressRequest { OperationId = Guid.NewGuid(), UpdatedBy = fixture.Account,
                 ExpectedVersion = pet.Version + 1, AdminTargetLevel = 20, HealthRatio = 1 })).Failure);
-        Assert.Equal("progress_invalid", (await fixture.Repository.ProgressAsync(fixture.Account, pet.InstanceId,
+        Assert.Equal("progress_invalid", (await repository.ProgressAsync(fixture.Account, pet.InstanceId,
             new PetProgressRequest { OperationId = Guid.NewGuid(), UpdatedBy = fixture.Account,
                 ExpectedVersion = pet.Version + 1, Experience = 1, AdminTargetLevel = 21, HealthRatio = 1 })).Failure);
     }
 
     [Fact]
-    public async Task Progress_AdminTargetLevelAllowsNetworkAuthority()
+    public async Task Progress_AdminTargetLevelRequiresManagedAuthority()
     {
         await using var fixture = await Fixture.CreateAsync();
         var pet = await fixture.AddPetAsync("WILD", "MALE", 1);
         Assert.True((await fixture.Repository.EquipAsync(fixture.Account, new PetEquipRequest
             { OperationId = Guid.NewGuid(), UpdatedBy = fixture.Account, PetId = pet.InstanceId })).Succeeded);
-        var runtime = new NetworkRuntimeService(TimeProvider.System);
-        runtime.ReplaceAuthorities(new NetworkAuthorityUpdateRequest([fixture.Owner]));
-        var repository = new PetRepository(fixture.Player, fixture.MasterDb, null, runtime);
-        var result = await repository.ProgressAsync(fixture.Account, pet.InstanceId,
+        var result = await fixture.Repository.ProgressAsync(fixture.Account, pet.InstanceId,
             new PetProgressRequest { OperationId = Guid.NewGuid(), UpdatedBy = fixture.Account,
                 ExpectedVersion = pet.Version, AdminTargetLevel = 2, HealthRatio = 1 });
-        Assert.True(result.Succeeded);
-        Assert.Equal(2, result.Response!.Instance!.Details!.Level);
+        Assert.False(result.Succeeded);
     }
 
     [Fact]

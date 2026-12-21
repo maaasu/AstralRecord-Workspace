@@ -31,11 +31,11 @@ public class WebAuthRepository(
         var user = await dbContext.Users
             .FirstOrDefaultAsync(x => x.Uuid == request.UserUuid && !x.IsDeleted);
 
-        if (user is null)
+        if (user is null || !string.Equals(user.Mcid, request.Mcid.Trim(), StringComparison.OrdinalIgnoreCase))
             return null;
 
         var now = DateTime.UtcNow;
-        var activeChallenges = await dbContext.WebLoginChallenges
+        var activeChallenges = await managementDbContext.WebLoginChallenges
             .Where(x =>
                 x.UserId == request.UserUuid &&
                 x.ConsumedAt == null &&
@@ -51,6 +51,7 @@ public class WebAuthRepository(
         {
             ChallengeId = Guid.NewGuid(),
             UserId = user.Uuid,
+            IssuedMcid = user.Mcid,
             LoginCodeHash = HashLoginCode(loginCode),
             IssuedAt = now,
             ExpiresAt = now.AddMinutes(Math.Max(1, webAuthOptions.ChallengeMinutes)),
@@ -59,8 +60,8 @@ public class WebAuthRepository(
             CreatedAt = now,
         };
 
-        await dbContext.WebLoginChallenges.AddAsync(entity);
-        await dbContext.SaveChangesAsync();
+        await managementDbContext.WebLoginChallenges.AddAsync(entity);
+        await managementDbContext.SaveChangesAsync();
 
         return new WebLoginChallengeCreateResponse
         {
@@ -78,12 +79,13 @@ public class WebAuthRepository(
             return null;
 
         var hash = HashLoginCode(normalizedCode);
-        var gameDatabaseStrategy = dbContext.Database.CreateExecutionStrategy();
-        var consumed = await gameDatabaseStrategy.ExecuteAsync(async () =>
+        var strategy = managementDbContext.Database.CreateExecutionStrategy();
+        var consumed = await strategy.ExecuteAsync(async () =>
         {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync();
+            managementDbContext.ChangeTracker.Clear();
+            await using var transaction = await managementDbContext.Database.BeginTransactionAsync();
             var now = DateTime.UtcNow;
-            var challengedUser = await dbContext.WebLoginChallenges
+            var challengedUser = await managementDbContext.WebLoginChallenges
                 .AsNoTracking()
                 .Where(challenge => challenge.LoginCodeHash == hash)
                 .Select(challenge => (Guid?)challenge.UserId)
@@ -93,7 +95,7 @@ public class WebAuthRepository(
                 await transaction.RollbackAsync();
                 return null;
             }
-            var claimed = await dbContext.WebLoginChallenges
+            var claimed = await managementDbContext.WebLoginChallenges
                 .Where(challenge =>
                     challenge.LoginCodeHash == hash &&
                     challenge.ConsumedAt == null &&
@@ -105,7 +107,7 @@ public class WebAuthRepository(
 
             if (claimed != 1)
             {
-                await dbContext.WebLoginChallenges
+                await managementDbContext.WebLoginChallenges
                     .Where(challenge => challenge.LoginCodeHash == hash)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(challenge => challenge.FailedAttempts, challenge => challenge.FailedAttempts + 1));
@@ -113,34 +115,31 @@ public class WebAuthRepository(
                 return null;
             }
 
-            var challenge = await dbContext.WebLoginChallenges
+            var challenge = await managementDbContext.WebLoginChallenges
                 .AsNoTracking()
                 .SingleAsync(item => item.LoginCodeHash == hash);
             var user = await dbContext.Users
                 .AsNoTracking()
-                .FirstOrDefaultAsync(item => item.Uuid == challenge.UserId && !item.IsDeleted);
-
-            if (user is null)
+                .FirstOrDefaultAsync(item => item.Uuid == challenge.UserId);
+            // Dev 専用プレイヤーには本番キャラを作らず、共通の本人情報を優先する。
+            var userId = challenge.UserId;
+            var mcid = user?.Mcid ?? await managementDbContext.Players.AsNoTracking()
+                .Where(x => x.PlayerUuid == userId).Select(x => x.Mcid).SingleOrDefaultAsync() ?? challenge.IssuedMcid;
+            if (user?.IsDeleted == true || string.IsNullOrWhiteSpace(mcid))
             {
                 await transaction.RollbackAsync();
                 return null;
             }
-
-            var accountIds = await dbContext.Accounts
-                .AsNoTracking()
-                .Where(account => account.UserId == user.Uuid && !account.IsDeleted)
-                .OrderBy(account => account.SlotIndex)
-                .Select(account => account.Uuid)
-                .ToListAsync();
-
-            // Web利用者の保存失敗時は、未確定のコード消費をrollbackして再試行を許可する。
-            var webAdmin = await RecordWebLoginAsync(user.Uuid, user.Mcid, now);
-            var sessionVersion = await EnsureCredentialAsync(user.Uuid, now);
+            var accountIds = user is null ? new List<Guid>() : await dbContext.Accounts.AsNoTracking()
+                .Where(account => account.UserId == userId && !account.IsDeleted)
+                .OrderBy(account => account.SlotIndex).Select(account => account.Uuid).ToListAsync();
+            var webAdmin = await RecordWebLoginAsync(userId, mcid, now);
+            var sessionVersion = await EnsureCredentialAsync(userId, now);
             var trustedBrowserToken = request.IssueTrustedBrowser && webAdmin
-                ? await IssueTrustedBrowserAsync(user.Uuid, sessionVersion, now)
+                ? await IssueTrustedBrowserAsync(userId, sessionVersion, now)
                 : null;
             await transaction.CommitAsync();
-            return new ConsumedChallenge(user.Uuid, user.Mcid, user.Permission, user.AccountId, accountIds, webAdmin, sessionVersion, trustedBrowserToken);
+            return new ConsumedChallenge(userId, mcid, webAdmin ? 99 : 0, user?.AccountId, accountIds, webAdmin, sessionVersion, trustedBrowserToken);
         });
 
         if (consumed is null)
@@ -193,9 +192,9 @@ public class WebAuthRepository(
     internal static Task<bool> IsWebAdminAsync(ManagementDbContext managementDb, Guid userUuid, WebAuthOptions options)
     {
         if (userUuid == Guid.Empty) return Task.FromResult(false);
-        var explicitlyAllowed = options.AdditionalAdminPlayerUuids?.Contains(userUuid) == true;
+        var bootstrap = options.AdditionalAdminPlayerUuids?.Contains(userUuid) == true;
         return managementDb.Players.AsNoTracking()
-            .AnyAsync(player => player.PlayerUuid == userUuid && (player.WebAdmin || explicitlyAllowed));
+            .AnyAsync(player => player.PlayerUuid == userUuid && (player.WebAdmin || bootstrap && !managementDb.NetworkSettings.Any() && !managementDb.Players.Any(x => x.WebAdmin)));
     }
 
     public async Task<bool> IsTrustedBrowserAsync(Guid userUuid, Guid sessionVersion, string? token)
@@ -524,7 +523,7 @@ public class WebAuthRepository(
         {
             UserUuid = userUuid,
             Mcid = gameUser.Mcid,
-            Permission = gameUser.Permission,
+            Permission = webAdmin ? 99 : 0,
             WebAdmin = webAdmin,
             CurrentAccountId = gameUser.AccountId,
             AccountIds = accountIds,

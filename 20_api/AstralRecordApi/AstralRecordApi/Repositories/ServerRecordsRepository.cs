@@ -13,7 +13,9 @@ public sealed class ServerRecordsRepository(
     {
         if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
         // ManagementDB の永続UUID一覧を使うため、オフライン運営も除外する。
-        var authorities = ((await network.GetSettingsAsync())?.AuthorityUsers ?? runtime.GetAuthorities()).ToArray();
+        var settings = await network.GetSettingsAsync();
+        var authorities = settings is null ? runtime.GetAuthorities().ToArray()
+            : settings.AuthorityUsers.Concat(settings.GameAdminUsers).Concat(settings.BuilderUsers).Distinct().ToArray();
         return cache is null
             ? await ReadRankingsAsync(authorities, limit, cancellationToken)
             : await cache.GetAsync(authorities, limit,
@@ -22,7 +24,7 @@ public sealed class ServerRecordsRepository(
 
     private async Task<ServerRecordsResponse> ReadRankingsAsync(Guid[] authorities, int limit, CancellationToken cancellationToken)
     {
-        var users = db.Users.AsNoTracking().Where(user => !user.IsDeleted && user.Permission == 0
+        var users = db.Users.AsNoTracking().Where(user => !user.IsDeleted
             && !authorities.Contains(user.Uuid));
         var accounts = db.Accounts.AsNoTracking().Where(account => !account.IsDeleted && account.Mode == 0)
             .Join(users, account => account.UserId, user => user.Uuid,

@@ -83,7 +83,7 @@ public class UserRepositoryTests
     /// 検証契約: banIndefinite=true のユーザー更新は同時指定された banDate を保存せず、既存期限をNULLへ戻す。
     /// </summary>
     [Fact]
-    public async Task UpdateAsync_IndefiniteBanClearsBanDate()
+    public async Task UpdateAsync_DoesNotSetLegacyBan()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -112,10 +112,10 @@ public class UserRepositoryTests
         });
 
         Assert.NotNull(updated);
-        Assert.True(updated!.BanIndefinite);
+        Assert.False(updated!.BanIndefinite);
         Assert.Null(updated.BanDate);
         var persisted = await dbContext.Users.SingleAsync(candidate => candidate.Uuid == user.Uuid);
-        Assert.Null(persisted.BanDate);
+        Assert.Equal(now.AddDays(7), persisted.BanDate);
     }
 
     private static DbContextOptions<AstralRecordDbContext> CreateOptions(SqliteConnection connection) =>

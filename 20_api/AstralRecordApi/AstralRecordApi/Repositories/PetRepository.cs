@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AstralRecordApi.Repositories;
 
 public class PetRepository(AstralRecordDbContext db, MasterDataDbContext masters,
-    INetworkManagementRepository? network = null, INetworkRuntimeService? runtime = null) : IPetRepository
+    INetworkManagementRepository? network = null) : IPetRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int PetEquipSlotIndex = 7;
@@ -167,11 +167,9 @@ public class PetRepository(AstralRecordDbContext db, MasterDataDbContext masters
                 if (request.UpdatedBy != accountId) return Failure("admin_permission_required");
                 var actor = await db.Accounts.Where(a => a.Uuid == accountId && !a.IsDeleted)
                     .Join(db.Users.Where(u => !u.IsDeleted), a => a.UserId, u => u.Uuid,
-                        (_, u) => new { u.Uuid, u.Permission })
+                        (_, u) => (Guid?)u.Uuid)
                     .SingleOrDefaultAsync();
-                if (actor is null || actor.Permission != AccessControlContract.AdminPermission
-                    && (network is null || !await network.CanManageBanFromGameAsync(actor.Uuid))
-                    && (runtime is null || !runtime.IsAuthority(actor.Uuid)))
+                if (actor is null || actor == Guid.Empty || network is null || !await network.CanManageBanFromGameAsync(actor.Value))
                     return Failure("admin_permission_required");
             }
             var pet = await FindOwnedAsync(accountId, instanceId);

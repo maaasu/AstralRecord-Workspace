@@ -7,7 +7,7 @@ namespace AstralRecordApi.Repositories;
 
 public class UserRepository(
     AstralRecordDbContext dbContext,
-    HistoryDbContext historyDbContext) : IUserRepository
+    HistoryDbContext historyDbContext, INetworkManagementRepository? network = null) : IUserRepository
 {
     public async Task<UserResponse?> GetByUuidAsync(Guid uuid)
     {
@@ -15,7 +15,7 @@ public class UserRepository(
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Uuid == uuid && !x.IsDeleted);
 
-        return user is null ? null : MapToResponse(user);
+        return user is null ? null : await MapToResponseAsync(user);
     }
 
     public async Task<UserResponse?> GetByMcidAsync(string mcid)
@@ -28,7 +28,7 @@ public class UserRepository(
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Mcid == normalizedMcid && !x.IsDeleted);
 
-        return user is null ? null : MapToResponse(user);
+        return user is null ? null : await MapToResponseAsync(user);
     }
 
     public async Task<IReadOnlyList<string>> GetMcidsAsync(string? prefix)
@@ -77,7 +77,7 @@ public class UserRepository(
         await dbContext.Users.AddAsync(user);
         await dbContext.SaveChangesAsync();
 
-        return MapToResponse(user);
+        return await MapToResponseAsync(user);
     }
 
     public async Task<UserResponse?> UpdateAsync(Guid uuid, UserUpdateRequest request)
@@ -100,26 +100,17 @@ public class UserRepository(
         if (request.AccountId.HasValue)
             user.AccountId = request.AccountId.Value;
 
-        if (request.BanIndefinite.HasValue)
-            user.BanIndefinite = request.BanIndefinite.Value;
-
-        if (user.BanIndefinite)
-            user.BanDate = null;
-        else if (request.BanDate.HasValue)
-            user.BanDate = request.BanDate.Value;
 
         if (request.KickIp.HasValue)
             user.KickIp = request.KickIp.Value;
 
-        if (request.Permission.HasValue)
-            user.Permission = request.Permission.Value;
 
         user.UpdatedAt = DateTime.UtcNow;
         user.UpdatedBy = request.UpdatedBy;
 
         await dbContext.SaveChangesAsync();
 
-        return MapToResponse(user);
+        return await MapToResponseAsync(user);
     }
 
     public async Task<UserHistoryResponse> CreateHistoryAsync(UserHistoryCreateRequest request)
@@ -142,24 +133,29 @@ public class UserRepository(
         return MapToHistoryResponse(history);
     }
 
-    private static UserResponse MapToResponse(UserEntity user) => new()
+    private async Task<UserResponse> MapToResponseAsync(UserEntity user)
     {
-        Uuid = user.Uuid,
-        Mcid = user.Mcid,
-        JoinDate = user.JoinDate,
-        LastJoinDate = user.LastJoinDate,
-        GlobalIp = user.GlobalIp,
-        AccountId = user.AccountId,
-        BanIndefinite = user.BanIndefinite,
-        BanDate = user.BanDate,
-        KickIp = user.KickIp,
-        Permission = user.Permission,
-        CreatedAt = user.CreatedAt,
-        UpdatedAt = user.UpdatedAt,
-        CreatedBy = user.CreatedBy,
-        UpdatedBy = user.UpdatedBy,
-        IsDeleted = user.IsDeleted,
-    };
+        var ban = network is null ? null : await network.GetBanAsync(user.Uuid);
+        var settings = network is null ? null : await network.GetSettingsAsync();
+        return new UserResponse
+        {
+            Uuid = user.Uuid,
+            Mcid = user.Mcid,
+            JoinDate = user.JoinDate,
+            LastJoinDate = user.LastJoinDate,
+            GlobalIp = user.GlobalIp,
+            AccountId = user.AccountId,
+            BanIndefinite = ban?.IsIndefinite == true,
+            BanDate = ban?.ExpiresAtUtc?.LocalDateTime,
+            KickIp = user.KickIp,
+            Permission = Services.NetworkAccessPolicy.Evaluate(user.Uuid, "", settings).Permission,
+            CreatedAt = user.CreatedAt,
+            UpdatedAt = user.UpdatedAt,
+            CreatedBy = user.CreatedBy,
+            UpdatedBy = user.UpdatedBy,
+            IsDeleted = user.IsDeleted,
+        };
+    }
 
     private static UserHistoryResponse MapToHistoryResponse(UserHistoryEntity history) => new()
     {
