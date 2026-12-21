@@ -10,6 +10,7 @@
 | `MasterDataDB` | filebase 由来の配信用マスタデータ | `table-definitions/MasterDataDB/` |
 | `HistoryDB` | ログイン/ログアウトなどの履歴データ | `table-definitions/HistoryDB/` |
 | `ManagementDB` | リセットしないプレイヤー識別・運営管理情報 | `table-definitions/ManagementDB/` |
+| `WorldPlacementDB` / `WorldPlacementDevDB` | 本番・開発のワールド内配置 | [配置スナップショット](WorldPlacementDB/dbo.world_placement_snapshot.md) |
 
 ## init.sql
 
@@ -107,7 +108,8 @@ player-state snapshot は既存DB向け migration を持たない。新しい `i
 | `dbo.market_price_snapshot` | `AstralRecord/dbo.market_price_snapshot.md` |
 | `dbo.trade_commit` | `AstralRecord/dbo.trade_commit.md` |
 | `dbo.schema_migration` | `AstralRecord/dbo.schema_migration.md` |
-| `dbo.web_login_challenge` | `AstralRecord/dbo.web_login_challenge.md` |
+| 防衛戦の開催・参加・報酬 | [dbo.defense](AstralRecord/dbo.defense.md) |
+| 入場判定用 VIP ビュー | [dbo.network_vip](AstralRecord/dbo.network_vip.md) |
 
 ## MasterDataDB
 
@@ -142,3 +144,6 @@ player-state snapshot は既存DB向け migration を持たない。新しい `i
 | `dbo.web_credential_login_attempt` | `ManagementDB/dbo.web_credential_login_attempt.md` |
 | `dbo.web_trusted_browser` | `ManagementDB/dbo.web_trusted_browser.md` |
 | `dbo.player_admin_edit_audit` | `ManagementDB/dbo.player_admin_edit_audit.md` |
+| `dbo.web_login_challenge` | [共通ログインコード](ManagementDB/dbo.web_login_challenge.md) |
+| `dbo.release_note` / `dbo.release_notification_outbox` | [公開記録](ManagementDB/dbo.release_note.md)・[通知状態](ManagementDB/dbo.release_notification_outbox.md) |
+| 寄付・建築チケット | [寄付台帳](ManagementDB/dbo.donation.md)・[建築テーブル](ManagementDB/dbo.builder.md) |
