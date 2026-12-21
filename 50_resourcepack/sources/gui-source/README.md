@@ -6,21 +6,19 @@ Java版と統合版へ同じ32×32 RGBA PNGを出力します。メインメニ�
 
 元PNGと同梱の `License.txt` は `kenney-pixel-adventure/` に保存しています。`stone-tile-pixels.json` は元PNGを非補間で読み取った設計用画素表です。原アーカイブと選択ファイルのSHA-256、取得日、使用範囲、改変内容は `provenance.json` に記録しています。CC0では改変・再配布・商用利用が認められ、クレジットは必須ではありません。両配布パックの `NOTICE-GUI.txt` に任意の出典表示を収録します。
 
-Minecraft用の配布パックでは [Quartz UI](https://github.com/Azerxim/MC-Quartz-UI) も比較しました。同リポジトリのMITライセンスは改変・再配布を許可し、著作権表示と許諾文の保持を要求します。全体を白くする意匠は、既存の戦闘HUDと装備アートの配色に合わせる今回の共通部品へは採用せず、素材のコピーも行っていません。
-
 ## 再生成と確認
 
-Python標準ライブラリだけで再生成できます。フォント、外部画像処理パッケージ、ネット接続は不要です。
+Python標準ライブラリだけで再生成できます。フォント、外部画像処理パッケージ、ネット接続は不要です。`50_resourcepack/` から実行します。
 
 ```text
-python scripts/generate-gui-assets.py
-python scripts/generate-gui-assets.py --check
-python scripts/generate-gui-assets.py --check --preview <作業用のPNGパス>
+python scripts/generators/generate-gui-assets.py
+python scripts/generators/generate-gui-assets.py --check
+python scripts/generators/generate-gui-assets.py --check --preview <作業用のPNGパス>
 ```
 
-メインメニューの原画は `scripts/gui_menu_icon_art.py`、武器職人のカテゴリ9種は `scripts/gui_weapon_category_icon_art.py`、その他のパレットと記号の画素表は `scripts/generate-gui-assets.py` にあります。武器カテゴリは32pxで描き、弓・ショートボウ・ロングボウは弓身の長さと向きで描き分けます。`--check` は既存PNGと生成結果をバイト単位で比較し、差分や欠落があれば失敗します。GUI台帳・クリック判定・スロット配置は変更しません。
+メインメニューの原画は `scripts/generators/gui_menu_icon_art.py`、武器職人のカテゴリ9種は `scripts/generators/gui_weapon_category_icon_art.py`、その他のパレットと記号の画素表は `scripts/generators/generate-gui-assets.py` にあります。武器カテゴリは32pxで描き、弓・ショートボウ・ロングボウは弓身の長さと向きで描き分けます。`--check` は既存PNGと生成結果をバイト単位で比較し、差分や欠落があれば失敗します。GUI台帳・クリック判定・スロット配置は変更しません。
 
-装備の使用不可アイコンの原画は `scripts/gui_equipment_state_icon_art.py` にあります。装備や道具の輪郭は32pxで描き、条件不足の錠と破損のひびは16pxの画素表を使います。装備種別ごとの2状態を共通のGUI生成器で両版に出力します。
+装備の使用不可アイコンの原画は `scripts/generators/gui_equipment_state_icon_art.py` にあります。装備や道具の輪郭は32pxで描き、条件不足の錠と破損のひびは16pxの画素表を使います。装備種別ごとの2状態を共通のGUI生成器で両版に出力します。
 
 プレビューの各セルには16px、32px、64pxと明背景上の16pxを表示します。順番は隣のJSONに保存します。原寸では矢印の方向、戻ると前ページの違い、確認と増加、取消と減少、施錠と未設定、金色と青緑の隣接色の識別を確認します。減少は横棒、取消は斜線入りの円として色以外でも区別しています。
 
@@ -28,19 +26,19 @@ python scripts/generate-gui-assets.py --check --preview <作業用のPNGパス>
 
 ## コンテナと所持品の背景
 
-カルトグラフの部屋・通路・方角は `scripts/generate-cartograph-gui.py` が別の16px設計画素から両版共通の32px PNGを出力します。`gui-icons.json` に登録した73絵柄を `--check` で両版とも照合できます。`--preview <PNGパス>` は実際の配布PNGを並べ、Pillowが必要です。通常の共通コントロールの生成対象とは分けています。
+カルトグラフの部屋・通路・方角は `scripts/generators/generate-cartograph-gui.py` が別の16px設計画素から両版共通の32px PNGを出力します。`gui-icons.json` に登録した73絵柄を `--check` で両版とも照合できます。`--preview <PNGパス>` は実際の配布PNGを並べ、Pillowが必要です。通常の共通コントロールの生成対象とは分けています。
 
-紺と金の枠、銘板、天体の装飾は AstralRecord の原画です。`generate-gui-panels.py` は Java のメニュー背景と統合版の所持品アセットを、`generate-java-inventory.py` は Java の所持品背景とレシピボタンを生成します。
+紺と金の枠、銘板、天体の装飾は AstralRecord の原画です。`scripts/generators/generate-gui-panels.py` は Java のメニュー背景と統合版の所持品アセットを、`scripts/generators/generate-java-inventory.py` は Java の所持品背景とレシピボタンを生成します。
 
 Java のコンテナ用画像は、公式クライアントの背景をもとに、枠、ラベル周辺、スロットを描き直しています。スロットの座標や各ウィジェットが読む画像の範囲は、公式クライアントのアトラスに合わせています。対象は 1.21.11、26.1、26.2、26.3 です。各クライアント JAR は [Mojang のバージョンマニフェスト](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json) から該当バージョンの `downloads.client` を参照して取得し、同じディレクトリに `<バージョン>.jar` として置きます。生成スクリプトは SHA-1 と、全4版で生成画像が一致することを確認します。
 
 ```text
-python scripts/generate-gui-panels.py --check
-python scripts/generate-java-inventory.py --check
-uv run --with pillow==13.0.0 python scripts/generate-java-containers.py --clients-dir <公式JARのディレクトリ> --check --preview <確認用PNG>
+python scripts/generators/generate-gui-panels.py --check
+python scripts/generators/generate-java-inventory.py --check
+uv run --with pillow==13.0.0 python scripts/generators/generate-java-containers.py --clients-dir <公式JARのディレクトリ> --check --preview <確認用PNG>
 ```
 
-編集した原画を出力するときは `--check` を外します。コンテナの生成結果は `java-gui-native` に置きます。通常の配布パックビルドは、リポジトリにある生成済み画像を使います。
+編集した原画を出力するときは `--check` を外します。コンテナの生成結果は `sources/java-gui-native` に置きます。通常の配布パックビルドは、リポジトリにある生成済み画像を使います。
 
 統合版の画面別設定は [Mojang の Bedrock サンプル](https://github.com/Mojang/bedrock-samples/tree/v1.26.60.5/resource_pack/ui) の画面階層に沿って、Classic と Pocket のコンテナに背景を指定します。元のスロット、タブ、閉じる操作は既存の画面定義から読み込みます。
 
@@ -55,8 +53,8 @@ ASCII数字の「1」と日本語の字形・字送りを `chapter-glyphs.json` 
 `50_resourcepack` ディレクトリから、次のコマンドを実行します。
 
 ```text
-python scripts/generate-gui-panels.py --chapter-only --refresh-chapter-font --client-jar <1.21.11.jar> --assets-dir <assets>
-python scripts/generate-gui-panels.py --chapter-only --check
+python scripts/generators/generate-gui-panels.py --chapter-only --refresh-chapter-font --client-jar <1.21.11.jar> --assets-dir <assets>
+python scripts/generators/generate-gui-panels.py --chapter-only --check
 ```
 
 1行目に `--check` を加えると書き込みを行わずに実際のゲーム字形と照合できます。

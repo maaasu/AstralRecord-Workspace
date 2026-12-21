@@ -9,8 +9,8 @@
 サンバードとセレネアは既存の `bedrock/models/entity` の `head` ボーン、ニクセロンは顔の核・外殻・目・冠を使います。元モデルのUVやテクスチャの変更は再生成時に反映されます。
 
 ```text
-uv run --with pillow==13.0.0 --with numpy==2.3.5 python scripts/generate-mob-head-icons.py
-uv run --with pillow==13.0.0 --with numpy==2.3.5 python scripts/generate-mob-head-icons.py --check --preview <確認用PNG>
+uv run --with pillow==13.0.0 --with numpy==2.3.5 python scripts/generators/generate-mob-head-icons.py
+uv run --with pillow==13.0.0 --with numpy==2.3.5 python scripts/generators/generate-mob-head-icons.py --check --preview <確認用PNG>
 ```
 
 リソースパックルートで実行します。レンダラーは直交投影、最近傍のテクスチャ読み取り、深度判定、透過合成を使います。各頭を28px以内に収め、実寸16pxと拡大図を暗い背景・通常スロット背景で比較できます。`--check` は原テクスチャのハッシュ、全35種の配布PNGとのバイト一致、GUI台帳の対応を検査します。配布用モデルを描画した静的プレビューであり、Minecraftのゲーム画面ではありません。
