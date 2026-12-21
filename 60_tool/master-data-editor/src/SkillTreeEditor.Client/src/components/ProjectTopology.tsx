@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { request } from '../api/editorApi'
 import type { ToolId } from '../api/toolJobApi'
 import { toolSpecs } from '../data/desktopTools'
 import { DockIcon } from '../docking/DockIcon'
 import type { DesktopBridge } from '../docking/DockWorkspace'
-import { services, sharedWarning, systems, updates, type Environment, type Route, type SystemId, type SystemInfo, type Update } from './ProjectTopologyData'
+import { services, filebaseGuide, releaseGuide, systems, updates, type Environment, type Route, type SystemId, type SystemInfo, type Update } from './ProjectTopologyData'
 import { connectedSystems, ProjectTopologyGraph } from './ProjectTopologyGraph'
 import { ProjectTopologyStatus, useProjectStatus } from './ProjectTopologyStatus'
 import './ProjectTopology.css'
 
-type Actions = { desktop?: DesktopBridge; onTool?: (tool: ToolId) => void }
+type Actions = { desktop?: DesktopBridge; onLiveWeb?: () => void; onTool?: (tool: ToolId) => void }
 const tabs = { graph: '構成図', guide: '反映早見表', checks: '実機確認' }
 const tabIcons = {
   graph: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
@@ -16,6 +17,21 @@ const tabIcons = {
   checks: 'M3 4h18v13H3zM9 21h6M12 17v4M6 11h3l2-4 2 7 2-3h3',
 }
 const areas = { dev: 'Dev　開発', prod: 'Prod　本番', shared: '共通・個別' }
+
+function WebReference() {
+  const [target, setTarget] = useState('確認中…')
+  const [revision, refresh] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setTarget('確認中…')
+    request<{ target: string }>('/api/live-web', { signal: controller.signal, cache: 'no-store' }).then(result => {
+      if (!controller.signal.aborted) setTarget(result.target === 'dev' ? 'Dev' : result.target === 'prod' ? 'Prod' : '未確認')
+    }).catch(() => { if (!controller.signal.aborted) setTarget('未確認') })
+    return () => controller.abort()
+  }, [revision])
+  return <div className="pt-line"><strong role="status">本人のゲーム情報　{target}</strong>
+    <button className="text-button" type="button" disabled={target === '確認中…'} onClick={() => refresh(value => value + 1)}>再確認</button></div>
+}
 
 function Folder({ path, desktop }: { path: string; desktop?: DesktopBridge }) {
   return desktop ? <button type="button" className="pt-link" title={path + ' を開く'}
@@ -67,7 +83,8 @@ function Guide({ actions }: { actions: Actions }) {
       <span role="status">{rows.length} 件</span>
     </div>
     <p>ツール名を押すと「ビルド・反映」を開きます。配布は自動実行されません。{!actions.desktop && 'フォルダはデスクトップ版で開けます。'}</p>
-    <p className="pt-alert">{sharedWarning}</p>
+    <p className="pt-alert">{filebaseGuide}</p>
+    <p>{releaseGuide}</p>
     <div className="pt-guide-head"><b>変更元</b><b className="pt-dev">{areas.dev}</b><b className="pt-prod">{areas.prod}</b></div>
     {rows.map(update => <div key={update.label} className="pt-row">
       <Source update={update} desktop={actions.desktop} />
@@ -96,7 +113,7 @@ export default function ProjectTopology({ active, ...actions }: Actions & { acti
     </header>
     {view === 'graph' && <>
       <div className="pt-caption"><strong className="pt-dev">{areas.dev}</strong><strong className="pt-prod">{areas.prod}</strong><strong className="pt-shared">共通</strong>
-        <span>項目を選ぶと接続先と更新手順を表示します。</span>
+        <span>マスタは環境別です。点線は Web のゲーム情報を Dev に切り替えたときの経路です。</span>
       </div>
       <div className="pt-body" onKeyDown={e => { if (e.key === 'Escape') select(undefined) }}>
         <ProjectTopologyGraph active={active} selected={selected} onSelect={select} />
@@ -113,6 +130,8 @@ export default function ProjectTopology({ active, ...actions }: Actions & { acti
             ? <div className="pt-db-names">{item.text.map(name => <code key={name}>{name}</code>)}</div>
             : <strong className="pt-subtitle">{item.text.join('　／　')}</strong>}
           <p>{item.role}</p>
+          {selected === 'web' && active && actions.onLiveWeb && <WebReference />}
+          {selected === 'web' && actions.onLiveWeb && <button type="button" className="button compact" onClick={actions.onLiveWeb}>Web の参照先設定を開く</button>}
           {item.settings && <button className="button compact" type="button" onClick={() => { setEnvironment(item.settings!); setView('checks') }}>DB 接続設定を確認</button>}
           {related.length > 0 && <><h3>接続関係</h3>
             <div className="pt-related">{related.map(id =>

@@ -2,11 +2,13 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } 
 import { editorApi, request } from './api/editorApi'
 import { isAndroidEditor } from './androidEditor'
 import { AndroidDisplayScale, useAndroidDisplayScale } from './androidDisplayScale'
-import { toolJobApi, type ToolCapabilities } from './api/toolJobApi'
+import { LiveWebSettings } from './components/LiveWebSettings'
+import { ReleaseManagement } from './components/ReleaseManagement'
+import { toolJobApi, type ReleaseCandidate, type ToolCapabilities } from './api/toolJobApi'
 import { DesktopToolRunHistoryProvider, DesktopToolWorkspace } from './components/DesktopToolWorkspace'
 import { MasterQuickSearch } from './components/MasterQuickSearch'
 import { Modal } from './components/Modal'
-import { toolIds, toolSpecs } from './data/desktopTools'
+import { toolGroups, toolSpecs } from './data/desktopTools'
 import { DockCommandMenu } from './docking/DockCommandMenu'
 import { DockIcon } from './docking/DockIcon'
 import { DockWindowButton, DockWorkspace, getDesktopBridge, workspaceLayoutKey, type DesktopBridge } from './docking/DockWorkspace'
@@ -30,7 +32,6 @@ function AppIcon({ path }: { path: string }) {
 }
 
 const filePanelIds = ['master-folders', 'master-files', 'master-validation'] as const
-const toolPanelIds = [...toolIds, 'history'] as const
 
 function EditorCommandBar({ desktop, workspaceRoot, branch, page, selectPage, onOpenMaster }: {
   desktop?: DesktopBridge
@@ -58,7 +59,10 @@ function EditorCommandBar({ desktop, workspaceRoot, branch, page, selectPage, on
         <DockCommandMenu label="パネル" className="editor-command-button editor-command-panel" align="start" groups={[
           ...editorPageGroups.map(group => ({ label: group.label, commands: group.pages.map(panelCommand) })),
           { label: 'マスターの一覧・検証', commands: filePanelIds.map(panelCommand) },
-          { label: 'ビルド・反映', commands: toolPanelIds.map(panelCommand) },
+          ...toolGroups.map(group => ({ label: group.label, commands: [
+            ...group.ids.map(panelCommand), ...(desktop && group.area === 'shared' ? [panelCommand('live-web')] : []),
+          ] })),
+          { commands: [panelCommand('history')] },
           { commands: [{ label: 'レイアウトを初期化', run: reset }] },
         ]}><span>パネル</span><DockIcon name="chevron" /></DockCommandMenu>
         <DockWindowButton api={api} panel={activeId ? api?.getPanel(activeId) : undefined} />
@@ -133,10 +137,14 @@ function WorkspaceNavigation({ page, dirtyByPage, selectPage, operationsAllowed,
     </nav>
     {operationsAllowed && <>
       <nav aria-label="ビルド・反映">
-        <span className="workspace-nav-label">ビルド・反映</span>
-        {toolIds.map(id => <button key={id} type="button" className="workspace-nav-item" aria-current={page === id ? 'page' : undefined} onClick={() => selectPage(id)}>
-          <span>{toolSpecs[id].label}</span>
-        </button>)}
+        {toolGroups.map(group => <div key={group.area} role="group" aria-label={group.label}>
+          <span className={'workspace-nav-label release-' + group.area}>{group.label}</span>
+          {group.ids.map(id => <button key={id} type="button" className="workspace-nav-item" aria-current={page === id ? 'page' : undefined} onClick={() => selectPage(id)}>
+            <span>{toolSpecs[id].label}</span>
+          </button>)}
+          {!android && group.area === 'shared' && getDesktopBridge() && <button type="button" className="workspace-nav-item"
+            aria-current={page === 'live-web' ? 'page' : undefined} onClick={() => selectPage('live-web')}>Web の参照先設定</button>}
+        </div>)}
       </nav>
       <button type="button" className="workspace-nav-item workspace-history-link" aria-current={page === 'history' ? 'page' : undefined} onClick={() => selectPage('history')}>
         <AppIcon path="M3 12a9 9 0 1 1 3 6.7 M3 5v7h7 M12 7v5l3 2" /><span>実行履歴</span>
@@ -145,7 +153,7 @@ function WorkspaceNavigation({ page, dirtyByPage, selectPage, operationsAllowed,
   </div>
 }
 
-const isOperationsPage = (page: Page) => page === 'git' || isToolPage(page)
+const isOperationsPage = (page: Page) => page === 'git' || page === 'live-web' || page === 'releases' || isToolPage(page)
 
 function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
   workspaceRoot?: string
@@ -178,6 +186,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
   const [capabilities, setCapabilities] = useState<ToolCapabilities>()
   const [capabilitiesError, setCapabilitiesError] = useState('')
   const [capabilitiesRequest, setCapabilitiesRequest] = useState(0)
+  const [release, setRelease] = useState<ReleaseCandidate>()
   const [historyRunId, setHistoryRunId] = useState<string>()
   const [toolHistoryRevision, setToolHistoryRevision] = useState(0)
   const dirtyByPage: Record<EditorPage, boolean> = {
@@ -190,6 +199,8 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
     topology: false,
     spawner: placementDirty,
     git: false,
+    releases: false,
+    'live-web': false,
   }
   const dirty = masterDirty || treeDirty || designDirty || placementDirty || flowDirty || analyticsDirty
   useLayoutEffect(() => {
@@ -280,7 +291,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
     {visited.has('design') && showPage('design', <Suspense fallback={<div className="loading-screen">装備設計を読み込んでいます…</div>}><ProgressionDesignWorkspace active={isVisible('design')} onDirtyChange={setDesignDirty} onOpenMaster={openMaster} /></Suspense>)}
     {visited.has('flow') && showPage('flow', <Suspense fallback={<div className="loading-screen">ゲーム進行フローを読み込んでいます…</div>}><GameFlowWorkspace active={isVisible('flow')} onDirtyChange={setFlowDirty} onOpenMaster={openMaster} /></Suspense>)}
     {visited.has('topology') && showPage('topology', <Suspense fallback={<div className="loading-screen">プロジェクト構成を読み込んでいます…</div>}>
-      <ProjectTopology active={isVisible('topology')} desktop={desktop} onTool={operationsAllowed ? selectPage : undefined} />
+      <ProjectTopology onLiveWeb={desktop ? () => selectPage('live-web') : undefined} active={isVisible('topology')} desktop={desktop} onTool={operationsAllowed ? selectPage : undefined} />
     </Suspense>)}
     {visited.has('skilltree') && showPage('skilltree', <Suspense fallback={<div className="loading-screen">スキルツリーを読み込んでいます…</div>}><SkillTreeWorkspace active={isVisible('skilltree')} onDirtyChange={setTreeDirty} /></Suspense>)}
     {visited.has('analytics') && showPage('analytics', <Suspense fallback={<div className="loading-screen">比較データを読み込んでいます…</div>}><MasterAnalytics onDirtyChange={android ? setAnalyticsDirty : undefined} /></Suspense>)}
@@ -292,13 +303,20 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
           canUpdateMap={operationsAllowed}
           onMapUpdateStarted={() => setToolHistoryRevision(value => value + 1)} onOpenToolHistory={openToolHistory} />
       </Suspense>)}
+    {desktop && visited.has('live-web') && showPage('live-web', <LiveWebSettings active={isVisible('live-web')} />)}
+    {operationsAllowed && visited.has('releases') && showPage('releases',
+      <ReleaseManagement active={isVisible('releases')} onOpen={(id, item) => {
+        if (item) setRelease({ ...item })
+        if (id === 'history') setHistoryRunId(undefined)
+        selectPage(id)
+      }} />)}
     {operationsAllowed && visited.has('git') && showPage('git',
       <Suspense fallback={<div className="loading-screen" role="status">Git 管理を読み込んでいます…</div>}>
         <GitWorkspace active={isVisible('git')} hasUnsavedChanges={dirty} />
       </Suspense>)}
     {operationsAllowed && <DesktopToolRunHistoryProvider enabled={capabilities?.enabled === true && [...visited].some(isToolPage)} externalRevision={toolHistoryRevision}>
       {[...visited].filter(isToolPage).map(tool => showPage(tool,
-        <DesktopToolWorkspace page={tool} visible={isVisible(tool)} capabilities={capabilities} capabilitiesError={capabilitiesError} onRetryCapabilities={retryCapabilities} hasUnsavedSource={masterDirty || treeDirty || designDirty || flowDirty} historyRunId={tool === 'history' ? historyRunId : undefined} onOpenHistory={openToolHistory} />))}
+        <DesktopToolWorkspace page={tool} release={release} onManage={() => selectPage('releases')} visible={isVisible(tool)} capabilities={capabilities} capabilitiesError={capabilitiesError} onRetryCapabilities={retryCapabilities} hasUnsavedSource={masterDirty || treeDirty || designDirty || flowDirty} historyRunId={tool === 'history' ? historyRunId : undefined} onOpenHistory={openToolHistory} />))}
     </DesktopToolRunHistoryProvider>}
   </>
 }

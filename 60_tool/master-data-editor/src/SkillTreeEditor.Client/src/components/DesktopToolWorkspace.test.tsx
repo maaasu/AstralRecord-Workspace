@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toolJobApi, type MaintenanceDistributionOptions, type ToolCapabilities, type ToolLogLine, type ToolPlan, type ToolRun } from '../api/toolJobApi'
 import { DesktopToolRunHistoryProvider, DesktopToolWorkspace } from './DesktopToolWorkspace'
 
@@ -30,6 +30,19 @@ const maintenanceCatalog: MaintenanceDistributionOptions = {
   defaultSeedMasterData: true,
   savedSeedMasterData: 'Config',
   savedWorkflowMode: 'DeployOnly',
+}
+
+const candidate = { kind: 'Api' as const, releaseId: 'a'.repeat(64), createdAtUtc: '2026-10-01T10:00:00Z',
+  commit: '123abc', confirmedAtUtc: '2026-10-02T10:00:00Z', deployedAtUtc: '' }
+beforeEach(() => {
+  vi.spyOn(toolJobApi, 'releases').mockResolvedValue([candidate, { ...candidate, kind: 'Minestom' }, { ...candidate, kind: 'Filebase' }])
+})
+async function selectMaintenanceVersions() {
+  for (const label of ['ゲームの版', 'マスタの版']) {
+    const field = await screen.findByLabelText(label)
+    await waitFor(() => expect(field).toBeEnabled())
+    fireEvent.change(field, { target: { value: candidate.releaseId } })
+  }
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -259,7 +272,7 @@ it('starts API and resource pack deployment only from its confirmed plan', async
     started = [result]
     return result
   })
-  render(<DesktopToolWorkspace {...props} page="05" />)
+  render(<DesktopToolWorkspace {...props} page="05" release={candidate} />)
 
   const review = screen.getByRole('button', { name: '実行計画を確認' })
   const run = screen.getByRole('button', { name: '配布を開始' })
@@ -273,32 +286,32 @@ it('starts API and resource pack deployment only from its confirmed plan', async
   fireEvent.click(run)
 
   expect(await screen.findByRole('heading', { name: '実行結果' })).toBeVisible()
-  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '05', runMinestomAfter05: false })
+  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '05', apiReleaseId: candidate.releaseId })
   expect(start).toHaveBeenCalledExactlyOnceWith(deployment.id, ['deploy'])
   expect(direct).not.toHaveBeenCalled()
 })
 
-it('passes runMinestomAfter05 when the auto-run 01 checkbox is checked on tool 05', async () => {
+it('passes runMinestomAfter05 when only the Dev API follow-up is checked', async () => {
   let started: ToolRun[] = []
   vi.spyOn(toolJobApi, 'runs').mockImplementation(async () => started)
   vi.spyOn(toolJobApi, 'logs').mockResolvedValue({ lines: [], next: 0 })
   const deployment = availablePlan({
-    toolId: '05',
+    toolId: 'api-resourcepack-dev',
     confirmations: [
       { id: 'deploy', label: '配置先と共有 API の影響を確認した。' },
-      { id: 'minestomAfter05', label: '05 の配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' },
+      { id: 'minestomAfter05', label: 'Dev API・パックの配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' },
     ],
   })
   const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(deployment)
   const start = vi.spyOn(toolJobApi, 'start').mockImplementation(async () => {
     const result: ToolRun = {
-      id: '05-auto-01-run', toolId: '05', plan: deployment, status: 'succeeded',
+      id: '05-auto-01-run', toolId: 'api-resourcepack-dev', plan: deployment, status: 'succeeded',
       startedAtUtc: new Date().toISOString(), finishedAtUtc: new Date().toISOString(), exitCode: 0, prompt: null,
     }
     started = [result]
     return result
   })
-  render(<DesktopToolWorkspace {...props} page="05" />)
+  render(<DesktopToolWorkspace {...props} page="api-resourcepack-dev" />)
 
   const checkbox = screen.getByRole('checkbox', { name: '配布成功後に Minestom Dev 更新を自動実行する' })
   expect(checkbox).not.toBeChecked()
@@ -310,11 +323,11 @@ it('passes runMinestomAfter05 when the auto-run 01 checkbox is checked on tool 0
   fireEvent.click(review)
 
   fireEvent.click(await screen.findByRole('checkbox', { name: '配置先と共有 API の影響を確認した。' }))
-  fireEvent.click(screen.getByRole('checkbox', { name: '05 の配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Dev API・パックの配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' }))
   fireEvent.click(screen.getByRole('button', { name: '配布を開始' }))
 
   expect(await screen.findByRole('heading', { name: '実行結果' })).toBeVisible()
-  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '05', runMinestomAfter05: true })
+  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: 'api-resourcepack-dev', runMinestomAfter05: true })
   expect(start).toHaveBeenCalledExactlyOnceWith(deployment.id, ['deploy', 'minestomAfter05'])
 })
 
@@ -468,6 +481,7 @@ it('sends the confirmed plan and typed response, and opens the completed run in 
   const action = screen.getByRole('button', { name: '配布を開始' })
   const checkPlan = screen.getByRole('button', { name: '実行計画を確認' })
   await screen.findByRole('checkbox', { name: /Minestom サーバー本体/ })
+  await selectMaintenanceVersions()
   await waitFor(() => expect(checkPlan).toBeEnabled())
   expect(action).toBeDisabled()
   fireEvent.click(checkPlan)
@@ -519,6 +533,7 @@ it('plans dev-to-prod maintenance with fine-grained item and workflow selections
   fireEvent.click(scripts)
   fireEvent.click(textDisplays)
   fireEvent.click(sync)
+  await selectMaintenanceVersions()
   fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
   const confirm = await screen.findByRole('checkbox', { name: 'サーバーを停止しました' })
   expect(makePlan).toHaveBeenLastCalledWith({
@@ -526,6 +541,7 @@ it('plans dev-to-prod maintenance with fine-grained item and workflow selections
     recovery: 'Auto',
     seedMasterData: 'Config',
     workflowMode: 'Full',
+    minestomReleaseId: candidate.releaseId, filebaseReleaseId: candidate.releaseId,
     distributionSelection: ['runtime-server-jar'],
     distributionConfigurationDigest: maintenanceCatalog.configurationDigest,
   })
@@ -553,6 +569,7 @@ it('plans dev-to-prod maintenance with fine-grained item and workflow selections
     recovery: 'Auto',
     seedMasterData: 'Config',
     workflowMode: 'DeployOnly',
+    minestomReleaseId: candidate.releaseId,
     distributionSelection: ['runtime-server-jar', 'world-hub-skill-tree'],
     distributionConfigurationDigest: maintenanceCatalog.configurationDigest,
   }))
@@ -571,6 +588,7 @@ it('retries distribution discovery and clears choices when the configuration cha
   expect(screen.getByRole('button', { name: '実行計画を確認' })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: '再取得' }))
   expect(await screen.findByRole('checkbox', { name: /Minestom サーバー本体/ })).toBeChecked()
+  await selectMaintenanceVersions()
 
   fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
   const confirmation = await screen.findByRole('checkbox', { name: '出力先を確認しました' })

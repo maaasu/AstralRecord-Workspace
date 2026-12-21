@@ -55,6 +55,22 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         return prepared.Plan;
     }
 
+    public Task<ReleaseCandidate[]> GetReleasesAsync(CancellationToken token)
+    {
+        RequireEnabled();
+        return ReadWorkerAsync<ReleaseCandidate[]>("Releases", "releases.json", null, token);
+    }
+
+    private static bool IsReleaseId(string? id) => id is { Length: 64 } && Regex.IsMatch(id, @"\A[0-9a-f]{64}\z");
+
+    public Task<ReleaseCandidate[]> ConfirmReleaseAsync(ReleaseConfirmation confirmation, CancellationToken token)
+    {
+        RequireEnabled();
+        if (confirmation.Kind is not ("Api" or "Minestom" or "Filebase") || !IsReleaseId(confirmation.ReleaseId))
+            throw new ToolJobException(400, "動作確認する版を一覧から選び直してください。");
+        return ReadWorkerAsync<ReleaseCandidate[]>("ConfirmRelease", "releases.json", confirmation, token);
+    }
+
     public Task<ToolJobMaintenanceOptions> GetMaintenanceOptionsAsync(CancellationToken token)
     {
         RequireEnabled();
@@ -267,7 +283,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
 
     internal static ToolJobPlanRequest Normalize(ToolJobPlanRequest request)
     {
-        if (request.ToolId is not ("03" or "05" or "06" or "09" or "12" or "16" or "minestom" or "02" or WorldMapToolId))
+        if (request.ToolId is not ("03" or "05" or "api-resourcepack-dev" or "06" or "09" or "12" or "16" or "minestom" or "02" or WorldMapToolId))
             throw new ToolJobException(400, "対応する運用ツールを選択してください。");
         var selection = request.DistributionSelection;
         var digest = request.DistributionConfigurationDigest;
@@ -278,7 +294,10 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             || request.PluginTestMode is not null || request.PluginTests is not null
             || request.ToolId != "09" && request.ArchitectMode is not null
             || request.ToolId != "06" && request.WebMode is not null
-            || request.ToolId != "05" && request.RunMinestomAfter05 is not null
+            || request.ToolId != "api-resourcepack-dev" && request.RunMinestomAfter05 is not null
+            || request.ToolId != "05" && request.ApiReleaseId is not null
+            || request.ToolId != "16" && (request.MinestomReleaseId is not null || request.FilebaseReleaseId is not null)
+            || request.SkipCompanionSync is not null && (request.ToolId != "minestom" || request.MinestomUpdateMode is "BuildOnly" or "RecoverOnly")
             || request.ToolId is not ("03" or "16") && request.Recovery is not null
             || request.ToolId != "minestom" && request.MinestomUpdateMode is not null
             || request.ToolId != WorldMapToolId && request.WorldId is not null)
@@ -298,6 +317,11 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             || request.PluginTests?.Length > 1000
             || (request.PluginTestMode == "Selected") != (request.PluginTests is not null))
             throw new ToolJobException(400, "実行条件に無効な値があります。");
+
+        if (request.ToolId == "05" && !IsReleaseId(request.ApiReleaseId)
+            || request.MinestomReleaseId is not null && !IsReleaseId(request.MinestomReleaseId)
+            || request.FilebaseReleaseId is not null && !IsReleaseId(request.FilebaseReleaseId))
+            throw new ToolJobException(400, "本番に反映する確認済みの版を選択してください。");
 
         // Match the restricted Filebase identifiers accepted by refresh_world_map.py.
         if (request.ToolId == WorldMapToolId &&
@@ -327,13 +351,13 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             Recovery = request.ToolId is ("03" or "16") ? request.Recovery ?? "Auto" : null,
             ArchitectMode = request.ToolId == "09" ? request.ArchitectMode ?? "BuildOnly" : null,
             WebMode = request.ToolId == "06" ? request.WebMode ?? "BuildOnly" : null,
-            RunMinestomAfter05 = request.ToolId == "05" ? request.RunMinestomAfter05 ?? false : null
+            RunMinestomAfter05 = request.ToolId == "api-resourcepack-dev" ? request.RunMinestomAfter05 ?? false : null
         };
     }
 
     private async Task<ToolJobPlanDetails> ReadPlanAsync(ToolJobPlanRequest request, CancellationToken token)
     {
-        var details = await ReadWorkerAsync<ToolJobPlanDetails>("Plan", "plan.json", request, token);
+        var details = await ReadWorkerAsync<ToolJobPlanDetails>("Plan", "plan.json", CreateExecutionRequest(request), token);
         if (request.ToolId == WorldMapToolId && details.CanRun
             && details.Confirmations is not [{ Id: RestartDevConfirmation }])
             throw new ToolJobException(422, "Dev の再起動を確認できる地図更新計画を作成できませんでした。");
@@ -344,7 +368,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         => new(request, fingerprint, direct, request.ToolId == WorldMapToolId ? spawnerPlanning.ResolveDataDirectory() : null);
 
     private async Task<T> ReadWorkerAsync<T>(
-        string mode, string resultFile, ToolJobPlanRequest? request, CancellationToken token) where T : class
+        string mode, string resultFile, object? request, CancellationToken token) where T : class
     {
         EnsureStorage();
         var directory = Path.Combine(StateRoot, "plan-" + Guid.NewGuid().ToString("D"));
@@ -352,7 +376,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         try
         {
             if (request is not null)
-                WriteJson(Path.Combine(directory, "request.json"), CreateExecutionRequest(request));
+                WriteJson(Path.Combine(directory, "request.json"), request);
             using var process = Process.Start(StartInfo(mode, directory, redirect: true))
                 ?? throw new ToolJobException(503, "PowerShell を起動できません。");
             var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);

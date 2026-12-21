@@ -1,6 +1,6 @@
 import { request } from './editorApi'
 
-export type ToolId = 'minestom' | '02' | '03' | '05' | '06' | '09' | '12' | '16'
+export type ToolId = 'minestom' | '02' | '03' | 'api-resourcepack-dev' | '05' | '06' | '09' | '12' | '16'
 export type ToolJobId = ToolId | 'world-map'
 export type ToolPage = ToolId | 'history'
 export type NetworkTarget = 'All' | 'Lobby' | 'Proxy' | 'Extension'
@@ -9,18 +9,28 @@ export type MaintenanceSeedMode = 'Config' | 'Enable' | 'Disable'
 export type MaintenanceWorkflowMode = 'Full' | 'DeployOnly'
 export type RecoveryMode = 'Auto' | 'Restart' | 'Restore'
 export type MinestomUpdateMode = 'Update' | 'KeepStopped' | 'BuildOnly' | 'RecoverOnly'
+export type ReleaseKind = 'Api' | 'Minestom' | 'Filebase'
+export interface ReleaseCandidate {
+  kind: ReleaseKind
+  releaseId: string
+  createdAtUtc: string
+  commit: string
+  confirmedAtUtc: string
+  deployedAtUtc: string
+}
 export type ToolSettings =
-  | { toolId: 'minestom'; minestomUpdateMode: MinestomUpdateMode }
+  | { toolId: 'minestom'; minestomUpdateMode: MinestomUpdateMode; skipCompanionSync?: boolean }
   | { toolId: '02' }
   | { toolId: '03'; serverAlreadyRunning: boolean; recovery: Exclude<RecoveryMode, 'Restore'> }
-  | { toolId: '05'; runMinestomAfter05: boolean }
+  | { toolId: '05' }
+  | { toolId: 'api-resourcepack-dev'; runMinestomAfter05: boolean }
   | { toolId: '06'; webMode: 'BuildOnly' | 'Deploy' }
   | { toolId: '09'; architectMode: 'BuildOnly' | 'Deploy' }
   | { toolId: '12'; networkTarget: NetworkTarget; networkMode: NetworkMode; skipTests: boolean }
   | { toolId: '16'; seedMasterData: MaintenanceSeedMode; workflowMode: MaintenanceWorkflowMode; recovery: RecoveryMode }
 
 export type DirectToolSettings =
-  | Exclude<ToolSettings, { toolId: '05' | '06' | '09' | '12' | '16' }>
+  | Exclude<ToolSettings, { toolId: 'api-resourcepack-dev' | '05' | '06' | '09' | '12' | '16' }>
   | { toolId: '12'; networkTarget: NetworkTarget; networkMode: 'BuildOnly'; skipTests: boolean }
 
 export interface MaintenanceDistributionSelection {
@@ -29,8 +39,9 @@ export interface MaintenanceDistributionSelection {
 }
 
 export type ToolPlanSettings =
-  | Exclude<ToolSettings, { toolId: '16' }>
-  | ({ toolId: '16'; seedMasterData: MaintenanceSeedMode; workflowMode: MaintenanceWorkflowMode; recovery: RecoveryMode } & MaintenanceDistributionSelection)
+  | Exclude<ToolSettings, { toolId: '05' | '16' }>
+  | { toolId: '05'; apiReleaseId: string }
+  | ({ toolId: '16'; seedMasterData: MaintenanceSeedMode; workflowMode: MaintenanceWorkflowMode; recovery: RecoveryMode } & MaintenanceDistributionSelection & { minestomReleaseId?: string; filebaseReleaseId?: string })
   | { toolId: 'world-map'; worldId: string }
 
 export interface MaintenanceDistributionOption {
@@ -104,6 +115,8 @@ const post = (body: unknown): RequestInit => ({
 })
 
 export const toolJobApi = {
+  releases: (signal?: AbortSignal) => request<ReleaseCandidate[]>(`${base}/releases`, { signal, cache: 'no-store' }),
+  confirmRelease: (kind: ReleaseKind, releaseId: string) => request<ReleaseCandidate[]>(`${base}/releases/confirm`, post({ kind, releaseId })),
   capabilities: () => request<ToolCapabilities>(`${base}/capabilities`),
   maintenanceOptions: (signal: AbortSignal) => request<MaintenanceDistributionOptions>(`${base}/maintenance-options`, { signal, cache: 'no-store' }),
   plan: (settings: ToolPlanSettings) => request<ToolPlan>(`${base}/plans`, post(settings)),

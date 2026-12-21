@@ -10,12 +10,12 @@ import './ProjectTopologyGraph.css'
 
 const { Left, Right, Top, Bottom } = Position
 type Layout = Record<SystemId, [number, number, number, number]>
-// 同じ列の中心をそろえる。配置と Web はそれぞれ接続するゲームと API の外側に置く。
+// 環境ごとの Filebase を API の外側、切り替え可能な共通 Web を両 API の間に配置する。
 const wide: Layout = {
   entrance: [0, 211, 172, 214],
   placement: [247, 0, 216, 68], dev: [245, 112, 220, 126], prod: [245, 398, 220, 126],
   devApi: [549, 105, 196, 140], prodApi: [549, 391, 196, 140],
-  filebase: [533, 284, 228, 68], web: [549, 575, 196, 68],
+  devFiles: [533, 0, 228, 68], prodFiles: [533, 575, 228, 68], web: [533, 284, 228, 68],
   devDb: [809, 91, 251, 168], prodDb: [809, 377, 251, 168],
   control: [243, 575, 224, 68],
 }
@@ -23,7 +23,7 @@ const compact: Layout = {
   entrance: [0, 174, 99, 164],
   placement: [130, 0, 130, 60], dev: [137, 82, 116, 121], prod: [137, 309, 116, 121],
   devApi: [291, 85, 102, 115], prodApi: [291, 312, 102, 115],
-  filebase: [277, 224, 130, 64], web: [280, 453, 124, 60],
+  devFiles: [270, 0, 144, 60], prodFiles: [270, 453, 144, 60], web: [277, 224, 130, 64],
   devDb: [432, 85, 102, 115], prodDb: [432, 312, 102, 115],
   control: [130, 453, 130, 60],
 }
@@ -35,10 +35,11 @@ function link(source: SystemId, target: SystemId, label: string, sourceHandle = 
 }
 const links = [
   link('entrance', 'dev', '開発へ'), link('entrance', 'prod', '本番へ'),
-  link('dev', 'placement', '配置', Top, Bottom), link('web', 'prodApi', '参照', Top, Bottom),
+  link('dev', 'placement', '配置', Top, Bottom),
+  link('web', 'devApi', 'ゲーム切替', Top, Bottom), link('web', 'prodApi', '共通機能・ゲーム', Bottom, Top),
   link('dev', 'devApi', 'REST'), link('prod', 'prodApi', 'REST'),
   link('devApi', 'devDb', 'SQL'), link('prodApi', 'prodDb', 'SQL'),
-  link('filebase', 'devApi', '読込', Top, Bottom), link('filebase', 'prodApi', '読込', Bottom, Top),
+  link('devFiles', 'devApi', '読込', Bottom, Top), link('prodFiles', 'prodApi', '読込', Top, Bottom),
 ]
 
 export function connectedSystems(id: SystemId) {
@@ -106,11 +107,11 @@ const symbols = {
 
 const roles = {
   dev: 'game', prod: 'game', devApi: 'api', prodApi: 'api', devDb: 'database', prodDb: 'database',
-  entrance: 'entrance', web: 'web', placement: 'placement', control: 'control', filebase: 'filebase',
+  entrance: 'entrance', web: 'web', placement: 'placement', control: 'control', devFiles: 'filebase', prodFiles: 'filebase',
 } as const
 const titles = {
-  game: 'ゲーム', api: 'API', database: 'DB', entrance: '共通入口', web: '公開 Web',
-  placement: '配置 API', control: '運転管理', filebase: '共有 Filebase',
+  game: 'ゲーム', api: 'API', database: 'DB', entrance: '共通入口', web: '共通 Web',
+  placement: '配置 API', control: '運転管理', filebase: 'Filebase',
 }
 
 type GraphNode = Node<{ system: SystemId; compact: boolean; related: boolean; open: (id: SystemId) => void }, 'system'>
@@ -120,8 +121,8 @@ function SystemCard({ data, selected }: NodeProps<GraphNode>) {
   const role = roles[id]
   const port = item.service && services[item.service][2]
   const area = item.area === 'dev' ? 'Dev' : 'Prod'
-  const host = item.host + (!data.compact && port && role !== 'entrance' ? ':' + port : '')
-  const title = role === 'game' || role === 'api' || role === 'database' ? area + ' ' + titles[role] : titles[role]
+  const host = role === 'filebase' ? item.text[0] : item.host + (!data.compact && port && role !== 'entrance' ? ':' + port : '')
+  const title = role === 'game' || role === 'api' || role === 'database' || role === 'filebase' ? area + ' ' + titles[role] : titles[role]
   return <>
     {links.map(edge => edge.source === id
       ? <Handle key={edge.id} type="source" position={edge.sourceHandle} id={edge.id}
@@ -180,12 +181,12 @@ function Graph({ active, selected, onSelect }: GraphProps) {
   const edges = links.map<BuiltInEdge>(({ source, target, id, area, label, sourceHandle }) => {
     const emphasis = selected === source || selected === target
     const subdued = related.length > 0 && !emphasis
-    const color = source === 'filebase' ? '#edbb6a' : colors[area]
+    const color = colors[area]
     const width = emphasis ? 4 : 2
     return {
       id, source, target, sourceHandle: id, targetHandle: id, type: 'smoothstep',
       pathOptions: { borderRadius: 10, offset: narrow ? 7 : 14 },
-      style: { stroke: color, strokeWidth: width, opacity: subdued ? .4 : 1 },
+      style: { stroke: color, strokeDasharray: source === 'web' && target === 'devApi' ? '5 3' : undefined, strokeWidth: width, opacity: subdued ? .4 : 1 },
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 18 / width, height: 18 / width },
       label: !narrow && sourceHandle === Right ? label : undefined,
       labelStyle: { fill: color, fontSize: 16, fontWeight: 600, opacity: subdued ? .6 : 1 },

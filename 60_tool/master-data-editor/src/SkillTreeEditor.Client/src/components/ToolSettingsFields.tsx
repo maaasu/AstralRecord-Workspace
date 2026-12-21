@@ -14,7 +14,8 @@ export const defaultToolSettings: { [Id in ToolId]: Extract<ToolSettings, { tool
   minestom: { toolId: 'minestom', minestomUpdateMode: 'Update' },
   '02': { toolId: '02' },
   '03': { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
-  '05': { toolId: '05', runMinestomAfter05: false },
+  '05': { toolId: '05' },
+  'api-resourcepack-dev': { toolId: 'api-resourcepack-dev', runMinestomAfter05: false },
   '06': { toolId: '06', webMode: 'BuildOnly' },
   '09': { toolId: '09', architectMode: 'BuildOnly' },
   '12': { toolId: '12', networkTarget: 'All', networkMode: 'BuildOnly', skipTests: false },
@@ -89,13 +90,23 @@ export function ToolSettingsFields({
             BuildOnly: 'ビルド・テストのみ',
             RecoverOnly: '中断した配布の復旧',
           }}
-          onChange={minestomUpdateMode => onChange({ ...value, minestomUpdateMode })} />
+          onChange={minestomUpdateMode => onChange({ toolId: 'minestom', minestomUpdateMode,
+            ...((minestomUpdateMode === 'Update' || minestomUpdateMode === 'KeepStopped') && value.skipCompanionSync && { skipCompanionSync: true }) })} />
+        {(value.minestomUpdateMode === 'Update' || value.minestomUpdateMode === 'KeepStopped') && <>
+          <label className="tool-checkbox"><input type="checkbox" checked={!value.skipCompanionSync}
+            onChange={event => onChange({ ...value, skipCompanionSync: !event.target.checked })} />
+            <span>差分がある Dev API・リソースパックも同期する</span></label>
+          <p className="tool-muted">{value.skipCompanionSync ? 'ゲーム本体・スクリプト・辞書を更新します。API やパックの互換性を確認してください。'
+            : 'ゲームの配布前に同期します。API 更新時は一時停止が発生します。マスタの投入は別操作です。'}</p>
+        </>}
         {value.minestomUpdateMode === 'KeepStopped' && <p className="tool-muted">配布前に停止中なら停止を維持し、無人で稼働中なら再起動します。</p>}
         <p className="tool-muted">{value.minestomUpdateMode === 'BuildOnly' ? 'この PC でビルドとテストを実行します。' : '配布・復旧は DEV-01 で行います。稼働中は Dev を起動した Windows セッションを使ってください。'}</p>
       </>
     case '02':
       return <p className="tool-muted">DEV-01 で Dev を起動した Windows セッションから実行してください。</p>
     case '05':
+      return <p className="tool-muted">対象は Prod API と両パックです。Dev のゲームは更新しません。</p>
+    case 'api-resourcepack-dev':
       return <>
         <label className="tool-checkbox">
           <input type="checkbox" checked={value.runMinestomAfter05}
@@ -105,7 +116,7 @@ export function ToolSettingsFields({
         <p className="tool-muted">
           {value.runMinestomAfter05
             ? 'API・リソースパック配布が成功した場合のみ、続けて Minestom Dev 更新（ビルド・テスト・配布・起動/再起動）を DEV-01 で実行します。失敗時は実行しません。'
-            : 'Dev も更新する場合は、上のチェックをオンにするか、配布の成功を確認してから「Minestom Dev 更新」を実行してください。'}
+            : 'Dev API と両パックのみ更新します。ゲームは再起動しません。'}
         </p>
       </>
     case '06':
