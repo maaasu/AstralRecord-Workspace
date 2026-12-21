@@ -36,7 +36,7 @@
   padding-top: 6px; border-top: 1px solid var(--line-bright); color: var(--text);
   font: 16px/1.18 Consolas, monospace;
 }
-.pt-system.pt-symbol-filebase { --pt-color: #f3c47a; }
+.pt-symbol-filebase .pt-graph-host { color: var(--text); }
 .pt-symbol-filebase strong { color: var(--pt-color); }
 .pt-symbol-placement { border-radius: 40px; border: 1px solid #416462; background: #253539; }
 .pt-symbol-placement > svg { width: 44px; height: 44px; }
@@ -56,6 +56,7 @@
 .pt-graph-narrow .pt-graph-host { font-size: 14px; }
 .pt-graph-narrow .pt-system strong { font-size: 16px; }
 .pt-graph-narrow .pt-symbol-filebase strong { font-size: 14px; }
+.pt-graph-narrow .pt-symbol-filebase .pt-graph-host { font-size: 11px; }
 .pt-graph-narrow :is(.pt-symbol-entrance, .pt-symbol-game, .pt-symbol-database, .pt-symbol-api) {
   display: flex; flex-direction: column; text-align: center;
 }

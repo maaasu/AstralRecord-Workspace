@@ -13,6 +13,7 @@ export const editorPages = [
   { id: 'flow', label: 'ゲーム進行フロー', icon: 'M2 4h6v5H2z M16 4h6v5h-6z M9 15h6v5H9z M8 6.5h8 M19 9v3.5h-7V15' },
   { id: 'topology', label: 'プロジェクト構成', icon: 'M5 3h14v6H5z M5 15h14v6H5z M12 9v6 M8 6h.1 M8 18h.1 M15 6h1 M15 18h1' },
   { id: 'spawner', label: 'ワールド配置・編集', icon: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16' },
+  { id: 'live-web', label: 'Web の参照先設定', icon: 'M3 5h18v14H3z M3 10h18' },
   { id: 'releases', label: 'リリース管理', icon: 'M4 6l8-4 8 4v12l-8 4-8-4z M4 6l8 5 8-5 M12 11v11' },
   { id: 'git', label: 'Git 管理', icon: 'M6 8v8m12-8c0 4-3 4-6 4H6 M6 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M6 16a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M18 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z' },
 ] as const
@@ -32,6 +33,7 @@ export const editorPageDescriptions: Record<EditorPage, string> = {
   telemetry: 'サーバーの実測プレイ統計・スキルDPS・未使用スキル・Discord風チャット検索・攻略履歴を確認',
   flow: 'ダンジョン・ショップ・アイテムなどの参照を矢印でつなぎ、職業別の進行をフロー図で設計',
   topology: 'Dev・Prod の接続図、フォルダ別の反映手順、実機の接続状況を確認',
+  'live-web': '共通 Web のプレイデータの参照先を切り替える',
   releases: 'Dev の候補と動作確認を記録し、選択した版を本番の配布画面に引き渡す',
   git: 'ファイルの差分確認、コミット、ブランチ履歴の表示',
 }
@@ -56,6 +58,7 @@ export const dockPanels: Record<DockPanelId, string> = {
   spawner: 'ワールド配置・編集',
   git: 'Git 管理',
   releases: 'リリース管理',
+  'live-web': 'Web の参照先設定',
   'api-resourcepack-dev': toolSpecs['api-resourcepack-dev'].label,
   minestom: toolSpecs.minestom.label,
   '02': toolSpecs['02'].label,

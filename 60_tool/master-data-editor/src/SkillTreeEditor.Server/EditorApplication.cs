@@ -109,6 +109,7 @@ public static class EditorApplication
                 branch => branch.UseResponseCompression());
             app.MapMasterDataAiEndpoints();
             app.MapTelemetryEndpoints();
+            app.MapLiveWebEndpoints();
         }
 
         app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
