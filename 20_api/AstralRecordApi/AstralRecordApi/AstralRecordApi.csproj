@@ -21,4 +21,12 @@
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
   </ItemGroup>
 
+  <!-- RID 未指定のサーバー発行で混入するブラウザー用 SQLite 静的ライブラリだけを除く。 -->
+  <Target Name="ExcludeBrowserSqliteArchiveFromPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/')), '\Aruntimes/browser-wasm/nativeassets/net[0-9]+\.[0-9]+/e_sqlite3\.a\z'))" />
+    </ItemGroup>
+  </Target>
+
 </Project>
