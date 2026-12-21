@@ -11,11 +11,10 @@ Bundle は、複数の item または loot table を1回の開封単位として
 - 進行必須品を低確率の bundle だけに依存させません。
 - 開封演出は報酬価値を誤認させない範囲にします。
 
-## 開封時間
+## 開封時間と使用時演出
 
-開封時間は `bundle.openTimeTicks` で tick 単位に指定します。省略時は `20 tick（1秒）` とします。
-
-Mob/Bossドロップ専用の Bundle は `10 tick（0.5秒）` を指定します。その他の Bundle は、原則として省略時の `20 tick` を使用します。
+- 開封時間は `bundle.openTimeTicks` で tick 単位に指定します。Mob / Boss ドロップ専用は `10 tick`（0.5秒）、その他は原則省略時の既定値 `20 tick`（1秒）を使用します。
+- 使用時演出（`bundle.onUse`）は Bundle 本体へ直接定義します（専用の Sound / Particle マスタは設けません）。未指定時はゲームサーバーの既定値（`block.chest.open` / `TOTEM_OF_UNDYING`）を適用します。書式はスキーマ定義を参照します。
 
 ## progression
 
@@ -23,29 +22,5 @@ Mob/Bossドロップ専用の Bundle は `10 tick（0.5秒）` を指定しま�
 
 ## 正本参照
 
-- YAML: [docs.bundle.YAMLスキーマ定義.md](../../10.features.item/50.bundle/docs.bundle.YAMLスキーマ定義.md)
-
-## 使用時演出
-
-Bundle の使用時演出は、Bundle 本体の `bundle.onUse` 内に直接定義します。Sound / Particle 専用のマスターディレクトリや ID 参照は使用しません。
-
-```yaml
-bundle:
-  openTimeTicks: 20
-  lootTableId:
-    ref: loot_table:example_table
-  onUse:
-    sound:
-      sound: block.chest.open
-      volume: 0.6
-      pitch: 1.28
-    particle:
-      particle: TOTEM_OF_UNDYING
-      count: 24
-      originOffsetY: 1.0
-      offsetX: 0.4
-      offsetY: 0.5
-      offsetZ: 0.4
-```
-
-`sound` または `particle` が未指定・不正な場合は、Plugin の既定値を使用します。既定値は Sound が `block.chest.open`、Particle が `TOTEM_OF_UNDYING` です。
+- YAML スキーマ: [docs.bundle.YAMLスキーマ定義.md](../../10.features.item/50.bundle/docs.bundle.YAMLスキーマ定義.md)
+- 個別 Bundle YAML: [`10.features.item/50.bundle/`](../../10.features.item/50.bundle/)
