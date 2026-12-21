@@ -22,27 +22,54 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.EventFilter;
+import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerInputEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.event.player.PlayerSpawnEvent;
+import net.minestom.server.event.trait.InstanceEvent;
 import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.timer.TaskSchedule;
 
 public final class SpawnWorldMenus {
-    private record PortalContact(Instance instance, PlayerSessions.Session session, long generation) {}
+    /** 退避テレポート後、クライアント側のポータル接触状態が解除されるのを待つ遅延（旧 Paper 版と同じ 10 tick = 0.5 秒）。 */
+    static final int PORTAL_GUI_OPEN_DELAY_TICKS = 10;
+    /** 失敗・抑止時に連続接触の再試行を待つクールダウン（旧 Paper 版と同じ 20 tick = 1.0 秒）。 */
+    static final int PORTAL_RETRY_COOLDOWN_TICKS = 20;
+    /** 非同期テレポートが遅延した場合でも待機状態を自動回収する保険タイムアウト（10 秒）。 */
+    private static final int PORTAL_EVACUATION_FALLBACK_TICKS = 200;
+    private static final double PORTAL_HORIZONTAL_MARGIN = 0.03;
+    private static final double PORTAL_BOTTOM_MARGIN = 0.04;
+    private static final double PORTAL_TOP_MARGIN = 0.01;
+    private static final double EVACUATED_ORIGIN_RADIUS_SQUARED = 9.0;
+
+    private record PortalEvacuation(Instance instance, PlayerSessions.Session session, long generation, Object token) {}
+
+    private record ClearBlockRange(Instance instance, int minX, int maxX, int minY, int maxY, int minZ, int maxZ) {
+        boolean matches(Instance target, int x0, int x1, int y0, int y1, int z0, int z1) {
+            return instance == target && minX == x0 && maxX == x1
+                    && minY == y0 && maxY == y1 && minZ == z0 && maxZ == z1;
+        }
+    }
 
     private final Worlds worlds;
     private final PlayerSessions sessions;
     private final MessageCatalog messages;
     private final Map<Player, Object> pending = new ConcurrentHashMap<>();
-    private final Map<Player, PortalContact> portalContacts = new ConcurrentHashMap<>();
+    private final Map<Player, PortalEvacuation> portalEvacuations = new ConcurrentHashMap<>();
+    private final Map<Player, ClearBlockRange> clearBlockRanges = new ConcurrentHashMap<>();
+    private final Map<InstanceContainer, EventNode<InstanceEvent>> basePortalNodes = new ConcurrentHashMap<>();
+    private final Object basePortalNodesLock = new Object();
 
     public SpawnWorldMenus(Worlds worlds, PlayerSessions sessions, MessageCatalog messages) {
         this.worlds = worlds;
@@ -53,19 +80,25 @@ public final class SpawnWorldMenus {
     public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerDisconnectEvent.class, e -> {
-            pending.remove(e.getPlayer());
-            portalContacts.remove(e.getPlayer());
+            var player = e.getPlayer();
+            pending.remove(player);
+            portalEvacuations.remove(player);
+            clearBlockRanges.remove(player);
         });
-        events.addListener(PlayerDeathEvent.class, e -> portalContacts.remove(e.getPlayer()));
-        events.addListener(PlayerSpawnEvent.class, e -> portalContacts.remove(e.getPlayer()));
-        events.addListener(PlayerMoveEvent.class, event -> {
-            if (event.isCancelled()) return;
-            var player = event.getPlayer();
-            var before = player.getPosition();
-            var after = event.getNewPosition();
-            if (before.x() == after.x() && before.y() == after.y() && before.z() == after.z()) return;
-            observePortal(player, after);
+        events.addListener(PlayerDeathEvent.class, e -> {
+            var player = e.getPlayer();
+            portalEvacuations.remove(player);
+            clearBlockRanges.remove(player);
         });
+        events.addListener(PlayerSpawnEvent.class, e -> {
+            var player = e.getPlayer();
+            portalEvacuations.remove(player);
+            clearBlockRanges.remove(player);
+        });
+        // 拠点ワールドのインスタンスノードだけに移動リスナーを接続し、他ワールドでの常時発火を避ける。
+        // 先に通知登録してから初回同期することで、初期化直後のリロード取りこぼしを防ぐ。
+        worlds.onLayoutChanged(this::syncBasePortalListeners);
+        syncBasePortalListeners();
         events.addListener(PlayerInputEvent.class, event -> {
             if (!event.hasPressedShiftKey()) return;
             var player = event.getPlayer();
@@ -80,50 +113,166 @@ public final class SpawnWorldMenus {
         });
     }
 
-    private void observePortal(Player player, Pos position) {
-        var instance = player.getInstance();
-        var id = instance == null ? null : worlds.worldId(instance);
+    private void syncBasePortalListeners() {
+        synchronized (basePortalNodesLock) {
+            Map<InstanceContainer, String> currentBases = worlds.baseInstances();
+            basePortalNodes.entrySet().removeIf(entry -> {
+                if (currentBases.containsKey(entry.getKey())) return false;
+                InstanceContainer removed = entry.getKey();
+                removed.eventNode().removeChild(entry.getValue());
+                clearBlockRanges.values().removeIf(range -> range.instance() == removed);
+                return true;
+            });
+            for (var entry : currentBases.entrySet()) {
+                InstanceContainer instance = entry.getKey();
+                if (basePortalNodes.containsKey(instance)) continue;
+                var node = EventNode.type("spawn-world-portal-" + entry.getValue(), EventFilter.INSTANCE);
+                node.addListener(PlayerMoveEvent.class, event -> onBaseMove(instance, event));
+                instance.eventNode().addChild(node);
+                basePortalNodes.put(instance, node);
+            }
+        }
+    }
+
+    private void onBaseMove(Instance instance, PlayerMoveEvent event) {
+        if (event.isCancelled()) return;
+        var player = event.getPlayer();
+        var before = player.getPosition();
+        var after = event.getNewPosition();
+        if (before.x() == after.x() && before.y() == after.y() && before.z() == after.z()) return;
+        if (portalEvacuations.containsKey(player)) return;
+        var bounds = player.getBoundingBox();
+        double halfWidth = bounds.width() / 2 + PORTAL_HORIZONTAL_MARGIN;
+        int minX = (int) Math.floor(after.x() - halfWidth);
+        int maxX = (int) Math.floor(after.x() + halfWidth);
+        int minY = (int) Math.floor(after.y() - PORTAL_BOTTOM_MARGIN);
+        int maxY = (int) Math.floor(after.y() + bounds.height() - PORTAL_TOP_MARGIN);
+        int minZ = (int) Math.floor(after.z() - halfWidth);
+        int maxZ = (int) Math.floor(after.z() + halfWidth);
+        ClearBlockRange cached = clearBlockRanges.get(player);
+        if (cached != null && cached.matches(instance, minX, maxX, minY, maxY, minZ, maxZ)) return;
+        if (!touchingNetherPortal(instance, minX, maxX, minY, maxY, minZ, maxZ)) {
+            clearBlockRanges.put(player, new ClearBlockRange(instance, minX, maxX, minY, maxY, minZ, maxZ));
+            return;
+        }
+        clearBlockRanges.remove(player);
+        requestPortalEvacuation(player, instance);
+    }
+
+    private void requestPortalEvacuation(Player player, Instance instance) {
+        var id = worlds.worldId(instance);
         var session = sessions.get(player);
         if (id == null || !worlds.isBase(id) || session == null || !ready(player)
-                || !touchingNetherPortal(player, instance, position)) {
-            portalContacts.remove(player);
+                || player.getOpenInventory() != null || InputSeat.active(player)
+                || DialogMenus.isOpen(player) || pending.containsKey(player)) {
             return;
         }
         long generation = session.characterGeneration;
-        var contact = new PortalContact(instance, session, generation);
-        // ゲート滞在中の再オープン（別UI表示中や閉じた直後の連続起動を含む）を防ぎ、再進入時だけ開く。
-        if (contact.equals(portalContacts.put(player, contact))) return;
-        sessions.onTick(player, session, () -> {
-            if (session.characterGeneration != generation || !ready(player) || player.getInstance() != instance
-                    || !id.equals(worlds.worldId(instance)) || !worlds.isBase(id)
-                    || player.getOpenInventory() != null || InputSeat.active(player)
-                    || DialogMenus.isOpen(player) || pending.containsKey(player)
-                    || !touchingNetherPortal(player, instance, player.getPosition()))
+        var evacuation = new PortalEvacuation(instance, session, generation, new Object());
+        if (portalEvacuations.putIfAbsent(player, evacuation) != null) return;
+        scheduleEvacuationRelease(player, evacuation, PORTAL_EVACUATION_FALLBACK_TICKS);
+        MinecraftServer.getSchedulerManager()
+                .scheduleNextTick(() -> evacuateFromPortal(player, evacuation, id));
+    }
+
+    private void scheduleEvacuationRelease(Player player, PortalEvacuation evacuation, int delayTicks) {
+        MinecraftServer.getSchedulerManager()
+                .buildTask(() -> portalEvacuations.remove(player, evacuation))
+                .delay(TaskSchedule.tick(delayTicks))
+                .schedule();
+    }
+
+    private void evacuateFromPortal(Player player, PortalEvacuation evacuation, String id) {
+        if (!evacuation.equals(portalEvacuations.get(player))) return;
+        var session = evacuation.session();
+        if (!sessions.isCurrent(player, session) || session.characterGeneration != evacuation.generation()
+                || !ready(player) || player.getInstance() != evacuation.instance()
+                || !id.equals(worlds.worldId(evacuation.instance())) || !worlds.isBase(id)
+                || player.getOpenInventory() != null || InputSeat.active(player)
+                || DialogMenus.isOpen(player) || pending.containsKey(player)) {
+            portalEvacuations.remove(player, evacuation);
+            return;
+        }
+        Pos spawn = worlds.findSpawn(id);
+        if (spawn == null) {
+            portalEvacuations.remove(player, evacuation);
+            return;
+        }
+        // ポータル内に留まったままチェスト GUI を開くとクライアント側で強制クローズされるため、
+        // 先に拠点スポーンへ退避してから一定 tick 後にワールド選択 GUI を開く。
+        worlds.travel(player, id, spawn).whenComplete((ignored, failure) -> {
+            if (failure != null) {
+                Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                if (!(cause instanceof CancellationException)) {
+                    ServerExceptions.report("SpawnWorldMenus#evacuateFromPortal", cause);
+                }
+                scheduleEvacuationRelease(player, evacuation, PORTAL_RETRY_COOLDOWN_TICKS);
                 return;
-            Pos gatePos = player.getPosition();
-            open(player, () -> atGate(player, id, gatePos));
+            }
+            MinecraftServer.getSchedulerManager()
+                    .buildTask(() -> openAfterPortalEvacuation(player, evacuation, id))
+                    .delay(TaskSchedule.tick(PORTAL_GUI_OPEN_DELAY_TICKS))
+                    .schedule();
         });
     }
 
-    private static boolean touchingNetherPortal(Player player, Instance instance, Pos at) {
+    private void openAfterPortalEvacuation(Player player, PortalEvacuation evacuation, String id) {
+        if (!evacuation.equals(portalEvacuations.get(player))) return;
+        var session = evacuation.session();
+        var instance = evacuation.instance();
+        if (!sessions.isCurrent(player, session) || session.characterGeneration != evacuation.generation()
+                || !ready(player) || player.getInstance() != instance
+                || !id.equals(worlds.worldId(instance)) || !worlds.isBase(id)) {
+            portalEvacuations.remove(player, evacuation);
+            return;
+        }
+        if (player.getOpenInventory() != null || InputSeat.active(player)
+                || DialogMenus.isOpen(player) || pending.containsKey(player)
+                || touchingNetherPortal(player.getBoundingBox(), instance, player.getPosition())) {
+            scheduleEvacuationRelease(player, evacuation,
+                    Math.max(1, PORTAL_RETRY_COOLDOWN_TICKS - PORTAL_GUI_OPEN_DELAY_TICKS));
+            return;
+        }
+        if (!portalEvacuations.remove(player, evacuation)) return;
+        Pos openedPos = player.getPosition();
+        open(player, () -> atEvacuatedBase(player, instance, id, openedPos));
+    }
+
+    static boolean touchingNetherPortal(BoundingBox bounds, Instance instance, Pos at) {
         if (instance == null) return false;
-        var bounds = player.getBoundingBox();
-        double halfWidth = bounds.width() / 2 + 0.03;
+        double halfWidth = bounds.width() / 2 + PORTAL_HORIZONTAL_MARGIN;
         int minX = (int) Math.floor(at.x() - halfWidth);
         int maxX = (int) Math.floor(at.x() + halfWidth);
-        int minY = (int) Math.floor(at.y() - 0.04);
-        int maxY = (int) Math.floor(at.y() + bounds.height() - 0.01);
+        int minY = (int) Math.floor(at.y() - PORTAL_BOTTOM_MARGIN);
+        int maxY = (int) Math.floor(at.y() + bounds.height() - PORTAL_TOP_MARGIN);
         int minZ = (int) Math.floor(at.z() - halfWidth);
         int maxZ = (int) Math.floor(at.z() + halfWidth);
-        for (int x = minX; x <= maxX; x++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                var chunk = instance.getChunk(x >> 4, z >> 4);
+        return touchingNetherPortal(instance, minX, maxX, minY, maxY, minZ, maxZ);
+    }
+
+    static boolean touchingNetherPortal(Instance instance, int minX, int maxX, int minY, int maxY, int minZ, int maxZ) {
+        if (instance == null) return false;
+        int minChunkX = minX >> 4;
+        int maxChunkX = maxX >> 4;
+        int minChunkZ = minZ >> 4;
+        int maxChunkZ = maxZ >> 4;
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+            int xStart = Math.max(minX, chunkX << 4);
+            int xEnd = Math.min(maxX, (chunkX << 4) + 15);
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                var chunk = instance.getChunk(chunkX, chunkZ);
                 if (chunk == null) continue;
+                int zStart = Math.max(minZ, chunkZ << 4);
+                int zEnd = Math.min(maxZ, (chunkZ << 4) + 15);
                 chunk.lockReadLock();
                 try {
                     if (!chunk.isLoaded()) continue;
-                    for (int y = minY; y <= maxY; y++) {
-                        if (chunk.getBlock(x, y, z).compare(Block.NETHER_PORTAL)) return true;
+                    for (int x = xStart; x <= xEnd; x++) {
+                        for (int z = zStart; z <= zEnd; z++) {
+                            for (int y = minY; y <= maxY; y++) {
+                                if (chunk.getBlock(x, y, z).compare(Block.NETHER_PORTAL)) return true;
+                            }
+                        }
                     }
                 } finally {
                     chunk.unlockReadLock();
@@ -210,10 +359,14 @@ public final class SpawnWorldMenus {
                 && SpawnWorldNavigation.near(worlds.spawn(origin), player.getPosition());
     }
 
-    private boolean atGate(Player player, String origin, Pos gatePos) {
-        return ready(player) && origin.equals(worlds.worldId(player.getInstance())) && worlds.isBase(origin)
-                && (player.getPosition().distanceSquared(gatePos) <= 4.0
-                        || touchingNetherPortal(player, player.getInstance(), player.getPosition()));
+    private boolean atEvacuatedBase(Player player, Instance instance, String origin, Pos openedPos) {
+        if (!ready(player) || player.getInstance() != instance
+                || !origin.equals(worlds.worldId(instance)) || !worlds.isBase(origin))
+            return false;
+        Pos current = player.getPosition();
+        if (current.distanceSquared(openedPos) <= EVACUATED_ORIGIN_RADIUS_SQUARED) return true;
+        Pos spawn = worlds.findSpawn(origin);
+        return spawn != null && SpawnWorldNavigation.near(spawn, current);
     }
 
     private boolean canEnter(Player player, String destination) {

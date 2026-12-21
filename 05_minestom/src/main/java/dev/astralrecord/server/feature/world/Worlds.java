@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.world;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.buildticket.BuildDecorationEntities;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
@@ -24,6 +25,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -66,6 +68,7 @@ public final class Worlds {
     private final WorldTransfer worldTransfer = new WorldTransfer(
             task -> MinecraftServer.getSchedulerManager().scheduleNextTick(task), TimeUnit.SECONDS.toNanos(15));
     private volatile WorldLayout layout;
+    private final List<Runnable> layoutListeners = new CopyOnWriteArrayList<>();
     private volatile BiPredicate<Player, String> travelGuard = (player, world) -> true;
     private volatile NpcLayout npcs = new NpcLayout(-1L, Map.of(), Map.of());
 
@@ -514,6 +517,24 @@ public final class Worlds {
         return mounted != null && "BASE".equalsIgnoreCase(current.types().get(mounted));
     }
 
+    /** 現在マウントされている拠点ワールド（BASE）のインスタンスとワールド ID の対応を返します。 */
+    public Map<InstanceContainer, String> baseInstances() {
+        WorldLayout current = layout;
+        Map<InstanceContainer, String> bases = new LinkedHashMap<>();
+        for (var entry : current.areas().entrySet()) {
+            String id = entry.getKey();
+            if ("BASE".equalsIgnoreCase(current.types().get(id))) {
+                bases.put(entry.getValue().instance(), id);
+            }
+        }
+        return Map.copyOf(bases);
+    }
+
+    /** ワールド定義の再読込（replaceDefinitions）後に呼ばれる通知リスナーを登録します。 */
+    public void onLayoutChanged(Runnable listener) {
+        layoutListeners.add(Objects.requireNonNull(listener));
+    }
+
     /** 旧 Paper でも同じワールドを引き直せる名前を返します。 */
     public String paperWorldName(String reference) {
         WorldLayout current = layout;
@@ -706,21 +727,30 @@ public final class Worlds {
     }
 
     /** 検査済みのスポーン地点と対応する世界名・種別をまとめて公開します。 */
-    public synchronized void replaceDefinitions(Map<String, Pos> spawns, JsonArray definitions) {
-        WorldLayout current = layout;
-        Map<String, Area> updated = new HashMap<>(current.areas());
-        spawns.forEach((id, position) -> {
-            Area previous = area(id);
-            updated.put(resolve(id), new Area(previous.instance(), position, previous.folder()));
-        });
-        Map<String, String> tempDisplayNames = new HashMap<>();
-        Set<String> tempDaylight = new LinkedHashSet<>();
-        for (String tempId : current.temporaryIds()) {
-            String dn = current.displayNames().get(tempId);
-            if (dn != null) tempDisplayNames.put(tempId, dn);
-            if (current.daylightWorlds().contains(tempId)) tempDaylight.add(tempId);
+    public void replaceDefinitions(Map<String, Pos> spawns, JsonArray definitions) {
+        synchronized (this) {
+            WorldLayout current = layout;
+            Map<String, Area> updated = new HashMap<>(current.areas());
+            spawns.forEach((id, position) -> {
+                Area previous = area(id);
+                updated.put(resolve(id), new Area(previous.instance(), position, previous.folder()));
+            });
+            Map<String, String> tempDisplayNames = new HashMap<>();
+            Set<String> tempDaylight = new LinkedHashSet<>();
+            for (String tempId : current.temporaryIds()) {
+                String dn = current.displayNames().get(tempId);
+                if (dn != null) tempDisplayNames.put(tempId, dn);
+                if (current.daylightWorlds().contains(tempId)) tempDaylight.add(tempId);
+            }
+            layout = worldLayout(updated, definitions, current.temporaryIds(), tempDisplayNames, tempDaylight);
         }
-        layout = worldLayout(updated, definitions, current.temporaryIds(), tempDisplayNames, tempDaylight);
+        for (Runnable listener : layoutListeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException failure) {
+                ServerExceptions.report("Worlds#replaceDefinitions", failure);
+            }
+        }
     }
 
     /** 待機中の生きたNPCにだけ、同一インスタンスの最寄りプレイヤーを追わせる。 */
