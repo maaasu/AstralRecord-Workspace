@@ -6,7 +6,7 @@
 
 1. 旧 API で待機・処理中の反映、ワールド操作、移動要求を完了する。新規受付を止め、Dev と両 API を停止し、最後の同期から15秒以上待つ。保留要求があれば旧環境に戻って確認する。
 2. 旧 SQLite（WAL を含む整合したバックアップ）、共通 ManagementDB と API 設定を退避する。各 API の DB が別なら両方を指定する。同じ DB を参照している場合は1回だけ指定する。
-3. ManagementDB で `init.sql` と `builder.sql` を適用する。新旧 API を同時に稼働させない。対象の建築テーブルはすべて空であること。API の `ConnectionStrings:Management` は必ず共通 ManagementDB を指すこと。
+3. 既存 DB は先に [運営 DB の統合](../migrate-management/README.md) を完了する。新規 DB に限り `ManagementDB/init.sql` を使う。いずれも共通の `ManagementDB` に接続してから [builder.sql](../../../00_docs/40_Database設計書/table-definitions/ManagementDB/builder.sql) を適用する。新旧 API を同時に稼働させない。対象の建築テーブルはすべて空であること。API の `ConnectionStrings:Management` は必ず共通 ManagementDB を指すこと。
 
 ## 事前検査と適用
 
