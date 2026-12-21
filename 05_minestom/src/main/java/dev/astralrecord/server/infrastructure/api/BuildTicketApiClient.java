@@ -401,14 +401,18 @@ public final class BuildTicketApiClient {
     }
 
     private static IOException apiError(int status, String body) {
+        String message = "建築チケットAPIエラー (HTTP " + status + ")";
         try {
             JsonObject obj = JsonParser.parseString(body).getAsJsonObject();
             String msg = optString(obj, "message");
-            if (msg != null && !msg.isBlank()) return new IOException(msg);
+            if (msg != null && !msg.isBlank()) message = msg;
         } catch (RuntimeException ignored) {
             // エラー本文が JSON でない場合は HTTP ステータスのみを返す。
         }
-        return new IOException("建築チケットAPIエラー (HTTP " + status + ")");
+        if (ApiServerException.isServerOrTransientStatus(status)) {
+            return new ApiServerException(status, message);
+        }
+        return new IOException(message);
     }
 
     private static String encode(String value) {

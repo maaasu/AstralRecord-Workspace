@@ -2,6 +2,7 @@ package dev.astralrecord.server.core;
 
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
+import dev.astralrecord.server.infrastructure.api.ApiFailureReporter;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
@@ -35,6 +36,7 @@ import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
 /** 管理者とコンソールの運用コマンドです。 */
 public final class OperationalCommands implements AutoCloseable {
+    private static final System.Logger LOG = System.getLogger(OperationalCommands.class.getName());
     private static final double DEFAULT_FLY_SPEED = 0.05;
     private static final int MAX_FLY_PERCENTAGE = 1_000;
     private static final int MAX_ANNOUNCEMENT_SECONDS = 86_400;
@@ -49,6 +51,8 @@ public final class OperationalCommands implements AutoCloseable {
     private final ScheduledExecutorService masterUpdates;
     private final Supplier<String> masterStatus;
     private final AtomicBoolean masterRefreshActive = new AtomicBoolean();
+    private final ApiFailureReporter masterUpdateFailureLog = new ApiFailureReporter(
+            LOG, "マスター更新", "OperationalCommands#refreshMasters", "直前の版を継続使用し、復旧するまで再試行を継続します");
     private final EventListener<PlayerSpawnEvent> joins;
     private volatile AnnouncementObserver announcementObserver;
     private volatile BiConsumer<Player, Float> flySpeedObserver;
@@ -174,15 +178,23 @@ public final class OperationalCommands implements AutoCloseable {
                     if (!closed) caller.send("operations_master_progress",
                             Component.text(stage.percent()), Component.text(stage.description()));
                 });
+                masterUpdateFailureLog.recordSuccess();
                 if (!closed) caller.send("operations_master_finished", Component.text(masterStatus.get()));
-            } else if (masters.refreshIfChanged() && !closed) {
-                System.out.println(masterStatus.get());
+            } else {
+                boolean changed = masters.refreshIfChanged();
+                masterUpdateFailureLog.recordSuccess();
+                if (changed && !closed) {
+                    System.out.println(masterStatus.get());
+                }
             }
         } catch (Exception failed) {
             if (!closed) {
-                if (caller != null) caller.send("operations_master_failed");
-                System.err.println("マスター更新に失敗しました。直前の版を継続使用します　"
-                        + failed.getClass().getSimpleName());
+                if (caller != null) {
+                    caller.send("operations_master_failed");
+                    masterUpdateFailureLog.reportOnce(failed);
+                } else {
+                    masterUpdateFailureLog.recordFailure(failed);
+                }
             }
         } finally {
             masterRefreshActive.set(false);

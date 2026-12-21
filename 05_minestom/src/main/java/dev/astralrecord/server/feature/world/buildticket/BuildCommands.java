@@ -14,6 +14,7 @@ import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.feature.world.admin.WorldAdministration;
 import dev.astralrecord.server.feature.world.admin.WorldDefinition;
+import dev.astralrecord.server.infrastructure.api.ApiFailureReporter;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.ApplyCommand;
@@ -62,6 +63,7 @@ import net.minestom.server.timer.TaskSchedule;
 
 /** ビルダー・管理者向けの建築チケットコマンド（/build）。 */
 public final class BuildCommands {
+    private static final System.Logger LOG = System.getLogger(BuildCommands.class.getName());
     private static final Tag<Byte> WAND_TAG = Tag.Byte("astral_build_wand");
     static final String SELECTION_CHANNEL = "astralrecord:build_selection";
     static final String UI_CHANNEL = "astralrecord:build_ui";
@@ -97,7 +99,8 @@ public final class BuildCommands {
     private final String serverId;
     private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
     private final AtomicBoolean syncInFlight = new AtomicBoolean();
-    private final AtomicBoolean runtimeSyncFailed = new AtomicBoolean();
+    private final ApiFailureReporter runtimeSyncFailureLog =
+            new ApiFailureReporter(LOG, "建築チケットの定期同期", "BuildCommands#triggerRuntimeSync");
     private volatile boolean lastReportedNonEmpty = true;
     private volatile List<String> cachedTicketIds = List.of();
 
@@ -554,7 +557,7 @@ public final class BuildCommands {
         Thread.startVirtualThread(() -> {
             try {
                 RuntimeSyncResult result = client.syncRuntime(serverId, onlineBuilders, loadedWorlds);
-                runtimeSyncFailed.set(false);
+                runtimeSyncFailureLog.recordSuccess();
                 lastReportedNonEmpty = !onlineBuilders.isEmpty();
                 if (result.openTicketShortIds() != null) {
                     cachedTicketIds = result.openTicketShortIds();
@@ -587,11 +590,8 @@ public final class BuildCommands {
                 for (WorldActionCommand cmd : result.worldActionCommands()) {
                     executeQueuedWorldAction(cmd);
                 }
-            } catch (IOException failure) {
-                // 定期ポーリングのため連続失敗時は初回のみ記録し、次回スケジュールで再試行する。
-                if (runtimeSyncFailed.compareAndSet(false, true)) {
-                    ServerExceptions.report("BuildCommands#triggerRuntimeSync", failure);
-                }
+            } catch (IOException | RuntimeException failure) {
+                runtimeSyncFailureLog.recordFailure(failure);
             } finally {
                 syncInFlight.set(false);
             }

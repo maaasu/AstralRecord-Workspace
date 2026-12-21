@@ -7,7 +7,10 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.net.http.HttpTimeoutException;
 import java.nio.channels.ClosedChannelException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -64,15 +67,23 @@ public final class ApiConnectionStatus {
     }
 
     void transportError(IOException error) {
-        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+        if (findTransportCause(error) != null) {
+            failed();
+        }
+    }
+
+    /** 原因チェーンにネットワーク・TLS・タイムアウト等のトランスポート例外が含まれれば返す。 */
+    static Throwable findTransportCause(Throwable error) {
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = error; cause != null && visited.add(cause); cause = cause.getCause()) {
             if (cause instanceof SocketException || cause instanceof HttpTimeoutException
                     || cause instanceof SocketTimeoutException || cause instanceof UnknownHostException
                     || cause instanceof SSLException || cause instanceof EOFException
                     || cause instanceof ClosedChannelException) {
-                failed();
-                return;
+                return cause;
             }
         }
+        return null;
     }
 
     private void failed() {
