@@ -48,10 +48,14 @@ function Assert-ApiReleaseDestination($Api, [string]$Environment) {
     }
 }
 
-# サービスの停止や migration の開始前に、DB 名だけを検査する。接続文字列・例外本文は出力しない。
+# 接続文字列・解析例外は出力しない。設定名と説明を区切り、エディタの資格情報マスク後にも対処を残す。
 function Assert-ApiDatabaseTargets([string]$Site,[string]$Environment) {
-    $settings = Read-ReleaseConfig (Join-Path $Site 'appsettings.json')
-    $suffix = if ($Environment -eq 'dev') { '_Dev' } else { '' }
+    $label = if ($Environment -eq 'dev') { 'Dev' } elseif ($Environment -eq 'prod') { 'Prod' }
+        else { throw 'API の配布環境を確認してください。' }
+    $prefix = "$label API を配布できません。配置先の appsettings.json"
+    try { $settings = Read-ReleaseConfig (Join-Path $Site 'appsettings.json') }
+    catch { throw "$prefix を読み取れません。ファイルの有無、読み取り権限、JSON の形式を確認してください。" }
+    $suffix = if ($label -eq 'Dev') { '_Dev' } else { '' }
     $expected = [ordered]@{
         Management = 'ManagementDB'; SqlServer = "AstralRecord$suffix"
         MasterData = "MasterDataDB$suffix"; History = "HistoryDB$suffix"
@@ -59,17 +63,28 @@ function Assert-ApiDatabaseTargets([string]$Site,[string]$Environment) {
     $server = $null
     foreach ($key in $expected.Keys) {
         $target = $expected[$key]
+        $field = "$prefix の ConnectionStrings 内「$key」"
+        $formatError = "${field}の接続設定が未指定または形式不正です。SQL Server と DB 名（$target）をそれぞれ 1 つ指定してください。"
         try {
+            if ($settings -isnot [System.Collections.IDictionary] -or $settings['ConnectionStrings'] -isnot [System.Collections.IDictionary] -or
+                $settings['ConnectionStrings'][$key] -isnot [string]) { throw 'invalid' }
             $builder = [System.Data.Common.DbConnectionStringBuilder]::new()
             $builder.set_ConnectionString([string]$settings['ConnectionStrings'][$key])
             $databases = @(foreach ($name in 'Database','Initial Catalog') { if ($builder.ContainsKey($name)) { $builder[$name] } })
             $hosts = @(foreach ($name in 'Server','Data Source','Addr','Address','Network Address') { if ($builder.ContainsKey($name)) { $builder[$name] } })
-            if ($databases.Count -ne 1 -or $databases[0] -ine $target -or $hosts.Count -ne 1 -or
-                [string]::IsNullOrWhiteSpace($hosts[0]) -or ($server -and $server -ine $hosts[0])) { throw 'invalid' }
-            $server = $hosts[0]
-        } catch {
-            throw "配布前に $Environment の appsettings.json の ConnectionStrings:$key を同一 SQL インスタンスの $target に合わせてください。共通 ManagementDB の移行・権限確認が必要です。"
+            if ($databases.Count -ne 1 -or [string]::IsNullOrWhiteSpace($databases[0]) -or
+                $hosts.Count -ne 1 -or [string]::IsNullOrWhiteSpace($hosts[0])) { throw 'invalid' }
+        } catch { throw $formatError }
+        if ($databases[0] -ine $target) {
+            if ($key -eq 'Management') {
+                throw "${field}が共通 ManagementDB を指していません。接続先だけを変更せず、60_tool/db/migrate-management/README.md に従い、運営データの差分・移行状況と権限を確認してください。旧 API と新 API の混在を避け、統合後に両環境の設定を切り替えてください。"
+            }
+            throw "${field}の DB 名が配布先と一致しません。$label 用の $target を指定してください。"
         }
+        if ($server -and $server -ine $hosts[0]) {
+            throw "${field}と「Management」の SQL Server が異なります。4 項目を同一インスタンスにそろえ、$key の DB 名が $target であることを確認してください。"
+        }
+        $server = $hosts[0]
     }
 }
 

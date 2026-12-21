@@ -21,7 +21,8 @@ function Check-Rejected([scriptblock]$Action,[string]$Message) {
     }
     throw "拒否されませんでした。 $Message"
 }
-foreach ($path in @('deploy/_shared/ReleaseArtifacts.ps1','deploy/web/WebDeployment.ps1','deploy/_shared/deploy-debug.ps1','deploy/_shared/DevRunRoot.ps1',
+foreach ($path in @('master-data-editor/scripts/Invoke-EditorToolJob.ps1',
+    'deploy/_shared/ReleaseArtifacts.ps1','deploy/web/WebDeployment.ps1','deploy/_shared/deploy-debug.ps1','deploy/_shared/DevRunRoot.ps1',
     'deploy/api-resourcepack/Deploy-ApiResourcePack.ps1','deploy/api-resourcepack/DeploymentPlan.ps1','deploy/api-resourcepack/Release.ps1',
     'deploy/maintenance/Distribution.ps1','deploy/maintenance/Diagnostics.ps1','deploy/maintenance/DeploymentSelection.ps1',
     'deploy/maintenance/WorldPlacementSync.ps1','deploy/maintenance/WorkflowRunRoot.ps1','deploy/maintenance/SkillTreeMigration.ps1','deploy/minestom-dev/Deploy-MinestomProd.ps1')) {
@@ -81,12 +82,53 @@ Check-Rejected { Assert-DevFilebaseIsolation $devCfg } '一致しません'
 $settings.FileDatabase.RootPath=$devRoot
 Set-Fixture $devSettings ($settings|ConvertTo-Json)
 Assert-DevFilebaseIsolation $devCfg
+# エディタと同じ Plan 経路・伏字処理を通し、画面で判断できる情報だけが残ることを確認する。
+function Test-EditorDevPlan([string[]]$Expected = @()) {
+    $job = Join-Path $tool ('master-data-editor/.cache/tool-jobs/plan-' + [guid]::NewGuid().ToString('D'))
+    Set-Fixture (Join-Path $job 'request.json') '{"options":{"toolId":"api-resourcepack-dev","runMinestomAfter05":false}}'
+    & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path $tool 'master-data-editor/scripts/Invoke-EditorToolJob.ps1') Plan $job $testRoot *> $null
+    $failed = $LASTEXITCODE -ne 0
+    $file = if ($failed) { 'error.json' } else { 'plan.json' }
+    $raw = [IO.File]::ReadAllText((Join-Path $job $file))
+    if ($raw -match 'fixture-secret|fixture-user|fixture-host|ManagementDB_Dev|Server=|Password=|User ID=') {
+        throw '計画の応答に設定値が混入しました。'
+    }
+    $result = $raw | ConvertFrom-Json
+    if (!$Expected.Count) {
+        if ($failed -or !$result.canRun -or $result.configurationPath -ine $devCfg) { throw '正しい Dev 設定の計画を取得できません。' }
+        Write-Host 'Dev API のエディタ配布計画を取得しました。'
+    } else {
+        if (!$failed) { throw 'Dev の誤設定が拒否されませんでした。' }
+        foreach ($part in $Expected) {
+            if (!$result.message.Contains($part)) { throw "伏字処理後の計画エラーに必要な説明がありません。 $part" }
+        }
+        Write-Host "エディタの計画で拒否と説明を確認しました。 $($Expected -join ' / ')"
+    }
+}
+$cfg.api.resourcePackManifestFileName = 'manifest-dev.json'
+$cfg.databaseMigrations = $cfg.historyDatabaseMigrations = $cfg.managementDatabaseMigrations = @{ enabled=$false }
+Set-Fixture $devCfg ($cfg | ConvertTo-Json -Depth 5)
 foreach ($name in @('SqlServer','MasterData','History','Management')) { $settings.ConnectionStrings[$name] += '_Dev' }
+$settings.ConnectionStrings.Management += ';User ID=fixture-user;Password=fixture-secret'
 Set-Fixture $devSettings ($settings|ConvertTo-Json)
 Check-Rejected { Assert-ApiDatabaseTargets $devSite dev } '共通 ManagementDB'
+Test-EditorDevPlan @('Dev','appsettings.json','Management','共通 ManagementDB','移行','権限')
+$settings.ConnectionStrings.Management='fixture-secret'
+Set-Fixture $devSettings ($settings|ConvertTo-Json)
+Test-EditorDevPlan @('Dev','Management','形式','ManagementDB')
+$settings.ConnectionStrings.Management='Server=fixture-host;Database=ManagementDB'
+Set-Fixture $devSettings ($settings|ConvertTo-Json)
+Test-EditorDevPlan @('Dev','SqlServer','同一','AstralRecord_Dev')
 $settings.ConnectionStrings.Management='Server=mock;Initial Catalog=ManagementDB'
+$settings.ConnectionStrings.History='Server=mock;Database=fixture-secret'
+Set-Fixture $devSettings ($settings|ConvertTo-Json)
+Test-EditorDevPlan @('Dev','History','HistoryDB_Dev','一致しません')
+$settings.ConnectionStrings.History='Server=mock;Database=HistoryDB_Dev'
+Set-Fixture $devSettings '{"ConnectionStrings":{"Management":"fixture-secret"'
+Test-EditorDevPlan @('Dev','appsettings.json','JSON','読み取れません')
 Set-Fixture $devSettings ($settings|ConvertTo-Json)
 Assert-ApiDatabaseTargets $devSite dev
+Test-EditorDevPlan
 $packRoot = Join-Path $devSite 'resource-packs'
 $prodPacks = Join-Path $prodSite 'resource-packs'
 function New-PackFixture([string]$Content,[string]$Destination,[string]$ManifestName) {

@@ -45,7 +45,20 @@ dotnet run --project $tool -- --settings $devSettings --import $devData --worlds
 dotnet run --project $tool -- --settings $devSettings --import $devData --worlds $worlds --apply $digest
 ```
 
-- `$devSettings` は配置用 API の非公開設定、`$devData` は Dev の `data`、`$digest` は1回目の結果を確認して指定するハッシュです。DB に接続せず確認する場合は `--settings $devSettings` を `--snapshot $snapshot`（配置 API の GET 応答を保存した JSON）に替えます。
-- この取り込みは `WorldPlacementDevDB` への追加のみです。元ファイルは消しません。入力ファイルの欠落は種類ごとに報告し、全件空なら中止します。重複座標・表示 ID 衝突・未知のワールド・確認後の変更も中止します。同一の取り込み済み配置は追加しません。
-- Dev で表示と座標を確認し、Dev 限定の配置も含めた全件の同期対象を照合してから既存の配置同期で `channels` に公開します。本番側の独自配置も同期で置換されるため、両スナップショットの差分を必ず確認してください。
+- 環境を省略すると Dev です。`$devSettings` は配置 API の設定、`$devData` は Dev の `data`、`$digest` は計画を確認して指定するハッシュです。Dev は `WorldPlacementDev` 接続の `WorldPlacementDevDB` だけに追加します。
+
+### 本番の旧配置を直接追加する初回移行
+
+Dev 固有のカカシなどを本番へ持ち込まない場合は、全件同期せず本番の旧 YAML だけを取り込みます。`$prodData` は本番の `10_Prod/data`、`$prodSettings` は本番 API の `AstralRecordApi/appsettings.json`、`$snapshot` は本番 `channels` の配置 API から退避した GET 応答です。
+
+```powershell
+dotnet run --project $tool -- --snapshot $snapshot --import $prodData --worlds $worlds --environment channels --output $newJson
+dotnet run --project $tool -- --settings $prodSettings --import $prodData --worlds $worlds --environment channels
+dotnet run --project $tool -- --settings $prodSettings --import $prodData --worlds $worlds --environment channels --apply $prodDigest
+```
+
+- 1 行目は DB に接続せず、追加後を想定した API 形式の JSON を新規ファイルに出力します。`--output` は省略でき、Dev の `--snapshot` にも使えます。件数・種類・座標・表示 ID と、元の配置が保持されることを確認します。
+- 2 行目で本番 `WorldPlacement` 接続の `WorldPlacementDB` を読み、確認後に 3 行目を実行します。環境・現行 revision・既存内容・追加後の内容を照合するので `$prodDigest` は 2 行目から取得します。旧ツールや Dev のハッシュは使えません。
+- 両環境とも旧 YAML を保持します。未作成ファイルは未配置（0 件）と報告します。退避漏れがないか確認してください。全件空・リンク・重複座標・表示 ID 衝突・未知のワールド・確認後の変更は拒否します。同一配置を再追加しません。適用後は同じ環境の GET と追加予定を比較し、再計画で追加 0 件を確認します。
+- 以後の Dev からの全件同期では本番独自の配置も置換されます。両スナップショットの差分を先に確認します。
 - 新しい Minestom は配置 API を正本にします。初回移行が済む前に起動すると未移行の配置は表示されません。旧版へ戻す場合はサーバーの停止中に API・ゲームと DB の退避版を揃え、旧 YAML 以降の変更を照合してください。
