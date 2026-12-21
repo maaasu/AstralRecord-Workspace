@@ -1,57 +1,38 @@
 # アカウント進行プリセット YAML スキーマ定義
 
-職業とビルドごとの戦闘構成と、到達済みのガイドを定義します。配置先はこのディレクトリ直下の `v1.<id>.yml` です。型と必須項目は [JSON Schema](schemas/progression-preset.v1.schema.json) を参照してください。
+職業・ビルドごとのレベル別戦闘構成と達成済みガイドを定義します。配置先は `v1.<id>.yml`、型・必須項目の正本は [`schemas/progression-preset.v1.schema.json`](schemas/progression-preset.v1.schema.json) です。
+
+適用コマンド・再利用/置換挙動・作成ルールは [Progression Preset 設計](../docs/feature/90-progression_preset.md) を参照してください。
+
+## スキーマ定義
 
 | キー | 意味 |
-| --- | --- |
-| `schemaVersion` | `1` |
-| `type` | `PROGRESSION_PRESET` |
-| `id` | ファイル名に含める一意のID |
+|:---|:---|
+| `schemaVersion` | `1` 固定 |
+| `type` | `PROGRESSION_PRESET` 固定 |
+| `id` | ファイル名に含める一意の ID |
 | `name` | プリセットの表示名 |
-| `classId` | 対象職業のID。管理者職は対象外 |
-| `buildId` | 対象職業内で一意のビルドID |
-| `levels` | レベル別の進行構成。最初の行をレベル1にして昇順で記載 |
-| `levels[].level` | この構成を使い始めるプレイヤーレベル（1〜50） |
+| `classId` | 対象職業 ID（管理者職は対象外） |
+| `buildId` | 対象職業内で一意なビルド ID |
+| `levels` | レベル別スナップショット配列（先頭を `level: 1` とし昇順） |
+| `levels[].level` | 開始プレイヤーレベル（`1`〜`50`） |
 | `levels[].classLevel` | 適用する職業レベル |
-| `levels[].completedGuideIds` | 全手順を達成済みにするガイドのID一覧。ガイドマスターの `id` をそのまま指定。重複不可。省略または空配列の場合は追加なし |
-| `levels[].nodes` | 習得済みノードの整数ID一覧。接続と前提条件を満たす構成を指定 |
-| `levels[].equipment` | `slot` と `item:<id>` を値に持つ装備の一覧。同じ枠は一度だけ指定。メインハンドは必須。省略した枠は適用時に外す |
-| `levels[].hotbar` | ホットバーのアイテム一覧。省略時はメインハンドの武器のみ |
-| `hotbar[].slot` | ホットバーの枠番号（2〜9、必須）。同じ枠は一度だけ指定。1番枠はメインハンドの武器 |
-| `levels[].inventory` | バッグのアイテム一覧。省略時は空欄 |
-| `inventory[].slot` | バッグの枠番号（1以上、任意）。同じ枠は一度だけ指定。省略した項目は空き枠へ記載順に配置 |
-| `hotbar[].item` / `inventory[].item` | 配置するアイテムを `item:<id>` で指定（必須） |
-| `hotbar[].amount` / `inventory[].amount` | 配置する個数（1以上）。省略時は1 |
-| `levels[].learnedSkills` | 到達時点までに習得したスキル個体の一覧。設定枠を使わないスキルも指定できる。習得済みスキルの指定がない場合は空配列 |
-| `learnedSkills[].skill` | スキルを `skill:<id>` で指定。同じスキルは一度だけ指定 |
-| `learnedSkills[].skillLevel` | スキル個体のレベル。省略時の既定値は1。スキルマスターの最大レベルまで指定可能 |
-| `learnedSkills[].sigils` | 装着するシジルの一覧。各項目に1始まりの `slot` と `item:<id>` を値に持つ `item` を指定。省略時の既定値は装着なし |
-| `levels[].skills` | `slot`（1〜8）と `skill:<id>` を値に持つ `skill` の一覧。使うアクティブスキルを指定。割り当てがなければ空配列 |
-| `levels[].passives` | `slot`（1〜12）と `skill:<id>` を値に持つ `skill` の一覧。使うパッシブスキルを指定。省略時は空欄 |
-| `equipment[].enhanceLevel` | 適用する装備の強化値。省略時は0。正の値は状態変化前の装備マスターに定義された強化段階を指定 |
-| `equipment[].enchants` | 付与するエンチャントの一覧。省略時は付与なし。記載順に付与枠を使用 |
-| `enchants[].enchantMasterId` | エンチャントオーブが参照する共通候補マスター。`enchant:<id>` で指定 |
-| `enchants[].effectId` | 装備区分に対応する候補の効果ID。同じ装備で重複不可 |
-| `enchants[].value` | 候補マスターの固定値または範囲内の確定値。絶対値100000000000以下、小数4桁までを文字列で指定（例 `value: "3.125"`） |
+| `levels[].completedGuideIds` | 達成済みにするガイドマスタ `id` 一覧（重複不可、省略時は追加なし） |
+| `levels[].nodes` | 習得済みスキルツリーノードの整数 ID 一覧（接続・前提条件を満たすこと） |
+| `levels[].equipment` | `slot` と `item:<id>` を持つ装備一覧（`MAIN_HAND` 必須、同一枠重複不可） |
+| `equipment[].enhanceLevel` | 強化値（省略時は `0`。状態変化前の装備マスタ定義段階のみ） |
+| `equipment[].enchants` | 付与エンチャント一覧（記載順で枠を割り当て、`equipment.enchant.maxSlots` 以内） |
+| `enchants[].enchantMasterId` | 候補マスタ参照（`enchant:<id>`） |
+| `enchants[].effectId` | 装備区分（`WEAPON` / `ARMOR` / `ACCESSORY`）に対応する効果 ID（重複不可） |
+| `enchants[].value` | 確定値（絶対値 `100000000000` 以下・小数 4 桁までの文字列、例: `"3.125"`） |
+| `levels[].hotbar` | ホットバー配置一覧（`slot`: `2`〜`9`、`item`: `item:<id>`、`amount`: 1 以上・既定 `1`） |
+| `levels[].inventory` | バッグ配置一覧（`slot`: 1 以上・任意、`item`: `item:<id>`、`amount`: 1 以上・既定 `1`） |
+| `levels[].learnedSkills` | 習得済みスキル一覧（`skill`: `skill:<id>` 重複不可、`skillLevel`: 既定 `1`、`sigils`: 1 始まり `slot` + `item`） |
+| `levels[].skills` | アクティブスキル枠一覧（`slot`: `1`〜`8`、`skill`: `skill:<id>`。同一チェックポイントの `learnedSkills` を参照） |
+| `levels[].passives` | パッシブスキル枠一覧（`slot`: `1`〜`12`、`skill`: `skill:<id>`。設定枠不要パッシブは指定不可） |
 
-適用コマンドは `/account progression <presetId> [player] [level]` です。レベルを省略すると最後のチェックポイントのレベルで適用します。レベルを指定すると、そのレベル以下で最も近い行を使います。たとえばレベル1、5、10の構成を登録すると、レベル8を指定した場合のプレイヤーレベルは8、戦闘構成はレベル5の行になります。各行は独立したスナップショットです。
+## 列挙値・制約
 
-`completedGuideIds` に指定したガイドの全手順を、アカウントの進行に追加します。適用前に達成済みのガイドや手順も保持します。報酬が設定されている章では、既存の配信記録に従い、達成報酬のメールが一度だけ届きます。
-
-`equipment[].slot` は通常装備の `MAIN_HAND`、`OFF_HAND`、`HEAD`、`CHEST`、`LEGS`、`FEET`、スキルブックの `SKILLBOOK`、またはアクセサリの `AMULET`、`TALISMAN_1`、`TALISMAN_2`、`CHARM_1`、`CHARM_2`、`CHARM_3`、`CORE`、`RELIC_1`、`RELIC_2` を指定します。最大16枠で、同じ枠は重複できません。`OFF_HAND` はアクセサリロードアウトの0番枠です。アクセサリは指定枠と装備マスターの `tag` が一致する必要があります。各アイテムは1枠に1個体として付与します。マスター・強化値・枠ごとの付与効果と付与値が一致する個体は、装備中の同じ枠を優先して一度だけ再利用します。再利用した付与効果の固定状態は元の個体のままです。
-
-適用時は、バッグとホットバー（拡張オフハンド枠を含む）の中身を、メインハンドの武器と `hotbar`・`inventory` の指定内容で置き換えます。省略した一覧は空として扱い、外れた装備も消えます。通貨とストレージは保持します。ペットとペットの卵の個体はバッグの空き枠へ移します。
-
-`hotbar`・`inventory` に指定できるのは、通貨・ペット・ペットの卵を除くアイテムです。装備アイテムは1個につき1枠の未強化の個体になり、ホットバーでは `amount` に1を指定します。ホットバーと `slot` を指定したバッグ項目は、アイテムの最大スタック数まで指定できます。`slot` を省略したバッグ項目は、最大スタック数を超える分を複数の枠に分けます。すべてのアイテムを置き切れない場合はプリセットを適用しません。
-
-付与枠数は `equipment.enchant.maxSlots` の初期値で決まります。付与効果の区分は武器・サブ武器が `WEAPON`、頭・胴・脚・足が `ARMOR`、アクセサリが `ACCESSORY` です。新規個体の付与効果は未固定で作成します。
-
-`learnedSkills` に記載したスキルは、設定枠を使わない場合も習得済みになります。転職前に習得したスキルも指定できます。適用時は習得済みスキルをこの一覧で上書きし、一覧にない既存個体は未習得にします（空配列の場合はすべて未習得になります）。`skillLevel`（省略時は1）と `sigils`（省略時は装着なし）を含む構成が一致する既存個体があれば1つだけ再利用し、一致する個体がなければ指定の構成で習得します。未習得になった個体への他スキルプリセットの割り当ても解除します。
-
-`skills` と `passives` に指定するスキルは、同じチェックポイントの `learnedSkills` で習得する個体を参照します。同じ枠やスキルの重複はできません。設定枠が必要なパッシブスキルは `passives` に設定すると有効になります。割り当てはプリセットの指定で置き換え、未指定枠は空にします。
-
-アクティブ・パッシブの設定枠には、対象職業・習得ノード・装備するスキルブックから利用できるスキルを指定します。スキルブックは、チェックポイントのプレイヤーレベル・職業・職業レベルが装備マスターの条件を満たす必要があります。
-
-`learnedSkills` を省略した既存形式では、`skills` と `passives` の記載から習得するスキルを決めます。既存形式の各設定枠に記載した `skillLevel` と `sigils` も引き続き読み込みます。
-
-シジルは、スキルマスターの `allowedSigilIds` に含まれるシジルアイテムを指定します。枠数は適用する `skillLevel` と `sigilSlotsByLevel` で決まり、同じ枠や `equipGroupId` のシジルは同一スキル内で重複できません。設定枠が不要なパッシブはレベル1・シジルなしで習得します。
+- `equipment[].slot`: `MAIN_HAND` / `OFF_HAND` / `HEAD` / `CHEST` / `LEGS` / `FEET` / `SKILLBOOK` / `AMULET` / `TALISMAN_1` / `TALISMAN_2` / `CHARM_1` / `CHARM_2` / `CHARM_3` / `CORE` / `RELIC_1` / `RELIC_2`（最大 16 枠。アクセサリは装備マスタの `tag` と一致必須）。
+- `hotbar` / `inventory` には通貨・ペット・ペット卵を除くアイテムを指定する（ホットバーの装備は `amount: 1`）。
+- シジルは対象スキルの `allowedSigilIds`・`sigilSlotsByLevel` および `equipGroupId` 非重複の制約を満たすこと。
