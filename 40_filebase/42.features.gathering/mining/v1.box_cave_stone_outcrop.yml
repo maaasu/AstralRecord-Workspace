@@ -5,7 +5,7 @@ schemaVersion: 1
 id: box_cave_stone_outcrop
 type: GATHERING
 category: MINING
-name: "&7洞窟の岩場"
+name: "&7洞窟の岩"
 level: 1
 maxHealth: 18
 displayBlock: STONE

@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_shade_grass
 type: GATHERING
 category: HARVESTING
-name: "&fシェイドグラスの茂み"
+name: "&fシェイドグラス"
 level: 1
 maxHealth: 9
 displayBlock: AZALEA_LEAVES

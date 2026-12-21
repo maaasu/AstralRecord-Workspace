@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_windsong_grass
 type: GATHERING
 category: HARVESTING
-name: "&fウィンドグラスの茂み"
+name: "&fウィンドグラス"
 level: 1
 maxHealth: 8
 displayBlock: FERN

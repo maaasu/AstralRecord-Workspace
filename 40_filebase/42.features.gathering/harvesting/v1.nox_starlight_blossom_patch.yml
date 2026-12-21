@@ -5,7 +5,7 @@ schemaVersion: 1
 id: nox_starlight_blossom_patch
 type: GATHERING
 category: HARVESTING
-name: "&bスターブロッサムの群生"
+name: "&bスターブロッサム"
 level: 1
 maxHealth: 21
 displayBlock: ALLIUM

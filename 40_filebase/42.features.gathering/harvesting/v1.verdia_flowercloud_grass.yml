@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_flowercloud_grass
 type: GATHERING
 category: HARVESTING
-name: "&aクラウドグラスの茂み"
+name: "&aクラウドグラス"
 level: 2
 maxHealth: 16
 displayBlock: AZURE_BLUET

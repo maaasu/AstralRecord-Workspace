@@ -11,7 +11,7 @@ rarity: COMMON
 maxStack: 64
 saleValue: 3
 lore:
-  - "&7洞窟の鉱脈から掘り出された石炭。"
+  - "&7洞窟で採掘できる石炭。"
   - "&7燃料や加工の基礎となる素材。"
 unTradeable: false
 unSellable: false

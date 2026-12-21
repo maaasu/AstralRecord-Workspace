@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_starhaze_flower
 type: GATHERING
 category: HARVESTING
-name: "&bスターミストの群生"
+name: "&bスターミスト"
 level: 2
 maxHealth: 25
 displayBlock: ALLIUM

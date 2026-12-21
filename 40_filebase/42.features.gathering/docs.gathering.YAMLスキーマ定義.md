@@ -69,7 +69,7 @@ schemaVersion: 1
 id: iron_ore_vein
 type: GATHERING
 category: MINING
-name: "&7鉄鉱脈"
+name: "&7鉄鉱石"
 level: 1
 maxHealth: 80
 displayBlock: IRON_ORE

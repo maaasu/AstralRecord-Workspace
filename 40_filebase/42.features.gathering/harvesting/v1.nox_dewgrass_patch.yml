@@ -5,7 +5,7 @@ schemaVersion: 1
 id: nox_dewgrass_patch
 type: GATHERING
 category: HARVESTING
-name: "&aデューグラスの茂み"
+name: "&aデューグラス"
 level: 1
 maxHealth: 2
 displayBlock: TALL_GRASS

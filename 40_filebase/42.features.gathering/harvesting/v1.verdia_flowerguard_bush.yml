@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_flowerguard_bush
 type: GATHERING
 category: HARVESTING
-name: "&bガードリーフの茂み"
+name: "&bガードリーフ"
 level: 2
 maxHealth: 26
 displayBlock: FLOWERING_AZALEA_LEAVES
