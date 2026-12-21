@@ -97,13 +97,16 @@ public sealed class NetworkManagementRepository(
                 knownIds.AddRange(registered.Except(deleted));
             }
             if (newUserIds.Except(knownIds).Any()) throw new ArgumentException("追加するプレイヤーは登録済みMCIDの候補から選択してください。");
-            var explicitlyAllowed = previous is null && !currentWebAdmins.Any()
+            // 初回保存の直後に追加 UUID の特例は失効する。保存者自身を有効管理者として残す。
+            var bootstrapAdmin = previous is null && currentWebAdmins.Length == 0
                 && webAuthOptions?.Value.AdditionalAdminPlayerUuids?.Contains(actorUuid) == true;
-            var previouslyAuthority = previous?.AuthorityUsers?.Contains(actorUuid) == true
-                || currentWebAdmins.Contains(actorUuid);
+            var currentAdmin = currentWebAdmins.Contains(actorUuid);
+            if (actorUuid != Guid.Empty && currentWebAdmins.Length > 0 && !currentAdmin)
+                throw new ArgumentException("Web 管理者権限が変更されました。再ログインして確認してください。");
+            if (actorUuid != Guid.Empty && (bootstrapAdmin || currentAdmin || previous?.AuthorityUsers?.Contains(actorUuid) == true)
+                && !normalized.AuthorityUsers.Contains(actorUuid))
+                throw new ArgumentException("自分自身を Web 管理者に登録した状態で保存してください。");
             var syncWebAdmins = normalized.AuthorityUsers.Count > 0 || previous is not null;
-            if (actorUuid != Guid.Empty && !explicitlyAllowed && syncWebAdmins && previouslyAuthority && !normalized.AuthorityUsers.Contains(actorUuid))
-                throw new ArgumentException("自分自身のWeb有効管理者権限は外せません。");
             var before = row?.SettingsJson;
             if (row is null)
             {

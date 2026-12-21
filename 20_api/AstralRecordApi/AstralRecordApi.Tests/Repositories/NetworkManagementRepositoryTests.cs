@@ -317,8 +317,43 @@ public sealed class NetworkManagementRepositoryTests
             reloaded.Channels.Single(c => c.ServerId == "vip").AllowedRoles);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FirstWebSaveRequiresActorAsWebAdmin(bool alreadyAdmin)
+    {
+        await using var fixture = await Fixture.Create();
+        var otherId = Guid.NewGuid();
+        fixture.Game.Users.Add(new UserEntity { Uuid = otherId, Mcid = "OtherAdmin" });
+        await fixture.Game.SaveChangesAsync();
+        fixture.Management.Players.Add(new ManagementPlayerEntity
+        {
+            PlayerUuid = fixture.UserId, Mcid = "Tester", WebAdmin = alreadyAdmin,
+            CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime, UpdatedAt = fixture.Clock.GetUtcNow().UtcDateTime,
+        });
+        await fixture.Management.SaveChangesAsync();
+        var options = Microsoft.Extensions.Options.Options.Create(new WebAuthOptions { AdditionalAdminPlayerUuids = [fixture.UserId] });
+        var authorization = new WebAuthRepository(fixture.Game, fixture.Management, options,
+            new AstralRecordApi.Authentication.WebCodeProofProtector(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
+        var repository = new NetworkManagementRepository(fixture.Management, fixture.Game, fixture.Clock, null, options);
+        var controller = new AstralRecordApi.Controllers.NetworkManagementController(repository, authorization);
+        Assert.True(await authorization.IsWebAdminAsync(fixture.UserId));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await controller.UpdateSettings(fixture.UserId, Settings()));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await controller.UpdateSettings(fixture.UserId,
+            new ManagedNetworkSettings { Channels = Settings().Channels, AuthorityUsers = [otherId] }));
+        Assert.False(await fixture.Management.NetworkSettings.AnyAsync());
+        Assert.False(await fixture.Management.NetworkAudits.AnyAsync());
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.UpdateSettings(fixture.UserId,
+            new ManagedNetworkSettings { Channels = Settings().Channels, AuthorityUsers = [fixture.UserId] }));
+        Assert.True(await authorization.IsWebAdminAsync(fixture.UserId));
+        Assert.True(await fixture.Management.Players.AnyAsync(p => p.PlayerUuid == fixture.UserId && p.WebAdmin));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await controller.UpdateSettings(fixture.UserId, Settings(1)));
+        Assert.Equal(1, (await repository.GetSettingsAsync())!.Revision);
+    }
+
     [Fact]
-    public async Task InitialMigrationFromLegacyWebAdmin_PreventsSelfLockout_AndAllowsExplicitClearingByAdditionalAdmin()
+    public async Task InitialMigrationFromLegacyWebAdmin_PreventsSelfLockout_AndAdditionalAdminCannotClearSettings()
     {
         await using var fixture = await Fixture.Create();
         var otherId = Guid.NewGuid();
@@ -341,16 +376,16 @@ public sealed class NetworkManagementRepositoryTests
             Channels = Settings().Channels,
         }, fixture.UserId));
 
-        // AdditionalAdminPlayerUuids の管理者が全員外した場合は dbo.player.WebAdmin も false に同期される
+        // 既に初期化されている場合、追加 UUID には管理者を外す特例がない。
         var repoWithSuper = new NetworkManagementRepository(fixture.Management, fixture.Game, fixture.Clock, null,
             Microsoft.Extensions.Options.Options.Create(new WebAuthOptions { AdditionalAdminPlayerUuids = [superAdminId] }));
-        await repoWithSuper.UpdateSettingsAsync(new ManagedNetworkSettings
+        await Assert.ThrowsAsync<ArgumentException>(() => repoWithSuper.UpdateSettingsAsync(new ManagedNetworkSettings
         {
             Revision = 1,
             AuthorityUsers = [],
             Channels = Settings().Channels,
-        }, superAdminId);
-        Assert.False((await fixture.Management.Players.AsNoTracking().SingleAsync(x => x.PlayerUuid == fixture.UserId)).WebAdmin);
+        }, superAdminId));
+        Assert.True((await fixture.Management.Players.AsNoTracking().SingleAsync(x => x.PlayerUuid == fixture.UserId)).WebAdmin);
     }
 
     [Fact]
@@ -435,7 +470,8 @@ public sealed class NetworkManagementRepositoryTests
             CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime, UpdatedAt = fixture.Clock.GetUtcNow().UtcDateTime,
         });
         await fixture.Management.SaveChangesAsync();
-        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.UpdateSettings(fixture.UserId, Settings()));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.UpdateSettings(fixture.UserId,
+            new ManagedNetworkSettings { Channels = Settings().Channels, AuthorityUsers = [fixture.UserId] }));
         Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.UpdateBan(fixture.UserId, fixture.UserId, new() { IsBanned = true }));
         (await fixture.Management.Players.SingleAsync()).WebAdmin = false;
         (await fixture.Game.Users.SingleAsync()).Permission = 99;
