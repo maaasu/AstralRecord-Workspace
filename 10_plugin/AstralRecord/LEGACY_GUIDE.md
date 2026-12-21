@@ -55,7 +55,7 @@
 
 ## スキルツリー世代公開・runtime 同期
 
-- マスタ再読込完了ごとに `publicationRevision` を進め、スキルツリー runtime 登録は master 公開完了後のみ行う（公開失敗時は旧 snapshot へ復元）。運用は [スキルツリーの初回導入と移行](../../60_tool/db/player-migration/README.md#スキルツリー安全編集の初回導入) を参照。
+- マスタ再読込完了ごとに `publicationRevision` を進め、スキルツリー runtime 登録は master 公開完了後のみ行う（公開失敗時は旧 snapshot へ復元）。運用は [プレイヤーパッチ移行手順](../../60_tool/db/player-migration/README.md) を参照。
 - オンライン account 評価は 5 秒周期を 100 tick に分散し、10 tick 窓・最大 32 件で session 更新・view ACK・pending 照会を 1 HTTP 要求にまとめる。専用 runtime キーを使用し、同一評価 JSON（UTF-8 SHA-256 等で照合）の場合は view を省略する。
 - master 公開開始・停止で同期 epoch を進めて旧未送信要求や遅延 ACK を破棄する。batch/ACK が 404/405 の場合のみ旧 API へ account 別非同期 fallback し、1 分後に再確認する。秘密 lease token は診断出力へ含めない。
 

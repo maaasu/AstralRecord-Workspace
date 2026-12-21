@@ -1,6 +1,6 @@
 # 建物全体から部品を設計する
 
-新築・全体改修では AI が JSON の設計書（v1）を保持し、CLI で決定的にブロック操作へ展開する。CLI 引数・`reapplyRough`・`roof_sheet` 階段化の厳密な適用条件は [ticket_cli.py README](../../../../10_plugin/AstralArchitect/tools/README.md#部品を使う建築) を正本とする。
+新築・全体改修では AI が JSON の設計書（v1）を保持し、CLI で決定的にブロック操作へ展開する。CLI 引数・`reapplyRough`・`roof_sheet` 階段化の厳密な適用条件は [ticket_cli.py README](../../../../10_plugin/AstralArchitect/tools/README.md) を正本とする。
 
 ## 設計手順（境界 → 粗モデル → 一間 → 展開）
 
@@ -60,4 +60,4 @@
 - **`offsets` / `sections[].z`**: `at` 基準の狭義昇順整数（ローカル X / Z 制御点）。`heights` は `at.y` 基準の天端の半段数（区間線形/双線形補間後、最近傍半段へ丸め、同距離は上方向）。
 - **`undersides`（任意）**: 全断面で指定する場合、`heights` と同順で下端の半段数を指定（各制御点で天端より低くする）。省略時の下端は自身と前後左右天端の最小値 − 1 半段。
 - **`span` / `shiftX`（任意）**: `span: [左端, 右端]` は全断面で指定または全省略し、各断面で出力するローカル X 範囲を絞る。`shiftX` は断面ごとの X 平行移動（省略時 `0`）。両者とも Z 方向線形補間・最近傍整数丸め（半分は正方向）。補間格子の面積は操作・体積上限内に収める。
-- **`block` / `slab` / `stairs`**: いずれもプロパティなしで指定（`slab` は `_slab`、任意の `stairs` は `_stairs`）。返り棟先で同一 X/Z に上下 2 面が重なる場合は別部品に分ける。`stairs` の置換条件詳細は [ticket_cli.py README](../../../../10_plugin/AstralArchitect/tools/README.md#roof_sheet-の階段材) を参照。
+- **`block` / `slab` / `stairs`**: いずれもプロパティなしで指定（`slab` は `_slab`、任意の `stairs` は `_stairs`）。返り棟先で同一 X/Z に上下 2 面が重なる場合は別部品に分ける。`stairs` の置換条件詳細は [ticket_cli.py README](../../../../10_plugin/AstralArchitect/tools/README.md) を参照。

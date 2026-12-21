@@ -20,7 +20,7 @@ python ticket_cli.py apply-ops <ticket-dir> [--ops <ops.json> | --plan <plan.jso
 ## 3D プレビュー・ライブ 3D ビューアー
 
 - **`preview`**: 候補をローカル PNG に簡易描画する。`--clip-y` で上部を非表示、`--style clay` で無地形状確認、`--pick X Y` で PNG 座標（左上 `0 0`）の最初に描画寄与したブロック座標・状態を照会できる（別レンダラーの画像座標とは混用しない）。
-- **`live` / `live-ops` / `live-export` / `live-stop`**: `127.0.0.1` の空きポートで閲覧専用 WebGL 2 ビューアーを起動する。チケットと同一版（26.3 / 1.21.11）のクライアント JAR が検出された場合（または `--minecraft-jar` 指定時）はゲームモデル・テクスチャで描画する。詳細は [ライブ 3D ビューアー](../../../.codex/skills/astralarchitect-builder/references/ticket-contract.md#ライブ3dビューアー) を参照。
+- **`live` / `live-ops` / `live-export` / `live-stop`**: `127.0.0.1` の空きポートで閲覧専用 WebGL 2 ビューアーを起動する。チケットと同一版（26.3 / 1.21.11）のクライアント JAR が検出された場合（または `--minecraft-jar` 指定時）はゲームモデル・テクスチャで描画する。詳細は [ライブ 3D ビューアー](../../../.codex/skills/astralarchitect-builder/references/ticket-contract.md#プレビュー設計書ライブビューアー運用) を参照。
 
 ## 編集操作と安全制約
 
