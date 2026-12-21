@@ -5,6 +5,7 @@ import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.social.party.PartyFeature;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -74,6 +75,7 @@ public final class StellaSeedPortals implements AutoCloseable {
     private final PlayerSessions sessions;
     private final PartyFeature party;
     private final StellaSeedWorlds stellaWorlds;
+    private final MessageCatalog messages;
     private final Predicate<Player> javaPackReady;
     private final Map<UUID, Portal> portalsByOwner = new HashMap<>();
     private final Map<Entity, Portal> portalsByInteraction = new java.util.concurrent.ConcurrentHashMap<>();
@@ -82,16 +84,22 @@ public final class StellaSeedPortals implements AutoCloseable {
 
     public StellaSeedPortals(
             Worlds worlds, PlayerSessions sessions, PartyFeature party,
-            StellaSeedWorlds stellaWorlds, Predicate<Player> javaPackReady) {
+            StellaSeedWorlds stellaWorlds, MessageCatalog messages, Predicate<Player> javaPackReady) {
         this.worlds = Objects.requireNonNull(worlds);
         this.sessions = Objects.requireNonNull(sessions);
         this.party = Objects.requireNonNull(party);
         this.stellaWorlds = Objects.requireNonNull(stellaWorlds);
+        this.messages = Objects.requireNonNull(messages);
         this.javaPackReady = Objects.requireNonNull(javaPackReady);
         var interval = TaskSchedule.tick(TICK_INTERVAL);
         this.ticker = MinecraftServer.getSchedulerManager().buildTask(this::tickAll)
                 .delay(interval).repeat(interval).schedule();
         registerListeners();
+    }
+
+    private void sendSystem(Player player, Component body) {
+        if (player == null || !player.isOnline()) return;
+        player.sendMessage(messages.withSystemPrefix(sessions.language(player), body));
     }
 
     /** 6 等分（60 度刻み）におけるオーナーのスロット番号（0..5）を算出する。ソロおよびリーダーは常に 0（正面）。 */
@@ -165,7 +173,7 @@ public final class StellaSeedPortals implements AutoCloseable {
         Portal existing = portalsByOwner.get(owner.getUuid());
         if (existing != null && !existing.closing) {
             beginClose(existing, true);
-            owner.sendMessage(Component.text("✦ ステラシード・ゲートを閉じました。", NamedTextColor.AQUA));
+            sendSystem(owner, Component.text("ステラシード・ゲートを閉じました。", NamedTextColor.AQUA));
             return;
         }
         if (existing != null) {
@@ -175,7 +183,7 @@ public final class StellaSeedPortals implements AutoCloseable {
         Instance instance = owner.getInstance();
         String worldId = worlds.worldId(instance);
         if (worldId == null || !worlds.isBase(worldId)) {
-            owner.sendMessage(Component.text("ステラシード・ゲートは拠点ワールドでのみ展開できます。", NamedTextColor.RED));
+            sendSystem(owner, Component.text("ステラシード・ゲートは拠点ワールドでのみ展開できます。", NamedTextColor.RED));
             return;
         }
         Pos spawn = worlds.findSpawn(worldId);
@@ -196,8 +204,8 @@ public final class StellaSeedPortals implements AutoCloseable {
         portalsByOwner.put(owner.getUuid(), portal);
         attachInteraction(portal);
         syncPortal(portal, true);
-        owner.sendMessage(Component.text("✦ ステラシード・ゲートを展開しました（30秒後に自動で閉じます／再クリックで閉じる）。",
-                NamedTextColor.AQUA));
+        sendSystem(owner, Component.text(
+                "ステラシード・ゲートを展開しました（30秒後に自動で閉じます／再クリックで閉じる）。", NamedTextColor.AQUA));
     }
 
     @Override
@@ -247,7 +255,7 @@ public final class StellaSeedPortals implements AutoCloseable {
         }
         if (player.getUuid().equals(portal.ownerUserId)) {
             beginClose(portal, true);
-            player.sendMessage(Component.text("✦ ステラシード・ゲートを閉じました。", NamedTextColor.AQUA));
+            sendSystem(player, Component.text("ステラシード・ゲートを閉じました。", NamedTextColor.AQUA));
         } else if (portal.ageTicks >= OPEN_ANIMATION_TICKS) {
             tryEnter(portal, player);
         }

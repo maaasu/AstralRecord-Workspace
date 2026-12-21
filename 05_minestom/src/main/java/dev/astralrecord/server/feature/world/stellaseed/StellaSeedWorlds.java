@@ -18,6 +18,7 @@ import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -37,6 +38,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -136,6 +138,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
     private final Path userDataFolder;
     private final Worlds worlds;
     private final PlayerSessions sessions;
+    private final MessageCatalog messages;
     private final Predicate<Player> javaPackReady;
     private final RegistryKey<Biome> stellaBiome;
     private final ExecutorService loader = Executors.newVirtualThreadPerTaskExecutor();
@@ -143,6 +146,8 @@ public final class StellaSeedWorlds implements AutoCloseable {
     private final Map<Instance, UserWorld> byInstance = new ConcurrentHashMap<>();
     private final Map<UUID, AtomicLong> ownerGenerations = new ConcurrentHashMap<>();
     private final Map<UUID, String> persistedOwners = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> persistedSeeds = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastDeletedSeeds = new ConcurrentHashMap<>();
     private final Map<UUID, LoadingSession> loadingSessions = new ConcurrentHashMap<>();
     private final Set<Entity> returnInteractions = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> boundaryNoticeCooldown = new ConcurrentHashMap<>();
@@ -153,12 +158,15 @@ public final class StellaSeedWorlds implements AutoCloseable {
     private final Task ticker;
     private volatile boolean closed;
 
-    public StellaSeedWorlds(Path serverRoot, Worlds worlds, PlayerSessions sessions, Predicate<Player> javaPackReady) {
+    public StellaSeedWorlds(
+            Path serverRoot, Worlds worlds, PlayerSessions sessions,
+            MessageCatalog messages, Predicate<Player> javaPackReady) {
         Path runtimeRoot = Objects.requireNonNull(serverRoot).resolve("runtime");
         this.terraDataFolder = runtimeRoot.resolve("terra");
         this.userDataFolder = runtimeRoot.resolve("stella-seed");
         this.worlds = Objects.requireNonNull(worlds);
         this.sessions = Objects.requireNonNull(sessions);
+        this.messages = Objects.requireNonNull(messages);
         this.javaPackReady = Objects.requireNonNull(javaPackReady);
         this.stellaBiome = registerStellaSeedBiome();
         scanPersistedOwners();
@@ -166,6 +174,11 @@ public final class StellaSeedWorlds implements AutoCloseable {
         this.ticker = MinecraftServer.getSchedulerManager().buildTask(this::tickAll)
                 .delay(interval).repeat(interval).schedule();
         registerGlobalListeners();
+    }
+
+    private void sendSystem(Player player, Component body) {
+        if (player == null || !player.isOnline()) return;
+        player.sendMessage(messages.withSystemPrefix(sessions.language(player), body));
     }
 
     private UserWorld worldOf(Instance instance) {
@@ -217,44 +230,52 @@ public final class StellaSeedWorlds implements AutoCloseable {
     /** 指定ユーザーのステラシード領域および保存データを削除し、滞在中のプレイヤーを拠点へ退避する。 */
     public DeleteResult deleteWorld(UUID ownerUserId) {
         if (ownerUserId == null) return new DeleteResult(false, 0);
-        // 先に世代番号を進めて進行中の生成・待機タスクをすべてキャンセルし、再作成やメタ復活を防ぐ。
-        ownerGeneration(ownerUserId).incrementAndGet();
-
+        AtomicLong ownerLock = ownerGeneration(ownerUserId);
         boolean existed = false;
-        int evacuated = 0;
+        UserWorld loaded;
+        synchronized (ownerLock) {
+            // 先に世代番号を進めて進行中の生成・待機タスクをすべてキャンセルし、再作成やメタ復活を防ぐ。
+            ownerLock.incrementAndGet();
+
+            Long previousSeed = persistedSeeds.remove(ownerUserId);
+            loaded = byOwner.remove(ownerUserId);
+            if (loaded != null) {
+                existed = true;
+                if (previousSeed == null) previousSeed = loaded.seed;
+            }
+            if (previousSeed != null) {
+                lastDeletedSeeds.put(ownerUserId, previousSeed);
+            }
+
+            if (persistedOwners.remove(ownerUserId) != null) {
+                existed = true;
+            }
+            Path metaFile = userMetaFile(ownerUserId);
+            try {
+                if (Files.deleteIfExists(metaFile)) {
+                    existed = true;
+                }
+            } catch (IOException failure) {
+                ServerExceptions.report("StellaSeedWorlds#deleteMeta:" + ownerUserId, failure);
+            }
+            Path userDir = userDataFolder.resolve(ownerUserId.toString());
+            if (Files.isDirectory(userDir)) {
+                existed = true;
+                deleteDirectoryQuietly(userDir, ownerUserId);
+            }
+        }
 
         // ロード中の待機セッションは UserWorld 登録前であっても無条件に解除する。
         for (LoadingSession loading : List.copyOf(loadingSessions.values())) {
             if (ownerUserId.equals(loading.ownerUserId)) {
                 existed = true;
                 finishLoading(loading.player, loading, false);
-                loading.player.sendMessage(Component.text("✦ 管理操作によりステラシード領域が削除されたため、生成を中断しました。",
-                        NamedTextColor.YELLOW));
+                sendSystem(loading.player, Component.text(
+                        "管理操作によりステラシード領域が削除されたため、生成を中断しました。", NamedTextColor.YELLOW));
             }
         }
 
-        UserWorld loaded = byOwner.get(ownerUserId);
-        if (loaded != null) {
-            existed = true;
-            evacuated = disposeAndEvacuateWorld(loaded);
-        }
-
-        if (persistedOwners.remove(ownerUserId) != null) {
-            existed = true;
-        }
-        Path metaFile = userMetaFile(ownerUserId);
-        try {
-            if (Files.deleteIfExists(metaFile)) {
-                existed = true;
-            }
-        } catch (IOException failure) {
-            ServerExceptions.report("StellaSeedWorlds#deleteMeta:" + ownerUserId, failure);
-        }
-        Path userDir = userDataFolder.resolve(ownerUserId.toString());
-        if (Files.isDirectory(userDir)) {
-            existed = true;
-            deleteDirectoryQuietly(userDir, ownerUserId);
-        }
+        int evacuated = loaded != null ? disposeAndEvacuateWorld(loaded) : 0;
         return new DeleteResult(existed, evacuated);
     }
 
@@ -314,8 +335,8 @@ public final class StellaSeedWorlds implements AutoCloseable {
             if (failure != null || world == null || world.disposed) {
                 finishLoading(player, loading, false);
                 enterCooldown.remove(player.getUuid());
-                player.sendMessage(Component.text("ステラシード領域の生成に失敗しました。時間をおいてもう一度お試しください。",
-                        NamedTextColor.RED));
+                sendSystem(player, Component.text(
+                        "ステラシード領域の生成に失敗しました。時間をおいてもう一度お試しください。", NamedTextColor.RED));
                 return;
             }
             loading.world = world;
@@ -340,26 +361,17 @@ public final class StellaSeedWorlds implements AutoCloseable {
         return gen == null ? 0L : gen.get();
     }
 
-    /** プレイヤーごとの決定的シード値を算出する。 */
-    public static long seedForUser(UUID ownerUserId) {
-        long mixed = ownerUserId.getMostSignificantBits() ^ Long.rotateLeft(ownerUserId.getLeastSignificantBits(), 17);
-        mixed ^= (mixed >>> 33);
-        mixed *= 0xff51afd7ed558ccdL;
-        mixed ^= (mixed >>> 33);
-        mixed *= 0xc4ceb9fe1a85ec53L;
-        return mixed ^ (mixed >>> 33);
-    }
-
     /** 指定チャンク座標が実験生成範囲内かどうかを返す。 */
     public static boolean isChunkAllowed(int chunkX, int chunkZ) {
         return Math.abs(chunkX) <= GENERATED_CHUNK_RADIUS && Math.abs(chunkZ) <= GENERATED_CHUNK_RADIUS;
     }
 
-    /** 座標を初期解放エリア（-24..+24）内へ丸める。 */
+    /** 座標を初期解放エリア（ブロック -24..+24 の内側 [-23.5, +24.5]）へ安全に丸める。 */
     public static Pos clampToPlayableArea(Pos position) {
-        double max = PLAYABLE_HALF_EXTENT - 0.15;
-        double clampedX = Math.max(-max, Math.min(max, position.x()));
-        double clampedZ = Math.max(-max, Math.min(max, position.z()));
+        double min = -PLAYABLE_HALF_EXTENT + 0.5;
+        double max = WALL_COORDINATE - 0.5;
+        double clampedX = Math.max(min, Math.min(max, position.x()));
+        double clampedZ = Math.max(min, Math.min(max, position.z()));
         return position.withX(clampedX).withZ(clampedZ);
     }
 
@@ -476,62 +488,67 @@ public final class StellaSeedWorlds implements AutoCloseable {
         }
     }
 
+    private long resolveOrCreateSeed(UUID ownerUserId) {
+        Long saved = persistedSeeds.get(ownerUserId);
+        if (saved != null) return saved;
+        Long avoided = lastDeletedSeeds.get(ownerUserId);
+        long candidate = ThreadLocalRandom.current().nextLong();
+        while (avoided != null && candidate == avoided) {
+            candidate = ThreadLocalRandom.current().nextLong();
+        }
+        return candidate;
+    }
+
     private UserWorld getOrCreateWorld(UUID ownerUserId, String ownerName, long expectedGeneration) {
-        UserWorld created = null;
+        AtomicLong ownerLock = ownerGeneration(ownerUserId);
+        UserWorld created;
         while (true) {
-            if (closed || currentGeneration(ownerUserId) != expectedGeneration) {
-                return null;
-            }
-            UserWorld existing = byOwner.get(ownerUserId);
-            if (existing != null && !existing.disposed) {
-                existing.readyFuture.join();
-                if (closed || existing.disposed || currentGeneration(ownerUserId) != expectedGeneration) {
+            UserWorld existing;
+            synchronized (ownerLock) {
+                if (closed || ownerLock.get() != expectedGeneration) {
                     return null;
                 }
-                return existing;
+                existing = byOwner.get(ownerUserId);
+                if (existing == null || existing.disposed) {
+                    created = new UserWorld(ownerUserId, ownerName, expectedGeneration, resolveOrCreateSeed(ownerUserId));
+                    byOwner.put(ownerUserId, created);
+                    break;
+                }
             }
-            if (created == null) {
-                created = new UserWorld(ownerUserId, ownerName, expectedGeneration);
+            // 既存の構築タスクが完了するまでロック外で待機する。
+            existing.readyFuture.join();
+            if (closed || existing.disposed || ownerLock.get() != expectedGeneration) {
+                return null;
             }
-            if (existing == null) {
-                if (byOwner.putIfAbsent(ownerUserId, created) == null) break;
-            } else {
-                if (byOwner.replace(ownerUserId, existing, created)) break;
-            }
+            return existing;
         }
         try {
-            if (closed || created.disposed || currentGeneration(ownerUserId) != expectedGeneration) {
+            if (closed || created.disposed || ownerLock.get() != expectedGeneration) {
                 byOwner.remove(ownerUserId, created);
                 disposeWorld(created);
                 created.readyFuture.complete(null);
                 return null;
             }
             initializeWorld(created);
-            if (closed || created.disposed || currentGeneration(ownerUserId) != expectedGeneration) {
-                byOwner.remove(ownerUserId, created);
-                disposeWorld(created);
-                created.readyFuture.complete(null);
-                return null;
-            }
-            savePersistedOwner(created.ownerUserId, created.ownerName, seedForUser(created.ownerUserId));
-            // 永続化直前に削除が入った場合も、保存ファイルを残さないよう再確認する。
-            if (closed || created.disposed || currentGeneration(ownerUserId) != expectedGeneration) {
-                persistedOwners.remove(created.ownerUserId);
-                try {
-                    Files.deleteIfExists(userMetaFile(created.ownerUserId));
-                } catch (IOException failure) {
-                    ServerExceptions.report("StellaSeedWorlds#rollbackMeta:" + created.ownerUserId, failure);
+            boolean aborted = false;
+            synchronized (ownerLock) {
+                if (closed || created.disposed || ownerLock.get() != expectedGeneration) {
+                    byOwner.remove(ownerUserId, created);
+                    aborted = true;
+                } else {
+                    savePersistedOwner(created.ownerUserId, created.ownerName, created.seed);
+                    // 初回 Terra ロードに時間がかかっても直後に idle 回収されないよう時刻を更新してから公開する。
+                    created.lastOccupiedNanos = System.nanoTime();
+                    created.progressPercent = 100;
+                    created.phaseLabel = "展開完了";
+                    created.ready = true;
                 }
-                byOwner.remove(ownerUserId, created);
+            }
+            if (aborted) {
                 disposeWorld(created);
                 created.readyFuture.complete(null);
                 return null;
             }
-            // 初回 Terra ロードに時間がかかっても直後に idle 回収されないよう時刻を更新してから公開する。
-            created.lastOccupiedNanos = System.nanoTime();
-            created.progressPercent = 100;
-            created.phaseLabel = "展開完了";
-            created.ready = true;
             created.readyFuture.complete(null);
             return created;
         } catch (Throwable failure) {
@@ -549,7 +566,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         StellaSeedTerraPlatform platform = platform();
         if (isAborted(world)) return;
         ConfigPack pack = platform.overworldPack();
-        long seed = seedForUser(world.ownerUserId);
+        long seed = world.seed;
         ChunkGenerator terraGenerator = pack.getGeneratorProvider().newInstance(pack);
         BiomeProvider biomeProvider = pack.getBiomeProvider();
 
@@ -594,6 +611,10 @@ public final class StellaSeedWorlds implements AutoCloseable {
         CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new)).join();
         generator.clearCache();
         if (isAborted(world)) return;
+
+        // 領域外周（x = ±25, z = ±25）の非固体空間へ実体の BARRIER を配置し、
+        // クライアント側で滑らかに衝突させてサーバー強制引き戻しによる画面カクつきを防ぐ。
+        buildPerimeterBarrierWall(instance);
 
         world.phaseLabel = "帰還ゲートを展開中...";
         world.progressPercent = 96;
@@ -672,6 +693,28 @@ public final class StellaSeedWorlds implements AutoCloseable {
         }
     }
 
+    /** 境界外周（|x| == WALL_COORDINATE または |z| == WALL_COORDINATE）の通行可能空間を BARRIER で封鎖する。 */
+    private static void buildPerimeterBarrierWall(Instance instance) {
+        for (int coord = -WALL_COORDINATE; coord <= WALL_COORDINATE; coord++) {
+            sealBarrierColumn(instance, WALL_COORDINATE, coord);
+            sealBarrierColumn(instance, -WALL_COORDINATE, coord);
+            if (Math.abs(coord) < WALL_COORDINATE) {
+                sealBarrierColumn(instance, coord, WALL_COORDINATE);
+                sealBarrierColumn(instance, coord, -WALL_COORDINATE);
+            }
+        }
+    }
+
+    private static void sealBarrierColumn(Instance instance, int x, int z) {
+        if (!instance.isChunkLoaded(x >> 4, z >> 4)) return;
+        for (int y = MIN_Y; y < MAX_Y; y++) {
+            Block current = instance.getBlock(x, y, z);
+            if (current.air() || !current.solid() || current.liquid()) {
+                instance.setBlock(x, y, z, Block.BARRIER);
+            }
+        }
+    }
+
     private void attachInstanceListeners(UserWorld world, InstanceContainer instance) {
         EventNode<InstanceEvent> node = EventNode.type("stella-seed-" + world.ownerUserId, EventFilter.INSTANCE);
         node.addListener(PlayerMoveEvent.class, event -> onMove(world, event));
@@ -686,11 +729,19 @@ public final class StellaSeedWorlds implements AutoCloseable {
             event.setNewPosition(world.spawn);
             return;
         }
-        double limit = PLAYABLE_HALF_EXTENT;
-        if (Math.abs(next.x()) > limit || Math.abs(next.z()) > limit) {
+        // 通常歩行はブロック x=±25, z=±25（内面 -24.0 / +25.0）の BARRIER でクライアント衝突する（画面カクつきなし）。
+        // 境界の壁をすり抜けた場合だけ安全網として内側へ戻す。
+        if (next.x() < -PLAYABLE_HALF_EXTENT - 0.1 || next.x() > WALL_COORDINATE + 0.1
+                || next.z() < -PLAYABLE_HALF_EXTENT - 0.1 || next.z() > WALL_COORDINATE + 0.1) {
             Pos clamped = clampToPlayableArea(next);
             event.setNewPosition(clamped);
             notifyBoundaryReached(player, clamped);
+            return;
+        }
+        // BARRIER 壁へ接したときは引き戻さず、境界案内と粒子だけを返す。
+        if (next.x() <= -PLAYABLE_HALF_EXTENT + 0.45 || next.x() >= WALL_COORDINATE - 0.45
+                || next.z() <= -PLAYABLE_HALF_EXTENT + 0.45 || next.z() >= WALL_COORDINATE - 0.45) {
+            notifyBoundaryReached(player, next);
         }
     }
 
@@ -787,16 +838,15 @@ public final class StellaSeedWorlds implements AutoCloseable {
     /** 境界の 5 ブロック以内へ近づいたプレイヤーへ控えめな境界パーティクルを表示する。 */
     private static void emitNearBoundaryParticles(Player player) {
         Pos pos = player.getPosition();
-        double limit = PLAYABLE_HALF_EXTENT;
         List<ServerPacket> packets = null;
-        if (limit - Math.abs(pos.x()) <= 5.0) {
-            double bx = pos.x() >= 0 ? limit + 0.5 : -limit - 0.5;
+        if (WALL_COORDINATE - pos.x() <= 5.0 || pos.x() - (-PLAYABLE_HALF_EXTENT) <= 5.0) {
+            double bx = pos.x() >= 0.5 ? WALL_COORDINATE : -PLAYABLE_HALF_EXTENT;
             packets = new ArrayList<>(2);
             packets.add(new ParticlePacket(Particle.END_ROD,
                     new Pos(bx, pos.y() + 1.4, pos.z()), new Vec(0.08, 1.2, 1.6), 0.01f, 3));
         }
-        if (limit - Math.abs(pos.z()) <= 5.0) {
-            double bz = pos.z() >= 0 ? limit + 0.5 : -limit - 0.5;
+        if (WALL_COORDINATE - pos.z() <= 5.0 || pos.z() - (-PLAYABLE_HALF_EXTENT) <= 5.0) {
+            double bz = pos.z() >= 0.5 ? WALL_COORDINATE : -PLAYABLE_HALF_EXTENT;
             if (packets == null) packets = new ArrayList<>(1);
             packets.add(new ParticlePacket(Particle.END_ROD,
                     new Pos(pos.x(), pos.y() + 1.4, bz), new Vec(1.6, 1.2, 0.08), 0.01f, 3));
@@ -861,7 +911,8 @@ public final class StellaSeedWorlds implements AutoCloseable {
             for (int dy = 0; dy < BEDROCK_WALL_HEIGHT; dy++) {
                 int y = baseY + dy;
                 if (y < MIN_Y || y >= MAX_Y) continue;
-                if (instance.getBlock(x, y, z).air()) {
+                Block current = instance.getBlock(x, y, z);
+                if (current.air() || current.compare(Block.BARRIER)) {
                     out.add(new BlockVec(x, y, z));
                 }
             }
@@ -903,8 +954,8 @@ public final class StellaSeedWorlds implements AutoCloseable {
             if (!occupant.isOnline()) continue;
             evacuatedCount++;
             bedrockFakeWalls.remove(occupant.getUuid());
-            occupant.sendMessage(Component.text("✦ 管理操作によりこのステラシード領域が削除されました。拠点へ戻ります。",
-                    NamedTextColor.YELLOW));
+            sendSystem(occupant, Component.text(
+                    "管理操作によりこのステラシード領域が削除されました。拠点へ戻ります。", NamedTextColor.YELLOW));
             // 強制退避は通常移動ガードをバイパスし、完了後にインスタンスを安全に解放する。
             CompletableFuture<Void> travel = worlds.travelAdmin(
                     occupant, Worlds.FIRST_WORLD, baseSpawn, occupant::isOnline);
@@ -1073,6 +1124,9 @@ public final class StellaSeedWorlds implements AutoCloseable {
                             ? obj.get("ownerName").getAsString()
                             : rawId.substring(0, 8);
                     persistedOwners.put(userId, name);
+                    if (obj.has("seed") && obj.get("seed").isJsonPrimitive()) {
+                        persistedSeeds.put(userId, obj.get("seed").getAsLong());
+                    }
                 } catch (IOException | RuntimeException failure) {
                     ServerExceptions.report("StellaSeedWorlds#scanPersistedOwners:" + fileName, failure);
                 }
@@ -1084,6 +1138,8 @@ public final class StellaSeedWorlds implements AutoCloseable {
 
     private void savePersistedOwner(UUID ownerUserId, String ownerName, long seed) {
         persistedOwners.put(ownerUserId, ownerName);
+        persistedSeeds.put(ownerUserId, seed);
+        lastDeletedSeeds.remove(ownerUserId);
         try {
             Files.createDirectories(userDataFolder);
             JsonObject meta = new JsonObject();
@@ -1133,6 +1189,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         final UUID ownerUserId;
         volatile String ownerName;
         final long generation;
+        final long seed;
         final CompletableFuture<Void> readyFuture = new CompletableFuture<>();
         final AtomicInteger completedChunks = new AtomicInteger();
         volatile int progressPercent = 5;
@@ -1144,10 +1201,11 @@ public final class StellaSeedWorlds implements AutoCloseable {
         Pos spawn;
         volatile ReturnPortal returnPortal;
 
-        UserWorld(UUID ownerUserId, String ownerName, long generation) {
+        UserWorld(UUID ownerUserId, String ownerName, long generation, long seed) {
             this.ownerUserId = ownerUserId;
             this.ownerName = ownerName;
             this.generation = generation;
+            this.seed = seed;
         }
     }
 
@@ -1469,10 +1527,8 @@ public final class StellaSeedWorlds implements AutoCloseable {
             synchronized (blocks) {
                 for (int x = 0; x < 16; x++) {
                     int wx = baseX + x;
-                    if (Math.abs(wx) > WALL_COORDINATE) continue;
                     for (int z = 0; z < 16; z++) {
                         int wz = baseZ + z;
-                        if (Math.abs(wz) > WALL_COORDINATE) continue;
                         for (int y = Math.max(MIN_Y, minY); y < Math.min(MAX_Y, maxY); y++) {
                             Block block = blocks[index(x, y, z)];
                             if (block != null && !block.air()) {
@@ -1562,7 +1618,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
             public void setBlockState(int x, int y, int z, BlockState data, boolean physics) {
                 int localX = x - (offsetChunkX << 4);
                 int localZ = z - (offsetChunkZ << 4);
-                if (y < MIN_Y || y >= MAX_Y || Math.abs(localX) > WALL_COORDINATE || Math.abs(localZ) > WALL_COORDINATE) {
+                if (y < MIN_Y || y >= MAX_Y || !isChunkAllowed(localX >> 4, localZ >> 4)) {
                     return;
                 }
                 Block block = (Block) data.getHandle();
