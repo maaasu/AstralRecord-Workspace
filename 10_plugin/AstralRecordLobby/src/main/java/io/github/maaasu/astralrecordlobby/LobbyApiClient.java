@@ -66,8 +66,14 @@ final class LobbyApiClient {
             path += "?serverId=" + URLEncoder.encode(serverId.trim(), StandardCharsets.UTF_8);
         }
         JsonObject json = gson.fromJson(send("GET", path, null), JsonObject.class);
+        return parseAdmission(json);
+    }
+
+    static Admission parseAdmission(JsonObject json) {
         return new Admission(
-            json.get("admitted").getAsBoolean(),
+            json.has("settingsInitialized") && json.get("settingsInitialized").getAsBoolean()
+                && json.has("channelKnown") && json.get("channelKnown").getAsBoolean()
+                && json.get("admitted").getAsBoolean(),
             json.get("permission").getAsInt(),
             json.has("denyReason") && !json.get("denyReason").isJsonNull()
                 ? json.get("denyReason").getAsString() : null,

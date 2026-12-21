@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -55,23 +54,6 @@ record ManagedNetworkSettings(
             number(json, "revision", 0), text(json, "lobbyServerId"),
             number(json, "transferCooldownSeconds", 30), number(json, "tabRefreshSeconds", 2),
             number(json, "presenceHeartbeatSeconds", 10), authorities, channelMap);
-    }
-
-    JsonObject toBootstrapJson() {
-        JsonObject result = new JsonObject();
-        result.addProperty("revision", revision);
-        result.addProperty("lobbyServerId", lobbyServer);
-        result.addProperty("transferCooldownSeconds", transferCooldownSeconds);
-        result.addProperty("tabRefreshSeconds", tabRefreshSeconds);
-        result.addProperty("presenceHeartbeatSeconds", presenceHeartbeatSeconds);
-        JsonArray authorities = new JsonArray();
-        serverAuthorityUsers.stream().map(UUID::toString).sorted().forEach(authorities::add);
-        result.add("authorityUsers", authorities);
-        JsonArray values = new JsonArray();
-        channels.values().stream().sorted(java.util.Comparator.comparing(Channel::serverId, String.CASE_INSENSITIVE_ORDER))
-            .forEach(channel -> values.add(channel.toJson()));
-        result.add("channels", values);
-        return result;
     }
 
     @Override
@@ -162,19 +144,6 @@ record ManagedNetworkSettings(
                     Math.max(0, number(json, "adminExtraPlayers", 0))),
                 bool(json, "discordEnabled", true),
                 bool(json, "networkBoostEnabled", false));
-        }
-
-        JsonObject toJson() {
-            JsonObject result = new JsonObject();
-            result.addProperty("serverId", serverId);
-            result.addProperty("displayName", displayName);
-            result.addProperty("isGame", game);
-            result.addProperty("maxPlayers", capacity.maxPlayers());
-            result.addProperty("donorExtraPlayers", capacity.donorExtraPlayers());
-            result.addProperty("adminExtraPlayers", capacity.adminExtraPlayers());
-            result.addProperty("discordEnabled", discordEnabled);
-            result.addProperty("networkBoostEnabled", networkBoostEnabled);
-            return result;
         }
 
         private static boolean bool(JsonObject source, String name, boolean fallback) {

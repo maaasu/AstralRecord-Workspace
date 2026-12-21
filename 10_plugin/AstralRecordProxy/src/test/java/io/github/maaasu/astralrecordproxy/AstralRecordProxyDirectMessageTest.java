@@ -29,10 +29,7 @@ class AstralRecordProxyDirectMessageTest {
         Player authority = player("authority", authorityId, authorityMessages);
         ProxyServer proxy = proxy(List.of(sender, target, authority));
         AstralRecordProxyPlugin plugin = new AstralRecordProxyPlugin(proxy, null, Path.of("target"));
-        setConfig(plugin, new ProxyConfig(
-            "lobby", List.of("ch1", "ch2"), Map.of(), Map.of(), 30L, 2L, 10L,
-            "https://example.invalid", "api-key", "sync-key", 3000, 500L, 5L, true,
-            "mc.astralrecord.com", List.of(), Set.of(authorityId)));
+        setConfig(plugin, authorityId);
 
         plugin.deliverDirectMessage("ch1", sender, new BackendProtocol.DirectMessage(
             sender.getUniqueId(), "target", "sender#0", 7, "gakkou", "学校"));
@@ -51,10 +48,7 @@ class AstralRecordProxyDirectMessageTest {
         Player target = player("target", UUID.randomUUID(), targetMessages);
         ProxyServer proxy = proxy(List.of(authority, target));
         AstralRecordProxyPlugin plugin = new AstralRecordProxyPlugin(proxy, null, Path.of("target"));
-        setConfig(plugin, new ProxyConfig(
-            "lobby", List.of("ch1", "ch2"), Map.of(), Map.of(), 30L, 2L, 10L,
-            "https://example.invalid", "api-key", "sync-key", 3000, 500L, 5L, true,
-            "mc.astralrecord.com", List.of(), Set.of(authorityId)));
+        setConfig(plugin, authorityId);
 
         plugin.deliverDirectMessage("ch1", authority, new BackendProtocol.DirectMessage(
             authority.getUniqueId(), "target", "authority#0", 7, "gakkou", "学校"));
@@ -72,10 +66,7 @@ class AstralRecordProxyDirectMessageTest {
         Player authority = player("authority", authorityId, authorityMessages);
         ProxyServer proxy = proxy(List.of(sender, authority));
         AstralRecordProxyPlugin plugin = new AstralRecordProxyPlugin(proxy, null, Path.of("target"));
-        setConfig(plugin, new ProxyConfig(
-            "lobby", List.of("ch1", "ch2"), Map.of(), Map.of(), 30L, 2L, 10L,
-            "https://example.invalid", "api-key", "sync-key", 3000, 500L, 5L, true,
-            "mc.astralrecord.com", List.of(), Set.of(authorityId)));
+        setConfig(plugin, authorityId);
 
         plugin.deliverDirectMessage("ch1", sender, new BackendProtocol.DirectMessage(
             sender.getUniqueId(), "authority", "sender#0", 7, "gakkou", "学校"));
@@ -114,10 +105,7 @@ class AstralRecordProxyDirectMessageTest {
     private static AstralRecordProxyPlugin pluginFor(Player authority) {
         AstralRecordProxyPlugin plugin = new AstralRecordProxyPlugin(
             proxy(List.of(authority)), null, Path.of("target"));
-        setConfig(plugin, new ProxyConfig(
-            "lobby", List.of("ch1", "ch2"), Map.of(), Map.of(), 30L, 2L, 10L,
-            "https://example.invalid", "api-key", "sync-key", 3000, 500L, 5L, true,
-            "mc.astralrecord.com", List.of(), Set.of(authority.getUniqueId())));
+        setConfig(plugin, authority.getUniqueId());
         return plugin;
     }
 
@@ -152,17 +140,14 @@ class AstralRecordProxyDirectMessageTest {
         return 0;
     }
 
-    private static void setConfig(AstralRecordProxyPlugin plugin, ProxyConfig config) {
+    private static void setConfig(AstralRecordProxyPlugin plugin, UUID authority) {
         try {
-            var field = AstralRecordProxyPlugin.class.getDeclaredField("config");
-            field.setAccessible(true);
-            field.set(plugin, config);
             var managedField = AstralRecordProxyPlugin.class.getDeclaredField("managedSettings");
             managedField.setAccessible(true);
             @SuppressWarnings("unchecked")
             java.util.concurrent.atomic.AtomicReference<ManagedNetworkSettings> managed =
                 (java.util.concurrent.atomic.AtomicReference<ManagedNetworkSettings>) managedField.get(plugin);
-            managed.set(config.legacySettings());
+            managed.set(NetworkFixture.settings(Set.of(authority), true, "ch1", "ch2"));
         } catch (ReflectiveOperationException exception) {
             throw new AssertionError("Proxy configuration setup failed", exception);
         }

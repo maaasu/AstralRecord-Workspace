@@ -40,87 +40,30 @@ class ProxyConfigTest {
     }
 
     @Test
-    void discordExcludedSourceServersDefaultToEmpty() throws Exception {
-        Files.writeString(dataDirectory.resolve("config.yml"), "api:\n  baseUrl: https://localhost:7296\n", StandardCharsets.UTF_8);
-
-        ProxyConfig config = ProxyConfig.load(dataDirectory);
-
-        assertTrue(config.discordExcludedSourceServers().isEmpty());
-        assertFalse(config.isDiscordSourceServerExcluded("dev"));
+    void localRoleSettingsNeverOverrideTheManagementApi() throws Exception {
+        UUID formerAdmin = UUID.randomUUID();
+        Path path = dataDirectory.resolve("config.yml");
+        Files.writeString(path, "api: {apiKey: shared}\nrouting: {devServer: dev}\n");
+        ProxyConfig current = ProxyConfig.load(dataDirectory);
+        Files.writeString(path, """
+            serverAuthorityUsers: [%s]
+            serverCapacities: {dev: {maxPlayers: 40, adminExtraPlayers: 100}}
+            api: {apiKey: shared, authoritySyncKey: legacy}
+            routing: {devServer: dev, devMinPermission: 99}
+            """.formatted(formerAdmin));
+        assertEquals(current, ProxyConfig.load(dataDirectory));
+        assertEquals("shared", current.apiKey());
+        assertFalse(NetworkFixture.settings("dev").isServerAuthority(formerAdmin));
     }
 
     @Test
-    void discordExcludedSourceServersTrimAndMatchCaseInsensitively() throws Exception {
-        Files.writeString(
-            dataDirectory.resolve("config.yml"),
-            "discord:\n  excludedSourceServers:\n    - ' DEV '\n    - ''\n    - '   '\n    - ch1\n",
-            StandardCharsets.UTF_8);
-
-        ProxyConfig config = ProxyConfig.load(dataDirectory);
-
-        assertEquals(List.of("DEV", "ch1"), config.discordExcludedSourceServers());
-        assertTrue(config.isDiscordSourceServerExcluded("dev"));
-        assertTrue(config.isDiscordSourceServerExcluded("CH1"));
-        assertFalse(config.isDiscordSourceServerExcluded("ch2"));
-        assertFalse(config.isDiscordSourceServerExcluded(null));
-    }
-
-    @Test
-    void roleSpecificCapacityIsLoadedAndCalculated() throws Exception {
-        Files.writeString(
-            dataDirectory.resolve("config.yml"),
-            "serverCapacities:\n  ch1:\n    maxPlayers: 40\n    donorExtraPlayers: 5\n    adminExtraPlayers: 1\n",
-            StandardCharsets.UTF_8);
-
-        ProxyConfig.ServerCapacity capacity = ProxyConfig.load(dataDirectory).capacity("ch1");
-
+    void managedCapacityKeepsVipAndAdminLimits() {
+        var capacity = new ProxyConfig.ServerCapacity(40, 5, 1);
         assertEquals(40, capacity.limitFor(0));
         assertEquals(40, capacity.limitFor(5));
         assertEquals(45, capacity.limitFor(0, true));
         assertEquals(46, capacity.limitFor(99));
         assertEquals(46, capacity.totalCapacity());
-    }
-
-    @Test
-    void legacyScalarCapacityRemainsSupported() throws Exception {
-        Files.writeString(
-            dataDirectory.resolve("config.yml"),
-            "serverCapacities:\n  ch1: 40\n",
-            StandardCharsets.UTF_8);
-
-        ProxyConfig.ServerCapacity capacity = ProxyConfig.load(dataDirectory).capacity("ch1");
-
-        assertEquals(40, capacity.limitFor(0));
-        assertEquals(40, capacity.limitFor(5));
-        assertEquals(40, capacity.limitFor(99));
-    }
-
-    @Test
-    void authorityUsersIgnoreInvalidValuesAndMatchUuid() throws Exception {
-        UUID authority = UUID.randomUUID();
-        Files.writeString(
-            dataDirectory.resolve("config.yml"),
-            "serverAuthorityUsers:\n  - ' " + authority + " '\n  - invalid\n  - ''\n",
-            StandardCharsets.UTF_8);
-
-        ProxyConfig config = ProxyConfig.load(dataDirectory);
-
-        assertEquals(1, config.serverAuthorityUsers().size());
-        assertTrue(config.isServerAuthority(authority));
-        assertFalse(config.isServerAuthority(UUID.randomUUID()));
-    }
-
-    @Test
-    void authoritySyncKeyIsLoadedSeparatelyFromSharedApiKey() throws Exception {
-        Files.writeString(
-            dataDirectory.resolve("config.yml"),
-            "api:\n  apiKey: shared\n  authoritySyncKey: proxy-only\n",
-            StandardCharsets.UTF_8);
-
-        ProxyConfig config = ProxyConfig.load(dataDirectory);
-
-        assertEquals("shared", config.apiKey());
-        assertEquals("proxy-only", config.authoritySyncKey());
     }
 
     @Test
@@ -142,16 +85,10 @@ class ProxyConfigTest {
         assertEquals(36, settings.capacity("ch1").limitFor(99));
         assertTrue(settings.channels().get("ch1").networkBoostEnabled());
         assertFalse(settings.channels().get("lobby").networkBoostEnabled());
-        assertTrue(settings.toBootstrapJson().getAsJsonArray("channels").asList().stream()
-            .map(value -> value.getAsJsonObject())
-            .anyMatch(value -> "ch1".equals(value.get("serverId").getAsString())
-                && value.get("networkBoostEnabled").getAsBoolean()));
     }
 
     @Test
-    void oneSecondHeartbeatSurvivesLegacyImportAndManagedRead() throws Exception {
-        Files.writeString(dataDirectory.resolve("config.yml"), "presenceHeartbeatSeconds: 1\n", StandardCharsets.UTF_8);
-        assertEquals(1L, ProxyConfig.load(dataDirectory).presenceHeartbeatSeconds());
+    void oneSecondHeartbeatSurvivesManagedRead() {
         ManagedNetworkSettings settings = ManagedNetworkSettings.fromJson(JsonParser.parseString("""
             {"revision":1,"lobbyServerId":"lobby","presenceHeartbeatSeconds":1,
              "channels":[{"serverId":"lobby","displayName":"Lobby","isGame":false}]}

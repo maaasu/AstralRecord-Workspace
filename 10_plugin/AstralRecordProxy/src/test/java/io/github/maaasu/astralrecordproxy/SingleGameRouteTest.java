@@ -13,18 +13,17 @@ class SingleGameRouteTest {
     @Test
     void legacyMultipleGamesRequireExplicitConfigurationAndNeverFallBackFromInvalidSelection() throws Exception {
         ProxyConfig config = loadConfig("gameServers:\n  - ch1\n  - ch2\n  - dev2\nrouting:\n  gameServer: DEV2\n");
-        var settings = config.legacySettings();
+        var settings = NetworkFixture.settings("ch1", "ch2", "dev2");
         assertEquals("dev2", SingleGameRoute.gameServer(settings, config.gameServer()));
         assertEquals("", SingleGameRoute.gameServer(settings, ""));
         assertEquals("", SingleGameRoute.gameServer(settings, "lobby"));
         assertEquals("", SingleGameRoute.gameServer(settings, "missing"));
-        assertEquals("dev2", SingleGameRoute.gameServer(loadConfig("gameServers: [dev2]\n").legacySettings(), ""));
+        assertEquals("dev2", SingleGameRoute.gameServer(NetworkFixture.settings("dev2"), ""));
     }
 
     @Test
     void onlyLobbyMayJoinTheSingleGameAndAnyHistoricalBackendMayReturnToLobby() throws Exception {
-        ProxyConfig config = loadConfig("gameServers: [ch1, ch2, dev2]\n");
-        var settings = config.legacySettings();
+        var settings = NetworkFixture.settings("ch1", "ch2", "dev2");
         assertEquals(true, SingleGameRoute.allows("lobby", "DEV2", settings, "dev2"));
         assertEquals(false, SingleGameRoute.allows(null, "dev2", settings, "dev2"));
         assertEquals(false, SingleGameRoute.allows("ch1", "dev2", settings, "dev2"));
@@ -42,8 +41,8 @@ class SingleGameRouteTest {
 
     @Test
     void configuredDevServerIsAllowedFromLobbyWithPendingConnection() throws Exception {
-        ProxyConfig config = loadConfig("gameServers: [prod]\nrouting:\n  gameServer: prod\n  devServer: dev\n");
-        var settings = config.legacySettings();
+        ProxyConfig config = loadConfig("routing:\n  gameServer: prod\n  devServer: dev\n  devMinPermission: 99\n");
+        var settings = NetworkFixture.settings("prod", "dev");
         assertEquals("dev", config.devServer());
         assertEquals(true, SingleGameRoute.allows("lobby", "prod", settings, "prod", "dev"));
         assertEquals(true, SingleGameRoute.allows("lobby", "dev", settings, "prod", "dev"));

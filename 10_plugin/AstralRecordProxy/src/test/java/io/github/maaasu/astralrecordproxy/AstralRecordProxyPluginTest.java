@@ -72,7 +72,7 @@ class AstralRecordProxyPluginTest {
         local.set(plugin, config);
         var managed = AstralRecordProxyPlugin.class.getDeclaredField("managedSettings");
         managed.setAccessible(true);
-        ((AtomicReference<ManagedNetworkSettings>) managed.get(plugin)).set(config.legacySettings());
+        ((AtomicReference<ManagedNetworkSettings>) managed.get(plugin)).set(NetworkFixture.settings("ch1", "dev2"));
         return plugin;
     }
 
@@ -108,7 +108,7 @@ class AstralRecordProxyPluginTest {
      */
     @Test
     void excludedSourceServerKeepsProxyBroadcastButSkipsDiscordRelay() throws Exception {
-        ProxyConfig config = loadConfig("discord:\n  excludedSourceServers:\n    - dev\n");
+        var config = NetworkFixture.settings(java.util.Set.of(), false, "dev");
         List<String> deliveries = new ArrayList<>();
 
         AstralRecordProxyPlugin.dispatchMinecraftChat(
@@ -125,7 +125,7 @@ class AstralRecordProxyPluginTest {
      */
     @Test
     void nonExcludedSourceServerBroadcastsBeforeDiscordRelay() throws Exception {
-        ProxyConfig config = loadConfig("api:\n  baseUrl: https://localhost:7296\n");
+        var config = NetworkFixture.settings("dev");
         List<String> deliveries = new ArrayList<>();
 
         AstralRecordProxyPlugin.dispatchMinecraftChat(
@@ -142,8 +142,7 @@ class AstralRecordProxyPluginTest {
      */
     @Test
     void lifecycleMessagesDistinguishNetworkJoinAndBackendTransfer() throws Exception {
-        ProxyConfig config = loadConfig(
-            "channelNames:\n  lobby: ロビー\n  ch1: チャンネル1\n");
+        var config = NetworkFixture.settings("ch1");
 
         assertEquals("Playerさんがサーバーに参加しました",
             AstralRecordProxyPlugin.lifecycleMessage("Player", null, "lobby", config));
@@ -165,8 +164,7 @@ class AstralRecordProxyPluginTest {
      */
     @Test
     void excludedBackendSuppressesTransfersAndDisconnects() throws Exception {
-        ProxyConfig config = loadConfig(
-            "discord:\n  excludedSourceServers:\n    - dev\n");
+        var config = NetworkFixture.settings(java.util.Set.of(), false, "dev");
 
         assertNull(AstralRecordProxyPlugin.lifecycleMessage("Player", "lobby", "dev", config));
         assertNull(AstralRecordProxyPlugin.lifecycleMessage("Player", "dev", "lobby", config));

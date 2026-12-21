@@ -32,13 +32,11 @@ final class NetworkApiClient {
     private final Gson gson = new Gson();
     private final String baseUrl;
     private final String apiKey;
-    private final String authoritySyncKey;
     private final Duration timeout;
 
     NetworkApiClient(ProxyConfig config) {
         baseUrl = config.apiBaseUrl().replaceAll("/+$", "");
         apiKey = config.apiKey();
-        authoritySyncKey = config.authoritySyncKey();
         timeout = Duration.ofMillis(Math.max(500, config.apiTimeoutMillis()));
         HttpClient.Builder builder = HttpClient.newBuilder()
             .connectTimeout(timeout)
@@ -82,12 +80,6 @@ final class NetworkApiClient {
     CompletableFuture<JsonObject> getChannelBoostEvents(long after) {
         return send("GET", "/api/channel-boosts/events?after=" + after, null)
             .thenApply(json -> gson.fromJson(json, JsonObject.class));
-    }
-
-    /** APIが未初期化の場合だけYAML旧値をManagement DBへbootstrapする。 */
-    CompletableFuture<ManagedNetworkSettings> bootstrapManagedSettings(ManagedNetworkSettings legacySettings) {
-        return send("POST", "/api/network/settings/bootstrap", legacySettings.toBootstrapJson().toString(), authoritySyncKey)
-            .thenApply(json -> ManagedNetworkSettings.fromJson(gson.fromJson(json, JsonObject.class)));
     }
 
     /** 指定チャンネルへの接続可否とBAN状態を取得する。 */
@@ -264,17 +256,10 @@ final class NetworkApiClient {
     }
 
     private CompletableFuture<String> send(String method, String path, String body) {
-        return send(method, path, body, null);
-    }
-
-    private CompletableFuture<String> send(String method, String path, String body, String syncKey) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + path))
             .timeout(timeout)
             .header("X-Api-Key", apiKey)
             .header("Accept", "application/json");
-        if (syncKey != null && !syncKey.isBlank()) {
-            builder.header("X-Authority-Sync-Key", syncKey);
-        }
         if (body == null) {
             builder.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
@@ -381,7 +366,9 @@ final class NetworkApiClient {
 
         static Admission fromJson(JsonObject value) {
             return new Admission(
-                value.has("admitted") && value.get("admitted").getAsBoolean(),
+                value.has("settingsInitialized") && value.get("settingsInitialized").getAsBoolean()
+                    && value.has("channelKnown") && value.get("channelKnown").getAsBoolean()
+                    && value.has("admitted") && value.get("admitted").getAsBoolean(),
                 optionalText(value, "denyReason"),
                 value.has("permission") ? value.get("permission").getAsInt() : 0,
                 value.has("banIndefinite") && value.get("banIndefinite").getAsBoolean(),
