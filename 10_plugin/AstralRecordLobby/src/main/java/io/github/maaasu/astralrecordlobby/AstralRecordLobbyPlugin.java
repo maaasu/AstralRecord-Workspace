@@ -200,7 +200,7 @@ public final class AstralRecordLobbyPlugin extends JavaPlugin {
     /** 選択中アカウントを含むAPI admissionを保持し、権限とVIP期限を更新する。 */
     void cacheAdmission(UUID playerId, LobbyApiClient.Admission admission) {
         admissions.put(playerId, admission);
-        cachePermission(playerId, admission.permission());
+        cachePermission(playerId, admission.admitted() ? admission.permission() : 0);
     }
 
     /** 期限切れVIPを通常枠へ戻す。取得失敗・未取得はVIP枠を与えない。 */

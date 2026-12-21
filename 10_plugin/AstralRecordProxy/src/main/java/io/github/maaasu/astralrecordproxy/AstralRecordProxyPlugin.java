@@ -162,19 +162,15 @@ public final class AstralRecordProxyPlugin {
         logger.info("AstralRecordProxy enabled. Waiting for Management DB network settings.");
     }
 
-    /** APIからManagement DB設定を取得し、初回だけYAML旧設定をbootstrapする。 */
+    /** Web で保存したネットワーク設定のみ使用する。未初期化中は新規参加を受け付けない。 */
     private void refreshManagedSettings() {
         if (!settingsRefreshRunning.compareAndSet(false, true)) return;
-        api.getManagedSettings().handle((settings, failure) -> {
-            if (failure == null) return CompletableFuture.completedFuture(settings);
-            return NetworkApiClient.isNotFound(failure)
-                ? api.bootstrapManagedSettings(config.legacySettings())
-                : CompletableFuture.<ManagedNetworkSettings>failedFuture(failure);
-        }).thenCompose(future -> future).whenComplete((settings, failure) -> {
+        api.getManagedSettings().whenComplete((settings, failure) -> {
             settingsRefreshRunning.set(false);
             if (failure != null) {
+                if (NetworkApiClient.isNotFound(failure)) managedSettings.set(null);
                 if (settingsFailureLogged.compareAndSet(false, true)) {
-                    logger.warn("Management DB network settings are unavailable; new logins are denied until settings load.", failure);
+                    logger.warn("ネットワーク設定を取得できません。未初期化の場合は Web 管理画面で設定を保存してください。", failure);
                 }
                 return;
             }
@@ -837,8 +833,6 @@ public final class AstralRecordProxyPlugin {
     private void requestConnection(Player player, ServerConnection source, String targetServer, int permission, boolean activeVip) {
         NetworkSettings settings = settings();
         if (player.getCurrentServer().orElse(null) != source || !allowsRoute(settings, source, targetServer)) return;
-        boolean serverAuthority = settings.isServerAuthority(player.getUniqueId());
-        int effectivePermission = serverAuthority ? 99 : permission;
         String dev = devServer();
         boolean isDevTarget = SingleGameRoute.isGameTarget(targetServer, dev);
         RegisteredServer target = proxy.getServer(targetServer).orElse(null);
@@ -857,7 +851,7 @@ public final class AstralRecordProxyPlugin {
                 return;
             }
             ProxyConfig.ServerCapacity capacity = settings.capacity(targetServer);
-            int connectionLimit = capacity.limitFor(effectivePermission, activeVip);
+            int connectionLimit = capacity.limitFor(permission, activeVip);
             if (connectionLimit > 0 && !reserveServerSlot(targetServer, target, connectionLimit)) {
                 pendingGameConnections.remove(player.getUniqueId());
                 player.sendMessage(Component.text("ゲームサーバーは満員です。", NamedTextColor.YELLOW));

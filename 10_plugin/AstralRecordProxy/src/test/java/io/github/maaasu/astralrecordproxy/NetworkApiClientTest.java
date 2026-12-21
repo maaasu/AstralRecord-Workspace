@@ -17,7 +17,6 @@ import java.nio.file.Path;
 import java.security.KeyStore;
 import java.util.List;
 import java.util.ArrayList;
-import java.util.Map;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,6 +37,22 @@ class NetworkApiClientTest {
 
     @TempDir
     Path temporaryDirectory;
+
+    @Test
+    void onlyManagedApiAdmissionAllowsJoiningEvenWithPermissionZero() {
+        var response = JsonParser.parseString("""
+            {"admitted":true,"permission":99,"settingsInitialized":false,"channelKnown":true}
+            """).getAsJsonObject();
+        assertEquals(false, NetworkApiClient.Admission.fromJson(response).admitted());
+        response.addProperty("settingsInitialized", true);
+        response.addProperty("channelKnown", false);
+        assertEquals(false, NetworkApiClient.Admission.fromJson(response).admitted());
+        response.addProperty("channelKnown", true);
+        response.addProperty("permission", 0);
+        assertEquals(true, NetworkApiClient.Admission.fromJson(response).admitted());
+        response.addProperty("admitted", false);
+        assertEquals(false, NetworkApiClient.Admission.fromJson(response).admitted());
+    }
 
     @Test
     void admissionRequiresValidTierAndFutureExpiryForVipSlots() {
@@ -65,9 +80,8 @@ class NetworkApiClientTest {
              ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<?> response = executor.submit(() -> serveOneRequest(server, responseBody));
             ProxyConfig config = new ProxyConfig(
-                "lobby", List.of("dev"), Map.of(), Map.of(), 30L, 2L, 10L,
-                "https://127.0.0.1:" + server.getLocalPort(), "test-key", "sync-key", 3000, 500L, 5L, true,
-                "mc.astralrecord.com", List.of(), java.util.Set.of());
+                "https://127.0.0.1:" + server.getLocalPort(), "test-key", 3000, 500L, 5L, true,
+                "mc.astralrecord.com", "proxy", "", "");
 
             NetworkApiClient.DiscordChatBatch batch = new NetworkApiClient(config).getDiscordChat(0L).get(5, TimeUnit.SECONDS);
 
@@ -163,10 +177,8 @@ class NetworkApiClientTest {
         server.start();
         try {
             ProxyConfig config = new ProxyConfig(
-                "lobby", List.of("dev"), Map.of(), Map.of(), 30L, 2L, 10L,
-                "http://127.0.0.1:" + server.getAddress().getPort(), "common-key", "sync-key",
-                3000, 500L, 5L, false, "mc.astralrecord.com", List.of(), java.util.Set.of(),
-                "proxy", "");
+                "http://127.0.0.1:" + server.getAddress().getPort(), "common-key",
+                3000, 500L, 5L, false, "mc.astralrecord.com", "proxy", "", "");
             NetworkApiClient api = new NetworkApiClient(config);
             UUID boot = UUID.randomUUID();
             UUID player = UUID.randomUUID();
@@ -216,10 +228,8 @@ class NetworkApiClientTest {
         server.start();
         try {
             ProxyConfig config = new ProxyConfig(
-                "lobby", List.of("dev"), Map.of(), Map.of(), 30L, 2L, 10L,
-                "http://127.0.0.1:" + server.getAddress().getPort(), "common-key", "sync-key",
-                3000, 500L, 5L, false, "mc.astralrecord.com", List.of(), java.util.Set.of(),
-                "proxy", "");
+                "http://127.0.0.1:" + server.getAddress().getPort(), "common-key",
+                3000, 500L, 5L, false, "mc.astralrecord.com", "proxy", "", "");
             NetworkApiClient api = new NetworkApiClient(config);
             UUID boot = UUID.randomUUID();
             for (String serverId : List.of("database", "other", "malformed", "offline")) {

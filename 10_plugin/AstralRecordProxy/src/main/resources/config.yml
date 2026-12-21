@@ -1,41 +1,15 @@
 # 環境ごとに既存のVelocity登録名・管理DBのゲームID・Lobbyのselector.gameServerと揃える。
+# 権限・参加条件・定員・Discord 通知は Web のネットワーク設定で管理します。
 routing:
   gameServer: prod
   # 先行体験・開発検証用のサブ接続先。空なら無効。参加可能な役職はWebのネットワーク設定で管理する。
   devServer: ""
-# 以下の旧ネットワーク設定は、Management DB未初期化時の初回bootstrapにだけ使います。
-lobbyServer: lobby
-gameServers:
-  - game
-channelNames:
-  lobby: "ロビー"
-  game: "AstralRecord"
-serverCapacities:
-  lobby:
-    maxPlayers: 100
-    donorExtraPlayers: 0
-    adminExtraPlayers: 0
-  game:
-    maxPlayers: 30
-    donorExtraPlayers: 5
-    adminExtraPlayers: 1
-transferCooldownSeconds: 30
-tabRefreshSeconds: 2
-presenceHeartbeatSeconds: 10
 tab:
   # Tabヘッダーに表示する公開接続先。空文字にするとアドレス行を省略します。
   serverAddress: "mc.astralrecord.com"
-# Proxy全体で最高権限として扱うプレイヤーUUID。Lobby/RPGのローカル設定より優先されます。
-serverAuthorityUsers: []
-discord:
-  # ここに指定したbackendのMinecraftチャットは、Proxy内には配信するがDiscord中継用APIへ登録しない。
-  excludedSourceServers:
-    - dev
 api:
   baseUrl: "http://127.0.0.1:5261"
   apiKey: "your_api_key"
-  # 最高権限UUID一覧のPUTだけに使うProxy専用キー。API側 Network:AuthoritySyncKey と一致させる。
-  authoritySyncKey: "your_authority_sync_key"
   timeoutMillis: 3000
   discordPollMillis: 500
   # Management DB設定の取得周期。設定本文はAPIからのみ取得する。

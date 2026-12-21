@@ -150,6 +150,22 @@ class LobbyApiClientTest {
     }
 
     @Test
+    void onlyManagedApiAdmissionAllowsJoiningEvenWithPermissionZero() {
+        var response = JsonParser.parseString("""
+            {"admitted":true,"permission":99,"settingsInitialized":false,"channelKnown":true}
+            """).getAsJsonObject();
+        assertEquals(false, LobbyApiClient.parseAdmission(response).admitted());
+        response.addProperty("settingsInitialized", true);
+        response.addProperty("channelKnown", false);
+        assertEquals(false, LobbyApiClient.parseAdmission(response).admitted());
+        response.addProperty("channelKnown", true);
+        response.addProperty("permission", 0);
+        assertEquals(true, LobbyApiClient.parseAdmission(response).admitted());
+        response.addProperty("admitted", false);
+        assertEquals(false, LobbyApiClient.parseAdmission(response).admitted());
+    }
+
+    @Test
     void vipAdmissionRejectsExpiredMissingAndUnknownTiers() {
         assertTrue(new LobbyApiClient.Admission(true, 0, null, "DONER", "2099-01-01T00:00:00Z").hasActiveVip());
         assertTrue(new LobbyApiClient.Admission(true, 0, null, "ASTRALDER", "2099-01-01T00:00:00Z").hasActiveVip());

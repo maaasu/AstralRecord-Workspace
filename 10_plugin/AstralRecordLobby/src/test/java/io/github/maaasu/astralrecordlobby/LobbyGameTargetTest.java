@@ -42,6 +42,8 @@ class LobbyGameTargetTest {
         assertEquals("", LobbyGameTarget.devServer(config, "lobby"));
         config.set("selector.devEntry.enabled", true);
         assertEquals("dev", LobbyGameTarget.devServer(config, "lobby"));
+        config.set("selector.devEntry.minPermission", 99);
+        assertEquals("dev", LobbyGameTarget.devServer(config, "lobby"));
         config.set("selector.devEntry.server", "LOBBY");
         assertEquals("", LobbyGameTarget.devServer(config, "lobby"));
     }
