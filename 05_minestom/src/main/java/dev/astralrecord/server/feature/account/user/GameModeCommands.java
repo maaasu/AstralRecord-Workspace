@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.account.user;
 
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
+import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.server.core.PlayerSessions.Session;
@@ -82,6 +83,10 @@ public final class GameModeCommands {
             if (GameCommands.hasTokenCount(context, 2)) commands.request(sender, mode(context.get(mode)), null);
             else commands.authorizedUsage(sender);
         }, mode);
+        command.addSyntax((sender, context) -> {
+            if (GameCommands.hasTokenCount(context, 3)) commands.request(sender, mode(context.get(mode)), "@s");
+            else commands.authorizedUsage(sender);
+        }, mode, Literal("@s"));
         command.addSyntax((sender, context) -> {
             if (GameCommands.hasTokenCount(context, 3)) commands.request(sender, mode(context.get(mode)), context.get(target));
             else commands.authorizedUsage(sender);

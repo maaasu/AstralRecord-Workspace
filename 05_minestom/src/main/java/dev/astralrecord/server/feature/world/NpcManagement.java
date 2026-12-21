@@ -1,9 +1,8 @@
 package dev.astralrecord.server.feature.world;
 
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
-import static net.minestom.server.command.builder.arguments.ArgumentType.Double;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
-import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
+import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
@@ -84,27 +83,32 @@ public final class NpcManagement implements AutoCloseable {
             }
         }), Literal("reload"));
 
-        var placeId = Word("npcId");
-        var removeId = Word("placedNpcId");
-        suggest(placeId, false);
+        // 日本語名や全角・半角括弧、':' を含む NPC 指定が Brigadier の word() で赤字になるため StringArray で受ける。
+        var placeArgs = StringArray("npcId");
+        var removeId = StringArray("placedNpcId");
+        suggest(placeArgs, false);
         suggest(removeId, true);
-        var x = Double("x");
-        var y = Double("y");
-        var z = Double("z");
         command.addSyntax((sender, context) -> authorized(sender, player -> {
-            if (validLength(context, 2, player)) place(player, context.get(placeId), player.getPosition());
-        }), Literal("place"), placeId);
-        command.addSyntax((sender, context) -> authorized(sender, player -> {
-            if (validLength(context, 5, player)) {
-                place(player, context.get(placeId),
-                        player.getPosition().withCoord(context.get(x), context.get(y), context.get(z)));
+            String[] tokens = context.get(placeArgs);
+            if (tokens.length == 1 && validLength(context, 2, player)) {
+                place(player, tokens[0], player.getPosition());
+                return;
             }
-        }), Literal("place"), placeId, x, y, z);
-        for (var coordinate : List.of(x, y, z)) {
-            coordinate.setCallback((sender, error) -> authorized(sender, player -> send(player, "P_5717")));
-        }
+            if (tokens.length == 4 && validLength(context, 5, player)) {
+                try {
+                    double x = Double.parseDouble(tokens[1]);
+                    double y = Double.parseDouble(tokens[2]);
+                    double z = Double.parseDouble(tokens[3]);
+                    place(player, tokens[0], player.getPosition().withCoord(x, y, z));
+                } catch (NumberFormatException invalid) {
+                    send(player, "P_5717");
+                }
+                return;
+            }
+            send(player, "npc_usage");
+        }), Literal("place"), placeArgs);
         command.addSyntax((sender, context) -> authorized(sender, player -> {
-            if (validLength(context, 2, player)) remove(player, context.get(removeId));
+            if (validLength(context, 2, player)) remove(player, String.join(" ", context.get(removeId)));
         }), Literal("remove"), removeId);
         return command;
     }
@@ -127,10 +131,14 @@ public final class NpcManagement implements AutoCloseable {
         return false;
     }
 
-    private void suggest(Argument<String> argument, boolean placed) {
+    private void suggest(Argument<?> argument, boolean placed) {
         argument.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !writeAllowedQuietly(player)) return;
             String input = suggestion.getInput();
+            String cleaned = input.replace("\0", "").stripLeading();
+            String[] words = cleaned.split("\\s+", -1);
+            int prefixTokens = words[0].equalsIgnoreCase("mob") ? 2 : 1;
+            if (words.length > prefixTokens + 2) return;
             int start = input.lastIndexOf(' ') + 1;
             String partial = input.substring(start).replace("\0", "");
             suggestion.setStart(start + 1);

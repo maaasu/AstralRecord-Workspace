@@ -43,7 +43,7 @@ import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
-import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
+import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 
 /** WorldPlacementApi と接続し、訓練用カカシの配置・管理画面・戦闘からの命中を管理する。 */
 public final class TrainingDummies implements AutoCloseable {
@@ -114,8 +114,9 @@ public final class TrainingDummies implements AutoCloseable {
         command.setCondition((sender, input) ->
                 sender instanceof Player player && (input != null || authorized(player)));
         command.setDefaultExecutor((sender, context) -> withAdmin(sender, player -> send(player, "dummy_usage")));
-        var newId = Word("id");
-        var savedId = Word("placedId");
+        // 空白・制御文字以外の任意 ID が Brigadier の word() で赤字になるため StringArray で受ける。
+        var newId = StringArray("id");
+        var savedId = StringArray("placedId");
         savedId.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !authorized(player)) return;
             String input = suggestion.getInput();
@@ -128,13 +129,13 @@ public final class TrainingDummies implements AutoCloseable {
                     .map(SuggestionEntry::new).forEach(suggestion::addEntry);
         });
         command.addSyntax((sender, context) -> withAdmin(sender, player -> {
-            if (validLength(context, 3, player)) place(player, TrainingDummyStore.normalize(context.get(newId)));
+            if (validLength(context, 3, player)) place(player, TrainingDummyStore.normalize(String.join(" ", context.get(newId))));
         }), Literal("place"), newId);
         command.addSyntax((sender, context) -> withAdmin(sender, player -> {
-            if (validLength(context, 3, player)) remove(player, TrainingDummyStore.normalize(context.get(savedId)));
+            if (validLength(context, 3, player)) remove(player, TrainingDummyStore.normalize(String.join(" ", context.get(savedId))));
         }), Literal("remove"), savedId);
         command.addSyntax((sender, context) -> withAdmin(sender, player -> {
-            if (validLength(context, 3, player)) open(player, TrainingDummyStore.normalize(context.get(savedId)));
+            if (validLength(context, 3, player)) open(player, TrainingDummyStore.normalize(String.join(" ", context.get(savedId))));
         }), Literal("open"), savedId);
         command.addSyntax((sender, context) -> withAdmin(sender, player -> {
             if (validLength(context, 2, player)) submit(player, () -> readSnapshot(api.worldPlacements()),

@@ -146,37 +146,39 @@ public final class PlacementCommands implements AutoCloseable {
         teleporter.setCondition(admins.conditionBuilder(false));
         teleporter.setDefaultExecutor((sender, context) -> teleporterAdmin(sender,
                 (player, session) -> usage(player, session, TELEPORTER_USAGE)));
-        var name = Word("waystoneName");
-        var lock = Word("lockEnabled");
-        lock.setSuggestionCallback((sender, context, suggestion) -> {
+        // 日本語名・色コード(&/§)・namespace:id 形式のアイコンが Brigadier の word() で赤字になるため StringArray で受ける。
+        var setArgs = ArgumentType.StringArray("args");
+        setArgs.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !admins.maySuggestBuilder(player)) return;
+            String raw = suggestion.getInput().replace("\0", "");
+            String[] tokens = raw.stripLeading().split("\\s+", -1);
             String prefix = GameCommands.suggestionPrefix(suggestion);
-            for (String value : new String[] {"true", "false"}) {
-                if (value.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(value));
+            if (tokens.length == 4) {
+                for (String value : new String[] {"true", "false"}) {
+                    if (value.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(value));
+                }
+            } else if (tokens.length == 6 && !prefix.isBlank()) {
+                Material.values().stream().filter(material -> material != Material.AIR)
+                        .map(material -> material.key().value())
+                        .filter(value -> value.startsWith(prefix)).sorted().limit(40)
+                        .forEach(value -> suggestion.addEntry(new SuggestionEntry(value)));
             }
         });
-        var cost = ArgumentType.Long("unlockGold");
-        var icon = Word("icon");
-        icon.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !admins.maySuggestBuilder(player)) return;
-            String prefix = GameCommands.suggestionPrefix(suggestion);
-            if (prefix.isBlank()) return;
-            Material.values().stream().filter(material -> material != Material.AIR)
-                    .map(material -> material.key().value())
-                    .filter(value -> value.startsWith(prefix)).sorted().limit(40)
-                    .forEach(value -> suggestion.addEntry(new SuggestionEntry(value)));
-        });
         teleporter.addSyntax((sender, context) -> teleporterAdmin(sender, (player, session) -> {
-            if (GameCommands.hasTokenCount(context, 5))
-                create(player, session, context.get(name), context.get(lock), context.get(cost), null);
-            else usage(player, session, TELEPORTER_USAGE);
-        }), Literal("set"), name, lock, cost);
-        teleporter.addSyntax((sender, context) -> teleporterAdmin(sender, (player, session) -> {
-            if (GameCommands.hasTokenCount(context, 6))
-                create(player, session, context.get(name), context.get(lock), context.get(cost),
-                        context.get(icon));
-            else usage(player, session, TELEPORTER_USAGE);
-        }), Literal("set"), name, lock, cost, icon);
+            String[] args = context.get(setArgs);
+            if ((args.length != 3 && args.length != 4) || !GameCommands.hasTokenCount(context, args.length + 2)) {
+                usage(player, session, TELEPORTER_USAGE);
+                return;
+            }
+            long cost;
+            try {
+                cost = Long.parseLong(args[2]);
+            } catch (NumberFormatException invalid) {
+                send(player, session, "P_5951");
+                return;
+            }
+            create(player, session, args[0], args[1], cost, args.length == 4 ? args[3] : null);
+        }), Literal("set"), setArgs);
         var id = Word("waystoneId");
         id.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !admins.maySuggestBuilder(player)) return;
