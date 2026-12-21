@@ -1,5 +1,8 @@
 package dev.astralrecord.server.feature.world;
 
+import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
+import static net.minestom.server.command.builder.arguments.ArgumentType.RelativeVec2;
+import static net.minestom.server.command.builder.arguments.ArgumentType.RelativeVec3;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.server.ServerExceptions;
@@ -56,17 +59,12 @@ public final class TeleportCommands {
 
         var firstTarget = playerArgument("target", false);
         var destination = playerArgument("destination", true);
-        var xSelf = coordinateArgument("x", 0, false);
-        var ySelf = coordinateArgument("y", 1, false);
-        var zSelf = coordinateArgument("z", 2, false);
-        var yawSelf = coordinateArgument("yaw", 3, false);
-        var pitchSelf = coordinateArgument("pitch", 4, false);
-
-        var xOther = coordinateArgument("x", 1, true);
-        var yOther = coordinateArgument("y", 2, true);
-        var zOther = coordinateArgument("z", 3, true);
-        var yawOther = coordinateArgument("yaw", 4, true);
-        var pitchOther = coordinateArgument("pitch", 5, true);
+        var selfTarget = Literal("@s");
+        var selfDestination = Literal("@s");
+        var posSelf = RelativeVec3("pos");
+        var rotSelf = RelativeVec2("rotation");
+        var posOther = RelativeVec3("pos");
+        var rotOther = RelativeVec2("rotation");
 
         // /tp <player>
         command.addSyntax((sender, context) -> {
@@ -82,89 +80,88 @@ public final class TeleportCommands {
             access.runBuilder(actor, session -> teleportToPlayer(actor, actor, destName));
         }, firstTarget);
 
-        // /tp <target> <destination>
-        command.addSyntax((sender, context) -> {
-            if (!GameCommands.hasTokenCount(context, 3)) {
-                sendUsage(sender);
-                return;
-            }
-            String targetName = context.get(firstTarget);
-            String destName = context.get(destination);
-            runForTarget(sender, targetName, () -> {
-                Player target = resolvePlayer(sender, targetName);
-                if (target != null) teleportToPlayer(sender, target, destName);
-            });
-        }, firstTarget, destination);
+        // /tp <target> <destination>（@s リテラル分岐で Brigadier 上の赤字を防ぐ）
+        command.addSyntax((sender, context) -> executePlayerToPlayer(sender, context, "@s", "@s"),
+                selfTarget, selfDestination);
+        command.addSyntax((sender, context) -> executePlayerToPlayer(sender, context, "@s", context.get(destination)),
+                selfTarget, destination);
+        command.addSyntax((sender, context) -> executePlayerToPlayer(sender, context, context.get(firstTarget), "@s"),
+                firstTarget, selfDestination);
+        command.addSyntax((sender, context) -> executePlayerToPlayer(sender, context, context.get(firstTarget), context.get(destination)),
+                firstTarget, destination);
 
         // /tp <x> <y> <z>
-        command.addSyntax((sender, context) -> {
-            if (!GameCommands.hasTokenCount(context, 4)) {
-                sendUsage(sender);
-                return;
-            }
-            if (!(sender instanceof Player actor)) {
-                send(sender, "command_tp_console_target_required");
-                return;
-            }
-            String x = context.get(xSelf);
-            String y = context.get(ySelf);
-            String z = context.get(zSelf);
-            access.runBuilder(actor, session -> teleportToCoords(actor, actor, x, y, z, null, null));
-        }, xSelf, ySelf, zSelf);
+        command.addSyntax((sender, context) -> executeCoordsSelf(sender, context, false),
+                posSelf);
 
-        // /tp <target> <x> <y> <z>
-        command.addSyntax((sender, context) -> {
-            if (!GameCommands.hasTokenCount(context, 5)) {
-                sendUsage(sender);
-                return;
-            }
-            String targetName = context.get(firstTarget);
-            String x = context.get(xOther);
-            String y = context.get(yOther);
-            String z = context.get(zOther);
-            runForTarget(sender, targetName, () -> {
-                Player target = resolvePlayer(sender, targetName);
-                if (target != null) teleportToCoords(sender, target, x, y, z, null, null);
-            });
-        }, firstTarget, xOther, yOther, zOther);
+        // /tp <target> <x> <y> <z>（@s リテラル分岐 + RelativeVec3 で @s と ~ を赤字にしない）
+        command.addSyntax((sender, context) -> executeCoordsOther(sender, context, "@s", false),
+                selfTarget, posOther);
+        command.addSyntax((sender, context) -> executeCoordsOther(sender, context, context.get(firstTarget), false),
+                firstTarget, posOther);
 
         // /tp <x> <y> <z> <yaw> <pitch>
-        command.addSyntax((sender, context) -> {
-            if (!GameCommands.hasTokenCount(context, 6)) {
-                sendUsage(sender);
-                return;
-            }
-            if (!(sender instanceof Player actor)) {
-                send(sender, "command_tp_console_target_required");
-                return;
-            }
-            String x = context.get(xSelf);
-            String y = context.get(ySelf);
-            String z = context.get(zSelf);
-            String yaw = context.get(yawSelf);
-            String pitch = context.get(pitchSelf);
-            access.runBuilder(actor, session -> teleportToCoords(actor, actor, x, y, z, yaw, pitch));
-        }, xSelf, ySelf, zSelf, yawSelf, pitchSelf);
+        command.addSyntax((sender, context) -> executeCoordsSelf(sender, context, true),
+                posSelf, rotSelf);
 
         // /tp <target> <x> <y> <z> <yaw> <pitch>
-        command.addSyntax((sender, context) -> {
-            if (!GameCommands.hasTokenCount(context, 7)) {
-                sendUsage(sender);
-                return;
-            }
-            String targetName = context.get(firstTarget);
-            String x = context.get(xOther);
-            String y = context.get(yOther);
-            String z = context.get(zOther);
-            String yaw = context.get(yawOther);
-            String pitch = context.get(pitchOther);
-            runForTarget(sender, targetName, () -> {
-                Player target = resolvePlayer(sender, targetName);
-                if (target != null) teleportToCoords(sender, target, x, y, z, yaw, pitch);
-            });
-        }, firstTarget, xOther, yOther, zOther, yawOther, pitchOther);
+        command.addSyntax((sender, context) -> executeCoordsOther(sender, context, "@s", true),
+                selfTarget, posOther, rotOther);
+        command.addSyntax((sender, context) -> executeCoordsOther(sender, context, context.get(firstTarget), true),
+                firstTarget, posOther, rotOther);
 
         return command;
+    }
+
+    private void executePlayerToPlayer(CommandSender sender, net.minestom.server.command.builder.CommandContext context,
+                                       String targetName, String destName) {
+        if (!GameCommands.hasTokenCount(context, 3)) {
+            sendUsage(sender);
+            return;
+        }
+        runForTarget(sender, targetName, () -> {
+            Player target = resolvePlayer(sender, targetName);
+            if (target != null) teleportToPlayer(sender, target, destName);
+        });
+    }
+
+    private void executeCoordsSelf(CommandSender sender, net.minestom.server.command.builder.CommandContext context,
+                                   boolean withRotation) {
+        int expected = withRotation ? 6 : 4;
+        if (!GameCommands.hasTokenCount(context, expected)) {
+            sendUsage(sender);
+            return;
+        }
+        if (!(sender instanceof Player actor)) {
+            send(sender, "command_tp_console_target_required");
+            return;
+        }
+        String[] tokens = context.getInput().strip().split("\\s+");
+        String x = tokens[1];
+        String y = tokens[2];
+        String z = tokens[3];
+        String yaw = withRotation ? tokens[4] : null;
+        String pitch = withRotation ? tokens[5] : null;
+        access.runBuilder(actor, session -> teleportToCoords(actor, actor, x, y, z, yaw, pitch));
+    }
+
+    private void executeCoordsOther(CommandSender sender, net.minestom.server.command.builder.CommandContext context,
+                                    String targetName, boolean withRotation) {
+        int expected = withRotation ? 7 : 5;
+        if (!GameCommands.hasTokenCount(context, expected)) {
+            sendUsage(sender);
+            return;
+        }
+        String[] tokens = context.getInput().strip().split("\\s+");
+        String x = tokens[2];
+        String y = tokens[3];
+        String z = tokens[4];
+        String yaw = withRotation ? tokens[5] : null;
+        String pitch = withRotation ? tokens[6] : null;
+        runForTarget(sender, targetName, () -> {
+            Player target = resolvePlayer(sender, targetName);
+            if (target != null) teleportToCoords(sender, target, x, y, z, yaw, pitch);
+        });
     }
 
     private void runForTarget(CommandSender sender, String targetName, Runnable action) {
@@ -332,28 +329,6 @@ public final class TeleportCommands {
                     .distinct()
                     .sorted(String.CASE_INSENSITIVE_ORDER)
                     .forEach(playerName -> suggestion.addEntry(new SuggestionEntry(playerName)));
-        });
-        return argument;
-    }
-
-    private ArgumentWord coordinateArgument(String name, int coordIndex, boolean hasTargetArg) {
-        var argument = Word(name);
-        argument.setSuggestionCallback((sender, context, suggestion) -> {
-            String[] tokens = completedTokens(suggestion);
-            boolean requireAdmin = hasTargetArg && (tokens.length < 1 || !isSelfToken(sender, tokens[0]));
-            if (!canSuggest(sender, requireAdmin)) return;
-            int startArgIndex = hasTargetArg ? 1 : 0;
-            if (hasTargetArg) {
-                if (tokens.length < 1 || findOnlineOrSelf(sender, tokens[0]) == null) return;
-            }
-            for (int i = 0; i < coordIndex - startArgIndex; i++) {
-                int tokenIdx = startArgIndex + i;
-                if (tokenIdx >= tokens.length || !looksLikeCoordinate(tokens[tokenIdx])) return;
-            }
-            String prefix = GameCommands.suggestionPrefix(suggestion);
-            if ("~".startsWith(prefix)) {
-                suggestion.addEntry(new SuggestionEntry("~"));
-            }
         });
         return argument;
     }

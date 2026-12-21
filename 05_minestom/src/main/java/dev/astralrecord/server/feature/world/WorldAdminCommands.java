@@ -107,9 +107,24 @@ public final class WorldAdminCommands {
         command.addSyntax(this::execute, Literal("info"),
                 suggest("worldId", this::allKnownWorldIds));
         command.addSyntax(this::execute, Literal("tp"), suggest("worldId", administration::loadedNames));
-        var time = suggest("time", WorldTimeArgument::completions);
-        command.addSyntax(this::execute, Literal("time"), time);
-        command.addSyntax(this::execute, Literal("time"), time, suggest("worldId", administration::loadedNames));
+        // HH:MM 表記の ':' が Brigadier の word() で赤字になるため StringArray で受ける。
+        var timeArgs = StringArray("time");
+        timeArgs.setSuggestionCallback((sender, context, suggestion) -> {
+            if (!(sender instanceof Player player) || !access.maySuggestBuilder(player)) return;
+            String raw = suggestion.getInput().replace("\0", "");
+            String[] completed = raw.stripLeading().split("\\s+", -1);
+            String prefix = GameCommands.suggestionPrefix(suggestion);
+            if (completed.length == 3) {
+                for (String value : WorldTimeArgument.completions()) {
+                    if (value.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(value));
+                }
+            } else if (completed.length == 4) {
+                for (String name : administration.loadedNames()) {
+                    if (name.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(name));
+                }
+            }
+        });
+        command.addSyntax(this::execute, Literal("time"), timeArgs);
         if (temporaryWorlds != null && temporaryWorlds.isEnabled()) {
             command.addSyntax(this::execute, Literal("temp"), Literal("list"));
             var genType = suggest("type", () -> List.of("superflat", "void", "noise"));

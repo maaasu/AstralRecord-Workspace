@@ -18,6 +18,7 @@ import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
+import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 import dev.astralrecord.server.core.GameCommands;
 import dev.astralrecord.server.core.PlayerSessions;
@@ -70,15 +71,28 @@ public final class SkillTreeDisplayCommands {
         command.addSyntax(overview, Literal("overview"));
         command.addSyntax(overview, Literal("view"));
 
-        var toggle = Word("enabled").from("true", "false");
+        var toggle = Word("enabled");
+        toggle.setSuggestionCallback((sender, ctx, suggestion) -> {
+            String prefix = GameCommands.suggestionPrefix(suggestion);
+            for (String choice : List.of("true", "false")) {
+                if (choice.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(choice));
+            }
+        });
         CommandExecutor highlight = (sender, ctx) -> {
             if (!(sender instanceof Player player)) return;
             var language = sessions.language(player);
             var current = SkillTreeHighlight.get(player);
             boolean enabled;
             if (GameCommands.hasTokenCount(ctx, 3)) enabled = !current.skills();
-            else if (GameCommands.hasTokenCount(ctx, 4) && ctx.has(toggle)) enabled = Boolean.parseBoolean(ctx.get(toggle));
-            else {
+            else if (GameCommands.hasTokenCount(ctx, 4) && ctx.has(toggle)) {
+                String value = ctx.get(toggle);
+                if ("true".equalsIgnoreCase(value)) enabled = true;
+                else if ("false".equalsIgnoreCase(value)) enabled = false;
+                else {
+                    messages.sendSystem(player, language, "skilltree_route_usage");
+                    return;
+                }
+            } else {
                 messages.sendSystem(player, language, "skilltree_route_usage");
                 return;
             }
@@ -88,10 +102,12 @@ public final class SkillTreeDisplayCommands {
         command.addSyntax(highlight, Literal("node"), Literal("highlight"));
         command.addSyntax(highlight, Literal("node"), Literal("highlight"), toggle);
 
-        var statuses = Word("statuses");
+        // ':' 区切りの複数指定と日本語ステータス名が Brigadier の word() で赤字になるため StringArray で受ける。
+        var statuses = StringArray("statuses");
         statuses.setSuggestionCallback((sender, ctx, suggestions) -> {
-            String partial = suggestions.getInput();
-            partial = partial.substring(partial.lastIndexOf(' ') + 1).replace("\0", "");
+            String raw = suggestions.getInput();
+            String partial = raw.substring(raw.lastIndexOf(' ') + 1).replace("\0", "");
+            suggestions.setStart(raw.lastIndexOf(' ') + 2);
             suggestions.setLength(partial.length());
             int start = partial.lastIndexOf(':') + 1;
             String previous = partial.substring(0, start);
@@ -113,7 +129,7 @@ public final class SkillTreeDisplayCommands {
                 messages.sendSystem(player, language, "skilltree_route_usage");
                 return;
             }
-            var requested = ctx.has(statuses) ? ctx.get(statuses) : "off";
+            var requested = ctx.has(statuses) ? String.join(" ", ctx.get(statuses)) : "off";
             var selected = new LinkedHashSet<String>();
             if (!requested.equalsIgnoreCase("off") && !requested.equalsIgnoreCase("clear")) {
                 for (String token : requested.split(":", -1)) {

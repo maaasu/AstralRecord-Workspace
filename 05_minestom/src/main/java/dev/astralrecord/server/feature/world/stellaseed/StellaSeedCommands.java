@@ -72,7 +72,18 @@ public final class StellaSeedCommands {
             access.runBuilder(actor, session -> executeTeleport(actor, "@s"));
         }, Literal("tp"));
 
-        // /stellaseed tp <player|uuid>
+        // /stellaseed tp <player|uuid>（@s リテラル分岐で Brigadier 上の赤字を防ぐ）
+        command.addConditionalSyntax(tpCondition, (sender, context) -> {
+            if (!GameCommands.hasTokenCount(context, 3)) {
+                sendUsage(sender);
+                return;
+            }
+            if (!(sender instanceof Player actor)) {
+                sender.sendMessage(Component.text("コンソールからは /stellaseed tp を実行できません。", NamedTextColor.RED));
+                return;
+            }
+            access.runBuilder(actor, session -> executeTeleport(actor, "@s"));
+        }, Literal("tp"), Literal("@s"));
         command.addConditionalSyntax(tpCondition, (sender, context) -> {
             if (!GameCommands.hasTokenCount(context, 3)) {
                 sendUsage(sender);
@@ -87,6 +98,17 @@ public final class StellaSeedCommands {
         }, Literal("tp"), tpTarget);
 
         // /stellaseed delete <player|uuid>
+        command.addConditionalSyntax(access.condition(true), (sender, context) -> {
+            if (!GameCommands.hasTokenCount(context, 3)) {
+                sendUsage(sender);
+                return;
+            }
+            if (sender instanceof Player actor) {
+                access.run(actor, session -> executeDelete(actor, "@s"));
+            } else if (sender instanceof ConsoleSender) {
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> executeDelete(sender, "@s"));
+            }
+        }, Literal("delete"), Literal("@s"));
         command.addConditionalSyntax(access.condition(true), (sender, context) -> {
             if (!GameCommands.hasTokenCount(context, 3)) {
                 sendUsage(sender);

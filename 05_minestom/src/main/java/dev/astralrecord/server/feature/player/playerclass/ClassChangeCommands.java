@@ -46,15 +46,22 @@ public final class ClassChangeCommands {
         var command = new Command("class");
         command.setCondition(admins.condition(true));
         command.setDefaultExecutor(this::execute);
-        var change = Word("operation").from("change");
+        var operation = Word("operation");
+        operation.setSuggestionCallback((sender, context, suggestion) -> {
+            if (sender instanceof Player player && !admins.maySuggest(player)) return;
+            String prefix = dev.astralrecord.server.core.GameCommands.suggestionPrefix(suggestion);
+            for (String choice : java.util.List.of("change", "level")) {
+                if (choice.startsWith(prefix)) {
+                    suggestion.addEntry(new net.minestom.server.command.builder.suggestion.SuggestionEntry(choice));
+                }
+            }
+        });
         var classId = Word("classId");
         var target = Word("player");
-        command.addSyntax(this::execute, change, classId);
-        command.addSyntax(this::execute, change, classId, target);
-        var level = Word("operation").from("level");
         var value = Word("value");
-        command.addSyntax(this::execute, level, classId, value);
-        command.addSyntax(this::execute, level, classId, value, target);
+        command.addSyntax(this::execute, operation, classId);
+        command.addSyntax(this::execute, operation, classId, value);
+        command.addSyntax(this::execute, operation, classId, value, target);
         return command;
     }
 

@@ -1,7 +1,7 @@
 package dev.astralrecord.server.feature.life.gathering;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
-import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
+import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 
 import dev.astralrecord.server.shared.item.HotbarItems;
 import java.io.IOException;
@@ -15,7 +15,7 @@ import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.command.builder.arguments.Argument;
-import net.minestom.server.command.builder.arguments.ArgumentWord;
+import net.minestom.server.command.builder.arguments.ArgumentStringArray;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
 
@@ -31,24 +31,34 @@ final class GatheringCommands {
 
     Command command() {
         Command command = new Command("gathering");
-        var gatheringId = choice("gatheringId", gatherings::objectIds, false);
-        var spawnerId = choice("spawnerId", gatherings::spawnerIds, true);
-        var amount = choice("amount", () -> List.of("1", "16", "64"), true);
+        // namespace:id などの ':' が Brigadier の word() で赤字になるため StringArray で受ける。
+        var gatheringId = choice("gatheringId", gatherings::objectIds, false, 3, null);
+        var spawnerArgs = choice("spawnerId", gatherings::spawnerIds, true, 4, () -> List.of("1", "16", "64"));
         command.setCondition((sender, input) ->
                 sender instanceof Player player && (input != null || gatherings.canAdmin(player)));
         command.setDefaultExecutor((sender, context) -> execute(sender, player -> gatherings.tell(player, "gathering_usage")));
         syntax(command, (player, context) -> reload(player, false), Literal("load"));
         syntax(command, (player, context) -> gatherings.tell(player, "P_5721",
                 Component.text(String.join(", ", gatherings.objectIds())), Component.text(gatherings.nodeCount())), Literal("list"));
-        syntax(command, (player, context) -> spawn(player, context.get(gatheringId)), Literal("spawn"), gatheringId);
+        syntax(command, (player, context) -> {
+            String[] tokens = context.get(gatheringId);
+            if (tokens.length == 1) spawn(player, tokens[0]);
+            else gatherings.tell(player, "gathering_usage");
+        }, Literal("spawn"), gatheringId);
         syntax(command, (player, context) -> reload(player, true), Literal("spawner"), Literal("reload"));
         syntax(command, (player, context) -> gatherings.tell(player, "P_5725",
                 Component.text(String.join(", ", gatherings.spawnerIds())), Component.text(gatherings.placementCount())),
                 Literal("spawner"), Literal("list"));
-        syntax(command, (player, context) -> give(player, context.get(spawnerId), 1),
-                Literal("spawner"), Literal("item"), spawnerId);
-        syntax(command, (player, context) -> give(player, context.get(spawnerId), amount(context.get(amount))),
-                Literal("spawner"), Literal("item"), spawnerId, amount);
+        command.addSyntax((sender, context) -> execute(sender, player -> {
+            String[] tokens = context.get(spawnerArgs);
+            if (tokens.length == 1 && context.getInput().strip().split("\\s+").length == 4) {
+                give(player, tokens[0], 1);
+            } else if (tokens.length == 2 && context.getInput().strip().split("\\s+").length == 5) {
+                give(player, tokens[0], amount(tokens[1]));
+            } else {
+                gatherings.tell(player, "gathering_usage");
+            }
+        }), Literal("spawner"), Literal("item"), spawnerArgs);
         return command;
     }
 
@@ -68,20 +78,30 @@ final class GatheringCommands {
         if (sender instanceof Player player) authorize.accept(player, () -> action.accept(player));
     }
 
-    private ArgumentWord choice(String name, Supplier<List<String>> values, boolean tools) {
-        ArgumentWord argument = Word(name);
+    private ArgumentStringArray choice(String name, Supplier<List<String>> values, boolean tools,
+                                       int tokenIndex, Supplier<List<String>> secondaryValues) {
+        ArgumentStringArray argument = StringArray(name);
         argument.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !gatherings.canAdmin(player)
                     || (tools && !gatherings.canManageTools(player))) return;
             String input = suggestion.getInput();
-            String[] tokens = input.strip().split("\\s+");
-            if ("amount".equals(name) && (tokens.length < 4 || !gatherings.spawnerIds().contains(tokens[3]))) return;
+            String cleaned = input.replace("\0", "").stripLeading();
+            String[] tokens = cleaned.split("\\s+", -1);
+            Supplier<List<String>> active;
+            if (tokens.length == tokenIndex) {
+                active = values;
+            } else if (secondaryValues != null && tokens.length == tokenIndex + 1
+                    && gatherings.spawnerIds().contains(tokens[tokenIndex - 1])) {
+                active = secondaryValues;
+            } else {
+                return;
+            }
             int start = input.lastIndexOf(' ') + 1;
             String partial = input.substring(start).replace("\0", "");
             suggestion.setStart(start + 1);
             suggestion.setLength(partial.length());
             String prefix = partial.toLowerCase(Locale.ROOT);
-            values.get().stream().filter(value -> value.toLowerCase(Locale.ROOT).startsWith(prefix))
+            active.get().stream().filter(value -> value.toLowerCase(Locale.ROOT).startsWith(prefix))
                     .map(SuggestionEntry::new).forEach(suggestion::addEntry);
         });
         return argument;

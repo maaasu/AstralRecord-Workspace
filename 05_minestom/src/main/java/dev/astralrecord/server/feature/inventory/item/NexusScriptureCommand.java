@@ -31,7 +31,8 @@ public final class NexusScriptureCommand {
                 admins.run(player, session -> messages.sendSystem(player, session.language, "nexus_command_usage"));
             }
         });
-        var origin = ArgumentType.Word("origin");
+        // 空白・制御文字以外の任意起源が Brigadier の word() で赤字になるため StringArray で受ける。
+        var origin = ArgumentType.StringArray("origin");
         origin.setSuggestionCallback((sender, ctx, suggestion) -> {
             if (!(sender instanceof Player player) || !admins.maySuggest(player)) return;
             suggestOrigins(suggestion);
@@ -43,7 +44,7 @@ public final class NexusScriptureCommand {
                     messages.sendSystem(player, session.language, "nexus_command_usage");
                     return;
                 }
-                String normalized = NexusScriptureGrant.normalizeOrigin(ctx.get(origin));
+                String normalized = NexusScriptureGrant.normalizeOrigin(String.join(" ", ctx.get(origin)));
                 if (normalized == null) {
                     messages.sendSystem(player, session.language, "nexus_command_invalid_origin",
                             Component.text(NexusScriptureGrant.MAX_ORIGIN_LENGTH));
