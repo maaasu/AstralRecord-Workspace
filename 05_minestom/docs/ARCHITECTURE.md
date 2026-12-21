@@ -63,7 +63,7 @@
 ## ビルドとテスト
 
 - テストは `src/test/java/dev/astralrecord/server/` の対応パッケージに置きます。
-- 配布 JAR の `Main-Class` は起動入口、`Premain-Class` は HotSwap エージェントを指定します。クラス構成やリソース変更を伴う反映は [01-deploy-debug](../../60_tool/deploy/minestom-dev/README.md)、稼働中メソッド本体のみの反映は [deploy/minestom-hotswap](../../60_tool/deploy/minestom-hotswap/README.md) を使用します。
+- 配布 JAR の `Main-Class` は起動入口、`Premain-Class` は HotSwap エージェントを指定します。クラス構成やリソース変更を伴う反映は [minestom-dev](../../60_tool/deploy/minestom-dev/README.md)、稼働中メソッド本体のみの反映は [deploy/minestom-hotswap](../../60_tool/deploy/minestom-hotswap/README.md) を使用します。
 
 ## ワールド配置と環境の判定
 

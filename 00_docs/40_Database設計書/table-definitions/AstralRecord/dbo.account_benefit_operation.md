@@ -1,26 +1,24 @@
-# dbo.account_benefit_operation
+# dbo.account_benefit_operation テーブル定義
 
-VIP/優先券アイテム消費(ITEM)、予約消費(PRIORITY)、ログイン(LOGIN)の冪等台帳。operation_idが主キー。account_idは削除後も保持するaccount.uuidへの外部キー。kind、request_hash、status、reason、inventory_entry_id、awarded_priority_uses、refunded、created_at_utcを記録する。request_hashはアカウント・操作種別・アイテムentry・読込時timestampのSHA-256。同じIDの別要求は409。
+VIP / 優先券アイテム消費（`ITEM`）、予約消費（`PRIORITY`）、ログイン付与（`LOGIN`）の冪等台帳。DDL の正本は [init.sql](init.sql)。
 
-アカウント更新ロック→台帳→親inventory→entryの順でロックし、残高/期間、アイテム減算、台帳を同一SERIALIZABLE transactionで保存する。拒否も記録し、再送で後の残高を消費しない。再送応答のbenefits/inventorySnapshotは現在の正本を返す。
+## カラム定義
 
-予約取消は元のoperation_idのrefundedを一度だけ立てて1回戻す。消費より先に取消が到着した場合はREJECTEDの取消記録を作成し、後着消費を抑止する。他種別操作の取消は不可。削除・cloneによって台帳を消去/コピーしない。
+| カラム名 | データ型 | PK | NotNull | 説明 |
+|:--|:--|:--:|:--:|:--|
+| `operation_id` | `UNIQUEIDENTIFIER` | ○ | ○ | 操作 ID |
+| `account_id` | `UNIQUEIDENTIFIER` |  | ○ | `dbo.account.uuid`（FK、アカウント削除後も保持） |
+| `kind` | `NVARCHAR(16)` |  | ○ | 操作種別（`ITEM` / `PRIORITY` / `LOGIN`） |
+| `request_hash` | `NVARCHAR(64)` |  | ○ | アカウント・操作種別・アイテム entry・読込時 timestamp の SHA-256（同一 ID 別要求は HTTP 409） |
+| `status` | `NVARCHAR(16)` |  | ○ | 処理結果ステータス |
+| `reason` | `NVARCHAR(100)` |  |  | 拒否理由等 |
+| `inventory_entry_id` | `UNIQUEIDENTIFIER` |  |  | 対象アイテム entry ID |
+| `awarded_priority_uses` | `INT` |  | ○ | 付与した優先予約回数 |
+| `refunded` | `BIT` |  | ○ | 予約取消による返還済みフラグ |
+| `created_at_utc` | `DATETIME2(3)` |  | ○ | 作成日時（UTC） |
 
-## DDL
+## 運用規則
 
-```sql
-
-CREATE TABLE [dbo].[account_benefit_operation] (
-    [operation_id] UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_account_benefit_operation] PRIMARY KEY,
-    [account_id] UNIQUEIDENTIFIER NOT NULL,
-    [kind] NVARCHAR(16) NOT NULL,
-    [request_hash] NVARCHAR(64) NOT NULL,
-    [status] NVARCHAR(16) NOT NULL,
-    [reason] NVARCHAR(100) NULL,
-    [inventory_entry_id] UNIQUEIDENTIFIER NULL,
-    [awarded_priority_uses] INT NOT NULL,
-    [refunded] BIT NOT NULL,
-    [created_at_utc] DATETIME2(3) NOT NULL,
-    CONSTRAINT [FK_account_benefit_operation_account] FOREIGN KEY ([account_id]) REFERENCES [dbo].[account] ([uuid])
-);
-```
+- アカウント更新ロック → 台帳 → 親 inventory → entry の順でロックし、残高/期間・アイテム減算・台帳を同一 `SERIALIZABLE` トランザクションで保存する。拒否結果も記録し、再送で残高を二重消費しない（再送応答の benefits / inventorySnapshot は現在の正本を返す）。
+- 予約取消は元の `operation_id` の `refunded` を一度だけ立てて 1 回戻す。消費より先に取消が到着した場合は `REJECTED` の取消記録を作成して後着消費を抑止する（他種別操作の取消不可）。
+- アカウント削除・複製時に台帳を削除・コピーしない。
