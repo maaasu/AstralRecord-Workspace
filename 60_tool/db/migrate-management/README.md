@@ -4,10 +4,10 @@
 
 `ConnectionStrings:Management` を配置先APIの `appsettings.json` から優先して読み、未設定時は同じ `ConnectionStrings:SqlServer` のDB名だけを `ManagementDB` に置換します。レビュー済みSQL本文のSHA-256、接続先、SQLの `USE`、各バッチ後のDB名を検査し、ManagementDB以外へ接続・移動しません。`dbo.player` と `dbo.schema_migration` がない初回環境では変更せず、`ManagementDB/init.sql` の適用を案内して停止します。
 
-通常は `paper-deploy-debug.bat` または `10-release-management-deploy.bat` がAPI/Web配置前に自動実行します。単独の手動復旧時だけ、次を実行します。
+通常は `60_tool\deploy\api-resourcepack\deploy-prod.bat` が API 配置前に自動実行します。単独の手動復旧時だけ、次を実行します。
 
 ```powershell
-.\14-management-db-migrate.bat
+.\60_tool\db\migrate-management\migrate.bat
 ```
 
 `--validate-only` はmanifestとSQLだけを検査し、DBへ接続・変更しません。`tests/management-db-migrate.manifest.ps1` はDBなしで登録漏れとSQL改変の拒否を検証します。統合テストは `ASTRALRECORD_SQLSERVER_TEST_CONNECTION` を設定したローカルSQL Server上のランダム名DBだけを作成・削除します。
@@ -32,7 +32,7 @@ if ($LASTEXITCODE -ne 0) { throw 'ManagementDB network migration verification fa
 1. ProxyとLobbyの共通APIキーをAPIの設定に合わせ、サンプル値から配置環境の値へ変更します。APIの `Network:AuthoritySyncKey` とProxyの `api.authoritySyncKey` を同じ専用値に設定します。RPGとAPIには別の `api.networkModerationKey` / `Network:ModerationKey` を設定します。専用キーにはそれぞれ共通APIキーと異なる値を使います。
 2. Proxyの初回取り込みが完了するまで旧設定を保持します。APIに管理設定が未登録なら旧YAMLの非API設定を取り込み、登録済みならWeb管理値を使います。
 3. Web管理画面のネットワーク設定で、チャンネル、定員、権限、ホワイトリスト、Discord通知を確認します。RPGの `network.channelName`、Lobbyの接続先、VelocityのサーバーIDを揃えます。
-4. Velocityを公開入口にしてオンライン認証とmodern forwardingを構成します。Paper側のポートはループバックまたはfirewallで直接接続を制限し、forwardingの共通secretを揃えます。ProxyとLobbyのAPI接続先は実際の配置に合わせ、本番のHTTPSでは証明書検証を使います。
+4. Velocityを公開入口にしてオンライン認証とmodern forwardingを構成します。バックエンド側（Minestom / Lobby）のポートはループバックまたはfirewallで直接接続を制限し、forwardingの共通secretを揃えます。ProxyとLobbyのAPI接続先は実際の配置に合わせ、本番のHTTPSでは証明書検証を使います。
 5. Proxyの設定取得、入場、Webからの設定反映を確認します。BANを確認する場合は専用の検証ユーザーを使います。
 
 ## Webログイン変更時の配置
@@ -48,6 +48,6 @@ if ($LASTEXITCODE -ne 0) { throw 'ManagementDB network migration verification fa
 
 ## 寄付とDiscord連携の配置
 
-1. ManagementDBの `20260926_donations.sql` を適用し、有償通貨のFilebaseをMasterDataDBへseedしてから、API・Web・Pluginを配置します。新規DBは初期化SQLを使います。
+1. ManagementDBの `20260926_donations.sql` を適用し、有償通貨のFilebaseをMasterDataDBへseedしてから、API・Web・ゲームサーバーを配置します。新規DBは初期化SQLを使います。
 2. APIとWebの `Donations__WebKey` に共通APIキーと異なる同じ値を設定し、`Donations__DiscordClientId` と `Donations__DiscordClientSecret` を揃えます。APIには `Donations__DiscordGuildId`、Webには `Donations__DiscordRedirectUri` を設定します。Discord側の登録と、WebのHTTPSコールバック `/Donations/Discord` のURLを一致させます。
 3. APIの `DataProtection__KeyPath` をデプロイ先と分離した永続ディレクトリに設定し、API実行アカウントだけに読み書きを許可します。複数インスタンスでは同じアプリ名と鍵を使用します。暗号化済みのDiscord OAuth情報と旧申請の明細を復元できるよう、ManagementDBと鍵を整合したバックアップとして保管します。

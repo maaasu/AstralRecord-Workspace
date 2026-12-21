@@ -21,4 +21,4 @@ Minestom Dev の稼働中に、TypeScript（スキル・モブ・ボス）、関
 
 - `C:\server\AstralRecord-Dev\10_Dev\config\api.json`（Dev API `api_base` / `api_key`）
 - `C:\server\AstralRecord-Dev\10_Dev\config\resource-pack.json`（公開 HTTPS `public_base`）
-- `60_tool/deploy/minestom-dev/deploy-dev.local.json`（Filebase 配布先・リソースパック公開共有先）
+- `60_tool/deploy/_shared/deploy-dev.local.json`（Filebase 配布先・リソースパック公開共有先）

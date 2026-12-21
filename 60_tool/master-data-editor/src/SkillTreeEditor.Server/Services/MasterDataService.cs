@@ -384,13 +384,6 @@ public sealed class MasterDataService(MasterDataPaths paths, WorkspacePaths work
                     result.Add(new(relative, "/$schema", schema, null, "schema"));
             }
         }
-        if (kind == "structure" && File.Exists(workspace.PluginConfig))
-        {
-            paths.RequireNoLinks(workspace.PluginConfig);
-            var configuration = codec.Parse("config.yml", await File.ReadAllTextAsync(workspace.PluginConfig, token)).Content as JsonObject;
-            if (configuration?["skilltree"] is JsonObject settings && MasterDataValidation.Text(settings["structureId"]) == id)
-                result.Add(new("../10_plugin/AstralRecord/src/main/resources/config.yml", "/skilltree/structureId", id!, "Plugin の表示構造", kind));
-        }
         return result;
     }
 

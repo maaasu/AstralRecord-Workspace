@@ -56,28 +56,11 @@ function Enter-MaintenanceServerLock([string]$Root) {
 
 function Get-BukkitServerRoot([string]$PluginDirectory) {
     $path = Get-MaintenanceAbsolutePath $PluginDirectory
-    $nested = [IO.Path]::DirectorySeparatorChar + [IO.Path]::Combine('plugins','data','patchbukkit','patchbukkit-plugins')
-    if ($path.EndsWith($nested, [StringComparison]::OrdinalIgnoreCase)) {
-        return Get-MaintenanceAbsolutePath $path.Substring(0, $path.Length - $nested.Length)
-    }
-    if ($path -match '[\\/]plugins[\\/]data[\\/]patchbukkit(?:[\\/]|$)') {
-        throw "PatchBukkit の JAR 配布先には patchbukkit-plugins を指定してください: $path"
-    }
     return [IO.Path]::GetDirectoryName($path)
 }
 
 function Get-BukkitArtifactPath([string]$Root, [string]$Relative) {
     $Root = [IO.Path]::GetFullPath($Root)
-    if ($Relative.StartsWith('plugins/', [StringComparison]::OrdinalIgnoreCase)) {
-        $patchConfig = Join-Path $Root 'plugins/data/patchbukkit/patchbukkit.config.toml'
-        if (Test-Path -LiteralPath $patchConfig -PathType Leaf) {
-            $base = if ($Relative -match '^plugins/[^/]+\.jar$') { 'plugins/data/patchbukkit/patchbukkit-plugins' }
-                else { 'plugins/data/patchbukkit/paper-runtime/plugins' }
-            $Relative = $base + '/' + $Relative.Substring('plugins/'.Length)
-        } elseif (Test-Path -LiteralPath (Join-Path $Root 'pumpkin.toml') -PathType Leaf) {
-            throw "PumpkinMC の Bukkit 配布先を確認できません。PatchBukkit 設定が必要です: $patchConfig"
-        }
-    }
     return Resolve-MaintenanceChild $Root $Relative
 }
 
@@ -110,19 +93,9 @@ function Get-BukkitJarMinimumVersion([string]$Path) {
 }
 
 function Get-BukkitServerVersion([string]$Root) {
-    $patchConfig = Join-Path $Root 'plugins/data/patchbukkit/patchbukkit.config.toml'
     $history = Join-Path $Root 'version_history.json'
     $actual = $null
-    if (Test-Path -LiteralPath $patchConfig -PathType Leaf) {
-        Assert-MaintenanceNoLinks $patchConfig
-        $section = ''
-        foreach ($line in [IO.File]::ReadLines($patchConfig)) {
-            if ($line -match '^\s*\[([^\]]+)\]') { $section = $Matches[1] }
-            elseif ($section -ceq 'paper' -and $line -match '^\s*version\s*=\s*["''](\d+\.\d+(?:\.\d+)?)["'']\s*(?:#.*)?$') {
-                $actual = [version]$Matches[1]
-            }
-        }
-    } elseif (Test-Path -LiteralPath $history -PathType Leaf) {
+    if (Test-Path -LiteralPath $history -PathType Leaf) {
         Assert-MaintenanceNoLinks $history
         $current = (Get-Content -Raw -Encoding UTF8 -LiteralPath $history | ConvertFrom-Json -AsHashtable)['currentVersion']
         if ($current -match '\(MC: (?<mc>\d+\.\d+(?:\.\d+)?)\)' -or $current -match '^(?<mc>\d+\.\d+(?:\.\d+)?)(?:-|$)') {
@@ -134,68 +107,13 @@ function Get-BukkitServerVersion([string]$Root) {
 
 function Assert-BukkitTargetVersion([version]$RequiredVersion, [string]$Root, [string]$PluginDirectory) {
     if (!$RequiredVersion -or $RequiredVersion.Major -lt 26) { return }
-    $expected = [IO.Path]::GetDirectoryName((Get-BukkitArtifactPath $Root 'plugins/AstralRecord.jar'))
+    $expected = [IO.Path]::GetDirectoryName((Get-BukkitArtifactPath $Root 'plugins/plugin.jar'))
     if ((Get-MaintenanceAbsolutePath $PluginDirectory) -ine $expected) {
         throw "Bukkit JAR の配布先がサーバーの設定と一致しません。配布先は $expected です。"
     }
     $actual = Get-BukkitServerVersion $Root
     if (!$actual) { throw "配布先 $Root の Minecraft バージョンを確認できません。JAR には $RequiredVersion 以上が必要です。" }
     if ($actual -lt $RequiredVersion) { throw "配布先 $Root は Minecraft $actual です。JAR には $RequiredVersion 以上が必要です。" }
-}
-
-function Get-PumpkinWorldPath([string]$Root, [string]$Relative) {
-    # Pumpkin resolves Bukkit world names below its top-level default_level_name.
-    $base = 'world'
-    $config = Resolve-MaintenanceChild $Root 'pumpkin.toml'
-    if (Test-Path -LiteralPath $config -PathType Leaf) {
-        foreach ($line in [IO.File]::ReadAllLines($config)) {
-            if ($line -match '^\s*\[') { break }
-            if ($line -cnotmatch '^\s*(?:default_level_name|"default_level_name"|''default_level_name'')\s*=\s*(?<value>.*)$') { continue }
-            if ($Matches.value -notmatch '^(?<value>"(?:\\.|[^"\\])*"|''[^'']*'')\s*(?:#.*)?$') {
-                throw "Pumpkin の default_level_name を確認できません: $config"
-            }
-            $value = $Matches.value
-            $base = if ($value.StartsWith('"')) { ConvertFrom-Json -InputObject $value -ErrorAction Stop }
-                    else { $value.Substring(1, $value.Length - 2) }
-            if ([string]::IsNullOrWhiteSpace($base)) { throw "Pumpkin の default_level_name が空です: $config" }
-            break
-        }
-    }
-    # Reject logical worlds outside the server's lock and recovery boundary.
-    if ($base -match '(^|[\\/])\.\.([\\/]|$)') { throw "Invalid relative artifact path: $base" }
-    $native = [IO.Path]::GetFullPath([IO.Path]::Combine($base, $Relative), $Root)
-    $logical = [IO.Path]::GetRelativePath($Root, $native)
-    if ($logical -match '(^|[\\/])\.astral-maintenance([\\/]|$)') { throw "ワールドがメンテナンスの退避領域に重複します: $native" }
-    return Resolve-MaintenanceChild $Root $logical
-}
-
-function Get-MaintenanceArtifactPaths([string]$Root, [string]$Relative, [string]$Kind, [switch]$Source) {
-    $canonical = Get-BukkitArtifactPath $Root $Relative
-    if ($Kind -eq 'World' -and $Relative.StartsWith('plugins/AstralRecord/worlds/', [StringComparison]::OrdinalIgnoreCase) -and
-        (Test-Path -LiteralPath (Join-Path $Root 'plugins/data/patchbukkit/patchbukkit.config.toml') -PathType Leaf)) {
-        $native = Get-PumpkinWorldPath $Root $Relative
-        if (!$Source) { return $native, $canonical }
-        if ((Test-Path -LiteralPath (Join-Path $native 'level.dat') -PathType Leaf) -or
-            (Test-Path -LiteralPath (Join-Path $native 'dimensions') -PathType Container) -or
-            (Test-Path -LiteralPath (Join-Path $native 'region') -PathType Container)) { return $native }
-    }
-    return $canonical
-}
-
-function Assert-MaintenanceWorldLayout([string]$Source, [version]$TargetVersion) {
-    if (!$TargetVersion -or $TargetVersion -lt [version]'26.3') { return }
-    foreach ($dimension in @('', 'DIM-1', 'DIM1')) {
-        foreach ($storage in @('region','entities','poi')) {
-            $path = [IO.Path]::Combine($Source, $dimension, $storage)
-            Assert-MaintenanceNoLinks $path
-            if (!(Test-Path -LiteralPath $path -PathType Container)) { continue }
-            foreach ($file in [IO.Directory]::EnumerateFiles($path, 'r.*.*.mca')) {
-                if ([IO.Path]::GetFileName($file) -match '^r\.-?\d+\.-?\d+\.mca$') {
-                    throw "旧階層の Anvil 地形を Minecraft $TargetVersion に配布できません。配布元のコピーを変換し、dimensions/<namespace>/<dimension>/ 以下を確認して再実行してください: $file"
-                }
-            }
-        }
-    }
 }
 
 function Assert-MaintenanceMinestomServerJar([string]$Path) {

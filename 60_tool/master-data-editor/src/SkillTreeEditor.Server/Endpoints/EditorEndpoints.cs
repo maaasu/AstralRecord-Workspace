@@ -171,47 +171,6 @@ public static class EditorEndpoints
             return Results.Ok(await validation.ValidateNodeDocumentAsync(document, null, token));
         });
 
-        api.MapGet("/settings", async (PluginConfigService config, HttpContext context, CancellationToken token) =>
-        {
-            var settings = await config.ReadVersionedAsync(token);
-            context.Response.Headers.ETag = EditorRevision.ETag(settings.Revision);
-            return Results.Ok(settings.Content);
-        }).AllowMobileEdit();
-        api.MapPut("/settings", async (
-            PluginSkillTreeSettings settings,
-            PluginConfigService config,
-            FilebaseRepository repository,
-            ValidationService validation,
-            WorkspaceMutationGate mutationGate,
-            HttpContext context,
-            CancellationToken token) =>
-        {
-            await using var mutation = await mutationGate.EnterAsync(token);
-            var current = await config.ReadVersionedAsync(token);
-            if (!EditorRevision.Matches(context.Request, current.Revision)) return EditorRevision.Conflict();
-            var structure = await repository.GetStructureAsync(settings.StructureId, token);
-            if (structure is null)
-            {
-                return Results.BadRequest(new
-                {
-                    message = $"構造 '{settings.StructureId}' が見つかりません。"
-                });
-            }
-
-            var report = await validation.ValidateStructureDocumentAsync(
-                structure.Content,
-                structure.FileName,
-                token,
-                settings);
-            if (!report.IsValid)
-                return Results.Json(report, statusCode: StatusCodes.Status422UnprocessableEntity);
-
-            await config.SaveAsync(settings, token);
-            var saved = await config.ReadVersionedAsync(token);
-            context.Response.Headers.ETag = EditorRevision.ETag(saved.Revision);
-            return Results.Ok(saved.Content);
-        }).AllowMobileEdit();
-
         return endpoints;
     }
 

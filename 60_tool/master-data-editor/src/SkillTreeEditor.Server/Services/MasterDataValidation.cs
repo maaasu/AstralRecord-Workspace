@@ -97,7 +97,7 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
                 for (var index = 0; index < groundMaterials.Count; index++)
                     if (!IsSpawnGroundMaterial(groundMaterials[index]))
                         issues.Add(new("error", "SPAWNER_GROUND_MATERIAL", $"/spawnGroundMaterials/{index}",
-                            "地面ブロックは葉を除く Bukkit の固体ブロック素材名で指定してください。"));
+                            "地面ブロックは葉を除く固体ブロック素材名で指定してください。"));
             }
             if (path.StartsWith("65.features.dungeon/", MasterDataPaths.Comparison)
                 && obj["theme"] is JsonObject dungeonTheme && dungeonTheme.ContainsKey("landscape")

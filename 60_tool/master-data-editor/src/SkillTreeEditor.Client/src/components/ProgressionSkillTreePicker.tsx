@@ -52,11 +52,11 @@ export function ProgressionSkillTreePicker({ context, values, disabled = false, 
   useEffect(() => {
     let cancelled = false
     setError('')
-    void Promise.all([editorApi.listNodes(), editorApi.listStructures(), editorApi.listClasses(), editorApi.listSkills(), editorApi.getSettings()])
-      .then(([nodes, structures, classes, skills, settings]) => {
+    void Promise.all([editorApi.listNodes(), editorApi.listStructures(), editorApi.listClasses(), editorApi.listSkills()])
+      .then(([nodes, structures, classes, skills]) => {
         if (cancelled) return
-        const structure = structures.find(entry => entry.content.structureId === settings.content.structureId)?.content
-        if (!structure) throw new Error('表示設定に対応するスキルツリーが見つかりません。スキルツリー画面の表示設定を確認してください。')
+        const structure = (structures.find(entry => entry.content.structureId === 'astral') ?? structures[0])?.content
+        if (!structure) throw new Error('スキルツリー構造が見つかりません。')
         setData({ nodes: nodes.map(entry => entry.content), structure, classes, skills })
       }).catch((reason: unknown) => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))

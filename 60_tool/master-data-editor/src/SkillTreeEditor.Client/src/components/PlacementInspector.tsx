@@ -251,7 +251,7 @@ export function PlacementInspector({
                 />
                 <button className="button subtle compact" type="button" onClick={onRetryIcons} disabled={busy}>再読込</button>
               </div>
-              <small>Paper {MINECRAFT_MATERIAL_VERSION}のアイテムMaterial {materialSuggestions.length.toLocaleString()}件から検索できます。</small>
+              <small>Minecraft {MINECRAFT_MATERIAL_VERSION}のアイテムMaterial {materialSuggestions.length.toLocaleString()}件から検索できます。</small>
             </label>
             <div className="two-column-fields">
               <label>ポイント種別

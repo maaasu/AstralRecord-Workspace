@@ -11,7 +11,6 @@ namespace SkillTreeEditor.Server.Services;
 public sealed class ValidationService(
     WorkspacePaths paths,
     SchemaCatalog schemaCatalog,
-    PluginConfigService pluginConfig,
     MasterTagCatalog masterTagCatalog)
 {
     private readonly MasterDataPaths _safePaths = new(paths);
@@ -85,14 +84,13 @@ public sealed class ValidationService(
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value!)
             .ToHashSet(StringComparer.Ordinal);
-        var displaySettings = await TryReadDisplaySettingsAsync(report, cancellationToken);
         foreach (var structure in structures)
         {
             MergeSchemaIssues(
                 report,
                 await schemaCatalog.ValidateAsync("structure", structure.Content, structure.FileName, cancellationToken),
                 invalidSchemaFiles);
-            ValidateStructureShape(structure.Content, structure.FileName, masterNodeIds, report, displaySettings);
+            ValidateStructureShape(structure.Content, structure.FileName, masterNodeIds, report);
             ValidateDocumentFileName(
                 structure.Content,
                 "structureId",
@@ -203,8 +201,7 @@ public sealed class ValidationService(
     public async Task<ValidationReport> ValidateStructureDocumentAsync(
         JsonObject candidate,
         string? existingFileName,
-        CancellationToken cancellationToken,
-        PluginSkillTreeSettings? displaySettingsOverride = null)
+        CancellationToken cancellationToken)
     {
         var report = new ValidationReport();
         report.Merge(await schemaCatalog.ValidateAsync("structure", candidate, existingFileName, cancellationToken));
@@ -215,8 +212,7 @@ public sealed class ValidationService(
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value!)
             .ToHashSet(StringComparer.Ordinal);
-        var displaySettings = displaySettingsOverride ?? await TryReadDisplaySettingsAsync(report, cancellationToken);
-        ValidateStructureShape(candidate, existingFileName, masterNodeIds, report, displaySettings);
+        ValidateStructureShape(candidate, existingFileName, masterNodeIds, report);
 
         var structureId = JsonValueReader.String(candidate["structureId"]);
         if (!string.IsNullOrWhiteSpace(structureId))
@@ -339,8 +335,7 @@ public sealed class ValidationService(
         JsonObject structure,
         string? fileName,
         IReadOnlySet<string> masterNodeIds,
-        ValidationReport report,
-        PluginSkillTreeSettings? displaySettings = null)
+        ValidationReport report)
     {
         RequireString(structure, "$schema", fileName, report);
         RequireSchemaVersion(structure, fileName, report);
@@ -396,19 +391,6 @@ public sealed class ValidationService(
             {
                 report.AddError("COORDINATE_INVALID", "x・y・z は32ビットの座標範囲内で、0.1ブロック刻みの数値を指定してください。", fileName, $"/nodes/{index}");
                 continue;
-            }
-
-            if (displaySettings is not null
-                && string.Equals(displaySettings.StructureId, structureId, StringComparison.Ordinal)
-                && (!FitsInt32(displaySettings.CenterX + x.Value)
-                    || !FitsInt32(displaySettings.CenterY + y.Value)
-                    || !FitsInt32(displaySettings.CenterZ + z.Value)))
-            {
-                report.AddError(
-                    "ABSOLUTE_COORDINATE_OVERFLOW",
-                    $"nodeId '{nodeId}' の中心座標と相対座標の合計が32ビットのブロック座標範囲を超えています。",
-                    fileName,
-                    $"/nodes/{index}");
             }
         }
 
@@ -516,21 +498,6 @@ public sealed class ValidationService(
         var version = ReadInt32(value["schemaVersion"]);
         if (version is null || version <= 0)
             report.AddError("SCHEMA_VERSION_INVALID", "schemaVersion は正の整数で指定してください。", fileName, "/schemaVersion");
-    }
-
-    private async Task<PluginSkillTreeSettings?> TryReadDisplaySettingsAsync(
-        ValidationReport report,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await pluginConfig.ReadAsync(cancellationToken);
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or IOException or UnauthorizedAccessException)
-        {
-            report.AddWarning("PLUGIN_CONFIG_UNAVAILABLE", $"プラグイン設定を読み込めません。詳細: {exception.Message}", Path.GetFileName(paths.PluginConfig));
-            return null;
-        }
     }
 
     private async Task<IReadOnlyDictionary<string, MasterTagSummary>?> TryReadMasterTagsAsync(

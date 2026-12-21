@@ -42,7 +42,7 @@ public sealed class BalanceLabCatalog(MasterDataPaths paths, MasterDataService m
         if (Directory.Exists(sourceRoot))
             foreach (var file in Directory.EnumerateFiles(sourceRoot, "*", new EnumerationOptions
                      { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-                         .Where(file => Path.GetExtension(file) is ".java" or ".kt" || file == workspace.PluginConfig)
+                         .Where(file => Path.GetExtension(file) is ".java" or ".kt" || file == Path.Combine(sourceRoot, "resources", "config.yml"))
                          .Order(StringComparer.Ordinal))
             {
                 paths.RequireNoLinks(file);

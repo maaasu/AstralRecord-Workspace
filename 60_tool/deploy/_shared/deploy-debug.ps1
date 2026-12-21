@@ -1,10 +1,7 @@
 ﻿[CmdletBinding()]
 param(
-    [switch]$PluginOnly,
     [switch]$MasterDataOnly,
     [switch]$ServerAlreadyRunning,
-    [switch]$ReleaseManagementOnly,
-    [switch]$PreflightOnly,
     [switch]$ApiResourcePackOnly,
     [switch]$ApiResourcePackPlan,
     [switch]$ResourcePackOnly,
@@ -12,8 +9,6 @@ param(
     [switch]$WebOnly,
     [switch]$WebBuildOnly,
     [switch]$WebPlan,
-    [ValidateSet('All','Selected','Skip')][string]$TestMode,
-    [string]$Tests,
     [string]$ConfigPath,
     [string]$WorkflowRunDirectory,
     [string]$WorkflowFingerprint
@@ -23,44 +18,27 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-. (Join-Path $scriptDir 'PluginTestSelection.ps1')
-$testSelection = Resolve-PluginTestSelection -TestMode $TestMode -Tests $Tests -PluginOnly:$PluginOnly `
-    -TestsSpecified:($PSBoundParameters.ContainsKey('Tests')) `
-    -NoPlugin:($MasterDataOnly -or $ReleaseManagementOnly -or $PreflightOnly -or $ApiResourcePackOnly -or $WebOnly)
+. (Join-Path $scriptDir 'DevRunRoot.ps1')
 if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
     $ConfigPath = Join-Path $scriptDir "deploy-debug.config.json"
 }
-$encodingNormalizerPath = Join-Path $scriptDir "normalize-source-encoding.ps1"
 $script:iisResetCommand = $null
 $script:apiDeploymentLockName = '.astralrecord-api-deploy.lock'
 $script:webDeploymentLockName = '.astralrecord-web-deploy.lock'
 
-if ($PluginOnly -and $ReleaseManagementOnly) {
-    throw "-PluginOnly and -ReleaseManagementOnly cannot be used together."
-}
-if ($MasterDataOnly -and ($PluginOnly -or $ReleaseManagementOnly)) {
-    throw "-MasterDataOnly cannot be combined with other component-only modes."
-}
 if ($ServerAlreadyRunning -and !$MasterDataOnly) {
     throw "-ServerAlreadyRunning is only supported with -MasterDataOnly."
 }
-
-if ($PreflightOnly -and -not $ReleaseManagementOnly) {
-    throw "-PreflightOnly requires -ReleaseManagementOnly."
-}
 if ((($ApiResourcePackPlan -or $ResourcePackOnly -or $AllowOptionalMigrations) -and !$ApiResourcePackOnly) -or
     ($ApiResourcePackPlan -and $ResourcePackOnly) -or
-    ($ApiResourcePackOnly -and ($PluginOnly -or $MasterDataOnly -or $ReleaseManagementOnly -or
-        $PreflightOnly -or $WorkflowRunDirectory -or $WorkflowFingerprint))) {
+    ($ApiResourcePackOnly -and ($MasterDataOnly -or $WorkflowRunDirectory -or $WorkflowFingerprint))) {
     throw 'API とリソースパックの配布モードは他の配布モードと併用できません。'
 }
 if ((($WebBuildOnly -or $WebPlan) -and !$WebOnly) -or
-    ($WebOnly -and ($PluginOnly -or $MasterDataOnly -or $ReleaseManagementOnly -or
-        $PreflightOnly -or $ApiResourcePackOnly -or $WorkflowRunDirectory -or $WorkflowFingerprint))) {
+    ($WebOnly -and ($MasterDataOnly -or $ApiResourcePackOnly -or $WorkflowRunDirectory -or $WorkflowFingerprint))) {
     throw 'Web 単独配布モードは他の配布モードと併用できません。'
 }
-if ([bool]$WorkflowRunDirectory -ne [bool]$WorkflowFingerprint -or
-    ($WorkflowRunDirectory -and ($ReleaseManagementOnly -or $PreflightOnly))) {
+if ([bool]$WorkflowRunDirectory -ne [bool]$WorkflowFingerprint) {
     throw 'Workflow progress parameters must be supplied together for a Dev deployment.'
 }
 
@@ -84,9 +62,10 @@ function Write-DevDeploymentProgress {
 function Test-DevBuildIsolation {
     param($Configuration)
     $outputs=@()
-    foreach ($name in @('api','web','plugin')) {
-        $component=$Configuration.$name
-        if ($component.enabled) {
+    foreach ($name in @('api','web')) {
+        $prop=$Configuration.PSObject.Properties[$name]
+        $component=if ($prop) { $prop.Value } else { $null }
+        if ($component -and $component.enabled) {
             foreach ($value in @($component.projectPath,$component.buildOutputPath)) {
                 if (![IO.Path]::IsPathRooted($value) -or $value.StartsWith('\\')) { return $false }
                 $full=[IO.Path]::GetFullPath($value).TrimEnd('\','/')
@@ -99,9 +78,10 @@ function Test-DevBuildIsolation {
             }
         }
     }
-    foreach ($name in @('api','web','plugin','fileDatabase')) {
-        $component=$Configuration.$name
-        if (!$component.enabled) { continue }
+    foreach ($name in @('api','web','fileDatabase')) {
+        $prop=$Configuration.PSObject.Properties[$name]
+        $component=if ($prop) { $prop.Value } else { $null }
+        if (!$component -or !$component.enabled) { continue }
         $destination=[IO.Path]::GetFullPath($component.deployPath).TrimEnd('\','/')
         foreach ($output in $outputs) {
             if ($output.Equals($destination,[StringComparison]::OrdinalIgnoreCase) -or
@@ -1662,99 +1642,6 @@ function Invoke-HistoryDatabaseMigrations {
     }
 }
 
-<#
-    Plugin の POM とソースを専用の一時フォルダへ複製してビルドし、配置用の設定を返す。
-    元のチェックアウトの target/dist を共有せず、並行する Maven 実行の clean と競合させない。
-    失敗した作業フォルダは調査用に保持する。
-#>
-function Build-Plugin {
-    param(
-        $Component,
-        $TestSelection
-    )
-
-    Assert-PathExists -Label "Plugin project path" -Path $Component.projectPath
-    Assert-PathExists -Label "Encoding normalizer script" -Path $encodingNormalizerPath
-    $projectRoot = (Resolve-Path -LiteralPath $Component.projectPath).Path.TrimEnd('\','/')
-    $outputRoot = [IO.Path]::GetFullPath($Component.buildOutputPath)
-    if (!$outputRoot.StartsWith($projectRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Plugin build output must be inside the plugin project.'
-    }
-    Assert-PathExists -Label "Plugin POM" -Path (Join-Path $projectRoot 'pom.xml')
-    Assert-PathExists -Label "Plugin sources" -Path (Join-Path $projectRoot 'src')
-
-    $buildRoot = Join-Path ([IO.Path]::GetTempPath()) ('ar-plugin-build-' + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $buildRoot | Out-Null
-    Write-Step "Plugin build workspace: $buildRoot"
-    $buildComponent = $Component.PSObject.Copy()
-    $buildComponent.projectPath = $buildRoot
-    $buildComponent.buildOutputPath = Join-Path $buildRoot $outputRoot.Substring($projectRoot.Length + 1)
-
-    try {
-        Copy-Item -LiteralPath (Join-Path $projectRoot 'pom.xml') -Destination $buildRoot
-        Copy-Item -LiteralPath (Join-Path $projectRoot 'src') -Destination $buildRoot -Recurse
-        $modelRegistry = Join-Path $projectRoot '../../50_resourcepack/item-models.json'
-        if (Test-Path -LiteralPath $modelRegistry) {
-            Copy-Item -LiteralPath $modelRegistry -Destination (Join-Path $buildRoot 'src/main/resources/item-models.json')
-        }
-        $mavenConfig = Join-Path $projectRoot '.mvn'
-        if (Test-Path -LiteralPath $mavenConfig) {
-            Copy-Item -LiteralPath $mavenConfig -Destination $buildRoot -Recurse
-        }
-
-        Write-Step "Normalizing plugin source encodings (UTF-8 no BOM)"
-        & $encodingNormalizerPath -RootPath (Join-Path $buildRoot "src\main\java") | Out-Host
-
-        $mavenArguments = $TestSelection.MavenArguments
-        if ($TestSelection.Mode -eq 'Skip') {
-            Write-Step "Building plugin without compiling or running tests"
-        }
-        elseif ($TestSelection.Mode -eq 'Selected') {
-            Write-Step "Building plugin with selected tests: $($TestSelection.Tests)"
-        }
-        else {
-            Write-Step "Building plugin with tests"
-        }
-
-        Push-Location $buildRoot
-        try {
-            & mvn @mavenArguments | Out-Host
-            if ($LASTEXITCODE -ne 0) {
-                throw "Plugin build failed: mvn $($mavenArguments -join ' ')"
-            }
-        }
-        finally {
-            Pop-Location
-        }
-        return $buildComponent
-    }
-    catch {
-        Write-Step "Plugin build workspace retained for diagnosis: $buildRoot"
-        throw
-    }
-}
-
-<#
-    配置が成功した Plugin ビルドの専用一時フォルダだけを削除する。
-    想定した一時ルートと名前を検証し、元のチェックアウトには触れない。
-#>
-function Cleanup-PluginWorkspace {
-    param($Component)
-
-    Assert-PathExists -Label "Plugin project path" -Path $Component.projectPath
-
-    $projectRoot = (Resolve-Path -LiteralPath $Component.projectPath).Path
-    $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')
-    if (![IO.Path]::GetDirectoryName($projectRoot).Equals($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -or
-        [IO.Path]::GetFileName($projectRoot) -notmatch '^ar-plugin-build-[a-f0-9]{32}$' -or
-        (Get-Item -LiteralPath $projectRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-        throw "Unexpected plugin build workspace: $projectRoot"
-    }
-
-    Write-Step "Cleaning plugin build workspace $projectRoot"
-    Remove-Item -LiteralPath $projectRoot -Recurse -Force
-}
-
 function Deploy-WebArtifact {
     param(
         $Component,
@@ -1973,80 +1860,6 @@ function Deploy-FolderArtifact {
     Invoke-RobocopyMirror -Source $Component.sourcePath -Destination $Component.deployPath -ExcludeDirectories $excludeDirectories -ExcludeFiles $excludeFiles
 }
 
-function Get-DevPluginArtifact($Component) {
-    Assert-PathExists -Label "Plugin build output" -Path $Component.buildOutputPath
-    $artifact = Get-ChildItem -LiteralPath $Component.buildOutputPath -Filter $Component.artifactPattern -File |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-    if ($null -eq $artifact) {
-        throw "Plugin artifact not found in $($Component.buildOutputPath) with pattern $($Component.artifactPattern)."
-    }
-    return $artifact
-}
-
-function Deploy-PluginArtifact {
-    param($Component, [IO.FileInfo]$Artifact)
-    Assert-PathExists -Label "Plugin deploy path" -Path $Component.deployPath
-
-    $destinationFileName = if ([string]::IsNullOrWhiteSpace($Component.deployFileName)) {
-        $artifact.Name
-    } else {
-        [string]$Component.deployFileName
-    }
-
-    $cleanupPatterns = @()
-    if ($null -ne $Component.cleanupPatterns) {
-        $cleanupPatterns += @($Component.cleanupPatterns)
-    }
-    else {
-        $cleanupPatterns += @($Component.artifactPattern, $destinationFileName)
-    }
-
-    $cleanupPatterns += $artifact.Name
-    $cleanupPatterns = $cleanupPatterns |
-        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
-        Select-Object -Unique
-
-    $destination = Resolve-MaintenanceChild (Get-MaintenanceAbsolutePath $Component.deployPath) $destinationFileName
-    $staged = Join-Path $Component.deployPath ('.astral-' + [Guid]::NewGuid().ToString('N') + '.tmp')
-
-    Write-Step "Copying plugin artifact to $destination"
-    try {
-        [IO.File]::Copy($artifact.FullName, $staged)
-        [IO.File]::Move($staged, $destination, $true)
-    } finally {
-        if (Test-Path -LiteralPath $staged -PathType Leaf) { Remove-Item -LiteralPath $staged -Force }
-    }
-    foreach ($pattern in $cleanupPatterns) {
-        Get-ChildItem -LiteralPath $Component.deployPath -Filter $pattern -File -ErrorAction SilentlyContinue |
-            Where-Object FullName -ine $destination | Remove-Item -Force
-    }
-
-    $paperRemappedPath = Join-Path $Component.deployPath ".paper-remapped"
-    if (-not (Test-Path -LiteralPath $paperRemappedPath)) {
-        return
-    }
-
-    foreach ($pattern in $cleanupPatterns) {
-        Get-ChildItem -LiteralPath $paperRemappedPath -Filter $pattern -File -ErrorAction SilentlyContinue |
-            ForEach-Object {
-                Write-Step "Removing stale paper remapped artifact $($_.FullName)"
-                Remove-Item -LiteralPath $_.FullName -Force
-            }
-    }
-
-    $unknownOriginPath = Join-Path $paperRemappedPath "unknown-origin"
-    if (Test-Path -LiteralPath $unknownOriginPath) {
-        foreach ($pattern in $cleanupPatterns) {
-            Get-ChildItem -LiteralPath $unknownOriginPath -Filter $pattern -File -ErrorAction SilentlyContinue |
-                ForEach-Object {
-                    Write-Step "Removing stale paper remapped artifact $($_.FullName)"
-                    Remove-Item -LiteralPath $_.FullName -Force
-                }
-        }
-    }
-}
-
 function Invoke-IisReset {
     param(
         [string]$ComputerName,
@@ -2115,77 +1928,44 @@ if ($ApiResourcePackOnly) {
     Invoke-ApiResourcePackDeployment -Configuration $config -GateConfiguration (ConvertFrom-Json -InputObject $configText -AsHashtable) -Plan $plan
     return
 }
+if (!$MasterDataOnly) {
+    throw 'deploy-debug.ps1 は現在 -MasterDataOnly / -ApiResourcePackOnly / -WebOnly 専用です。'
+}
 Import-Module (Join-Path $PSScriptRoot '../../dev/control-gate/Control.Gate.psm1') -Force
 $gateConfiguration=Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
 $gateMode=Get-ControlGateMode $gateConfiguration
-if ($gateMode -eq 'Managed' -and !$PreflightOnly) {
+if ($gateMode -eq 'Managed') {
     $lease=[Environment]::GetEnvironmentVariable('ASTRALRECORD_CONTROL_GATE_LEASE','Process')
     if (!$WorkflowRunDirectory -or !$lease -or !(Test-Path -LiteralPath $lease -PathType Leaf)) {
-        throw 'Managed direct deployment requires the guided 01/02/03 workflow and inherited Control gate lease.'
+        throw 'Managed direct deployment requires the guided 03 workflow and inherited Control gate lease.'
     }
     $backendPaths=@()
-    if ($config.plugin.enabled -and !$MasterDataOnly) { $backendPaths+=[IO.Path]::GetFullPath([string]$config.plugin.deployPath) }
-    foreach ($name in @('api','web')) {
-        if ($config.$name.enabled -and !$PluginOnly -and !$MasterDataOnly) { $backendPaths+=[IO.Path]::GetFullPath([string]$config.$name.deployPath) }
-    }
-    if ($config.fileDatabase.enabled -and !$PluginOnly) {
+    if ($config.fileDatabase.enabled) {
         $backendPaths+=[IO.Path]::GetFullPath([string]$config.fileDatabase.deployPath)
         $backendPaths+=[IO.Path]::GetFullPath([string]$config.fileDatabase.sourcePath)
     }
-    $backendAdapter=if ($PluginOnly) { '02' } elseif ($MasterDataOnly) { '03' } else { '01' }
     $backendServerIds=@(Get-DeploymentGateRuntimeServerIds -Configuration $gateConfiguration `
-        -RuntimeServerIds @($gateConfiguration.devWorkflow.migration.serverIds) -PluginOnly:$PluginOnly -MasterDataOnly:$MasterDataOnly -ServerAlreadyRunning:$ServerAlreadyRunning)
-    $backendRequiredState=if ($MasterDataOnly -and $ServerAlreadyRunning) { 'Running' } else { 'Stopped' }
+        -RuntimeServerIds @($gateConfiguration.devWorkflow.migration.serverIds) -MasterDataOnly -ServerAlreadyRunning:$ServerAlreadyRunning)
+    $backendRequiredState=if ($ServerAlreadyRunning) { 'Running' } else { 'Stopped' }
     $backendMinestomDevMasterReload=$false
-    if ($MasterDataOnly -and $backendServerIds.Count -eq 1 -and $backendServerIds[0] -ceq 'Dev') {
+    if ($backendServerIds.Count -eq 1 -and $backendServerIds[0] -ceq 'Dev') {
         . (Join-Path $PSScriptRoot '../maintenance/Distribution.ps1')
-        $backendMinestomDevMasterReload=Test-Path -LiteralPath (Join-Path (Get-BukkitServerRoot $config.plugin.deployPath) 'Start-Minestom.ps1') -PathType Leaf
+        $devServerRoot = Resolve-DevServerRoot -Configuration $gateConfiguration
+        $backendMinestomDevMasterReload=Test-Path -LiteralPath (Join-Path $devServerRoot 'Start-Minestom.ps1') -PathType Leaf
     }
     $backendGate=if ($backendMinestomDevMasterReload) {
         Enter-ControlGate -Configuration $gateConfiguration -Operation '03' `
             -RuntimeServerIds @() -AffectedPaths $backendPaths `
             -RequiredState $backendRequiredState -RunReference $WorkflowRunDirectory -DirectoriesOnly
     } else {
-        Enter-ControlGate -Configuration $gateConfiguration -Operation $backendAdapter `
+        Enter-ControlGate -Configuration $gateConfiguration -Operation '03' `
             -RuntimeServerIds $backendServerIds -AffectedPaths $backendPaths `
             -RequiredState $backendRequiredState -RunReference $WorkflowRunDirectory
     }
 }
-if (!$config.plugin.enabled -and ($TestMode -or $PSBoundParameters.ContainsKey('Tests'))) { throw 'TestMode/Tests require plugin.enabled=true.' }
 
-if ($PluginOnly) {
-    $config.api.enabled = $false
-    $config.web.enabled = $false
-    $config.fileDatabase.enabled = $false
-}
-if ($MasterDataOnly) {
-    $config.api.enabled = $false
-    $config.web.enabled = $false
-    $config.plugin.enabled = $false
-}
-
-if ($ReleaseManagementOnly) {
-    $config.plugin.enabled = $false
-    $config.fileDatabase.enabled = $false
-    Assert-SkillTreeMigrationKeyReady -ApiComponent $config.api
-    Assert-ReleaseManagementReady -ApiComponent $config.api -WebComponent $config.web
-}
-elseif ($config.api.enabled) {
-    Assert-SkillTreeMigrationKeyReady -ApiComponent $config.api
-}
-
-if ($PreflightOnly) {
-    Write-Step "Release management preflight completed successfully"
-    return
-}
-
-if (($config.api.enabled -or $config.web.enabled) -and -not (Test-CommandExists -Name "dotnet")) {
-    throw "dotnet command was not found."
-}
-
-if ($config.plugin.enabled -and -not (Test-CommandExists -Name "mvn")) {
-    throw "mvn command was not found."
-}
+if ($config.PSObject.Properties['api'] -and $config.api) { $config.api.enabled = $false }
+if ($config.PSObject.Properties['web'] -and $config.web) { $config.web.enabled = $false }
 
 if (-not (Test-CommandExists -Name "robocopy")) {
     throw "robocopy command was not found."
@@ -2195,7 +1975,6 @@ $script:iisResetCommand = Resolve-IisResetCommand -IisConfig $config.iis
 
 $iisStopped = $false
 $progressLock=$null
-$pluginServerLock=$null
 $apiDeploymentLock=$null
 $apiBuildLock=$null
 $webDeploymentLock=$null
@@ -2216,64 +1995,12 @@ try {
         if ($workflowState.status -cne 'Deploying' -or $workflowState.label -cne 'Dev' -or $workflowState.configurationFingerprint -cne $WorkflowFingerprint) {
             throw 'Dev workflow state does not match this deployment.'
         }
-        $mode=if ($PluginOnly) { 'PluginOnly' } elseif ($MasterDataOnly) { 'MasterDataOnly' } else { 'Full' }
-        $actualFingerprint=Get-DevDeploymentFingerprint -ConfigPath $ConfigPath -Mode $mode -TestSelection $testSelection
+        $actualFingerprint=Get-DevDeploymentFingerprint -ConfigPath $ConfigPath -Mode 'MasterDataOnly'
         if ($actualFingerprint -cne $WorkflowFingerprint) { throw 'Deployment configuration changed before the backend started.' }
     }
     Write-DevDeploymentProgress $progressStage 'Running'
     try {
-    if ($config.api.enabled) {
-        $apiDeploymentLock = Enter-ApiDeploymentLock $config.api.deployPath
-        $apiBuildLock = Enter-ApiDeploymentLock $config.api.buildOutputPath -BuildOutput
-        Publish-DotNetProject -Component $config.api -Name "API"
-        $null = Publish-ResourcePacks -Component $config.api
-    }
-
-    if ($config.web.enabled) {
-        $webDeploymentLock = Enter-DotNetDeploymentLock -Path $config.web.deployPath -Name 'Web' -LockName $script:webDeploymentLockName -AllowOffline
-        $webBuildLock = Enter-DotNetDeploymentLock -Path $config.web.buildOutputPath -Name 'Web' -LockName $script:webDeploymentLockName -BuildOutput
-        Publish-DotNetProject -Component $config.web -Name "WEB"
-    }
-
-    if ($config.plugin.enabled) {
-        . (Join-Path $PSScriptRoot '../maintenance/Distribution.ps1')
-        $pluginRoot = Get-BukkitServerRoot $config.plugin.deployPath
-        $pluginServerLock = Enter-MaintenanceServerLock $pluginRoot
-        $descriptor = Join-Path $config.plugin.projectPath 'src/main/resources/plugin.yml'
-        $projectVersion = Get-BukkitMinimumVersion (Get-Content -Raw -Encoding UTF8 -LiteralPath $descriptor)
-        Assert-BukkitTargetVersion $projectVersion $pluginRoot $config.plugin.deployPath
-        $pluginBuildComponent = Build-Plugin -Component $config.plugin -TestSelection $testSelection
-        $pluginArtifact = Get-DevPluginArtifact $pluginBuildComponent
-        $builtVersion = Get-BukkitJarMinimumVersion $pluginArtifact.FullName
-        if ($builtVersion -ne $projectVersion) { throw 'ビルドした JAR の api-version がソースの plugin.yml と一致しません。' }
-        Assert-BukkitTargetVersion $builtVersion $pluginRoot $config.plugin.deployPath
-    }
-
-    if ($config.api.enabled) {
-        $progressStage='Database'; Write-DevDeploymentProgress $progressStage 'Running'
-        Invoke-DatabaseMigrations -MigrationConfig $config.databaseMigrations
-        Invoke-HistoryDatabaseMigrations -MigrationConfig $config.historyDatabaseMigrations
-        Invoke-ManagementDatabaseMigrations -MigrationConfig $config.managementDatabaseMigrations
-    }
-
     $progressStage='Files'; Write-DevDeploymentProgress $progressStage 'Running'
-    if ($null -ne $script:iisResetCommand -and ($config.api.enabled -or $config.web.enabled)) {
-        Invoke-IisReset -ComputerName $config.iis.host -Action "stop"
-        $iisStopped = $true
-    }
-
-    if ($config.api.enabled) {
-        Deploy-WebArtifact -Component $config.api -Name "API"
-    }
-
-    if ($config.web.enabled) {
-        Deploy-WebArtifact -Component $config.web -Name "WEB" -DeploymentLockName $script:webDeploymentLockName
-    }
-
-    if ($config.plugin.enabled) {
-        Deploy-PluginArtifact -Component $pluginBuildComponent -Artifact $pluginArtifact
-        Cleanup-PluginWorkspace -Component $pluginBuildComponent
-    }
 
     if ($config.fileDatabase.enabled) {
         Deploy-FolderArtifact -Component $config.fileDatabase -Name "FileDatabase"
@@ -2303,6 +2030,5 @@ Write-Step "Deployment completed successfully"
     if ($webDeploymentLock) { $webDeploymentLock.Dispose() }
     if ($apiBuildLock) { $apiBuildLock.Dispose() }
     if ($apiDeploymentLock) { $apiDeploymentLock.Dispose() }
-    if ($pluginServerLock) { $pluginServerLock.Dispose() }
     if ($progressLock) { $progressLock.Dispose() }
 }

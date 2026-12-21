@@ -4,7 +4,6 @@ import type {
   EditorMetadata,
   JsonObject,
   NodeMaster,
-  PluginSkillTreeSettings,
   SchemaSummary,
   SkillMasterSummary,
   StoredDocument,
@@ -73,7 +72,7 @@ const matchRevision = (init: RequestInit, revision: string): RequestInit => ({
   headers: { ...init.headers, 'If-Match': `"${revision}"` },
 })
 
-const json = (method: string, body: JsonObject | PluginSkillTreeSettings): RequestInit => ({
+const json = (method: string, body: JsonObject): RequestInit => ({
   method,
   body: JSON.stringify(body),
 })
@@ -107,10 +106,5 @@ export const editorApi = {
   validateStructure: (structure: StructureDocument, existingStructureId?: string) => request<ValidationReport>(
     `/api/validation/structure${existingStructureId ? `?existingStructureId=${encodeURIComponent(existingStructureId)}` : ''}`,
     json('POST', structure),
-  ),
-  getSettings: () => versionedRequest<PluginSkillTreeSettings>('/api/settings'),
-  saveSettings: (settings: PluginSkillTreeSettings, revision: string) => versionedRequest<PluginSkillTreeSettings>(
-    '/api/settings',
-    matchRevision(json('PUT', settings), revision),
   ),
 }
