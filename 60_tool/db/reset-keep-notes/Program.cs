@@ -54,7 +54,6 @@ static async Task<int> RunAsync(string[] args)
             settings.AstralRecord,
             maintenanceOperationId,
             options.IsMaintenanceResume,
-            options.IsMarkerOnlyResume,
             settings.CommandTimeoutSeconds,
             CancellationToken.None);
         await ValidateConnectivityAsync(settings, CancellationToken.None);
@@ -101,6 +100,10 @@ static async Task<int> RunAsync(string[] args)
                 backup,
                 settings.CommandTimeoutSeconds,
                 CancellationToken.None);
+            if (applicationOfflineGuard is null)
+                throw new InvalidOperationException("旧退避 DB の復旧には停止マーカーが必要です。");
+            await MaintenanceFiles.FinishAsync(applicationOfflineGuard.Paths,
+                applicationOfflineGuard.ExpectedContent, retain: true, CancellationToken.None);
             await DropDatabaseIfExistsAsync(
                 settings.AstralRecord.ConnectionString,
                 backup.DatabaseName,
@@ -119,7 +122,14 @@ static async Task<int> RunAsync(string[] args)
 
         await DisposeConnectionAsync(astralRecordIsolation);
         astralRecordIsolation = null;
-        await ExitApplicationOfflineAsync(applicationOfflineGuard, CancellationToken.None);
+        if (legacyRestore)
+        {
+            Console.WriteLine($"旧退避 DB の復元が完了しました。運営データの統合が完了するまで API と Web の停止を維持します。実行 ID {maintenanceOperationId}");
+        }
+        else
+        {
+            await ExitApplicationOfflineAsync(applicationOfflineGuard, CancellationToken.None);
+        }
         if (applicationOfflineGuard is not null)
             await applicationOfflineGuard.DisposeAsync();
         applicationOfflineGuard = null;
@@ -379,11 +389,12 @@ static async Task<ApplicationOfflineGuard?> EnterApplicationOfflineAsync(
     ApplicationOfflineSettings settings,
     DatabaseTarget target,
     string operationId,
-    bool allowExistingOwnedMarkers,
-    bool requireExistingOwnedMarkers,
+    bool resume,
     int commandTimeoutSeconds,
     CancellationToken cancellationToken)
 {
+    if (settings.Roots.Count == 0 && resume)
+        throw new InvalidOperationException("復旧時は元の API と Web の停止マーカーが必要です。");
     if (settings.Roots.Count == 0)
         return null;
 
@@ -416,24 +427,11 @@ static async Task<ApplicationOfflineGuard?> EnterApplicationOfflineAsync(
         var hasAdoptedMarkers = false;
         foreach (var path in paths)
         {
-            if (File.Exists(path))
+            var existing = File.Exists(path) ? await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken) : null;
+            if (!MaintenanceFiles.ShouldCreate(resume, expectedContent, existing))
             {
-                var existingContent = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
-                if (!allowExistingOwnedMarkers
-                    || !string.Equals(existingContent, expectedContent, StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException(
-                        $"Application is already offline for another operation: {path}");
-                }
-
                 hasAdoptedMarkers = true;
                 continue;
-            }
-
-            if (requireExistingOwnedMarkers)
-            {
-                throw new InvalidOperationException(
-                    $"The failed-operation marker required by --resume-operation was not found: {path}");
             }
 
             await CreateOwnedMarkerAsync(path, expectedContent, cancellationToken);
@@ -548,19 +546,7 @@ static async Task ExitApplicationOfflineAsync(
     if (guard is null)
         return;
 
-    foreach (var path in guard.Paths)
-    {
-        if (!File.Exists(path))
-            throw new IOException($"Application offline marker disappeared: {path}");
-
-        var content = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
-        if (!string.Equals(content, guard.ExpectedContent, StringComparison.Ordinal))
-            throw new IOException($"Refusing to remove an application offline marker owned by another operation: {path}");
-    }
-
-    foreach (var path in guard.Paths)
-        File.Delete(path);
-
+    await MaintenanceFiles.FinishAsync(guard.Paths, guard.ExpectedContent, retain: false, cancellationToken);
     Console.WriteLine("API/Web application offline markers were removed.");
 }
 
@@ -648,12 +634,7 @@ static async Task<ReleaseNoteBackup> LoadExistingBackupAsync(
     CancellationToken cancellationToken)
 {
     var backupPrefix = GetBackupDatabasePrefix(target.ExpectedDatabaseName);
-    if (!backupDatabaseName.StartsWith(backupPrefix, StringComparison.Ordinal)
-        || backupDatabaseName.Length > 128)
-    {
-        throw new InvalidOperationException(
-            $"Recovery database name must start with {backupPrefix}.");
-    }
+    MaintenanceFiles.ValidateBackupName(backupPrefix, backupDatabaseName);
 
     await using var connection = CreateMasterConnection(target.ConnectionString);
     await connection.OpenAsync(cancellationToken);
@@ -1284,9 +1265,6 @@ internal sealed class CliOptions
     public bool IsMaintenanceResume
         => !string.IsNullOrWhiteSpace(RestoreBackupDatabaseName)
            || !string.IsNullOrWhiteSpace(ResumeOperationId);
-    public bool IsMarkerOnlyResume
-        => string.IsNullOrWhiteSpace(RestoreBackupDatabaseName)
-           && !string.IsNullOrWhiteSpace(ResumeOperationId);
 
     public static CliOptions Parse(string[] args)
     {
@@ -1545,6 +1523,39 @@ internal sealed record ColumnDefinition(
 
 internal static class MaintenanceFiles
 {
+    public static async Task FinishAsync(IReadOnlyList<string> paths, string expectedContent,
+        bool retain, CancellationToken cancellationToken)
+    {
+        foreach (var path in paths)
+        {
+            if (!File.Exists(path))
+                throw new IOException($"Application offline marker disappeared: {path}");
+            var content = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
+            if (!string.Equals(content, expectedContent, StringComparison.Ordinal))
+                throw new IOException($"Application offline marker belongs to another operation: {path}");
+        }
+        if (!retain)
+            foreach (var path in paths) File.Delete(path);
+    }
+
+    public static bool ShouldCreate(bool resume, string expectedContent, string? existing)
+    {
+        if (!resume && existing is null) return true;
+        if (resume && string.Equals(existing, expectedContent, StringComparison.Ordinal)) return false;
+        throw new InvalidOperationException(resume
+            ? "元の実行 ID と一致する停止マーカーがありません。API と Web の停止状態と退避 DB を確認してください。"
+            : "既存の停止マーカーを検出しました。処理中または失敗した実行を確認してください。");
+    }
+
+    public static void ValidateBackupName(string prefix, string name)
+    {
+        if (name.Length > 128 || !name.StartsWith(prefix, StringComparison.Ordinal)
+            || !Regex.IsMatch(name[prefix.Length..], @"\A[0-9]{14}_[0-9a-fA-F]{32}\z", RegexOptions.CultureInvariant)
+            || !DateTime.TryParseExact(name.Substring(prefix.Length, 14), "yyyyMMddHHmmss",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+            throw new InvalidOperationException("元の復旧ツールが作成した日時と実行 ID を含む退避 DB 名を指定してください。");
+    }
+
     public static string CreateContent(string operationId)
         => $"""
             <!doctype html>

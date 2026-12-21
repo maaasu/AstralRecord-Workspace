@@ -1,5 +1,6 @@
 :on error exit
 -- SQLCMD で migrate-management ディレクトリから実行。API・Web・ゲーム・配信処理の停止が前提。
+-- 停止前に Prod の管理者本人でログインし、追加 UUID に頼らず管理画面を利用できることを確認する。
 USE [ManagementDB];
 GO
 SET XACT_ABORT ON;
@@ -12,6 +13,11 @@ SET CONCAT_NULL_YIELDS_NULL ON;
 SET NUMERIC_ROUNDABORT OFF;
 SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
 BEGIN TRANSACTION;
+-- 退避有無の照合から COMMIT まで、旧復旧と同じ master 上のロックを保持する。
+DECLARE @resetLock int;
+EXEC @resetLock=master.sys.sp_getapplock @Resource=N'AstralRecord:DbReset:AstralRecord',
+    @LockMode=N'Exclusive', @LockOwner=N'Transaction', @LockTimeout=0, @DbPrincipal=N'public';
+IF @resetLock<0 THROW 51309, 'Database recovery or reset is still running.', 1;
 IF DB_NAME()<>N'ManagementDB' OR EXISTS
     (SELECT 1 FROM dbo.schema_migration WITH (UPDLOCK,HOLDLOCK) WHERE migration_id=N'20261221_unify_operations')
     THROW 51304, 'Unexpected database or operations already unified.', 1;
