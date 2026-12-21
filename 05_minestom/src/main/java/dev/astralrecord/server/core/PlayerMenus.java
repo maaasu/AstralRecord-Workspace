@@ -19,6 +19,7 @@ import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.DialogMenus;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,6 +29,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -212,27 +214,31 @@ public final class PlayerMenus {
         var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
                 ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
         for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        var messages = api.messages();
+        String language = session.language;
         for (String option : List.of("ja", "en")) {
             boolean unavailable = option.equals("en") && !api.englishAvailable();
-            boolean selected = !unavailable && option.equals(session.language);
+            boolean selected = !unavailable && option.equals(language);
+            var lore = new ArrayList<Component>();
+            lore.add(messages.component(language, unavailable ? "option_unavailable"
+                    : selected ? "option_current" : "option_select").decoration(TextDecoration.ITALIC, false));
+            if ("en".equals(option)) {
+                if (!unavailable) {
+                    lore.add(messages.component(language, "language_en_notice_1").decoration(TextDecoration.ITALIC, false));
+                }
+                lore.add(messages.component(language, "language_en_notice_2").decoration(TextDecoration.ITALIC, false));
+            }
             ItemStack item =
                     ItemStack.of(unavailable ? Material.BARRIER : selected ? Material.WRITABLE_BOOK : Material.BOOK)
                             .withCustomName(
                                     Component.text(
-                                            api.message(session.language, unavailable ? "option_en_unavailable" : "option_" + option)))
-                            .withLore(
-                                    Component.text(
-                                            api.message(
-                                                    session.language,
-                                                    unavailable ? "option_unavailable"
-                                                            : selected ? "option_current" : "option_select")));
+                                            api.message(language, unavailable ? "option_en_unavailable" : "option_" + option)))
+                            .withLore(lore);
             menu.button(
                     option.equals("ja") ? 2 : 6,
                     item,
                     () -> changeLanguage(player, option, () -> {}, player::closeInventory));
         }
-        var messages = api.messages();
-        String language = session.language;
         ItemStack exit = back == null
                 ? InventoryMenusPaperArt.icon("close", ItemStack.of(Material.BARRIER)
                         .withCustomName(messages.component(language, "gui_close").color(NamedTextColor.RED))

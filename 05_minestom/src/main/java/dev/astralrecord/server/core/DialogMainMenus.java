@@ -141,6 +141,9 @@ public final class DialogMainMenus {
             Component label = DialogMenus.iconLabel(player, category.iconRole,
                     Component.text(category.label, NamedTextColor.WHITE));
             Component tip = Component.text(category.description, NamedTextColor.GRAY);
+            if (category.includeLanguage) {
+                tip = tip.append(Component.newline()).append(languageNotice(language));
+            }
             builder.button(label, tip, DialogMenus.DEFAULT_BUTTON_WIDTH, () -> {
                 if (!validSettingsSession(player, session, generation)) {
                     DialogMenus.close(player);
@@ -218,6 +221,7 @@ public final class DialogMainMenus {
         }
 
         if (category.includeLanguage) {
+            builder.bodyText(languageNotice(language));
             var langOptions = new ArrayList<DialogInput.SingleOption.Option>();
             langOptions.add(new DialogInput.SingleOption.Option(
                     "ja", Component.text(LANGUAGE.label("ja"), NamedTextColor.YELLOW), "ja".equals(language)));
@@ -323,6 +327,18 @@ public final class DialogMainMenus {
 
     private String text(String language, String key) {
         return api.message(language, key);
+    }
+
+    private Component colored(String language, String key) {
+        return api.messages().component(language, key).decoration(TextDecoration.ITALIC, false);
+    }
+
+    private Component languageNotice(String language) {
+        Component future = colored(language, "language_en_notice_2");
+        if (!api.englishAvailable()) return future;
+        return colored(language, "language_en_notice_1")
+                .append(Component.newline())
+                .append(future);
     }
 
     private static String plainLegacy(String raw) {
