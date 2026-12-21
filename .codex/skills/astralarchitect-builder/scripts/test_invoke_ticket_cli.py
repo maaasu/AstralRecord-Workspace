@@ -165,10 +165,74 @@ class BuildTicketBridgeTest(unittest.TestCase):
         doc = nbt.Document("", nbt.Tag(nbt.TAG_COMPOUND, {"Schematic": nbt.Tag(nbt.TAG_COMPOUND, schem)}))
         return bridge._gzip_nbt(doc)
 
-    def test_sync_cli_info_and_submit_roundtrip_online_and_offline(self) -> None:
+    def test_resync_preserves_lock_and_rejects_busy_or_invalid_lock_before_writing(self) -> None:
         import os
         import subprocess
         import sys
+        import build_ticket_bridge as bridge
+
+        bounds = {"minX": 10, "minY": 64, "minZ": 20, "maxX": 12, "maxY": 66, "maxZ": 22}
+        responses = {
+            "build-tickets/B-TEST01": json.dumps({
+                "ticketId": "id", "shortId": "B-TEST01", "worldId": "world", "ownerUuid": "owner",
+                "bounds": bounds,
+            }).encode(),
+            "build-tickets/B-TEST01/source": self._sample_minestom_schem(bounds),
+            "build-tickets/server-status": b'{"online":false}',
+        }
+
+        def sync():
+            return bridge.sync_ticket("B-TEST01", config=bridge.ApiConfig("https://127.0.0.1", "", "", None))[0]
+
+        with patch.dict(os.environ, {"ASTRAL_ARCHITECT_WORK_ROOT": str(self.work_root)}), patch.object(
+            bridge, "_request_bytes", side_effect=lambda api, method, path, **kw: (200, responses[path])
+        ):
+            with patch.object(bridge.schematic, "is_reparse_point", side_effect=lambda path: path == self.work_root):
+                with self.assertRaisesRegex(bridge.BridgeError, "Unsafe staging directory"):
+                    sync()
+                self.assertFalse(bridge.get_work_root().exists())
+            ticket = sync()
+            lock = bridge.get_work_root() / ".locks" / f"{ticket.name}.lock"
+            self.assertEqual(b"\0", lock.read_bytes())
+            lock.write_bytes(b"unchanged")
+            sync()
+            self.assertEqual(b"unchanged", lock.read_bytes())
+
+            candidate = ticket / "candidate.schem"
+            candidate.write_bytes(b"local edit")
+            # POSIX のレコードロックも競合させるため、別プロセスで保持する。
+            holder = (
+                "import sys, pathlib\n"
+                "from astralarchitect_ticket.schematic import candidate_lock\n"
+                "with candidate_lock(pathlib.Path(sys.argv[1])):\n"
+                "    print('locked', flush=True)\n"
+                "    sys.stdin.readline()\n"
+            )
+            with subprocess.Popen(
+                [sys.executable, "-c", holder, str(ticket)], cwd=bridge.TOOLS_DIR,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            ) as process:
+                try:
+                    self.assertEqual("locked\n", process.stdout.readline())
+                    with self.assertRaisesRegex(bridge.BridgeError, "another process"):
+                        sync()
+                finally:
+                    process.communicate(input="release\n", timeout=10)
+            self.assertEqual(b"local edit", candidate.read_bytes())
+            extra = self.work_root / "linked-lock"
+            extra.hardlink_to(lock)
+            with self.assertRaisesRegex(bridge.BridgeError, "hard link"):
+                sync()
+            extra.unlink()
+            lock.write_bytes(b"")
+            with self.assertRaisesRegex(bridge.BridgeError, "not initialized"):
+                sync()
+            self.assertEqual(b"", lock.read_bytes())
+            self.assertEqual(b"local edit", candidate.read_bytes())
+
+    def test_sync_cli_edit_and_submit_roundtrip_online_and_offline(self) -> None:
+        import os
+        import subprocess
         import build_ticket_bridge as bridge
         from astralarchitect_ticket import nbt
 
@@ -235,6 +299,14 @@ class BuildTicketBridgeTest(unittest.TestCase):
                 info_json = json.loads(proc.stdout)
                 self.assertTrue(info_json["ok"])
                 self.assertEqual(27, info_json["bounds"]["volume"])
+
+                edit = wrapper.build_invocation(["--ticket-id", "B-TEST01", "--", "apply-ops",
+                                                 "--ops", "-", "--expect-candidate-sha256",
+                                                 info_json["hashes"]["candidateSha256"]])
+                operation = json.dumps({"op": "set", "x": 11, "y": 65, "z": 21, "block": "minecraft:andesite"})
+                result = subprocess.run(edit, input=operation, capture_output=True, text=True, check=False)
+                self.assertEqual(0, result.returncode, msg=result.stdout + result.stderr)
+                self.assertEqual(1, json.loads(result.stdout)["changedBlockCount"])
 
                 # オンライン時の submit → 自動反映 SUCCEEDED & Offset/Entities 復元検証
                 submit_res = bridge.submit_ticket("B-TEST01", note="AI初案", config=dummy_cfg)
