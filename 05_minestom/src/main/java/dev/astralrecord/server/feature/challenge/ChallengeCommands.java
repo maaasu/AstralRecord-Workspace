@@ -39,8 +39,6 @@ public final class ChallengeCommands {
         default Component notice(CommandSender sender, String key, Object... args) {
             return Component.text(message(sender, key, args));
         }
-        Integer horologiumRecommendedLevel();
-        void startHorologium(Player player);
         void cancelBoss(Player player);
         List<Active> activeChallenges();
         boolean stopBoss(String selector);
@@ -57,7 +55,7 @@ public final class ChallengeCommands {
         boolean openDrop(Player player);
     }
 
-    private static final List<String> BOSS_PUBLIC = List.of("horologium", "cancel");
+    private static final List<String> BOSS_PUBLIC = List.of("cancel");
     private static final List<String> BOSS_ADMIN = List.of("instances", "list", "stop", "teleport");
     private static final List<String> DUNGEON_PUBLIC = List.of("start", "leave");
     private static final List<String> DUNGEON_ADMIN = List.of("skip");
@@ -151,12 +149,10 @@ public final class ChallengeCommands {
             return;
         }
         switch (action) {
-            case "horologium", "cancel" -> {
+            case "cancel" -> {
                 if (args.length != 1) bossHelp(sender);
-                else if (sender instanceof Player player) {
-                    if (action.equals("horologium")) actions.startHorologium(player);
-                    else actions.cancelBoss(player);
-                } else send(sender, "player_only");
+                else if (sender instanceof Player player) actions.cancelBoss(player);
+                else send(sender, "player_only");
             }
             default -> bossHelp(sender);
         }
@@ -179,8 +175,6 @@ public final class ChallengeCommands {
 
     private void bossHelp(CommandSender sender) {
         send(sender, "challenge_boss_usage");
-        Integer level = actions.horologiumRecommendedLevel();
-        if (level != null) send(sender, "challenge_recommended_level", level);
         if (maySuggestAdmin(sender)) send(sender, "challenge_boss_admin_usage");
     }
 

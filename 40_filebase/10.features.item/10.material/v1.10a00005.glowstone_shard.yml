@@ -2,14 +2,14 @@
 schemaVersion: 1
 id: 10a00005
 category: material
-name: "&b青灯石の欠片"
+name: "&bグロウストーンの欠片"
 icon: GLOWSTONE_DUST
 customModelData: 230005
 rarity: COMMON
 maxStack: 64
 saleValue: 8
 lore:
-  - "&7夜道を照らす青灯石が砕けたもの。"
+  - "&7夜道を照らす光る石が砕けたもの。"
   - "&7護符や簡易な加工品の芯材になる。"
 unTradeable: false
 unSellable: false

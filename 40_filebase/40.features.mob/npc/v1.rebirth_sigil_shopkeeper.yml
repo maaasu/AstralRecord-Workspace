@@ -1,12 +1,12 @@
 # design:
-#   motif: "転生 / シジル交換"
+#   motif: "転生 / オーブ交換"
 #   progression: 1
 schemaVersion: 1
 id: rebirth_sigil_shopkeeper
 type: MOB
 category: NPC
-name: "&d転生シジル交換商"
-title: "&7EXPポイント・シジル交換所"
+name: "&d転生ポイント交換商"
+title: "&7EXPポイント交換所"
 level: 1
 entityType: PLAYER
 skin:
@@ -16,7 +16,7 @@ nameVisible: true
 damageImmune: true
 icon: AMETHYST_SHARD
 lore:
-  - "&7転生で得たEXPポイントをシジルへ交換する商人。"
+  - "&7転生で得たEXPポイントをオーブへ交換する商人。"
   - "&7右クリックでEXPポイント交換所を開ける。"
 tags:
   - npc

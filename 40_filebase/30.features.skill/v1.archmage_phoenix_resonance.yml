@@ -36,6 +36,7 @@ levels:
   - { level: 5, paramDeltas: { burningChance: 15 } }
 sigilSlotsByLevel: []
 allowedSigilIds: []
+
 learnRequiredItems: [{ itemId: 10a00025, amount: 15 }]
 levelUpRequiredItems: [{ itemId: 10a00028, amount: 1 }]
 passive:

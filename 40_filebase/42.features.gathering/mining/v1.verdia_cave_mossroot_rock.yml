@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_cave_mossroot_rock
 type: GATHERING
 category: MINING
-name: "&7こけ根岩の露頭"
+name: "&7モスロックの岩場"
 level: 2
 maxHealth: 26
 displayBlock: MOSSY_COBBLESTONE

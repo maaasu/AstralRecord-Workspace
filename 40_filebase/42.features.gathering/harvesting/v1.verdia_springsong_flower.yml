@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_springsong_flower
 type: GATHERING
 category: HARVESTING
-name: "&b泉うた花"
+name: "&bスプリングブルームの群生"
 level: 2
 maxHealth: 25
 displayBlock: PINK_TULIP

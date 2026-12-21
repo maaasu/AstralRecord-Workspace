@@ -20,7 +20,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
-import dev.astralrecord.server.feature.challenge.boss.ObservatoryArena;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonRooms;
 
 /** Anvil は書込み可能なため、各挑戦が専有する一時コピーだけを渡す。 */
@@ -56,15 +55,6 @@ public record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms
             return new ChallengeArena(instance, null, rooms);
         }
         String field = definition.fieldWorld();
-        if (definition.type() == ChallengeType.BOSS
-                && ("astral_observatory".equals(field)
-                        || "horologium_clockwork_field".equals(field))) {
-            var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-            instance.setChunkSupplier(LightingChunk::new);
-            instance.setGenerator(new ObservatoryArena("horologium_clockwork_field".equals(field)));
-            instance.setTime(18000);
-            return new ChallengeArena(instance, null, null);
-        }
         if (field == null
                 || !field.matches("[a-zA-Z0-9_.-]+")
                 || field.equals(".")

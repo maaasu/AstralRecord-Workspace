@@ -7,7 +7,7 @@ type: RECIPE
 category: ALCHEMY
 name: "&9マナポーション（中）の調合法"
 lore:
-  - "&7月影草と夜露草を調合して魔力を蓄える薬を作る。"
+  - "&7ムーンリーフとデューグラスを調合して魔力を蓄える薬を作る。"
 tags:
   - alchemy
   - consumable

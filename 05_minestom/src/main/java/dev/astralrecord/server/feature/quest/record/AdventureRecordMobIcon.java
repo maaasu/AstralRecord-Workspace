@@ -27,11 +27,6 @@ public final class AdventureRecordMobIcon {
             "ENDER_DRAGON", Material.DRAGON_HEAD,
             "PIGLIN", Material.PIGLIN_HEAD);
 
-    private static final Map<String, String> BOSS_HEAD_ROLES = Map.of(
-            "midgard_savanna_sunbird", "mob_head_sunbird",
-            "selenea_eclipse_witch", "mob_head_selenea",
-            "orrery_heart_nyxeron", "mob_head_nyxeron");
-
     private AdventureRecordMobIcon() {}
 
     public static ItemStack create(String mobId, String entityType, String icon, String iconModel, String iconTexture,
@@ -60,12 +55,6 @@ public final class AdventureRecordMobIcon {
         Material vanillaHead = VANILLA_HEADS.get(normalizedEntity);
         if (vanillaHead != null) {
             return themed(ItemStack.of(vanillaHead).withCustomName(name).withLore(lore));
-        }
-
-        String bossRole = mobId == null ? null : BOSS_HEAD_ROLES.get(mobId);
-        if (bossRole != null && GuiResourcePackIcons.modelId(bossRole, Material.PAPER) != null) {
-            return themed(GuiResourcePackIcons.apply(bossRole,
-                    ItemStack.of(Material.PAPER).withCustomName(name).withLore(lore)));
         }
 
         String variantRole = variantRole(normalizedEntity, variantKind);

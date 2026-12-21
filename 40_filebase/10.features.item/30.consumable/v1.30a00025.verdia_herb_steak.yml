@@ -11,7 +11,7 @@ rarity: COMMON
 maxStack: 16
 saleValue: 1
 lore:
-  - '&7草原牛の肉を風歌草と陽だまりの花びらで香ばしく焼いた料理。'
+  - '&7草原牛の肉をウィンドグラスとサンブルームの花びらで香ばしく焼いた料理。'
   - '&7エネルギーを55回復する。'
 unTradeable: false
 unSellable: false

@@ -7,7 +7,7 @@ type: RECIPE
 category: ALCHEMY
 name: "&a回復ポーション（中）の調合法"
 lore:
-  - "&7風待ち若葉と灯茸の胞子を調合して回復薬を作る。"
+  - "&7ウィンドリーフとグロウキャップの胞子を調合して回復薬を作る。"
 tags:
   - alchemy
   - consumable

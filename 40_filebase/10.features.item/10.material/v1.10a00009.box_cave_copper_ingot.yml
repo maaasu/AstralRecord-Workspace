@@ -11,7 +11,7 @@ rarity: COMMON
 maxStack: 64
 saleValue: 10
 lore:
-  - "&7洞窟の粗銅を溶かして鋳造した銅の塊。"
+  - "&7洞窟の銅鉱石を溶かして鋳造した銅の塊。"
   - "&7金属加工の中間素材として扱われる。"
 unTradeable: false
 unSellable: false

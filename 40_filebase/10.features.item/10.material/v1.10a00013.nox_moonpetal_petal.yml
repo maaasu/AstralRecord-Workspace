@@ -4,14 +4,14 @@
 schemaVersion: 1
 id: 10a00013
 category: material
-name: "&f月片花の花弁"
+name: "&fムーンペタル"
 icon: WHITE_DYE
 customModelData: 230013
 rarity: COMMON
 maxStack: 64
 saleValue: 6
 lore:
-  - "&7月の欠片を思わせる淡い花弁。"
+  - "&7月の欠片を思わせる淡い花びら。"
   - "&7淡い色合いの調合や装飾に使われる。"
 unTradeable: false
 unSellable: false

@@ -37,6 +37,7 @@ levels:
     statusModifiers: [{ status: SKILL_DAMAGE_INCREASE, value: 5 }]
 sigilSlotsByLevel: []
 allowedSigilIds: []
+
 learnRequiredItems: [{ itemId: 10a00019, amount: 3 }]
 levelUpRequiredItems: [{ itemId: 10a00025, amount: 3 }]
 params:

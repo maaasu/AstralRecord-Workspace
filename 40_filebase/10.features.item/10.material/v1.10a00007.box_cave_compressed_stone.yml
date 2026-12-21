@@ -11,7 +11,7 @@ rarity: COMMON
 maxStack: 64
 saleValue: 4
 lore:
-  - "&7洞窟の石ころを圧し固めた丈夫な石材。"
+  - "&7洞窟の石を圧し固めた丈夫な石材。"
   - "&7建材や加工素材として扱われる。"
 unTradeable: false
 unSellable: false

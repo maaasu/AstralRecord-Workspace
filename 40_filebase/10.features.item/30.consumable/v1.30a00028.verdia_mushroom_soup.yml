@@ -4,14 +4,14 @@
 schemaVersion: 1
 id: 30a00028
 category: consumable
-name: '&f森灯り茸の香草スープ'
+name: '&fフォレストキャップの香草スープ'
 icon: MUSHROOM_STEW
 customModelData: 231028
 rarity: COMMON
 maxStack: 16
 saleValue: 1
 lore:
-  - '&7森灯り茸と採集した香草だけで作る温かなスープ。'
+  - '&7フォレストキャップと採集した香草だけで作る温かなスープ。'
   - '&7エネルギーを45回復する。'
 unTradeable: false
 unSellable: false

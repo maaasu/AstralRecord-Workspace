@@ -4,14 +4,14 @@
 schemaVersion: 1
 id: 30a00026
 category: consumable
-name: '&a茸牛と森灯り茸の鍋'
+name: '&a茸牛とフォレストキャップの鍋'
 icon: RABBIT_STEW
 customModelData: 231026
 rarity: UNCOMMON
 maxStack: 16
 saleValue: 1
 lore:
-  - '&7茸牛の肉と森灯り茸を木かげ草と煮込んだ滋味深い鍋。'
+  - '&7茸牛の肉とフォレストキャップをシェイドグラスと煮込んだ滋味深い鍋。'
   - '&7エネルギーを80回復する。'
 unTradeable: false
 unSellable: false

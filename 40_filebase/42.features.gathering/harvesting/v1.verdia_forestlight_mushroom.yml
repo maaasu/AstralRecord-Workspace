@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_forestlight_mushroom
 type: GATHERING
 category: HARVESTING
-name: "&a森灯り茸"
+name: "&aフォレストキャップの群生"
 level: 2
 maxHealth: 18
 displayBlock: SHROOMLIGHT

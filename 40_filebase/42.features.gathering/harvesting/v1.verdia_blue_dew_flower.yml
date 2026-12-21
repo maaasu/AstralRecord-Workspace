@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_blue_dew_flower
 type: GATHERING
 category: HARVESTING
-name: "&a青しずく花"
+name: "&aブルーデューの群生"
 level: 2
 maxHealth: 16
 displayBlock: BLUE_ORCHID
