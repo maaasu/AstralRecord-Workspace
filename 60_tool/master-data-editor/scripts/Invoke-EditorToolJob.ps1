@@ -152,6 +152,10 @@ function Get-JobMaintenanceOptions {
     return $result
 }
 
+function Get-JobInputDigest([string]$Text) {
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($editorJobContext.Encoding.GetBytes($Text)))
+}
+
 function Get-RequiredJobPlan($Options) {
     $scriptFiles = @($PSCommandPath, (Join-Path $toolRoot 'invoke-powershell7.ps1'))
     $settingsFiles = @((Join-Path $toolRoot 'powershell7.local.json'), (Join-Path $toolRoot 'build-tools.local.json'))
@@ -167,6 +171,7 @@ function Get-RequiredJobPlan($Options) {
     $secureJson = @()
     $tokenPath = $null
     $maintenanceDigest = $null
+    $requiredWebSettings = $null
     $followUpEntry = $null
     $followUpToolId = $null
 
@@ -280,6 +285,7 @@ function Get-RequiredJobPlan($Options) {
         if ($invoke.BuildOnly) {
             $confirmations.Add(@{id='build';label='ビルド元と成果物の出力先を確認した。'})
         } else {
+            $requiredWebSettings = Join-Path $deployment.DeployPath 'appsettings.json'
             $paths.Add(@{label='Web 配布';source=$deployment.BuildOutputPath;destination=$deployment.DeployPath})
             $summary.Add('ビルドが成功したら、設定された Web サイトへ成果物を配布します。')
             $warnings.Add('配布中は対象の Web サイトが一時停止します。')
@@ -609,26 +615,62 @@ function Get-RequiredJobPlan($Options) {
     $scriptFiles += $entry
     $settingsFiles += $secureJson | Where-Object { $_ -and [IO.Path]::IsPathFullyQualified($_) }
     $fingerprintFiles = @($scriptFiles + $settingsFiles | Sort-Object -Unique)
+    $groups = [ordered]@{}
     $digest = foreach ($path in $fingerprintFiles) {
-        if ($maintenanceDigest -and $path -ieq $configPath) { "$path|$maintenanceDigest" }
+        $line = if ($maintenanceDigest -and $path -ieq $configPath) { "$path|$maintenanceDigest" }
+        elseif ($requiredWebSettings -and $path -ieq $requiredWebSettings) {
+            # Web 配布先では必須。Test-Path が共有の読取障害を「存在しない」と扱う経路を避ける。
+            try {
+                $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash
+                if (!$hash) { throw 'missing' }
+                "$path|$hash"
+            } catch {
+                throw 'Web 配布先の appsettings.json を読み取れません。ファイルの有無、共有先への接続、読み取り権限、ほかの処理によるロックを確認して計画を再取得してください。'
+            }
+        }
         elseif (Test-Path -LiteralPath $path -PathType Leaf) { "$path|$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)" }
         else { "$path|missing" }
+        if ($editorJobContext.Mode -ceq 'Plan') {
+            $group = '設定ファイル'
+            if ($path -in $scriptFiles) {
+                $name = [IO.Path]::GetFileName($path)
+                $group = if ($name.Length -le 96 -and $name -cmatch '\A[A-Za-z0-9._-]+\.[Pp][Ss][Mm]?1\z') {
+                    "配布スクリプト（$name）"
+                } else { '配布スクリプト' }
+            }
+            if (!$groups.Contains($group)) { $groups[$group] = [Collections.Generic.List[string]]::new() }
+            $groups[$group].Add($line)
+        }
+        $line
     }
     # Convert each row with stable property order regardless of PowerShell hashtable order.
-    $descriptor = [ordered]@{
+    $description = [ordered]@{
         options = $Options
         paths = @($paths | ForEach-Object { [ordered]@{label=$_.label;source=$_.source;destination=$_.destination} })
         confirmations = @($confirmations | ForEach-Object { [ordered]@{id=$_.id;label=$_.label} })
         summary = $summary.ToArray()
-    } | ConvertTo-Json -Depth 12 -Compress
+    }
+    $descriptor = $description | ConvertTo-Json -Depth 12 -Compress
     $fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($editorJobContext.Encoding.GetBytes(($digest -join [char]10) + $descriptor)))
-    return @{
+    $result = @{
         Entry=$entry; Invoke=$invoke; SecureJson=$secureJson; TokenPath=$tokenPath; ConfigPath=$configPath
         FollowUpEntry=$followUpEntry; FollowUpToolId=$followUpToolId
         Details=@{configurationPath=$configPath;filebaseSource=$filebaseSource;workspaceMismatch=$mismatch;
             canRun=$canRun;warnings=$warnings.ToArray();summary=$summary.ToArray();paths=$paths.ToArray();
             confirmations=$confirmations.ToArray();fingerprint=$fingerprint}
     }
+    # 診断はサーバーの計画比較専用。実行要求・履歴や既存の指紋には追加しない。
+    if ($editorJobContext.Mode -ceq 'Plan') {
+        $inputDigests = [ordered]@{}
+        foreach ($group in $groups.Keys) {
+            $inputDigests[$group] = Get-JobInputDigest ($groups[$group] -join [char]10)
+        }
+        $inputDigests['実行オプション'] = Get-JobInputDigest ($Options | ConvertTo-Json -Depth 12 -Compress)
+        $description.Remove('options')
+        $inputDigests['計画内容'] = Get-JobInputDigest ($description | ConvertTo-Json -Depth 12 -Compress)
+        $result.Details.inputDigests = $inputDigests
+    }
+    return $result
 }
 
 function Invoke-JobPlan($Plan, [string]$ToolId) {

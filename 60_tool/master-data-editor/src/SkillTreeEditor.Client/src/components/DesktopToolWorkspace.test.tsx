@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ApiError } from '../api/editorApi'
 import { toolJobApi, type MaintenanceDistributionOptions, type ToolCapabilities, type ToolLogLine, type ToolPlan, type ToolRun } from '../api/toolJobApi'
 import { DesktopToolRunHistoryProvider, DesktopToolWorkspace } from './DesktopToolWorkspace'
 
@@ -413,6 +414,87 @@ it('requires a separate confirmation before starting a Web site deployment', asy
   expect(makePlan).toHaveBeenNthCalledWith(2, { toolId: '06', webMode: 'Deploy' })
   expect(start).toHaveBeenCalledExactlyOnceWith('web-deploy', ['deploy'])
   expect(direct).not.toHaveBeenCalled()
+})
+
+const stale = () => new ApiError('計画が失効しました。', 409, { code: 'tool_plan_stale', detail: 'Web の配布設定が更新されました。' })
+
+async function startReviewedWeb() {
+  const review = screen.getByRole('button', { name: '実行計画を確認' })
+  await waitFor(() => expect(review).toBeEnabled())
+  fireEvent.change(screen.getByLabelText('実行方法'), { target: { value: 'Deploy' } })
+  fireEvent.click(review)
+  fireEvent.click(await screen.findByRole('checkbox', { name: '出力先を確認しました' }))
+  fireEvent.click(screen.getByRole('button', { name: '実行' }))
+}
+
+it('計画失効時だけ一度再取得し、前回の結果と区別して確認をやり直す', async () => {
+  const original = availablePlan({ toolId: '06' })
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([{
+    id: 'old', toolId: '06', plan: original, status: 'succeeded', startedAtUtc: new Date().toISOString(),
+    finishedAtUtc: new Date().toISOString(), exitCode: 0, logPath: null, prompt: null,
+  }])
+  vi.spyOn(toolJobApi, 'logs').mockResolvedValue({ lines: [], next: 0 })
+  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValueOnce(original)
+    .mockResolvedValueOnce(availablePlan({ toolId: '06', id: 'new', summary: ['更新後の配布先'] }))
+  const start = vi.spyOn(toolJobApi, 'start').mockRejectedValueOnce(stale()).mockRejectedValueOnce(new Error('テスト停止'))
+  render(<DesktopToolWorkspace {...props} page="06" />)
+  await startReviewedWeb()
+  expect(await screen.findByText('更新後の配布先')).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('Web の配布設定が更新されました。 最新の計画を取得しました。内容を再確認してください。')
+  expect(screen.getByText(/前回の実行結果/)).toBeVisible()
+  expect(screen.queryByRole('heading', { name: '実行結果' })).not.toBeInTheDocument()
+  expect(makePlan).toHaveBeenCalledTimes(2)
+  expect(makePlan).toHaveBeenLastCalledWith({ toolId: '06', webMode: 'Deploy' })
+  expect(start).toHaveBeenCalledTimes(1)
+  const check = screen.getByRole('checkbox', { name: '出力先を確認しました' })
+  expect(check).not.toBeChecked()
+  expect(screen.getByRole('button', { name: '実行' })).toBeDisabled()
+  fireEvent.click(check)
+  fireEvent.click(screen.getByRole('button', { name: '実行' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('テスト停止')
+  expect(start).toHaveBeenLastCalledWith('new', ['artifacts'])
+})
+
+it('計画再取得の失敗時に古い確認を戻さず、再試行もしない', async () => {
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
+  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValueOnce(availablePlan({ toolId: '06' }))
+    .mockRejectedValueOnce(new Error('読み取りに失敗しました。'))
+  const start = vi.spyOn(toolJobApi, 'start').mockRejectedValue(stale())
+  render(<DesktopToolWorkspace {...props} page="06" />)
+  await startReviewedWeb()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Web の配布設定が更新されました。 最新の計画を取得できませんでした。読み取りに失敗しました。')
+  expect(makePlan).toHaveBeenCalledTimes(2)
+  expect(start).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '実行' })).toBeDisabled()
+})
+
+it('別の409では自動再取得しない', async () => {
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
+  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(availablePlan({ toolId: '06' }))
+  vi.spyOn(toolJobApi, 'start').mockRejectedValue(new ApiError('実行中です。', 409, { code: 'tool_busy' }))
+  render(<DesktopToolWorkspace {...props} page="06" />)
+  await startReviewedWeb()
+  expect(await screen.findByRole('alert')).toHaveTextContent('実行中です。')
+  expect(makePlan).toHaveBeenCalledTimes(1)
+})
+
+it('再取得中に別タブへ移動したら戻っても遅れた計画を表示しない', async () => {
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
+  let resolve!: (value: ToolPlan) => void
+  const pending = new Promise<ToolPlan>(done => { resolve = done })
+  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValueOnce(availablePlan({ toolId: '06' })).mockReturnValueOnce(pending)
+  const start = vi.spyOn(toolJobApi, 'start').mockRejectedValue(stale())
+  const view = render(<DesktopToolWorkspace {...props} page="06" />)
+  await startReviewedWeb()
+  await waitFor(() => expect(makePlan).toHaveBeenCalledTimes(2))
+  view.rerender(<DesktopToolWorkspace {...props} page="history" />)
+  view.rerender(<DesktopToolWorkspace {...props} page="06" />)
+  await act(async () => { resolve(availablePlan({ toolId: '06', id: 'delayed', summary: ['遅れて届いた計画'] })); await pending })
+  expect(screen.queryByText('遅れて届いた計画')).not.toBeInTheDocument()
+  expect(screen.queryByText(/最新の計画を取得しました/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '実行' })).toBeDisabled()
+  expect(start).toHaveBeenCalledTimes(1)
 })
 
 it('requires plan review and confirmation when network build is set to Deploy', async () => {

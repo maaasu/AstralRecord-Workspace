@@ -90,28 +90,52 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
     {
         RequireEnabled();
         token.ThrowIfCancellationRequested();
-        var expiredMessage = "計画の有効期限が切れました。計画を作り直してください。";
-        if (!plans.TryGetValue(request.PlanId, out var prepared))
-            throw Conflict(expiredMessage);
+        const string invalid = "この計画はすでに使われたか、失効したため、今回は実行しませんでした。";
+        const string expired = "計画の有効期限が切れたため、実行しませんでした。";
+        const string blocked = "計画の実行条件を満たしていないため、実行しませんでした。";
+        ToolJobException Stale(string detail)
+        {
+            plans.TryRemove(request.PlanId, out _);
+            return new ToolJobException(409, detail, "tool_plan_stale");
+        }
+        if (!plans.TryGetValue(request.PlanId, out var prepared)) throw Stale(invalid);
 
         using var launch = AcquireToolLaunchLock(prepared.Plan.ToolId);
-        if (!plans.ContainsKey(request.PlanId) || prepared.Plan.ExpiresAtUtc <= DateTimeOffset.UtcNow)
-            throw Conflict(expiredMessage);
+        if (!plans.ContainsKey(request.PlanId)) throw Stale(invalid);
+        if (prepared.Plan.ExpiresAtUtc <= DateTimeOffset.UtcNow) throw Stale(expired);
         RequireNoActiveRun(prepared.Plan.ToolId);
-        if (!prepared.Plan.CanRun) throw Conflict("計画に表示された実行条件を解決し、新しい計画を確認してください。");
+        if (!prepared.Plan.CanRun) throw Stale(blocked);
         var required = prepared.Plan.Confirmations.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         if (request.Confirmations is null || request.Confirmations.Length != required.Count
             || !required.SetEquals(request.Confirmations))
             throw Conflict("現在の計画に表示されたすべての条件を確認してください。");
 
         var current = await ReadPlanAsync(prepared.Request, token);
-        if (!current.CanRun || current.Fingerprint != prepared.Fingerprint || prepared.Plan.ExpiresAtUtc <= DateTimeOffset.UtcNow)
-        {
-            plans.TryRemove(request.PlanId, out _);
-            throw Conflict("実行計画または設定が変わりました。新しい計画を確認してください。");
-        }
+        if (prepared.Plan.ExpiresAtUtc <= DateTimeOffset.UtcNow) throw Stale(expired);
+        if (!current.CanRun) throw Stale(blocked);
+        if (current.Fingerprint != prepared.Fingerprint)
+            throw Stale(DescribePlanChange(prepared.InputDigests, current.InputDigests));
 
         return Launch(prepared, token, authorizeLaunch);
+    }
+
+    // 実行の可否は常に fingerprint で判定する。ワーカーの差分情報は説明にだけ使う。
+    internal static string DescribePlanChange(Dictionary<string, string>? previous, Dictionary<string, string>? current)
+    {
+        const string fallback = "実行計画または設定が変わったため、実行しませんでした。";
+        if (previous is null || current is null) return fallback;
+        bool Changed(string key) => previous.TryGetValue(key, out var before) != current.TryGetValue(key, out var after)
+            || !string.Equals(before, after, StringComparison.Ordinal);
+
+        // ワークスペース側で作られるキーは、パスや長い識別子を応答へ混ぜないよう検査する。
+        var label = previous.Keys.Union(current.Keys, StringComparer.Ordinal)
+            .Where(key => key.Length <= "配布スクリプト（）".Length + 96
+                && Regex.IsMatch(key, @"\A配布スクリプト（[A-Za-z0-9_-][A-Za-z0-9_.-]*\.[Pp][Ss][Mm]?1）\z")
+                && !key.Contains("..", StringComparison.Ordinal)
+                && !Regex.IsMatch(key, "[0-9a-fA-F]{32}"))
+            .Order(StringComparer.Ordinal).FirstOrDefault(Changed)
+            ?? new[] { "配布スクリプト", "設定ファイル", "実行オプション", "計画内容" }.FirstOrDefault(Changed);
+        return label is null ? fallback : $"{label}が変わったため、実行しませんでした。";
     }
 
     public Task<ToolJobRun> StartDirectAsync(ToolJobDirectStartRequest request, CancellationToken token) =>
@@ -161,7 +185,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         var plan = new ToolJobPlan(Guid.NewGuid(), options.ToolId, workspace.WorkspaceRoot,
             details.ConfigurationPath, details.FilebaseSource, details.WorkspaceMismatch, details.CanRun, details.Warnings,
             details.Summary, details.Paths, details.Confirmations, now + PlanLifetime, options.WorldId);
-        return new PreparedPlan(plan, options, details.Fingerprint);
+        return new PreparedPlan(plan, options, details.Fingerprint, details.InputDigests);
     }
 
     private FileStream AcquireToolLaunchLock(string toolId)
@@ -596,14 +620,16 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
 
     private static bool IsActive(ToolJobRun run) => run.Status is "starting" or "running" or "waitingForInput";
     private static ToolJobException Conflict(string message) => new(409, message);
-    private sealed record PreparedPlan(ToolJobPlan Plan, ToolJobPlanRequest Request, string Fingerprint);
+    private sealed record PreparedPlan(ToolJobPlan Plan, ToolJobPlanRequest Request, string Fingerprint,
+        Dictionary<string, string>? InputDigests);
     private sealed record ExecutionRequest(ToolJobPlanRequest Options, string? Fingerprint, bool Direct,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpawnerPlanningDataDirectory);
     private sealed record PlanningFailure(string Message);
     private sealed record ProcessIdentity(int Pid, long StartedAtTicks);
 }
 
-internal sealed class ToolJobException(int statusCode, string message) : Exception(message)
+internal sealed class ToolJobException(int statusCode, string message, string? code = null) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
+    public string? Code { get; } = code;
 }
