@@ -26,7 +26,7 @@ TOOLS_DIR = WORKSPACE_ROOT / "10_plugin" / "AstralArchitect" / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
-from astralarchitect_ticket import nbt  # noqa: E402
+from astralarchitect_ticket import nbt, schematic  # noqa: E402
 
 DEFAULT_API_CONFIG_PATH = Path(r"C:\server\AstralRecord-Dev\10_Dev\config\api.json")
 WEB_TICKET_BASE_URL = "https://astralrecord.com/Builder/Tickets/"
@@ -64,7 +64,10 @@ def staged_dir_name(short_id: str) -> str:
 def get_work_root() -> Path:
     override = os.environ.get("ASTRAL_ARCHITECT_WORK_ROOT")
     if override:
-        base = Path(override).resolve()
+        # resolve() は検査前にジャンクション等の存在を隠してしまう。
+        base = Path(override).absolute()
+        if ".." in base.parts:
+            raise BridgeError("ASTRAL_ARCHITECT_WORK_ROOT must not contain '..'")
     else:
         local_app = os.environ.get("LOCALAPPDATA")
         base = (Path(local_app) / "AstralRecord" / "architect-work") if local_app else (Path.home() / ".astralrecord" / "architect-work")
@@ -240,6 +243,30 @@ def staged_ticket_path(ticket_id_arg: str) -> Path:
     return get_work_root() / "tickets" / staged_dir_name(normalized)
 
 
+def _ensure_stage_directory(path: Path) -> None:
+    """親を先に検査し、リンク先に子ディレクトリを作らない。"""
+    for directory in (*reversed(path.parents), path):
+        if not directory.exists():
+            directory.mkdir(exist_ok=True)
+        if schematic.is_reparse_point(directory) or not directory.is_dir():
+            raise BridgeError(f"Unsafe staging directory: {directory}")
+
+
+def _ensure_candidate_lock(ticket_dir: Path) -> None:
+    """Minestom の同期時に Java の TicketRepository と同じ管理ロックを初期化する。"""
+    lock_dir = ticket_dir.parent.parent / ".locks"
+    _ensure_stage_directory(lock_dir)
+    try:
+        stream = (lock_dir / f"{ticket_dir.name}.lock").open("xb")
+    except FileExistsError:
+        # 既存ファイルの検査と競合の判定は CLI 共通の candidate_lock が行う。
+        return
+    with stream:
+        stream.write(b"\0")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
 def sync_ticket(
     ticket_id_arg: str,
     *,
@@ -284,16 +311,11 @@ def sync_ticket(
         preserved_entities = source_entities
 
     work_root = get_work_root()
-    locks_dir = work_root / ".locks"
-    locks_dir.mkdir(parents=True, exist_ok=True)
     dir_name = staged_dir_name(short_id)
     ticket_dir = work_root / "tickets" / dir_name
-    ticket_dir.mkdir(parents=True, exist_ok=True)
 
     source_path = ticket_dir / "source.schem"
     candidate_path = ticket_dir / "candidate.schem"
-    source_path.write_bytes(adapted_source)
-    candidate_path.write_bytes(adapted_candidate)
     source_sha = hashlib.sha256(adapted_source).hexdigest()
     candidate_sha = hashlib.sha256(adapted_candidate).hexdigest()
 
@@ -323,10 +345,8 @@ def sync_ticket(
         "latestRevision": latest_revision,
         "apiStatus": detail.get("status"),
     }
-    (ticket_dir / "ticket.json").write_text(json.dumps(ticket_json, ensure_ascii=False, indent=2), encoding="utf-8")
-
+    metadata_path = ticket_dir / "ticket.json"
     state_path = _state_file(work_root, dir_name)
-    state_path.parent.mkdir(parents=True, exist_ok=True)
     bridge_state = {
         "shortId": short_id,
         "ticketUuid": detail["ticketId"],
@@ -338,7 +358,22 @@ def sync_ticket(
         "syncedRevision": target_rev or 0,
         "preservedEntitiesB64": base64.b64encode(preserved_entities).decode("ascii") if preserved_entities else None,
     }
-    state_path.write_text(json.dumps(bridge_state, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        _ensure_candidate_lock(ticket_dir)
+        with schematic.candidate_lock(ticket_dir):
+            _ensure_stage_directory(ticket_dir)
+            _ensure_stage_directory(state_path.parent)
+            for target in (source_path, candidate_path, metadata_path, state_path):
+                if os.path.lexists(target) and (
+                    schematic.is_reparse_point(target) or not target.is_file() or target.stat().st_nlink != 1
+                ):
+                    raise BridgeError(f"Unsafe staging file: {target}")
+            source_path.write_bytes(adapted_source)
+            candidate_path.write_bytes(adapted_candidate)
+            metadata_path.write_text(json.dumps(ticket_json, ensure_ascii=False, indent=2), encoding="utf-8")
+            state_path.write_text(json.dumps(bridge_state, ensure_ascii=False, indent=2), encoding="utf-8")
+    except (OSError, schematic.TicketError) as exc:
+        raise BridgeError(f"Cannot stage ticket {short_id}: {exc}") from exc
 
     srv_status_code, srv_body = _request_bytes(api, "GET", "build-tickets/server-status", timeout=5.0)
     dev_online = False
