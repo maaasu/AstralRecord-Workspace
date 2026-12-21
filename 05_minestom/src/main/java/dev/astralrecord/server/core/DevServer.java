@@ -132,6 +132,7 @@ import dev.astralrecord.server.feature.world.WorldAdminCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuildCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuilderSessionState;
 import dev.astralrecord.server.feature.world.buildticket.TemporaryWorlds;
+import dev.astralrecord.server.feature.world.stellaseed.StellaSeedCommands;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedPortals;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedWorlds;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
@@ -141,7 +142,8 @@ public final class DevServer {
     private static final int GUIDE_REMINDER_TICKS = 10 * 60 * 20;
     private static final Set<String> CONSOLE_COMMANDS =
             Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements",
-                    "gamemode", "tp", "teleport", "exp", "level", "masterdata", "content", "flyspeed", "adminmessage", "adminmsg", "setting", "settings", "perf");
+                    "gamemode", "tp", "teleport", "exp", "level", "masterdata", "content", "flyspeed", "adminmessage", "adminmsg", "setting", "settings", "perf",
+                    "stellaseed", "ss", "ステラシード");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -823,6 +825,7 @@ public final class DevServer {
         Predicate<Player> stellaPortalPack = player -> ServerResourcePack.javaStellaSeedPortalReady(player, packFeatures);
         stellaSeedWorlds = new StellaSeedWorlds(root, worlds, sessions, stellaPortalPack);
         stellaSeedPortals = new StellaSeedPortals(worlds, sessions, party, stellaSeedWorlds, stellaPortalPack);
+        StellaSeedCommands.register(stellaSeedWorlds, stellaSeedPortals, adminAccess);
         new SpawnWorldMenus(worlds, sessions, api.messages())
                 .enableStellaSeed(stellaSeedPortals::toggleForOwner, stellaSeedPortals::hasActiveGate)
                 .register();

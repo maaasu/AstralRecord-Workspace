@@ -12,12 +12,20 @@ import com.dfsek.terra.api.world.chunk.generation.stage.GenerationStage;
 import com.dfsek.terra.api.world.info.WorldProperties;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,12 +38,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.color.Color;
 import net.minestom.server.component.DataComponents;
@@ -111,8 +123,17 @@ public final class StellaSeedWorlds implements AutoCloseable {
     private static final double RETURN_LEAVE_RADIUS_SQUARED = 2.0 * 2.0;
     private static final int BEDROCK_WALL_LOCAL_SPAN = 14;
     private static final int BEDROCK_WALL_HEIGHT = 7;
+    private static final int TOTAL_INITIAL_CHUNKS = (GENERATED_CHUNK_RADIUS * 2 + 1) * (GENERATED_CHUNK_RADIUS * 2 + 1);
+    private static final String[] LOADING_SPINNERS = {"✦", "✧", "✶", "✧"};
+
+    /** コマンド補完・管理表示向けに保持するステラシード所有者の概要。 */
+    public record KnownOwner(UUID userId, String name, boolean loaded) {}
+
+    /** ステラシード削除結果。 */
+    public record DeleteResult(boolean existed, int evacuatedPlayers) {}
 
     private final Path terraDataFolder;
+    private final Path userDataFolder;
     private final Worlds worlds;
     private final PlayerSessions sessions;
     private final Predicate<Player> javaPackReady;
@@ -120,6 +141,9 @@ public final class StellaSeedWorlds implements AutoCloseable {
     private final ExecutorService loader = Executors.newVirtualThreadPerTaskExecutor();
     private final Map<UUID, UserWorld> byOwner = new ConcurrentHashMap<>();
     private final Map<Instance, UserWorld> byInstance = new ConcurrentHashMap<>();
+    private final Map<UUID, AtomicLong> ownerGenerations = new ConcurrentHashMap<>();
+    private final Map<UUID, String> persistedOwners = new ConcurrentHashMap<>();
+    private final Map<UUID, LoadingSession> loadingSessions = new ConcurrentHashMap<>();
     private final Set<Entity> returnInteractions = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> boundaryNoticeCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Set<BlockVec>> bedrockFakeWalls = new ConcurrentHashMap<>();
@@ -130,11 +154,14 @@ public final class StellaSeedWorlds implements AutoCloseable {
     private volatile boolean closed;
 
     public StellaSeedWorlds(Path serverRoot, Worlds worlds, PlayerSessions sessions, Predicate<Player> javaPackReady) {
-        this.terraDataFolder = Objects.requireNonNull(serverRoot).resolve("runtime").resolve("terra");
+        Path runtimeRoot = Objects.requireNonNull(serverRoot).resolve("runtime");
+        this.terraDataFolder = runtimeRoot.resolve("terra");
+        this.userDataFolder = runtimeRoot.resolve("stella-seed");
         this.worlds = Objects.requireNonNull(worlds);
         this.sessions = Objects.requireNonNull(sessions);
         this.javaPackReady = Objects.requireNonNull(javaPackReady);
         this.stellaBiome = registerStellaSeedBiome();
+        scanPersistedOwners();
         var interval = TaskSchedule.tick(TICK_INTERVAL);
         this.ticker = MinecraftServer.getSchedulerManager().buildTask(this::tickAll)
                 .delay(interval).repeat(interval).schedule();
@@ -172,37 +199,145 @@ public final class StellaSeedWorlds implements AutoCloseable {
         return true;
     }
 
-    /** 対象オーナー（userId）のステラシード個人空間へ入場する。 */
-    public void enter(Player player, UUID ownerUserId, String ownerName) {
-        if (closed || player == null || ownerUserId == null || !player.isOnline() || player.isDead()) return;
-        var session = sessions.gameplay(player);
-        if (session == null) return;
-        long now = System.nanoTime();
-        Long until = enterCooldown.get(player.getUuid());
-        if (until != null && now < until) return;
-        enterCooldown.put(player.getUuid(), now + RETURN_COOLDOWN_NANOS);
+    /** ロード済み・保存済みのステラシード所有者一覧を安定した順で返す（タブ補完用）。 */
+    public List<KnownOwner> knownOwners() {
+        Map<UUID, KnownOwner> merged = new HashMap<>();
+        persistedOwners.forEach((id, name) -> merged.put(id, new KnownOwner(id, name, false)));
+        byOwner.forEach((id, world) -> {
+            if (!world.disposed) {
+                merged.put(id, new KnownOwner(id, world.ownerName, world.ready));
+            }
+        });
+        List<KnownOwner> result = new ArrayList<>(merged.values());
+        result.sort(Comparator.comparing(KnownOwner::name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(owner -> owner.userId().toString()));
+        return List.copyOf(result);
+    }
 
-        UserWorld existing = byOwner.get(ownerUserId);
-        if (existing != null && existing.ready && !existing.disposed) {
-            existing.ownerName = ownerName != null && !ownerName.isBlank() ? ownerName : existing.ownerName;
-            transferInto(player, session, existing);
-            return;
+    /** 指定ユーザーのステラシード領域および保存データを削除し、滞在中のプレイヤーを拠点へ退避する。 */
+    public DeleteResult deleteWorld(UUID ownerUserId) {
+        if (ownerUserId == null) return new DeleteResult(false, 0);
+        // 先に世代番号を進めて進行中の生成・待機タスクをすべてキャンセルし、再作成やメタ復活を防ぐ。
+        ownerGeneration(ownerUserId).incrementAndGet();
+
+        boolean existed = false;
+        int evacuated = 0;
+
+        // ロード中の待機セッションは UserWorld 登録前であっても無条件に解除する。
+        for (LoadingSession loading : List.copyOf(loadingSessions.values())) {
+            if (ownerUserId.equals(loading.ownerUserId)) {
+                existed = true;
+                finishLoading(loading.player, loading, false);
+                loading.player.sendMessage(Component.text("✦ 管理操作によりステラシード領域が削除されたため、生成を中断しました。",
+                        NamedTextColor.YELLOW));
+            }
         }
 
-        player.sendActionBar(Component.text("✦ ステラシード領域を展開しています...", NamedTextColor.AQUA));
-        String safeOwnerName = ownerName == null || ownerName.isBlank() ? ownerUserId.toString().substring(0, 8) : ownerName;
-        var future = CompletableFuture.supplyAsync(() -> getOrCreateWorld(ownerUserId, safeOwnerName), loader);
+        UserWorld loaded = byOwner.get(ownerUserId);
+        if (loaded != null) {
+            existed = true;
+            evacuated = disposeAndEvacuateWorld(loaded);
+        }
+
+        if (persistedOwners.remove(ownerUserId) != null) {
+            existed = true;
+        }
+        Path metaFile = userMetaFile(ownerUserId);
+        try {
+            if (Files.deleteIfExists(metaFile)) {
+                existed = true;
+            }
+        } catch (IOException failure) {
+            ServerExceptions.report("StellaSeedWorlds#deleteMeta:" + ownerUserId, failure);
+        }
+        Path userDir = userDataFolder.resolve(ownerUserId.toString());
+        if (Files.isDirectory(userDir)) {
+            existed = true;
+            deleteDirectoryQuietly(userDir, ownerUserId);
+        }
+        return new DeleteResult(existed, evacuated);
+    }
+
+    /** 対象オーナー（userId）のステラシード個人空間へ入場する（通常プレイヤー向け）。 */
+    public boolean enter(Player player, UUID ownerUserId, String ownerName) {
+        return enterInternal(player, ownerUserId, ownerName, false);
+    }
+
+    /** 管理コマンド（/stellaseed tp）向け入場。管理者キャラクター（mode=2）からも入場できる。 */
+    public boolean enterAdmin(Player player, UUID ownerUserId, String ownerName) {
+        return enterInternal(player, ownerUserId, ownerName, true);
+    }
+
+    private boolean enterInternal(Player player, UUID ownerUserId, String ownerName, boolean allowAdminAccount) {
+        if (closed || player == null || ownerUserId == null || !player.isOnline() || player.isDead()) return false;
+        PlayerSessions.Session session = validSession(player, allowAdminAccount);
+        if (session == null) return false;
+        if (loadingSessions.containsKey(player.getUuid())) return false;
+        long now = System.nanoTime();
+        Long until = enterCooldown.get(player.getUuid());
+        if (until != null && now < until) return false;
+        enterCooldown.put(player.getUuid(), now + RETURN_COOLDOWN_NANOS);
+
+        long expectedGeneration = currentGeneration(ownerUserId);
+        long characterGeneration = session.characterGeneration;
+
+        UserWorld existing = byOwner.get(ownerUserId);
+        if (existing != null && existing.ready && !existing.disposed && existing.generation == expectedGeneration) {
+            existing.ownerName = ownerName != null && !ownerName.isBlank() ? ownerName : existing.ownerName;
+            transferInto(player, session, existing);
+            return true;
+        }
+
+        String safeOwnerName = ownerName == null || ownerName.isBlank()
+                ? persistedOwners.getOrDefault(ownerUserId, ownerUserId.toString().substring(0, 8))
+                : ownerName;
+        boolean firstCreation = !persistedOwners.containsKey(ownerUserId) && !Files.exists(userMetaFile(ownerUserId));
+        LoadingSession loading = startLoading(player, ownerUserId, safeOwnerName, firstCreation);
+
+        var future = CompletableFuture.supplyAsync(
+                () -> getOrCreateWorld(ownerUserId, safeOwnerName, expectedGeneration), loader);
         ServerExceptions.observe("StellaSeedWorlds#enter:" + ownerUserId, future);
         future.whenComplete((world, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            if (closed || !player.isOnline() || !sessions.isCurrent(player, session)) return;
+            boolean stillEligible = !closed && player.isOnline() && !player.isDead()
+                    && sessions.isCurrent(player, session) && session.characterGeneration == characterGeneration
+                    && validSession(player, allowAdminAccount) == session;
+            if (!stillEligible) {
+                finishLoading(player, loading, false);
+                return;
+            }
+            if (currentGeneration(ownerUserId) != expectedGeneration) {
+                // 削除コマンドによりキャンセルされた場合はエラー扱いにせず終了する。
+                finishLoading(player, loading, false);
+                enterCooldown.remove(player.getUuid());
+                return;
+            }
             if (failure != null || world == null || world.disposed) {
+                finishLoading(player, loading, false);
                 enterCooldown.remove(player.getUuid());
                 player.sendMessage(Component.text("ステラシード領域の生成に失敗しました。時間をおいてもう一度お試しください。",
                         NamedTextColor.RED));
                 return;
             }
+            loading.world = world;
+            finishLoading(player, loading, true);
             transferInto(player, session, world);
         }));
+        return true;
+    }
+
+    private PlayerSessions.Session validSession(Player player, boolean allowAdminAccount) {
+        return allowAdminAccount
+                ? (sessions.worldManagementReady(player) ? sessions.get(player) : null)
+                : sessions.gameplay(player);
+    }
+
+    private AtomicLong ownerGeneration(UUID ownerUserId) {
+        return ownerGenerations.computeIfAbsent(ownerUserId, ignored -> new AtomicLong());
+    }
+
+    private long currentGeneration(UUID ownerUserId) {
+        AtomicLong gen = ownerGenerations.get(ownerUserId);
+        return gen == null ? 0L : gen.get();
     }
 
     /** プレイヤーごとの決定的シード値を算出する。 */
@@ -233,6 +368,10 @@ public final class StellaSeedWorlds implements AutoCloseable {
         if (closed) return;
         closed = true;
         ticker.cancel();
+        for (LoadingSession loading : List.copyOf(loadingSessions.values())) {
+            finishLoading(loading.player, loading, false);
+        }
+        loadingSessions.clear();
         for (UserWorld world : List.copyOf(byOwner.values())) {
             disposeWorld(world);
         }
@@ -250,6 +389,8 @@ public final class StellaSeedWorlds implements AutoCloseable {
         events.addListener(PlayerDisconnectEvent.class, event -> {
             Player player = event.getPlayer();
             UUID id = player.getUuid();
+            LoadingSession activeLoading = loadingSessions.get(id);
+            if (activeLoading != null) finishLoading(player, activeLoading, false);
             bedrockFakeWalls.remove(id);
             boundaryNoticeCooldown.remove(id);
             enterCooldown.remove(id);
@@ -335,16 +476,22 @@ public final class StellaSeedWorlds implements AutoCloseable {
         }
     }
 
-    private UserWorld getOrCreateWorld(UUID ownerUserId, String ownerName) {
+    private UserWorld getOrCreateWorld(UUID ownerUserId, String ownerName, long expectedGeneration) {
         UserWorld created = null;
         while (true) {
+            if (closed || currentGeneration(ownerUserId) != expectedGeneration) {
+                return null;
+            }
             UserWorld existing = byOwner.get(ownerUserId);
             if (existing != null && !existing.disposed) {
                 existing.readyFuture.join();
-                if (!existing.disposed) return existing;
+                if (closed || existing.disposed || currentGeneration(ownerUserId) != expectedGeneration) {
+                    return null;
+                }
+                return existing;
             }
             if (created == null) {
-                created = new UserWorld(ownerUserId, ownerName);
+                created = new UserWorld(ownerUserId, ownerName, expectedGeneration);
             }
             if (existing == null) {
                 if (byOwner.putIfAbsent(ownerUserId, created) == null) break;
@@ -353,9 +500,37 @@ public final class StellaSeedWorlds implements AutoCloseable {
             }
         }
         try {
+            if (closed || created.disposed || currentGeneration(ownerUserId) != expectedGeneration) {
+                byOwner.remove(ownerUserId, created);
+                disposeWorld(created);
+                created.readyFuture.complete(null);
+                return null;
+            }
             initializeWorld(created);
+            if (closed || created.disposed || currentGeneration(ownerUserId) != expectedGeneration) {
+                byOwner.remove(ownerUserId, created);
+                disposeWorld(created);
+                created.readyFuture.complete(null);
+                return null;
+            }
+            savePersistedOwner(created.ownerUserId, created.ownerName, seedForUser(created.ownerUserId));
+            // 永続化直前に削除が入った場合も、保存ファイルを残さないよう再確認する。
+            if (closed || created.disposed || currentGeneration(ownerUserId) != expectedGeneration) {
+                persistedOwners.remove(created.ownerUserId);
+                try {
+                    Files.deleteIfExists(userMetaFile(created.ownerUserId));
+                } catch (IOException failure) {
+                    ServerExceptions.report("StellaSeedWorlds#rollbackMeta:" + created.ownerUserId, failure);
+                }
+                byOwner.remove(ownerUserId, created);
+                disposeWorld(created);
+                created.readyFuture.complete(null);
+                return null;
+            }
             // 初回 Terra ロードに時間がかかっても直後に idle 回収されないよう時刻を更新してから公開する。
             created.lastOccupiedNanos = System.nanoTime();
+            created.progressPercent = 100;
+            created.phaseLabel = "展開完了";
             created.ready = true;
             created.readyFuture.complete(null);
             return created;
@@ -369,13 +544,19 @@ public final class StellaSeedWorlds implements AutoCloseable {
     }
 
     private void initializeWorld(UserWorld world) {
+        world.phaseLabel = "星界エンジンを起動中...";
+        world.progressPercent = 8;
         StellaSeedTerraPlatform platform = platform();
+        if (isAborted(world)) return;
         ConfigPack pack = platform.overworldPack();
         long seed = seedForUser(world.ownerUserId);
         ChunkGenerator terraGenerator = pack.getGeneratorProvider().newInstance(pack);
         BiomeProvider biomeProvider = pack.getBiomeProvider();
 
+        world.phaseLabel = "開拓領域の地形を探索中...";
+        world.progressPercent = 18;
         int[] landOffset = findDryLandOffset(platform, terraGenerator, biomeProvider, seed);
+        if (isAborted(world)) return;
         BoundedTerraGenerator generator = new BoundedTerraGenerator(
                 platform, pack, terraGenerator, biomeProvider, seed, landOffset[0], landOffset[1], stellaBiome);
 
@@ -387,18 +568,35 @@ public final class StellaSeedWorlds implements AutoCloseable {
             instance.refreshTime();
         }
         instance.setGenerator(generator);
-        world.instance = instance;
-        byInstance.put(instance, world);
+        synchronized (world) {
+            if (isAborted(world)) {
+                unregisterInstanceSafely(instance, world.ownerUserId);
+                return;
+            }
+            world.instance = instance;
+            byInstance.put(instance, world);
+        }
 
         // 初期解放エリアの 5x5 チャンク（[-2, 2]）を先読みして地形とスポーン高さを確定させる。
-        List<CompletableFuture<Chunk>> loads = new ArrayList<>();
+        world.phaseLabel = "領域チャンクを生成中...";
+        world.progressPercent = 25;
+        List<CompletableFuture<Chunk>> loads = new ArrayList<>(TOTAL_INITIAL_CHUNKS);
         for (int cx = -GENERATED_CHUNK_RADIUS; cx <= GENERATED_CHUNK_RADIUS; cx++) {
             for (int cz = -GENERATED_CHUNK_RADIUS; cz <= GENERATED_CHUNK_RADIUS; cz++) {
-                loads.add(instance.loadChunk(cx, cz));
+                CompletableFuture<Chunk> load = instance.loadChunk(cx, cz);
+                load.whenComplete((chunk, failure) -> {
+                    int done = world.completedChunks.incrementAndGet();
+                    world.progressPercent = Math.min(94, 25 + (done * 70 / TOTAL_INITIAL_CHUNKS));
+                });
+                loads.add(load);
             }
         }
         CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new)).join();
         generator.clearCache();
+        if (isAborted(world)) return;
+
+        world.phaseLabel = "帰還ゲートを展開中...";
+        world.progressPercent = 96;
 
         int spawnY = findSafeSurfaceY(instance, 0, 0);
         ensureSafeLandingPad(instance, 0, spawnY - 1, 0);
@@ -408,8 +606,12 @@ public final class StellaSeedWorlds implements AutoCloseable {
         int gateY = findSafeSurfaceY(instance, 0, gateZ);
         ensureSafeLandingPad(instance, 0, gateY - 1, gateZ);
         Pos returnOrigin = new Pos(0.5, gateY, gateZ + 0.5, 0f, 0f);
-        world.returnPortal = new ReturnPortal(world, returnOrigin);
-        attachInstanceListeners(world);
+        ReturnPortal createdPortal = new ReturnPortal(world, returnOrigin);
+        synchronized (world) {
+            if (isAborted(world)) return;
+            world.returnPortal = createdPortal;
+        }
+        attachInstanceListeners(world, instance);
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             ReturnPortal portal = world.returnPortal;
             if (!closed && !world.disposed && portal != null) {
@@ -470,10 +672,10 @@ public final class StellaSeedWorlds implements AutoCloseable {
         }
     }
 
-    private void attachInstanceListeners(UserWorld world) {
+    private void attachInstanceListeners(UserWorld world, InstanceContainer instance) {
         EventNode<InstanceEvent> node = EventNode.type("stella-seed-" + world.ownerUserId, EventFilter.INSTANCE);
         node.addListener(PlayerMoveEvent.class, event -> onMove(world, event));
-        world.instance.eventNode().addChild(node);
+        instance.eventNode().addChild(node);
     }
 
     private void onMove(UserWorld world, PlayerMoveEvent event) {
@@ -550,7 +752,9 @@ public final class StellaSeedWorlds implements AutoCloseable {
     }
 
     private void tickAll() {
-        if (closed || byOwner.isEmpty()) return;
+        if (closed) return;
+        tickLoadingSessions();
+        if (byOwner.isEmpty()) return;
         long now = System.nanoTime();
         for (UserWorld world : List.copyOf(byOwner.values())) {
             if (!world.ready || world.disposed || world.instance == null) continue;
@@ -664,6 +868,78 @@ public final class StellaSeedWorlds implements AutoCloseable {
         }
     }
 
+    private boolean isAborted(UserWorld world) {
+        return closed || world.disposed || currentGeneration(world.ownerUserId) != world.generation;
+    }
+
+    private int disposeAndEvacuateWorld(UserWorld world) {
+        ReturnPortal portal;
+        InstanceContainer instance;
+        synchronized (world) {
+            if (world.disposed) return 0;
+            world.disposed = true;
+            portal = world.returnPortal;
+            world.returnPortal = null;
+            instance = world.instance;
+            world.instance = null;
+        }
+        byOwner.remove(world.ownerUserId, world);
+        if (portal != null) {
+            portal.destroyAll();
+        }
+        if (instance == null) return 0;
+        byInstance.remove(instance, world);
+
+        List<Player> occupants = List.copyOf(instance.getPlayers());
+        if (occupants.isEmpty()) {
+            unregisterInstanceSafely(instance, world.ownerUserId);
+            return 0;
+        }
+
+        Pos baseSpawn = worlds.spawn(Worlds.FIRST_WORLD);
+        List<CompletableFuture<Void>> evacuations = new ArrayList<>(occupants.size());
+        int evacuatedCount = 0;
+        for (Player occupant : occupants) {
+            if (!occupant.isOnline()) continue;
+            evacuatedCount++;
+            bedrockFakeWalls.remove(occupant.getUuid());
+            occupant.sendMessage(Component.text("✦ 管理操作によりこのステラシード領域が削除されました。拠点へ戻ります。",
+                    NamedTextColor.YELLOW));
+            // 強制退避は通常移動ガードをバイパスし、完了後にインスタンスを安全に解放する。
+            CompletableFuture<Void> travel = worlds.travelAdmin(
+                    occupant, Worlds.FIRST_WORLD, baseSpawn, occupant::isOnline);
+            ServerExceptions.observe("StellaSeedWorlds#deleteEvacuate:" + occupant.getUuid(), travel);
+            evacuations.add(travel.exceptionally(ignored -> null));
+        }
+        CompletableFuture.allOf(evacuations.toArray(CompletableFuture[]::new))
+                .whenComplete((ignored, failure) -> scheduleUnregisterWhenEmpty(instance, world.ownerUserId, 20));
+        return evacuatedCount;
+    }
+
+    private void scheduleUnregisterWhenEmpty(InstanceContainer instance, UUID ownerUserId, int remainingRetries) {
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            if (instance.getPlayers().isEmpty() || remainingRetries <= 0) {
+                unregisterInstanceSafely(instance, ownerUserId);
+                return;
+            }
+            MinecraftServer.getSchedulerManager()
+                    .buildTask(() -> scheduleUnregisterWhenEmpty(instance, ownerUserId, remainingRetries - 1))
+                    .delay(TaskSchedule.tick(5))
+                    .schedule();
+        });
+    }
+
+    private static void unregisterInstanceSafely(InstanceContainer instance, UUID ownerUserId) {
+        if (instance == null) return;
+        try {
+            if (MinecraftServer.getInstanceManager().getInstances().contains(instance)) {
+                MinecraftServer.getInstanceManager().unregisterInstance(instance);
+            }
+        } catch (RuntimeException failure) {
+            ServerExceptions.report("StellaSeedWorlds#unregisterInstance:" + ownerUserId, failure);
+        }
+    }
+
     private void disposeWorld(UserWorld world) {
         ReturnPortal portal;
         InstanceContainer instance;
@@ -673,6 +949,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
             portal = world.returnPortal;
             world.returnPortal = null;
             instance = world.instance;
+            world.instance = null;
         }
         byOwner.remove(world.ownerUserId, world);
         if (portal != null) {
@@ -680,18 +957,186 @@ public final class StellaSeedWorlds implements AutoCloseable {
         }
         if (instance != null) {
             byInstance.remove(instance, world);
-            try {
-                MinecraftServer.getInstanceManager().unregisterInstance(instance);
-            } catch (RuntimeException failure) {
-                ServerExceptions.report("StellaSeedWorlds#disposeWorld:" + world.ownerUserId, failure);
+            if (instance.getPlayers().isEmpty() || closed) {
+                unregisterInstanceSafely(instance, world.ownerUserId);
+            } else {
+                scheduleUnregisterWhenEmpty(instance, world.ownerUserId, 20);
             }
+        }
+    }
+
+    private LoadingSession startLoading(Player player, UUID ownerUserId, String ownerName, boolean firstCreation) {
+        LoadingSession previous = loadingSessions.get(player.getUuid());
+        if (previous != null) finishLoading(player, previous, false);
+        BossBar bar = BossBar.bossBar(
+                loadingBarTitle(ownerName, firstCreation, "星界エンジンを起動中...", 5, 0),
+                0.05f,
+                BossBar.Color.BLUE,
+                BossBar.Overlay.NOTCHED_10);
+        LoadingSession loading = new LoadingSession(player, ownerUserId, ownerName, firstCreation, bar);
+        loadingSessions.put(player.getUuid(), loading);
+        player.showBossBar(bar);
+        renderLoadingFrame(loading);
+        player.playSound(Sound.sound(Key.key("minecraft:block.amethyst_cluster.hit"),
+                Sound.Source.PLAYER, 0.65f, 1.3f), Sound.Emitter.self());
+        return loading;
+    }
+
+    private void tickLoadingSessions() {
+        if (loadingSessions.isEmpty()) return;
+        for (LoadingSession loading : List.copyOf(loadingSessions.values())) {
+            if (!loading.player.isOnline()) {
+                finishLoading(loading.player, loading, false);
+                continue;
+            }
+            if (loading.world == null) {
+                UserWorld active = byOwner.get(loading.ownerUserId);
+                if (active != null && !active.disposed) {
+                    loading.world = active;
+                }
+            }
+            loading.frame++;
+            renderLoadingFrame(loading);
+        }
+    }
+
+    private void renderLoadingFrame(LoadingSession loading) {
+        UserWorld world = loading.world;
+        int percent = world == null ? Math.min(20, 5 + loading.frame * 2) : world.progressPercent;
+        int doneChunks = world == null ? 0 : world.completedChunks.get();
+        String phase = world == null ? "星界エンジンを起動中..." : world.phaseLabel;
+        String spinner = LOADING_SPINNERS[loading.frame % LOADING_SPINNERS.length];
+
+        loading.bossBar.progress(Math.max(0.02f, Math.min(1.0f, percent / 100.0f)));
+        loading.bossBar.name(loadingBarTitle(loading.ownerName, loading.firstCreation, phase, percent, doneChunks));
+
+        String heading = loading.firstCreation ? " ステラシード初回生成中 " : " ステラシード読み込み中 ";
+        Component titleText = Component.text(spinner + heading + spinner, NamedTextColor.AQUA, TextDecoration.BOLD);
+        Component subtitleText = progressBarComponent(percent)
+                .append(Component.text(" " + percent + "%  ", NamedTextColor.WHITE, TextDecoration.BOLD))
+                .append(Component.text(phase, NamedTextColor.GRAY));
+        loading.player.showTitle(Title.title(titleText, subtitleText,
+                Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(250))));
+
+        String chunkSuffix = doneChunks > 0 ? " (" + Math.min(doneChunks, TOTAL_INITIAL_CHUNKS) + "/" + TOTAL_INITIAL_CHUNKS + ")" : "";
+        loading.player.sendActionBar(Component.text(
+                spinner + " " + loading.ownerName + " のステラシード領域を構築しています..." + chunkSuffix,
+                NamedTextColor.AQUA));
+    }
+
+    private static Component loadingBarTitle(
+            String ownerName, boolean firstCreation, String phase, int percent, int doneChunks) {
+        String label = firstCreation ? "初回生成" : "読込中";
+        String chunkSuffix = doneChunks > 0 ? " [" + Math.min(doneChunks, TOTAL_INITIAL_CHUNKS) + "/" + TOTAL_INITIAL_CHUNKS + "]" : "";
+        return Component.text("✦ ステラシード (" + ownerName + ") " + label + " " + percent + "% - " + phase + chunkSuffix,
+                NamedTextColor.AQUA);
+    }
+
+    private static Component progressBarComponent(int percent) {
+        int totalSegments = 16;
+        int filled = Math.max(0, Math.min(totalSegments, (percent * totalSegments) / 100));
+        return Component.text("█".repeat(filled), NamedTextColor.AQUA)
+                .append(Component.text("░".repeat(totalSegments - filled), NamedTextColor.DARK_GRAY));
+    }
+
+    private void finishLoading(Player player, LoadingSession expected, boolean succeeded) {
+        if (player == null || expected == null) return;
+        if (!loadingSessions.remove(player.getUuid(), expected)) return;
+        if (!player.isOnline()) return;
+        player.hideBossBar(expected.bossBar);
+        if (succeeded) {
+            player.showTitle(Title.title(
+                    Component.text("✦ ステラシード", NamedTextColor.AQUA, TextDecoration.BOLD),
+                    Component.text(expected.ownerName + " の開拓領域へ到達しました", NamedTextColor.GRAY),
+                    Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(900), Duration.ofMillis(400))));
+        } else {
+            player.clearTitle();
+            player.sendActionBar(Component.empty());
+        }
+    }
+
+    private Path userMetaFile(UUID ownerUserId) {
+        return userDataFolder.resolve(ownerUserId + ".json");
+    }
+
+    private void scanPersistedOwners() {
+        if (!Files.isDirectory(userDataFolder)) return;
+        try (var stream = Files.list(userDataFolder)) {
+            stream.filter(path -> path.getFileName().toString().endsWith(".json")).forEach(path -> {
+                String fileName = path.getFileName().toString();
+                String rawId = fileName.substring(0, fileName.length() - 5);
+                try {
+                    UUID userId = UUID.fromString(rawId);
+                    String content = Files.readString(path, StandardCharsets.UTF_8);
+                    JsonObject obj = JsonParser.parseString(content).getAsJsonObject();
+                    String name = obj.has("ownerName") && obj.get("ownerName").isJsonPrimitive()
+                            ? obj.get("ownerName").getAsString()
+                            : rawId.substring(0, 8);
+                    persistedOwners.put(userId, name);
+                } catch (IOException | RuntimeException failure) {
+                    ServerExceptions.report("StellaSeedWorlds#scanPersistedOwners:" + fileName, failure);
+                }
+            });
+        } catch (IOException failure) {
+            ServerExceptions.report("StellaSeedWorlds#scanPersistedOwners", failure);
+        }
+    }
+
+    private void savePersistedOwner(UUID ownerUserId, String ownerName, long seed) {
+        persistedOwners.put(ownerUserId, ownerName);
+        try {
+            Files.createDirectories(userDataFolder);
+            JsonObject meta = new JsonObject();
+            meta.addProperty("ownerUserId", ownerUserId.toString());
+            meta.addProperty("ownerName", ownerName);
+            meta.addProperty("seed", seed);
+            meta.addProperty("updatedAt", Instant.now().toString());
+            Files.writeString(userMetaFile(ownerUserId), meta.toString() + "\n", StandardCharsets.UTF_8);
+        } catch (IOException failure) {
+            ServerExceptions.report("StellaSeedWorlds#savePersistedOwner:" + ownerUserId, failure);
+        }
+    }
+
+    private static void deleteDirectoryQuietly(Path dir, UUID ownerUserId) {
+        try (var walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException failure) {
+                    ServerExceptions.report("StellaSeedWorlds#deleteDir:" + ownerUserId, failure);
+                }
+            });
+        } catch (IOException failure) {
+            ServerExceptions.report("StellaSeedWorlds#deleteDir:" + ownerUserId, failure);
+        }
+    }
+
+    private static final class LoadingSession {
+        final Player player;
+        final UUID ownerUserId;
+        final String ownerName;
+        final boolean firstCreation;
+        final BossBar bossBar;
+        volatile UserWorld world;
+        int frame;
+
+        LoadingSession(Player player, UUID ownerUserId, String ownerName, boolean firstCreation, BossBar bossBar) {
+            this.player = player;
+            this.ownerUserId = ownerUserId;
+            this.ownerName = ownerName;
+            this.firstCreation = firstCreation;
+            this.bossBar = bossBar;
         }
     }
 
     private final class UserWorld {
         final UUID ownerUserId;
         volatile String ownerName;
+        final long generation;
         final CompletableFuture<Void> readyFuture = new CompletableFuture<>();
+        final AtomicInteger completedChunks = new AtomicInteger();
+        volatile int progressPercent = 5;
+        volatile String phaseLabel = "星界エンジンを起動中...";
         volatile boolean ready;
         volatile boolean disposed;
         volatile long lastOccupiedNanos = System.nanoTime();
@@ -699,9 +1144,10 @@ public final class StellaSeedWorlds implements AutoCloseable {
         Pos spawn;
         volatile ReturnPortal returnPortal;
 
-        UserWorld(UUID ownerUserId, String ownerName) {
+        UserWorld(UUID ownerUserId, String ownerName, long generation) {
             this.ownerUserId = ownerUserId;
             this.ownerName = ownerName;
+            this.generation = generation;
         }
     }
 
@@ -745,7 +1191,10 @@ public final class StellaSeedWorlds implements AutoCloseable {
             itemDisplay.setNoGravity(true);
             itemDisplay.editEntityMeta(ItemDisplayMeta.class, meta -> {
                 meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
-                meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, PORTAL_ITEM_MODEL));
+                // 透過レンダーレイヤー（STAINED_GLASS）＋発光輝度15で半透明オーロラ膜を滑らかに描画する。
+                meta.setItemStack(ItemStack.of(Material.LIGHT_BLUE_STAINED_GLASS)
+                        .with(DataComponents.ITEM_MODEL, PORTAL_ITEM_MODEL));
+                meta.setBrightness(15, 15);
                 meta.setLeftRotation(rotation);
                 meta.setScale(Vec.ONE);
             });
@@ -854,11 +1303,12 @@ public final class StellaSeedWorlds implements AutoCloseable {
                 }
                 if (!viewers.isEmpty()) {
                     Pos center = origin.add(0, 1.45, 0);
-                    var rod = new ParticlePacket(Particle.END_ROD, center, new Vec(0.65, 0.9, 0.65), 0.015f, 3);
-                    var glow = new ParticlePacket(Particle.GLOW, center, new Vec(0.55, 0.85, 0.55), 0.02f, 3);
+                    var rod = new ParticlePacket(Particle.END_ROD, center, new Vec(0.75, 1.0, 0.75), 0.014f, 3);
+                    var glow = new ParticlePacket(Particle.GLOW, center, new Vec(0.65, 0.95, 0.65), 0.018f, 4);
+                    var enchant = new ParticlePacket(Particle.ENCHANT, center.add(0, 0.25, 0), new Vec(0.85, 0.95, 0.85), 0.35f, 4);
                     for (Player viewer : viewers.keySet()) {
                         if (viewer.isOnline() && viewer.getInstance() == world.instance) {
-                            viewer.sendPackets(rod, glow);
+                            viewer.sendPackets(rod, glow, enchant);
                         }
                     }
                 }

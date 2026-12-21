@@ -1,4 +1,4 @@
-"""Build and verify the Stella Seed celestial ring portal assets for Java and Bedrock."""
+"""Build and verify the translucent mystical Stella Seed celestial ring portal assets for Java and Bedrock."""
 
 from __future__ import annotations
 
@@ -26,14 +26,14 @@ PORTAL_RECT = (16, 16, 80, 96)  # 64x80 px in 256x256 atlas
 JAVA_STRIP_FRAME_HEIGHT = 128
 
 PATCHES: dict[str, tuple[int, int, int, int]] = {
-    "obsidian_dark": (16, 112, 16, 16),
-    "obsidian_mid": (80, 112, 16, 16),
-    "obsidian_carved": (144, 156, 16, 16),
-    "star_slate": (16, 200, 16, 16),
-    "bronze_gold": (16, 156, 16, 16),
+    "astral_glass_dark": (16, 112, 16, 16),
+    "astral_crystal": (80, 112, 16, 16),
+    "star_silver": (144, 156, 16, 16),
+    "crystal_veil": (16, 200, 16, 16),
+    "moon_gold": (16, 156, 16, 16),
     "seed_emissive": (80, 156, 8, 8),
     "cyan_emissive": (208, 156, 8, 8),
-    "gold_emissive": (80, 200, 8, 8),
+    "violet_emissive": (80, 200, 8, 8),
     "portal_edge": (144, 112, 8, 8),
     "crest_face": (208, 112, 24, 24),
     "crest_side": (208, 200, 8, 8),
@@ -56,7 +56,7 @@ class Part:
 
 
 def build_parts() -> list[Part]:
-    """Define the celestial astrolabe ring gate geometry distinct from the white-stone dungeon arch."""
+    """Define a slender, floating, translucent star-crystal astrolabe gate."""
     parts: list[Part] = []
 
     def add(
@@ -99,11 +99,25 @@ def build_parts() -> list[Part]:
         bone: str,
         patch: str,
         *,
+        side_patch: str | None = None,
         emissive: bool = False,
         rotation_z: float = 0.0,
         pivot: tuple[float, float, float] | None = None,
     ) -> None:
-        add(x0, y0, z0, x1, y1, z1, bone, patch, emissive=emissive, rotation_z=rotation_z, pivot=pivot)
+        add(
+            x0,
+            y0,
+            z0,
+            x1,
+            y1,
+            z1,
+            bone,
+            patch,
+            side_patch=side_patch,
+            emissive=emissive,
+            rotation_z=rotation_z,
+            pivot=pivot,
+        )
         mirrored_pivot = None if pivot is None else (16.0 - pivot[0], pivot[1], pivot[2])
         add(
             16.0 - x1,
@@ -114,130 +128,183 @@ def build_parts() -> list[Part]:
             z1,
             bone,
             patch,
+            side_patch=side_patch,
             emissive=emissive,
             rotation_z=-rotation_z,
             pivot=mirrored_pivot,
         )
 
-    # 1. Dark Star-Slate Pedestal Base (octagonal stepped footprint)
-    add(-1.8, 8.0, 5.2, 17.8, 8.55, 10.8, "body", "obsidian_dark")
-    add(0.4, 8.55, 5.6, 15.6, 9.05, 10.4, "body", "obsidian_mid")
-    add(2.0, 9.05, 6.2, 14.0, 9.3, 9.8, "body", "bronze_gold")
-    add(2.6, 9.25, 7.2, 13.4, 9.42, 8.8, "emissive", "seed_emissive", emissive=True)
+    # 1. Slender Floating Astral Rune Dais (lightweight luminous threshold instead of heavy stone)
+    add(1.2, 8.05, 6.9, 14.8, 8.32, 9.1, "body", "astral_glass_dark")
+    add(2.4, 8.32, 7.2, 13.6, 8.5, 8.8, "body", "moon_gold")
+    add(3.0, 8.48, 7.55, 13.0, 8.62, 8.45, "emissive", "cyan_emissive", emissive=True)
 
-    # 2. Octagonal Astrolabe Ring Frame (center at x=8.0, y=18.2, radius ~8.6)
-    # Bottom arc cradle
-    add(2.4, 9.1, 6.3, 13.6, 10.4, 9.7, "body", "obsidian_carved")
-    add(3.2, 10.2, 6.6, 12.8, 10.65, 9.4, "emissive", "cyan_emissive", emissive=True)
+    # 2. Slender Translucent Star-Crystal Inner Ring (12-sided ethereal halo centered at x=8.0, y=18.2)
+    # Bottom luminous cradle arc
+    add(3.6, 9.15, 7.35, 12.4, 9.85, 8.65, "body", "astral_crystal")
+    add(4.0, 9.75, 7.5, 12.0, 10.02, 8.5, "emissive", "cyan_emissive", emissive=True)
 
-    # Lower diagonal ring segments (45 deg)
+    # Lower diagonal crystal arcs
     add_sym(
-        -1.2,
+        -0.55,
         10.2,
-        6.5,
-        0.9,
-        15.6,
-        9.5,
+        7.35,
+        0.55,
+        15.2,
+        8.65,
         "body",
-        "obsidian_mid",
-        rotation_z=-38.0,
-        pivot=(0.2, 12.8, 8.0),
+        "astral_crystal",
+        rotation_z=-36.0,
+        pivot=(0.0, 12.7, 8.0),
     )
     add_sym(
-        -0.4,
-        10.5,
-        6.35,
-        0.55,
-        15.3,
-        9.65,
+        0.1,
+        10.45,
+        7.48,
+        0.48,
+        14.95,
+        8.52,
         "emissive",
         "seed_emissive",
         emissive=True,
-        rotation_z=-38.0,
-        pivot=(0.2, 12.8, 8.0),
+        rotation_z=-36.0,
+        pivot=(0.0, 12.7, 8.0),
     )
 
-    # Vertical side ring segments (left & right astrolabe arcs)
-    add_sym(-2.35, 14.4, 6.3, -0.35, 22.0, 9.7, "body", "obsidian_carved")
-    add_sym(-2.65, 15.3, 6.65, -1.9, 21.1, 9.35, "body", "bronze_gold")
-    add_sym(-0.7, 14.8, 6.1, -0.1, 21.6, 9.9, "emissive", "cyan_emissive", emissive=True)
+    # Side vertical slender crystal ribs + moon-gold filigree trim
+    add_sym(-1.85, 14.6, 7.35, -0.8, 21.8, 8.65, "body", "star_silver")
+    add_sym(-2.12, 15.2, 7.62, -1.72, 21.2, 8.38, "body", "moon_gold")
+    add_sym(-0.92, 14.8, 7.45, -0.56, 21.6, 8.55, "emissive", "cyan_emissive", emissive=True)
 
-    # Outer floating astrolabe wing fins & emerald star nodes
-    add_sym(-4.4, 17.3, 7.1, -2.55, 19.1, 8.9, "body", "bronze_gold", rotation_z=45.0, pivot=(-3.45, 18.2, 8.0))
+    # Upper diagonal crystal arcs
     add_sym(
-        -4.05,
-        17.65,
-        6.95,
-        -2.9,
-        18.75,
-        9.05,
+        -0.55,
+        21.2,
+        7.35,
+        0.55,
+        26.2,
+        8.65,
+        "body",
+        "astral_crystal",
+        rotation_z=36.0,
+        pivot=(0.0, 23.7, 8.0),
+    )
+    add_sym(
+        0.1,
+        21.45,
+        7.48,
+        0.48,
+        25.95,
+        8.52,
+        "emissive",
+        "violet_emissive",
+        emissive=True,
+        rotation_z=36.0,
+        pivot=(0.0, 23.7, 8.0),
+    )
+
+    # Top ethereal crown bridge
+    add(3.6, 26.55, 7.35, 12.4, 27.25, 8.65, "body", "star_silver")
+    add(4.2, 27.25, 7.58, 11.8, 27.58, 8.42, "body", "moon_gold")
+    add(4.0, 26.35, 7.5, 12.0, 26.62, 8.5, "emissive", "cyan_emissive", emissive=True)
+
+    # 3. Detached Floating Orbital Halo Arcs & Crystal Shards (mystical weightless framing)
+    # Outer left/right floating moon-gold crescent wings
+    add_sym(-4.55, 17.55, 7.62, -3.25, 18.85, 8.38, "body", "moon_gold", rotation_z=45.0, pivot=(-3.9, 18.2, 8.0))
+    add_sym(
+        -4.25,
+        17.85,
+        7.48,
+        -3.55,
+        18.55,
+        8.52,
         "emissive",
         "seed_emissive",
         emissive=True,
         rotation_z=45.0,
-        pivot=(-3.45, 18.2, 8.0),
+        pivot=(-3.9, 18.2, 8.0),
     )
-
-    # Upper diagonal ring segments (45 deg)
+    # Outer upper floating crystal shards (hovering in open air)
     add_sym(
-        -1.1,
-        20.8,
-        6.5,
-        1.0,
-        26.3,
-        9.5,
+        -2.7,
+        23.2,
+        7.65,
+        -1.95,
+        25.7,
+        8.35,
         "body",
-        "obsidian_mid",
-        rotation_z=38.0,
-        pivot=(0.2, 23.6, 8.0),
+        "crystal_veil",
+        rotation_z=32.0,
+        pivot=(-2.32, 24.45, 8.0),
     )
     add_sym(
-        -0.35,
-        21.1,
-        6.35,
-        0.6,
-        26.0,
-        9.65,
+        -2.48,
+        23.6,
+        7.55,
+        -2.18,
+        25.3,
+        8.45,
         "emissive",
-        "seed_emissive",
+        "violet_emissive",
         emissive=True,
-        rotation_z=38.0,
-        pivot=(0.2, 23.6, 8.0),
+        rotation_z=32.0,
+        pivot=(-2.32, 24.45, 8.0),
+    )
+    # Outer lower floating crystal shards
+    add_sym(
+        -2.65,
+        10.7,
+        7.65,
+        -1.95,
+        13.1,
+        8.35,
+        "body",
+        "crystal_veil",
+        rotation_z=-32.0,
+        pivot=(-2.3, 11.9, 8.0),
+    )
+    add_sym(
+        -2.45,
+        11.1,
+        7.55,
+        -2.15,
+        12.7,
+        8.45,
+        "emissive",
+        "cyan_emissive",
+        emissive=True,
+        rotation_z=-32.0,
+        pivot=(-2.3, 11.9, 8.0),
     )
 
-    # Top astrolabe crown bridge
-    add(2.6, 25.85, 6.25, 13.4, 27.35, 9.75, "body", "obsidian_carved")
-    add(3.6, 27.35, 6.55, 12.4, 28.05, 9.45, "body", "bronze_gold")
-    add(3.4, 25.65, 6.55, 12.6, 26.05, 9.45, "emissive", "cyan_emissive", emissive=True)
-
-    # 3. Floating Stella Seed Core Crystal at Apex (animated hover on Bedrock)
-    add(6.6, 28.5, 7.1, 9.4, 31.3, 8.9, "crest", "bronze_gold", rotation_z=45.0, pivot=(8.0, 29.9, 8.0))
+    # 4. Floating Luminous Stella Seed Prism at Apex (animated hover on Bedrock)
+    add(7.0, 28.65, 7.45, 9.0, 30.65, 8.55, "crest", "moon_gold", rotation_z=45.0, pivot=(8.0, 29.65, 8.0))
     add(
-        7.05,
+        7.3,
         28.95,
-        6.85,
-        8.95,
-        30.85,
-        9.15,
+        7.3,
+        8.7,
+        30.35,
+        8.7,
         "crest_emissive",
         "seed_emissive",
-        side_patch="gold_emissive",
+        side_patch="cyan_emissive",
         emissive=True,
         rotation_z=45.0,
-        pivot=(8.0, 29.9, 8.0),
+        pivot=(8.0, 29.65, 8.0),
     )
-    # Front & back star-seed emblem medallions
-    add(6.35, 25.95, 6.08, 9.65, 28.65, 6.22, "emissive", "crest_face", side_patch="crest_side", emissive=True)
-    add(6.35, 25.95, 9.78, 9.65, 28.65, 9.92, "emissive", "crest_face", side_patch="crest_side", emissive=True)
+    # Delicate translucent star emblem floating at crown center
+    add(6.65, 26.25, 7.18, 9.35, 28.55, 7.28, "emissive", "crest_face", side_patch="crest_side", emissive=True)
+    add(6.65, 26.25, 8.72, 9.35, 28.55, 8.82, "emissive", "crest_face", side_patch="crest_side", emissive=True)
 
-    # 4. Animated Emerald-Cyan Nebula Portal Membrane (circular masked inside ring)
+    # 5. Sheer Translucent Aurora & Starlight Portal Veil (smooth alpha on both Java & Bedrock)
     add(
-        0.2,
-        10.35,
-        7.78,
-        15.8,
-        26.05,
-        8.22,
+        -0.55,
+        9.85,
+        7.88,
+        16.55,
+        26.55,
+        8.12,
         "portal",
         "portal_edge",
         emissive=True,
@@ -247,7 +314,7 @@ def build_parts() -> list[Part]:
     return parts
 
 
-def _fill_obsidian_patch(
+def _fill_crystal_patch(
     atlas: np.ndarray,
     rect: tuple[int, int, int, int],
     base_rgb: tuple[int, int, int],
@@ -255,6 +322,7 @@ def _fill_obsidian_patch(
     dark_rgb: tuple[int, int, int],
     seed: int,
     *,
+    alpha: int = 235,
     bevel: bool = False,
 ) -> None:
     x, y, w, h = rect
@@ -265,34 +333,34 @@ def _fill_obsidian_patch(
     dark = np.array(dark_rgb, dtype=float)
     for py in range(h):
         for px in range(w):
-            n = (rng.random() - 0.5) * 0.24 + math.sin((px + py) * 0.55 + seed) * 0.1
-            col = base * (1.0 - n) + (light if n >= 0 else dark) * abs(n)
+            shimmer = math.sin((px * 0.65 - py * 0.45) + seed) * 0.16 + (rng.random() - 0.5) * 0.14
+            col = base * (1.0 - abs(shimmer)) + (light if shimmer >= 0 else dark) * abs(shimmer)
             if bevel:
                 if px == 0 or py == 0:
-                    col = col * 0.45 + light * 0.55
+                    col = col * 0.35 + light * 0.65
                 elif px == w - 1 or py == h - 1:
                     col = col * 0.45 + dark * 0.55
             patch[py, px, :3] = np.clip(col, 0, 255)
-            patch[py, px, 3] = 255
+            patch[py, px, 3] = alpha
     atlas[y : y + h, x : x + w] = patch
 
 
-def _fill_bronze_gold(atlas: np.ndarray, rect: tuple[int, int, int, int]) -> None:
+def _fill_moon_gold(atlas: np.ndarray, rect: tuple[int, int, int, int]) -> None:
     x, y, w, h = rect
     patch = np.zeros((h, w, 4), dtype=np.uint8)
-    hi = np.array([252, 232, 166], dtype=float)
-    mid = np.array([198, 158, 78], dtype=float)
-    lo = np.array([112, 82, 38], dtype=float)
+    hi = np.array([255, 246, 212], dtype=float)
+    mid = np.array([224, 200, 146], dtype=float)
+    lo = np.array([148, 130, 96], dtype=float)
     for py in range(h):
         for px in range(w):
-            diag = 0.5 + 0.5 * math.sin(px * 0.6 + py * 0.4)
-            col = mid * (1.0 - 0.35 * diag) + hi * (0.35 * diag)
+            diag = 0.5 + 0.5 * math.sin(px * 0.55 + py * 0.45)
+            col = mid * (1.0 - 0.4 * diag) + hi * (0.4 * diag)
             if px == 0 or py == 0:
                 col = hi
             elif px == w - 1 or py == h - 1:
                 col = lo
             patch[py, px, :3] = np.clip(col, 0, 255)
-            patch[py, px, 3] = 255
+            patch[py, px, 3] = 242
     atlas[y : y + h, x : x + w] = patch
 
 
@@ -301,6 +369,9 @@ def _fill_glow(
     rect: tuple[int, int, int, int],
     core_rgb: tuple[int, int, int],
     edge_rgb: tuple[int, int, int],
+    *,
+    alpha_core: int = 236,
+    alpha_edge: int = 165,
 ) -> None:
     x, y, w, h = rect
     patch = np.zeros((h, w, 4), dtype=np.uint8)
@@ -311,7 +382,7 @@ def _fill_glow(
         for px in range(w):
             d = min(1.0, math.hypot((px - cx) / max(1.0, cx), (py - cy) / max(1.0, cy)))
             patch[py, px, :3] = np.clip(core * (1.0 - 0.65 * d) + edge * (0.65 * d), 0, 255)
-            patch[py, px, 3] = 255
+            patch[py, px, 3] = int(round(alpha_core * (1.0 - d) + alpha_edge * d))
     atlas[y : y + h, x : x + w] = patch
 
 
@@ -322,104 +393,124 @@ def _fill_crest_patch(atlas: np.ndarray, rect: tuple[int, int, int, int]) -> Non
     for py in range(h):
         for px in range(w):
             d = math.hypot(px - cx, py - cy)
-            if d > 10.8:
+            if d > 10.6:
                 continue
             if d >= 9.0:
-                col = (218, 178, 86, 255)
-            elif abs(px - cx) <= 1.2 or abs(py - cy) <= 1.2:
-                col = (182, 255, 224, 255) if d < 6.5 else (112, 232, 210, 255)
-            elif d <= 4.2:
-                col = (232, 255, 240, 255)
+                col = (242, 224, 174, 255)
+            elif abs(px - cx) <= 1.15 or abs(py - cy) <= 1.15:
+                col = (232, 255, 252, 255) if d < 6.8 else (154, 244, 255, 255)
+            elif abs(abs(px - cx) - abs(py - cy)) <= 1.0 and d < 7.2:
+                col = (196, 178, 255, 255)
+            elif d <= 3.6:
+                col = (246, 255, 255, 255)
             else:
-                col = (20, 44, 62, 255)
+                # 透かし星紋として内側を抜き、Java/Bedrock の entity_emissive_alpha 間で見た目を揃える
+                col = (0, 0, 0, 0)
             patch[py, px] = col
     atlas[y : y + h, x : x + w] = patch
 
 
 def build_base_atlas() -> np.ndarray:
     atlas = np.zeros((256, 256, 4), dtype=np.uint8)
-    _fill_obsidian_patch(atlas, PATCHES["obsidian_dark"], (24, 30, 50), (48, 58, 88), (12, 16, 28), 201)
-    _fill_obsidian_patch(atlas, PATCHES["obsidian_mid"], (38, 48, 76), (68, 82, 120), (22, 28, 46), 202)
-    _fill_obsidian_patch(atlas, PATCHES["obsidian_carved"], (48, 60, 92), (86, 104, 146), (26, 32, 54), 203, bevel=True)
-    _fill_obsidian_patch(atlas, PATCHES["star_slate"], (30, 52, 68), (58, 92, 114), (16, 30, 42), 204)
-    _fill_bronze_gold(atlas, PATCHES["bronze_gold"])
-    _fill_glow(atlas, PATCHES["seed_emissive"], (218, 255, 236), (56, 228, 168))
-    _fill_glow(atlas, PATCHES["cyan_emissive"], (210, 252, 255), (68, 198, 242))
-    _fill_glow(atlas, PATCHES["gold_emissive"], (255, 246, 192), (235, 178, 66))
-    _fill_glow(atlas, PATCHES["portal_edge"], (120, 248, 208), (44, 148, 182))
+    # Frosted astral crystal & star-silver translucent palette
+    _fill_crystal_patch(atlas, PATCHES["astral_glass_dark"], (44, 68, 108), (118, 176, 228), (22, 34, 62), 301, alpha=205)
+    _fill_crystal_patch(atlas, PATCHES["astral_crystal"], (86, 146, 198), (186, 236, 255), (42, 74, 118), 302, alpha=198, bevel=True)
+    _fill_crystal_patch(atlas, PATCHES["star_silver"], (172, 206, 232), (242, 250, 255), (102, 132, 168), 303, alpha=232, bevel=True)
+    _fill_crystal_patch(atlas, PATCHES["crystal_veil"], (112, 186, 236), (218, 248, 255), (68, 108, 168), 304, alpha=168, bevel=True)
+    _fill_moon_gold(atlas, PATCHES["moon_gold"])
+    _fill_glow(atlas, PATCHES["seed_emissive"], (236, 255, 248), (108, 246, 212), alpha_core=245, alpha_edge=180)
+    _fill_glow(atlas, PATCHES["cyan_emissive"], (228, 254, 255), (96, 222, 255), alpha_core=242, alpha_edge=170)
+    _fill_glow(atlas, PATCHES["violet_emissive"], (238, 226, 255), (156, 132, 255), alpha_core=240, alpha_edge=168)
+    _fill_glow(atlas, PATCHES["portal_edge"], (164, 248, 255), (116, 172, 236), alpha_core=150, alpha_edge=64)
     _fill_crest_patch(atlas, PATCHES["crest_face"])
-    _fill_glow(atlas, PATCHES["crest_side"], (236, 204, 118), (144, 112, 46))
+    _fill_glow(atlas, PATCHES["crest_side"], (244, 230, 182), (170, 208, 238), alpha_core=215, alpha_edge=145)
 
     x0, y0, x1, y1 = PORTAL_RECT
     v, u = np.mgrid[: (y1 - y0), : (x1 - x0)]
     ny, nx = (v - 39.5) / 38.0, (u - 31.5) / 30.0
     r = np.hypot(nx, ny)
     a = np.arctan2(ny, nx)
-    swirl = (0.5 + 0.5 * np.cos(7.0 * r - 3.0 * a)) ** 3
-    core = np.exp(-(r * r) / 0.25)
+    swirl = (0.5 + 0.5 * np.cos(6.0 * r - 3.0 * a)) ** 3
+    core = np.exp(-(r * r) / 0.28)
     base_rgb = (
-        np.array([14.0, 42.0, 56.0])
-        + swirl[:, :, None] * np.array([38.0, 178.0, 146.0])
-        + core[:, :, None] * np.array([110.0, 210.0, 180.0])
+        np.array([46.0, 118.0, 168.0])
+        + swirl[:, :, None] * np.array([76.0, 128.0, 142.0])
+        + core[:, :, None] * np.array([124.0, 164.0, 178.0])
     )
+    ring_mask = np.clip((1.02 - r) * 6.0, 0.0, 1.0)
     atlas[y0:y1, x0:x1, :3] = np.clip(base_rgb, 0, 255).astype(np.uint8)
-    atlas[y0:y1, x0:x1, 3] = np.where(r <= 1.02, 255, 0).astype(np.uint8)
+    atlas[y0:y1, x0:x1, 3] = np.clip(ring_mask * (42.0 + 78.0 * swirl + 70.0 * core), 0, 255).astype(np.uint8)
     return atlas
 
 
-def portal_frame(base_rgb: np.ndarray, frame_index: int, *, bedrock: bool) -> np.ndarray:
-    """Render one animated frame of the emerald-cyan Stella Seed ring nebula."""
+def portal_frame(base_rgb: np.ndarray, frame_index: int) -> np.ndarray:
+    """Render one smooth, sheer translucent frame of the ethereal aurora-starlight veil."""
     v, u = np.mgrid[:80, :64]
     y, x = (v - 39.5) / 38.0, (u - 31.5) / 30.0
     r = np.hypot(x, y)
     a = np.arctan2(y, x)
     phase = frame_index / FRAME_COUNT * math.tau
 
-    # Circular ring mask so the gate reads unmistakably as a round stellar ring
-    ring_mask = np.clip((1.03 - r) * 8.0, 0.0, 1.0)
-    rim = np.exp(-((r - 0.90) / 0.075) ** 2)
+    # Smooth circular boundary fade so the veil dissolves gently into the ring
+    ring_mask = np.clip((1.01 - r) * 7.5, 0.0, 1.0)
+    rim = np.exp(-((r - 0.91) / 0.065) ** 2) * ring_mask
+    inner_halo = np.exp(-((r - 0.62) / 0.045) ** 2) * (0.45 + 0.35 * np.cos(6.0 * a - phase)) * ring_mask
 
-    emerald_arm = (0.5 + 0.5 * np.cos(7.5 * r - 3.0 * a - phase)) ** 6
-    emerald_arm *= np.minimum(1.0, r * 4.0) * ring_mask
-    indigo_arm = (0.5 + 0.5 * np.cos(5.5 * r + 2.0 * a + phase)) ** 5
-    indigo_arm *= np.minimum(1.0, r * 3.0) * ring_mask
+    # Gossamer aurora spiral ribbons (pale ice-cyan, lavender-violet, seafoam)
+    cyan_arm = (0.5 + 0.5 * np.cos(6.4 * r - 3.0 * a - phase)) ** 5
+    cyan_arm *= np.minimum(1.0, r * 3.5) * ring_mask
+    violet_arm = (0.5 + 0.5 * np.cos(5.2 * r + 2.0 * a + phase)) ** 5
+    violet_arm *= np.minimum(1.0, r * 2.8) * ring_mask
+    mint_veil = (0.5 + 0.5 * np.sin(8.0 * y + 1.4 * np.cos(3.2 * x) - phase)) ** 3 * ring_mask
 
-    pulse_r = 0.06 + 0.92 * (frame_index / FRAME_COUNT)
-    pulse = np.exp(-((r - pulse_r) / 0.05) ** 2) * (math.sin(math.pi * frame_index / FRAME_COUNT) ** 1.4)
-    core = np.exp(-(r * r) / 0.16) * (0.76 + 0.24 * math.sin(phase))
+    # Gentle expanding starlight ripple & luminous ethereal center mist
+    pulse_r = 0.08 + 0.90 * (frame_index / FRAME_COUNT)
+    pulse = np.exp(-((r - pulse_r) / 0.048) ** 2) * (math.sin(math.pi * frame_index / FRAME_COUNT) ** 1.35) * ring_mask
+    core = np.exp(-(r * r) / 0.22) * (0.72 + 0.28 * math.sin(phase))
 
     color = (
-        base_rgb.astype(float) * 0.25
-        + np.array([12.0, 32.0, 48.0])
-        + emerald_arm[:, :, None] * np.array([72.0, 236.0, 178.0])
-        + indigo_arm[:, :, None] * np.array([74.0, 168.0, 246.0])
-        + pulse[:, :, None] * np.array([202.0, 255.0, 224.0])
-        + core[:, :, None] * np.array([164.0, 248.0, 206.0])
-        + rim[:, :, None] * np.array([124.0, 244.0, 212.0])
+        base_rgb.astype(float) * 0.22
+        + np.array([62.0, 138.0, 188.0])
+        + cyan_arm[:, :, None] * np.array([124.0, 232.0, 255.0])
+        + violet_arm[:, :, None] * np.array([178.0, 152.0, 255.0])
+        + mint_veil[:, :, None] * np.array([94.0, 224.0, 206.0])
+        + inner_halo[:, :, None] * np.array([196.0, 242.0, 255.0])
+        + pulse[:, :, None] * np.array([232.0, 252.0, 255.0])
+        + core[:, :, None] * np.array([198.0, 246.0, 255.0])
+        + rim[:, :, None] * np.array([164.0, 244.0, 255.0])
     )
-    alpha = (0.34 + 0.44 * emerald_arm + 0.26 * indigo_arm + 0.28 * pulse + 0.38 * core + 0.55 * rim) * ring_mask
+    # Keep veil genuinely sheer (0.14..0.78) so the world behind shimmers through
+    alpha = (
+        0.13
+        + 0.12 * mint_veil
+        + 0.34 * cyan_arm
+        + 0.26 * violet_arm
+        + 0.22 * inner_halo
+        + 0.30 * pulse
+        + 0.34 * core
+        + 0.56 * rim
+    ) * ring_mask
 
+    # Twinkling drifting starlight motes inside the translucent veil
     rng = np.random.default_rng(7731)
-    for ang, rad0, offset, speed in zip(
-        rng.uniform(0.0, math.tau, 24),
-        rng.uniform(0.18, 0.86, 24),
-        rng.uniform(0.0, math.tau, 24),
-        rng.uniform(0.5, 1.5, 24),
+    for idx, (ang, rad0, offset, speed) in enumerate(
+        zip(
+            rng.uniform(0.0, math.tau, 34),
+            rng.uniform(0.10, 0.88, 34),
+            rng.uniform(0.0, math.tau, 34),
+            rng.uniform(0.5, 1.5, 34),
+        )
     ):
         theta = ang + phase * speed
         sx = int(round(31.5 + math.cos(theta) * rad0 * 28.0))
         sy = int(round(39.5 + math.sin(theta) * rad0 * 35.0))
         if 1 <= sx < 63 and 1 <= sy < 79:
-            power = (0.5 + 0.5 * math.sin(phase + float(offset))) ** 2.2
-            spark = np.array([224.0, 255.0, 238.0])
-            color[sy, sx] = np.maximum(color[sy, sx], spark * power)
-            alpha[sy, sx] = max(alpha[sy, sx], power)
+            power = (0.5 + 0.5 * math.sin(phase + float(offset))) ** 2.0
+            spark = np.array([248.0, 255.0, 255.0]) if idx % 3 != 0 else np.array([224.0, 208.0, 255.0])
+            color[sy, sx] = np.maximum(color[sy, sx], spark * (0.45 + 0.55 * power))
+            alpha[sy, sx] = max(alpha[sy, sx], 0.35 + 0.58 * power)
 
-    if not bedrock:
-        bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
-        alpha = np.where(alpha > (bayer[(v // 2) % 4, (u // 2) % 4] + 0.5) / 16.0, 1.0, 0.0)
-        color = color * 0.94
-    return np.clip(np.dstack((color, np.clip(alpha, 0.0, 1.0) * 255.0)), 0, 255).astype(np.uint8)
+    return np.clip(np.dstack((color, np.clip(alpha, 0.0, 0.92) * 255.0)), 0, 255).astype(np.uint8)
 
 
 def _java_uv(rect: tuple[int, int, int, int]) -> list[float]:
@@ -507,7 +598,7 @@ def build_bedrock_geometry(parts: list[Part]) -> dict:
             cube["rotation"] = [0, 0, -p.rotation_z]
         bones_cubes[p.bone].append(cube)
 
-    crest_pivot = [0, 43.8, 0]
+    crest_pivot = [0, 43.3, 0]
     bones = [
         {"name": "yaw", "pivot": [0, 0, 0]},
         {"name": "body", "parent": "yaw", "pivot": [0, 0, 0], "cubes": bones_cubes["body"]},
@@ -524,7 +615,7 @@ def build_bedrock_geometry(parts: list[Part]) -> dict:
                     "identifier": f"geometry.astralrecord.{MODEL_ID}",
                     "texture_width": 256,
                     "texture_height": 256,
-                    "visible_bounds_width": 4.2,
+                    "visible_bounds_width": 4.4,
                     "visible_bounds_height": 3.8,
                     "visible_bounds_offset": [0, 1.5, 0],
                 },
@@ -544,7 +635,7 @@ def build_bedrock_entity() -> dict:
             "description": {
                 "identifier": f"astralrecord:{MODEL_ID}",
                 "materials": {
-                    "default": "entity_alphatest",
+                    "default": "entity_alphablend",
                     "emissive": "entity_emissive_alpha",
                     "portal": "entity_alphablend",
                 },
@@ -579,15 +670,15 @@ def build_bedrock_animation() -> dict:
             },
             f"animation.astralrecord.{MODEL_ID}.crest_idle": {
                 "loop": True,
-                "animation_length": 2.8,
+                "animation_length": 3.2,
                 "bones": {
                     "crest": {
                         "position": {
                             "0.0": [0, 0, 0],
-                            "0.7": [0, 0.45, 0],
-                            "1.4": [0, 0.95, 0],
-                            "2.1": [0, 0.45, 0],
-                            "2.8": [0, 0, 0],
+                            "0.8": [0, 0.55, 0],
+                            "1.6": [0, 1.1, 0],
+                            "2.4": [0, 0.55, 0],
+                            "3.2": [0, 0, 0],
                         }
                     }
                 },
@@ -657,10 +748,10 @@ def generate_assets() -> list[tuple[Path, bytes]]:
     ]
 
     for n in range(FRAME_COUNT):
-        java_tile = portal_frame(portal_base_rgb, n, bedrock=False)
-        java_strip.paste(Image.fromarray(java_tile, mode="RGBA"), (0, n * JAVA_STRIP_FRAME_HEIGHT))
+        frame_rgba = portal_frame(portal_base_rgb, n)
+        java_strip.paste(Image.fromarray(frame_rgba, mode="RGBA"), (0, n * JAVA_STRIP_FRAME_HEIGHT))
         be_frame = atlas.copy()
-        be_frame[y0:y1, x0:x1] = portal_frame(portal_base_rgb, n, bedrock=True)
+        be_frame[y0:y1, x0:x1] = frame_rgba
         outputs.append(
             (
                 BEDROCK_TEXTURES / f"{MODEL_ID}_animation/portal_{n:02}.png",
