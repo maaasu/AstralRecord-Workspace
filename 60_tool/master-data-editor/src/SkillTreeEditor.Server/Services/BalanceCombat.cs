@@ -317,9 +317,11 @@ public static partial class BalanceCombat
             var item = items.Length == 1 ? items[0].Content : null;
             var sigil = item?["sigil"] as JsonObject;
             var group = BalanceCombatData.Text(sigil?["equipGroupId"]);
-            if (!allowed.Contains(id) || BalanceCombatData.Text(item?["category"]) != "sigil"
-                || string.IsNullOrWhiteSpace(group) || sigil?["modifiers"] is not JsonArray { Count: > 0 } modifiers
-                || sigil.Any(pair => pair.Key is not ("equipGroupId" or "modifiers"))
+            var hasBehaviors = sigil?["behaviors"] is JsonArray { Count: > 0 };
+            if (!IsSigilAllowedForBalance(skill.Definition, item, allowed) || BalanceCombatData.Text(item?["category"]) != "sigil"
+                || string.IsNullOrWhiteSpace(group) || hasBehaviors
+                || sigil?["modifiers"] is not JsonArray { Count: > 0 } modifiers
+                || sigil.Any(pair => pair.Key is not ("equipGroupId" or "tier" or "targetScope" or "requiredTags" or "targetSkillIds" or "modifiers" or "behaviors"))
                 || modifiers.Any(node => node is not JsonObject mod || !SupportsStatus(BalanceCombatData.Text(mod["status"]))
                     || mod.Any(pair => pair.Key is not ("status" or "value"))
                     || mod["value"]?.GetValueKind() != System.Text.Json.JsonValueKind.Number
@@ -340,6 +342,42 @@ public static partial class BalanceCombat
             Definition = definition, StatusBonuses = bonuses,
             Cost = skill.Cost * multiplier, AdditionalManaCost = skill.AdditionalManaCost * multiplier
         };
+    }
+
+    private static bool IsSigilAllowedForBalance(JsonObject skill, JsonObject? item, HashSet<string> legacyAllowed)
+    {
+        if (item?["sigil"] is not JsonObject sigil) return false;
+        var scope = BalanceCombatData.Text(sigil["targetScope"])?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(scope))
+        {
+            var itemId = BalanceCombatData.Id(item["id"]);
+            return !string.IsNullOrEmpty(itemId) && legacyAllowed.Contains(itemId);
+        }
+        if (scope == "ALL") return true;
+        if (scope == "TAG")
+        {
+            var requiredNodes = BalanceCombatData.Array(sigil["requiredTags"]).ToArray();
+            if (requiredNodes.Length == 0) return false;
+            var skillTags = BalanceCombatData.Array(skill["tags"])
+                .Select(BalanceCombatData.Id)
+                .Where(tag => !string.IsNullOrWhiteSpace(tag))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var node in requiredNodes)
+            {
+                var tag = BalanceCombatData.Id(node);
+                if (string.IsNullOrWhiteSpace(tag) || !skillTags.Contains(tag)) return false;
+            }
+            return true;
+        }
+        if (scope == "SKILL")
+        {
+            var skillId = BalanceCombatData.Id(skill["id"]);
+            if (string.IsNullOrWhiteSpace(skillId)) return false;
+            return BalanceCombatData.Array(sigil["targetSkillIds"])
+                .Select(BalanceCombatData.Id)
+                .Any(target => !string.IsNullOrWhiteSpace(target) && string.Equals(target, skillId, StringComparison.OrdinalIgnoreCase));
+        }
+        return false;
     }
 
     private static (string Type, int Ticks, double DamageRatio, int HitCount)? Weapon(string? tag) => tag?.ToUpperInvariant() switch

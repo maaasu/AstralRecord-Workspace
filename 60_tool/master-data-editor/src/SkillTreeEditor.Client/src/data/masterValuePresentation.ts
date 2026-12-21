@@ -11,7 +11,7 @@ export function masterValueFieldKey(fieldKey: string): string {
 export function masterValueReferenceKind(fieldKey: string): 'status' | 'tag' | undefined {
   const key = masterValueFieldKey(fieldKey).toLowerCase()
   if (['status', 'statusid', 'statustype'].includes(key)) return 'status'
-  if (['tag', 'tags', 'requiredtooltags', 'equipmenttag'].includes(key)) return 'tag'
+  if (['tag', 'tags', 'requiredtooltags', 'equipmenttag', 'requiredtags'].includes(key)) return 'tag'
   return undefined
 }
 
@@ -43,6 +43,7 @@ const enumNames: Record<string, Readonly<Record<string, string>>> = {
     REROLL_VALUE_RANDOM: 'ランダムな数値再抽選', REMOVE_RANDOM: 'ランダム削除', LOCK_FIRST: '先頭を固定',
   },
   entityType: { WOLF: 'オオカミ', CAT: 'ネコ', CHICKEN: 'ニワトリ', COD: 'タラ', SALMON: 'サケ', TROPICAL_FISH: '熱帯魚', PUFFERFISH: 'フグ' },
+  targetScope: { ALL: '全スキル共通', TAG: 'タグ専用', SKILL: '特定スキル特化' },
 }
 
 export function masterStatusLabel(id: string): string {
@@ -57,7 +58,7 @@ export function masterValueLabel(fieldKey: string, value: string): string {
   const key = masterValueFieldKey(fieldKey)
   const names = Object.hasOwn(enumNames, key) ? enumNames[key] : undefined
   // These Plugin enums accept case-insensitive API values; retain the original spelling in the label.
-  const lookup = ['category', 'rarity', 'slot', 'handType'].includes(key) ? value.toUpperCase() : value
+  const lookup = ['category', 'rarity', 'slot', 'handType', 'targetScope'].includes(key) ? value.toUpperCase() : value
   const name = names && Object.hasOwn(names, lookup) ? names[lookup] : undefined
   return name ? `${name}（${value}）` : value
 }

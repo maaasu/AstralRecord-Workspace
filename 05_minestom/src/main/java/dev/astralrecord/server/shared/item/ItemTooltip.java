@@ -234,7 +234,24 @@ public final class ItemTooltip {
 
     private static void appendSigil(List<Component> lore, JsonObject sigil) {
         lore.add(Component.empty());
-        lore.add(text("&d❖ シジル効果"));
+        int tier = sigil.get("tier") instanceof JsonPrimitive p && p.isNumber() ? Math.max(1, p.getAsInt()) : 1;
+        lore.add(text(tier > 1 ? "&d❖ シジル効果 &7(Tier " + tier + ")" : "&d❖ シジル効果"));
+        String scope = value(sigil, "targetScope").strip().toUpperCase(Locale.ROOT);
+        if ("ALL".equals(scope)) {
+            lore.add(text("&7 ▸ 適用対象&8 : &f全スキル"));
+        } else if ("TAG".equals(scope)) {
+            var tags = array(sigil, "requiredTags").asList().stream()
+                    .map(ItemTooltip::sigilReference)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            if (!tags.isEmpty()) lore.add(text("&7 ▸ 適用タグ&8 : &f" + String.join(" / ", tags)));
+        } else if ("SKILL".equals(scope)) {
+            var skills = array(sigil, "targetSkillIds").asList().stream()
+                    .map(ItemTooltip::sigilReference)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            if (!skills.isEmpty()) lore.add(text("&7 ▸ 対象スキル&8 : &f" + String.join(", ", skills)));
+        }
         int before = lore.size();
         for (var entry : array(sigil, "modifiers")) {
             if (!(entry instanceof JsonObject modifier) || !(modifier.get("value") instanceof JsonPrimitive amount)
@@ -252,9 +269,21 @@ public final class ItemTooltip {
                     + (number.signum() > 0 ? "+" : "") + number.setScale(2, RoundingMode.DOWN)
                             .stripTrailingZeros().toPlainString() + (status.percent() ? "%" : "")));
         }
-        if (lore.size() == before) lore.add(text("&7 ▸ 固有効果は説明欄を確認"));
-        lore.add(text("&dスキルマネージャーで合成"));
+        if (!array(sigil, "behaviors").isEmpty()) {
+            lore.add(text("&7 ▸ &d固有挙動効果あり&7（詳細は説明欄を確認）"));
+        } else if (lore.size() == before) {
+            lore.add(text("&7 ▸ 固有効果は説明欄を確認"));
+        }
+        lore.add(text("&dスキルマネージャーで装着 &8(取り外し不可)"));
         lore.add(Component.empty());
+    }
+
+    private static String sigilReference(JsonElement element) {
+        if (element instanceof JsonObject ref) element = ref.get("ref");
+        if (!(element instanceof JsonPrimitive primitive) || !primitive.isString()) return "";
+        String s = primitive.getAsString().strip();
+        int colon = s.indexOf(':');
+        return colon >= 0 ? s.substring(colon + 1).strip() : s;
     }
 
     private static void appendEquipment(List<Component> lore, JsonObject gear, JsonObject instance,

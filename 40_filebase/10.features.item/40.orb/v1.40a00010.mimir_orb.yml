@@ -12,7 +12,8 @@ icon: PLAYER_HEAD
 iconTexture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYzRiZDkxODZmMDI1NWY0Nzg4NWVmZTFkN2UxYzdmMTI2MTg4ODUxMGU4ZDE4N2Q3ZmM0NWNkNzU1ODM5YjdkIn19fQ==
 rarity: RARE
 lore:
-  - "&7習得済みスキルからシジルを一つ取り外して返却する。"
+  - "&7習得済みスキルからシジルを取り外す旧オーブ。"
+  - "&8現在は使用できない（シジル変更はスキル忘却が必要）。"
 maxStack: 64
 orb:
   effect:

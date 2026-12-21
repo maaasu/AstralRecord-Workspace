@@ -33,7 +33,10 @@ const fieldLabels: Record<string, string> = {
   bindRequired: 'バインド必須', levels: 'レベル成長設定', cooldownTicksDelta: 'CD変化 (tick)',
   resourceCostDelta: '消費量変化', castTimeTicksDelta: '詠唱時間変化 (tick)',
   paramDeltas: 'パラメータ成長差分', statusModifiers: 'ステータス補正',
-  sigilSlotsByLevel: 'レベル別シジル枠', slots: '枠数', allowedSigilIds: '装着可能シジル',
+  sigilSlotsByLevel: 'レベル別シジル枠', slots: '枠数', allowedSigilIds: '装着可能シジル（旧互換）',
+  sigil: 'シジル設定', equipGroupId: '装着グループID', tier: 'ティア',
+  targetScope: '適用範囲', requiredTags: '必要スキルタグ', targetSkillIds: '対象スキルID',
+  modifiers: 'ステータス補正', behaviors: '挙動フック',
   learnRequiredItems: '初回習得アイテム', levelUpRequiredItems: 'レベルアップ必要アイテム',
   sourceSkillId: '参照元スキル', buffId: 'バフID', params: '固有パラメータ',
 }

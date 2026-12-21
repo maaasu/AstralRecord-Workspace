@@ -50,7 +50,7 @@ public class AccountLearnedSkillController(IAccountLearnedSkillRepository reposi
         return Ok(WithInventorySnapshot(result.Skill!, result.InventorySnapshot));
     }
 
-    /// <summary>オーブ1個でシジルを外してBAGへ返却し、消費・返却entryの現在所有者限定inventorySnapshotも返します。</summary>
+    /// <summary>シジルの取り外しは仕様上不可のため、常に失敗結果を返します。</summary>
     [HttpPost("{learnedSkillId:guid}/sigils/{learnedSkillSigilId:guid}/detach")]
     public async Task<IActionResult> DetachSigil(
         Guid accountId,

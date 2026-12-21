@@ -94,7 +94,7 @@ const skillLevelUpItems: ReferenceCollectionDefinition = {
   ...skillLearnItems, title: 'レベルアップ必要アイテム',
 }
 const skillAllowedSigils: ReferenceCollectionDefinition = {
-  kind: 'item', key: 'itemId', title: '装着可能シジル', noun: 'シジル', encoding: 'bare', dialog: true, scalar: true,
+  kind: 'item', key: 'itemId', title: '装着可能シジル（旧互換）', noun: 'シジル', encoding: 'bare', dialog: true, scalar: true,
   fields: [], candidatePath: /^10\.features\.item\/70\.sigil\//,
 }
 

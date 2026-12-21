@@ -6,6 +6,7 @@ import dev.astralrecord.server.feature.combat.CombatLog;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummies;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.skill.SkillCasting;
+import dev.astralrecord.server.feature.skill.SkillDefinition;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor;
@@ -179,18 +180,36 @@ public final class SkillEffects {
                                    Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                                    BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
                                    TelemetryMeta telemetry) {
+        return executeResult(player, implementationId, params, stats, sigils, List.of(), recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld, telemetry);
+    }
+
+    public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
+                                   Set<String> sigils, List<SkillDefinition.SigilBehavior> sigilBehaviors,
+                                   DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+                                   BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
+                                   TelemetryMeta telemetry) {
         var dynamic = this.dynamicScripts;
         if (dynamic == null || !dynamic.supports(implementationId) || player.getInstance() == null) {
             return Execution.FAILED;
         }
         Objects.requireNonNull(sigils);
-        var cast = createCast(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
+        var cast = createCast(player, params, stats, sigils, sigilBehaviors, recoverEnergyRatio, recoverMana,
                 active, weaponTag, weaponStillHeld, id -> resources.passive(player, id), telemetry);
         if (!cast.present()) return Execution.FAILED;
         return dynamic.execute(implementationId, cast);
     }
 
     public Cast createCast(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                           DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                           String weaponTag, BooleanSupplier weaponStillHeld, Function<String, Resolved> passiveLookup,
+                           TelemetryMeta telemetry) {
+        return createCast(player, params, stats, sigils, List.of(), recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld, passiveLookup, telemetry);
+    }
+
+    public Cast createCast(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                           List<SkillDefinition.SigilBehavior> sigilBehaviors,
                            DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
                            String weaponTag, BooleanSupplier weaponStillHeld, Function<String, Resolved> passiveLookup,
                            TelemetryMeta telemetry) {
@@ -204,7 +223,9 @@ public final class SkillEffects {
                 resources::isDummy);
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
                 params == null ? new JsonObject() : params, Map.copyOf(stats), recoverEnergyRatio, recoverMana,
-                active, supportTargetStats, targeting, Set.copyOf(sigils), resources, resources.manaRatio(player),
+                active, supportTargetStats, targeting, Set.copyOf(sigils),
+                sigilBehaviors == null ? List.of() : List.copyOf(sigilBehaviors),
+                resources, resources.manaRatio(player),
                 weaponTag == null ? "" : weaponTag, weaponStillHeld, passiveLookup, telemetry);
     }
 
@@ -304,7 +325,7 @@ public final class SkillEffects {
     public record Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
                 JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                 BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
-                Set<String> sigils, Resources resources, double manaRatio,
+                Set<String> sigils, List<SkillDefinition.SigilBehavior> sigilBehaviors, Resources resources, double manaRatio,
                 String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup,
                 TelemetryMeta telemetry) {
 

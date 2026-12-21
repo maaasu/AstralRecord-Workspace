@@ -81,7 +81,10 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
         ["bindRequired"] = "バインド必須", ["levels"] = "レベル成長設定", ["cooldownTicksDelta"] = "CD変化 (tick)",
         ["resourceCostDelta"] = "消費量変化", ["castTimeTicksDelta"] = "詠唱時間変化 (tick)",
         ["paramDeltas"] = "パラメータ成長差分", ["statusModifiers"] = "ステータス補正",
-        ["sigilSlotsByLevel"] = "レベル別シジル枠", ["slots"] = "枠数", ["allowedSigilIds"] = "装着可能シジル",
+        ["sigilSlotsByLevel"] = "レベル別シジル枠", ["slots"] = "枠数", ["allowedSigilIds"] = "装着可能シジル（旧互換）",
+        ["sigil"] = "シジル設定", ["equipGroupId"] = "装着グループID", ["tier"] = "ティア",
+        ["targetScope"] = "適用範囲", ["requiredTags"] = "必要スキルタグ", ["targetSkillIds"] = "対象スキルID",
+        ["modifiers"] = "ステータス補正", ["behaviors"] = "挙動フック",
         ["learnRequiredItems"] = "初回習得アイテム", ["levelUpRequiredItems"] = "レベルアップ必要アイテム",
         ["sourceSkillId"] = "参照元スキル", ["buffId"] = "バフID"
     };
@@ -394,11 +397,13 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
                     var leaf = segments.LastOrDefault(segment => segment != "*") ?? key;
                     var description = Cell("説明").Replace("\\|", "|", StringComparison.Ordinal);
                     var label = Labels.GetValueOrDefault(leaf) ?? leaf;
-                    var reference = FishingReferenceKind(pointer) ?? DungeonReferenceKind(category, pointer) ?? leaf switch { "itemId" or "allowedSigilIds" => "item", "classId" or "class" => "class", "skillId" or "requiredSkillId" or "sourceSkillId" => "skill", "buffId" => "buff", "enchantMasterId" => "enchant", "status" => "status", "tag" or "tags" => "tag", _ => null };
+                    var reference = FishingReferenceKind(pointer) ?? DungeonReferenceKind(category, pointer) ?? leaf switch { "itemId" or "allowedSigilIds" => "item", "classId" or "class" => "class", "skillId" or "requiredSkillId" or "sourceSkillId" or "targetSkillIds" => "skill", "buffId" => "buff", "enchantMasterId" => "enchant", "status" => "status", "tag" or "tags" or "requiredTags" => "tag", _ => null };
                     var enumValues = scopedKey switch
                     {
                         "resourceType" when category.Equals(SkillCategory, MasterDataPaths.Comparison)
                             => new JsonArray(JsonValue.Create("MANA"), JsonValue.Create("ENERGY"), JsonValue.Create("GUARD")),
+                        "sigil.targetScope"
+                            => new JsonArray(JsonValue.Create("ALL"), JsonValue.Create("TAG"), JsonValue.Create("SKILL")),
                         "orb.effect.rankBasis" => new JsonArray(JsonValue.Create("CURRENT"), JsonValue.Create("TARGET")),
                         "orb.effect.enchantOperation" => new JsonArray(JsonValue.Create("OVERWRITE_RANDOM"),
                             JsonValue.Create("FILL_ONE_EMPTY"), JsonValue.Create("FILL_ALL_EMPTY"),

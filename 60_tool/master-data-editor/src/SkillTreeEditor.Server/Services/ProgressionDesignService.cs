@@ -250,7 +250,8 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
         Rows(master.Data["sigilSlotsByLevel"], "/sigilSlotsByLevel")
             .Where(row => Integer(row.Data["level"]) is not null && Integer(row.Data["slots"]) is not null)
             .Select(row => new ProgressionDesignSigilSlots(Integer(row.Data["level"])!.Value, Integer(row.Data["slots"])!.Value)).ToArray(),
-        (master.Data["allowedSigilIds"] as JsonArray ?? []).Select(Id).OfType<string>().ToArray());
+        (master.Data["allowedSigilIds"] as JsonArray ?? []).Select(Id).OfType<string>().ToArray(),
+        (master.Data["tags"] as JsonArray ?? []).Select(Id).OfType<string>().ToArray());
 
     private static ProgressionDesignItem ReadItem(Master master)
     {
@@ -262,19 +263,23 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
             ? requirements.Select(value => Id(value is JsonObject row ? row["classId"] ?? row["class"] ?? value : value))
                 .OfType<string>().Distinct(StringComparer.Ordinal).ToArray()
             : [];
+        var sigil = data["sigil"] as JsonObject;
         return new(master.Id, master.Name, master.Path, Text(data["category"]), Text(data["rarity"]), Text(data["icon"]),
             Text(data["iconTexture"]), MasterDataService.ReadModelData(data["customModelData"]), slot,
             Text(equipment?["handType"]) ?? (slot is "WEAPON" or "TOOL" ? "ONE" : null),
             Integer(equipment?["requiredLevel"]) ?? 0, classes, slots,
             ProgressionPresetValidation.ReachableEnhanceLevel(equipment?["enhance"] as JsonObject),
-            Text((data["sigil"] as JsonObject)?["equipGroupId"]),
+            Text(sigil?["equipGroupId"]),
             slot == "SKILLBOOK" ? (equipment?["usableSkills"] as JsonArray ?? []).Select(Id).OfType<string>()
                 .Distinct(StringComparer.Ordinal).ToArray() : [],
             (equipment?["requiredClasses"] as JsonArray ?? []).OfType<JsonObject>()
                 .Where(row => Id(row["classId"] ?? row["class"]) is not null)
                 .Select(row => new ProgressionDesignClassRequirement(Id(row["classId"] ?? row["class"])!,
                     Math.Max(1, Integer(row["level"]) ?? 1))).ToArray(),
-            ProgressionEquipmentEnchants.MaxSlots(equipment), ProgressionEquipmentEnchants.EquipmentType(slot));
+            ProgressionEquipmentEnchants.MaxSlots(equipment), ProgressionEquipmentEnchants.EquipmentType(slot),
+            Text(sigil?["targetScope"]),
+            (sigil?["requiredTags"] as JsonArray ?? []).Select(Id).OfType<string>().ToArray(),
+            (sigil?["targetSkillIds"] as JsonArray ?? []).Select(Id).OfType<string>().ToArray());
     }
 
     private static void ReadRecipe(Master master, List<ProgressionDesignSource> sources)
@@ -530,8 +535,13 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
     private static int? NodeId(JsonNode? node) => Integer(node)
         ?? (int.TryParse(Text(node), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null);
 
-    private static string? Id(JsonNode? node) => Text(node is JsonObject reference ? reference["ref"] : node)
-        ?.Trim().Split(':').Last();
+    private static string? Id(JsonNode? node)
+    {
+        var raw = Text(node is JsonObject reference ? reference["ref"] : node)?.Trim();
+        if (string.IsNullOrEmpty(raw)) return null;
+        var value = raw.Split(':').Last().Trim();
+        return string.IsNullOrEmpty(value) ? null : value;
+    }
 
     private static string RefPointer(JsonNode? node, string pointer) => node is JsonObject ? pointer + "/ref" : pointer;
 }

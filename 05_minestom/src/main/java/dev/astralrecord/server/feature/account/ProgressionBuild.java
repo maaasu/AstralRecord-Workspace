@@ -106,7 +106,7 @@ public final class ProgressionBuild {
                     String item = spec.item().substring("item:".length());
                     var sigil = masters.item(item);
                     if (sigil == null || !(sigil.get("sigil") instanceof JsonObject data)
-                            || !skill.allowedSigils().contains(item) || spec.slot() > skill.sigilSlots(desired))
+                            || !skill.allowsSigil(sigil) || spec.slot() > skill.sigilSlots(desired))
                         throw new IllegalArgumentException("シジルの装着条件が不正です");
                     String group = data.get("equipGroupId").getAsString();
                     if (group.isBlank() || !groups.add(group.toLowerCase(Locale.ROOT))) throw new IllegalArgumentException("シジルが重複しています");

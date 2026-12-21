@@ -361,7 +361,9 @@ internal static class ProgressionPresetValidation
             .Where(row => ReadInteger(row["level"], int.MaxValue) <= skillLevel)
             .Select(row => ReadInteger(row["slots"])).DefaultIfEmpty(0).Max();
         var allowedIds = (skill["allowedSigilIds"] as JsonArray ?? [])
-            .Select(node => MasterDataValidation.Text(node)?.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Select(ReadRefId)
+            .Where(id => !string.IsNullOrEmpty(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var slots = new HashSet<int>();
         var groups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var index = 0; index < attachments.Count; index++)
@@ -382,12 +384,55 @@ internal static class ProgressionPresetValidation
                 issues.Add(new("error", "PROGRESSION_PRESET_SIGIL_ITEM", attachmentPath + "/item", $"シジル '{reference}' がありません。"));
                 continue;
             }
-            if (!allowedIds.Contains(MasterDataValidation.Text(item["id"])))
+            if (!IsSigilAllowedForSkill(skill, item, allowedIds))
                 issues.Add(new("error", "PROGRESSION_PRESET_SIGIL_NOT_ALLOWED", attachmentPath + "/item", "このスキルに装着できるシジルを選んでください。"));
             if (!groups.Add(group))
                 issues.Add(new("error", "PROGRESSION_PRESET_DUPLICATE_SIGIL_GROUP", attachmentPath + "/item",
                     $"同じシジルグループ '{group}' を複数装着できません。"));
         }
+    }
+
+    private static bool IsSigilAllowedForSkill(JsonObject skill, JsonObject item, HashSet<string> legacyAllowedIds)
+    {
+        if (item["sigil"] is not JsonObject sigil) return false;
+        var scope = MasterDataValidation.Text(sigil["targetScope"])?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(scope))
+        {
+            var itemId = ReadRefId(item["id"]);
+            return !string.IsNullOrEmpty(itemId) && legacyAllowedIds.Contains(itemId);
+        }
+        if (scope == "ALL") return true;
+        if (scope == "TAG")
+        {
+            if (sigil["requiredTags"] is not JsonArray { Count: > 0 } requiredNodes) return false;
+            var skillTags = (skill["tags"] as JsonArray ?? [])
+                .Select(ReadRefId)
+                .Where(tag => !string.IsNullOrEmpty(tag))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var node in requiredNodes)
+            {
+                var tag = ReadRefId(node);
+                if (string.IsNullOrEmpty(tag) || !skillTags.Contains(tag)) return false;
+            }
+            return true;
+        }
+        if (scope == "SKILL")
+        {
+            var skillId = ReadRefId(skill["id"]);
+            if (string.IsNullOrEmpty(skillId)) return false;
+            return (sigil["targetSkillIds"] as JsonArray ?? [])
+                .Select(ReadRefId)
+                .Any(target => !string.IsNullOrEmpty(target) && string.Equals(target, skillId, StringComparison.OrdinalIgnoreCase));
+        }
+        return false;
+    }
+
+    private static string ReadRefId(JsonNode? node)
+    {
+        var raw = MasterDataValidation.Text(node is JsonObject obj ? obj["ref"] : node);
+        var trimmed = raw?.Trim() ?? string.Empty;
+        var colon = trimmed.IndexOf(':');
+        return colon >= 0 ? trimmed[(colon + 1)..].Trim() : trimmed;
     }
 
     private static int ReadInteger(JsonNode? node, int fallback = 0)

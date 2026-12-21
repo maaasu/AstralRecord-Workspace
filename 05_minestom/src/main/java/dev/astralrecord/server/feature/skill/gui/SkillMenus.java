@@ -40,7 +40,7 @@ import net.minestom.server.item.Material;
 
 /** プリセット、スキル個体とシジルに対する操作を、確定した保存状態から描画する。 */
 public final class SkillMenus {
-    public enum Kind { LEARN, LEVEL_UP, ATTACH, DETACH }
+    public enum Kind { LEARN, LEVEL_UP, ATTACH }
 
     public record Mutation(Kind kind, String skillId, UUID learnedId, UUID orbEntry, UUID sigil) {
         Mutation(Kind kind, String skillId, UUID learnedId) { this(kind, skillId, learnedId, null, null); }
@@ -515,7 +515,7 @@ public final class SkillMenus {
                 sigilLore.add(Component.text("装着枠: " + skill.sigils().size() + " / " + sigilMax, NamedTextColor.AQUA));
                 nextSigilUnlock(definition, skill.level()).ifPresent(next ->
                         sigilLore.add(Component.text("次の枠解放: Lv." + next.level() + "（計 " + next.slots() + " 枠）", NamedTextColor.GRAY)));
-                sigilLore.add(Component.text("クリックでシジルの装着・取り外しを開きます", NamedTextColor.YELLOW));
+                sigilLore.add(Component.text("クリックでシジルの装着・確認を開きます", NamedTextColor.YELLOW));
                 menu.button(15, ActionMenu.control(button(Material.LINGERING_POTION, "シジル管理")
                         .withCustomName(Component.text("シジル管理", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD))
                         .withLore(sigilLore)),
@@ -529,27 +529,21 @@ public final class SkillMenus {
     }
 
     private void sigils(Listing row, SkillDefinition definition, List<InventoryStore.Entry> entries, int page, Runnable back) {
-        var menu = menu(InventoryType.CHEST_6_ROW, "シジルの装着・取り外し");
+        var menu = menu(InventoryType.CHEST_6_ROW, "シジルの装着・確認");
         fill(menu);
         Runnable refresh = () -> materials.accept(fresh -> sigils(row, definition, fresh, page, back));
         var skill = row.skill();
         var attached = skill.sigils();
         int maxSlots = definition.sigilSlots(skill.level());
         var attach = orb(entries, "SIGIL_ATTACH");
-        var detach = orb(entries, "SIGIL_DETACH");
 
         for (int i = 0; i < 9; i++) {
             if (i < attached.size()) {
                 var sigil = attached.get(i);
                 var item = withHint(itemIcon(sigil.id()),
-                        detach == null ? "取り外し用オーブが必要です" : "クリックで取り外し",
-                        detach == null ? NamedTextColor.RED : NamedTextColor.YELLOW);
-                if (detach == null) menu.setItemStack(i, ActionMenu.control(item));
-                else menu.button(i, item, () -> {
-                    GuiSound.SELECT.play(player);
-                    confirm("このシジルを取り外しますか", definition,
-                            new Mutation(Kind.DETACH, row.id(), skill.learnedId(), detach.id(), sigil.learnedSigilId()), refresh);
-                });
+                        "装着済み（取り外し不可・変更はスキル忘却が必要）",
+                        NamedTextColor.GRAY);
+                menu.setItemStack(i, ActionMenu.control(item));
             } else if (i < maxSlots) {
                 menu.setItemStack(i, ActionMenu.control(button(Material.LIGHT_GRAY_STAINED_GLASS_PANE, "空きシジル枠")
                         .withCustomName(Component.text("空きシジル枠 " + (i + 1), NamedTextColor.AQUA))
@@ -557,8 +551,10 @@ public final class SkillMenus {
             }
         }
 
-        var idSet = definition.allowedSigils();
-        var available = entries.stream().filter(entry -> idSet.contains(entry.itemId())).toList();
+        var available = entries.stream()
+                .filter(entry -> "sigil".equalsIgnoreCase(entry.category()))
+                .filter(entry -> definition.allowsSigil(masters.item(entry.itemId())))
+                .toList();
         int pageSize = 36;
         int totalPages = Math.max(1, Math.ceilDiv(available.size(), pageSize));
         int shownPage = Math.clamp(page, 0, totalPages - 1);
@@ -577,7 +573,7 @@ public final class SkillMenus {
             } else if (equippedGroup) {
                 menu.setItemStack(cell, ActionMenu.control(withHint(item, "同じグループのシジルが装着済みです", NamedTextColor.RED)));
             } else {
-                menu.button(cell, withHint(item, "クリックで装着（装着用オーブを消費）", NamedTextColor.GREEN), () -> {
+                menu.button(cell, withHint(item, "クリックで装着（装着用オーブを消費・取り外し不可）", NamedTextColor.GREEN), () -> {
                     GuiSound.SELECT.play(player);
                     confirm("このシジルを装着しますか", definition,
                             new Mutation(Kind.ATTACH, row.id(), skill.learnedId(), attach.id(), sigil.id()), refresh);
@@ -589,8 +585,8 @@ public final class SkillMenus {
                 .withCustomName(Component.text("装着枠: " + attached.size() + " / " + maxSlots, NamedTextColor.AQUA))
                 .withLore(Component.text("装着用オーブ: " + (attach != null ? "所持" : "未所持"),
                                 attach != null ? NamedTextColor.GREEN : NamedTextColor.RED),
-                        Component.text("取り外し用オーブ: " + (detach != null ? "所持" : "未所持"),
-                                detach != null ? NamedTextColor.GREEN : NamedTextColor.RED))));
+                        Component.text("一度装着したシジルは取り外せません", NamedTextColor.RED),
+                        Component.text("変更したい場合はスキル忘却で再習得してください", NamedTextColor.GRAY))));
 
         pages(menu, shownPage, totalPages * PAGE_SIZE,
                 next -> sigils(row, definition, entries, next, back),
@@ -610,10 +606,8 @@ public final class SkillMenus {
             case LEVEL_UP -> ingredientButton(Material.LIME_STAINED_GLASS_PANE, "レベルアップを確定", definition, learned, true, null);
             case ATTACH -> ActionMenu.control(button(Material.LIME_STAINED_GLASS_PANE, "装着を確定")
                     .withCustomName(Component.text("装着を確定", NamedTextColor.GREEN, TextDecoration.BOLD))
-                    .withLore(Component.text("装着用オーブとシジルを消費します", NamedTextColor.GRAY)));
-            case DETACH -> ActionMenu.control(button(Material.LIME_STAINED_GLASS_PANE, "取り外しを確定")
-                    .withCustomName(Component.text("取り外しを確定", NamedTextColor.YELLOW, TextDecoration.BOLD))
-                    .withLore(Component.text("取り外し用オーブを消費します", NamedTextColor.GRAY)));
+                    .withLore(Component.text("装着用オーブとシジルを消費します", NamedTextColor.GRAY),
+                            Component.text("装着後は取り外せません（変更はスキル忘却が必要）", NamedTextColor.RED)));
         };
         menu.setItemStack(13, skillIcon(definition.id(), learned, false));
         menu.button(11, InventoryMenusPaperArt.icon("confirm", confirmItem), () -> {

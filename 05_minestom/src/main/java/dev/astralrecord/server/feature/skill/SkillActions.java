@@ -509,7 +509,7 @@ public final class SkillActions {
             var mergedStats = new HashMap<>(baseStats);
             resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
             var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
-                    state.casting::recoverEnergy, state.casting::recoverMana, active,
+                    resolved.behaviors(), state.casting::recoverEnergy, state.casting::recoverMana, active,
                     build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
             var out = dynamic.executeBeforeDamaged(implId, cast, attacker, damageAmount, fatal);
             if (out.cooldownOverrideTicks() > 0) {
@@ -550,7 +550,7 @@ public final class SkillActions {
             BooleanSupplier active = () -> current(finalOwner) == ownerState && ownerState.activity.get() == activity
                     && AttackActions.canFight(finalOwner) && finalOwner.getInstance() == world;
             var cast = effects.createCast(finalOwner, cb.castParams(), ownerStats, cb.castSigils(),
-                    ownerState.casting::recoverEnergy, ownerState.casting::recoverMana, active,
+                    cb.castSigilBehaviors(), ownerState.casting::recoverEnergy, ownerState.casting::recoverMana, active,
                     ownerBuild.stats().weaponTag(), active, id -> resources.passive(finalOwner, id), null);
             var triggerState = cb.state().deepCopy();
             triggerState.addProperty("victimId", victim.getUuid().toString());
@@ -920,7 +920,7 @@ public final class SkillActions {
             var mergedStats = new HashMap<>(baseStats);
             resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
             var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
-                    state.casting::recoverEnergy, state.casting::recoverMana, active,
+                    resolved.behaviors(), state.casting::recoverEnergy, state.casting::recoverMana, active,
                     build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
             String cooldownId = prepared.definition().cooldownId();
             dynamic.executeSkillCastHook(implId, cast, castSkillId, castImplementationId, castWeaponTag,
@@ -951,7 +951,7 @@ public final class SkillActions {
             var mergedStats = new HashMap<>(baseStats);
             resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
             var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
-                    state.casting::recoverEnergy, state.casting::recoverMana, active,
+                    resolved.behaviors(), state.casting::recoverEnergy, state.casting::recoverMana, active,
                     build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
             String cooldownId = prepared.definition().cooldownId();
             dynamic.executePassiveHook(implId, hookName, cast, other, amount, perfectDodge,
@@ -1360,7 +1360,7 @@ public final class SkillActions {
                 () -> {
                     state.lastSkillCastTick.set(player.getAliveTicks());
                     return effects.executeResult(player, implementation, resolved.params(), stats,
-                            resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana,
+                            resolved.sigils(), resolved.behaviors(), state.casting::recoverEnergy, state.casting::recoverMana,
                             () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(),
                             build.stats().weaponTag(), weaponStillHeld, telemetryMeta);
                 },
@@ -1516,7 +1516,7 @@ public final class SkillActions {
             var mergedStats = new HashMap<>(baseStats);
             resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
             var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
-                    state.casting::recoverEnergy, state.casting::recoverMana, active,
+                    resolved.behaviors(), state.casting::recoverEnergy, state.casting::recoverMana, active,
                     build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
             dynamic.executePassiveTick(implId, cast, now, sneaking, casting, inSeat, lastAtk, lastCast, lastDmg, lastUnsneak);
         }
@@ -1867,8 +1867,6 @@ public final class SkillActions {
                             case LEARN -> api.prepareLearnSkill(character, operation, expected, view, snapshot, mutation.skillId());
                             case LEVEL_UP -> api.prepareLevelUpSkill(character, expected, view, snapshot, mutation.learnedId());
                             case ATTACH -> api.prepareAttachSkillSigil(character, operation, expected, view, snapshot,
-                                    mutation.learnedId(), mutation.orbEntry(), mutation.sigil());
-                            case DETACH -> api.prepareDetachSkillSigil(character, operation, expected, view, snapshot,
                                     mutation.learnedId(), mutation.orbEntry(), mutation.sigil());
                         });
                 staged = true;
