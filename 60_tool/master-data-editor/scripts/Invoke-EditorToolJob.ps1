@@ -1,7 +1,7 @@
 ﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Plan','Run','MaintenanceOptions','Releases','ConfirmRelease')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Plan','Run','MaintenanceOptions','Releases','ConfirmRelease','CaptureWorld')][string]$Mode,
     [Parameter(Mandatory)][string]$JobDirectory,
     [Parameter(Mandatory)][string]$WorkspaceRoot
 )
@@ -401,10 +401,18 @@ function Get-RequiredJobPlan($Options) {
 
             . $releaseScript
             $includeFilebase = $workflowMode -ceq 'Full' -and $effectiveWorkflow.seedMasterData
-            Set-MaintenanceReleaseSources -Config $selectedConfig -MinestomReleaseId $Options['minestomReleaseId'] -FilebaseReleaseId $Options['filebaseReleaseId'] -IncludeFilebase:$includeFilebase | Out-Null
+            Set-MaintenanceReleaseSources -Config $selectedConfig -MinestomReleaseId $Options['minestomReleaseId'] -WorldReleaseId $Options['worldReleaseId'] -FilebaseReleaseId $Options['filebaseReleaseId'] -IncludeFilebase:$includeFilebase | Out-Null
             if ($Options['minestomReleaseId']) {
                 $invoke.MinestomReleaseId = $Options['minestomReleaseId']
                 $summary.Add("Prod Minestom の版 $($invoke.MinestomReleaseId)")
+                $summary.Add('確認済みのスキルツリー定義を反映し、Prod 固有の鍵を維持して公開世代を更新します。')
+            }
+            if ($Options['worldReleaseId']) {
+                $invoke.WorldReleaseId = $Options['worldReleaseId']
+                $summary.Add("Prod ワールドの確認版 $($invoke.WorldReleaseId)")
+                if (Test-MaintenanceHasWorldPlacementSync $selectedConfig) {
+                    $summary.Add("配置 DB の確認時 revision $($selectedConfig.releaseWorld.placementRevision)")
+                }
             }
             if ($Options['filebaseReleaseId']) {
                 $invoke.FilebaseReleaseId = $Options['filebaseReleaseId']
@@ -702,16 +710,30 @@ try {
         }
     }
 
-    if ($Mode -cin @('Releases','ConfirmRelease')) {
+    if ($Mode -cin @('Releases','ConfirmRelease','CaptureWorld')) {
         . $releaseScript
-        $kinds = @('Minestom','Api','Filebase')
+        $kinds = @('Minestom','Api','Filebase','World','Web')
+        if ($Mode -ceq 'CaptureWorld' -or ($Mode -ceq 'ConfirmRelease' -and (Read-JobJson (Join-Path $JobDirectory 'request.json')).kind -ceq 'World')) {
+            . (Join-Path $toolRoot 'deploy/maintenance/Distribution.ps1')
+            . (Join-Path $toolRoot 'deploy/maintenance/SkillTreeMigration.ps1')
+            . (Join-Path $toolRoot 'deploy/maintenance/WorldPlacementSync.ps1')
+            . (Join-Path $toolRoot 'deploy/maintenance/DeploymentSelection.ps1')
+            $configuration = Get-JobMaintenanceConfiguration (Join-Path $toolRoot 'deploy/maintenance/maintenance.local.json')
+            if ($Mode -ceq 'CaptureWorld') { New-WorldRelease $configuration.config | Out-Null }
+        }
         if ($Mode -ceq 'ConfirmRelease') {
             $confirmation = Read-JobJson (Join-Path $JobDirectory 'request.json')
             if ($confirmation.kind -cnotin $kinds -or $confirmation.releaseId -cnotmatch '^[a-f0-9]{64}$') { throw 'リリース候補を選び直してください。' }
+            if ($confirmation.kind -ceq 'World') {
+                $payload = Join-Path (Get-ReleaseRoot World) "$($confirmation.releaseId)/payload/world.json"
+                Assert-ReleasePath $payload
+                $configuration.config.releaseWorld = Read-ReleaseConfig $payload
+                Assert-WorldRelease $configuration.config
+            }
             Confirm-ReleaseCandidate -Kind $confirmation.kind -ReleaseId $confirmation.releaseId | Out-Null
         }
         $releases = @(foreach ($kind in $kinds) {
-            Get-ReleaseCandidates -Kind $kind | Select-Object Kind,ReleaseId,CreatedAtUtc,Commit,ConfirmedAtUtc,DeployedAtUtc
+            Get-ReleaseCandidates -Kind $kind | Select-Object Kind,ReleaseId,CreatedAtUtc,Commit,ConfirmedAtUtc,DeployedAtUtc,Legacy
         })
         Write-JobJson $releases (Join-Path $JobDirectory 'releases.json')
         exit 0

@@ -53,13 +53,6 @@
       "relativePath": "scripts/dist"
     },
     {
-      "id": "data-text-displays",
-      "enabled": true,
-      "kind": "Data",
-      "label": "テキストディスプレイ (data/text_displays.yml)",
-      "relativePath": "data/text_displays.yml"
-    },
-    {
       "id": "world-base-server-record",
       "enabled": true,
       "kind": "World",

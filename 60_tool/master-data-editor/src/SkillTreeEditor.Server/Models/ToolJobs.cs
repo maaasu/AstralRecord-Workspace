@@ -24,10 +24,11 @@ public sealed record ToolJobPlanRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SkipCompanionSync = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ApiReleaseId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MinestomReleaseId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FilebaseReleaseId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FilebaseReleaseId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorldReleaseId = null);
 
 public sealed record ReleaseCandidate(string Kind, string ReleaseId, string CreatedAtUtc, string Commit,
-    string ConfirmedAtUtc, string DeployedAtUtc);
+    string ConfirmedAtUtc, string DeployedAtUtc, bool Legacy = false);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReleaseConfirmation(string Kind, string ReleaseId);

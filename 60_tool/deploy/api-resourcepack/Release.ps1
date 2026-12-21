@@ -48,6 +48,31 @@ function Assert-ApiReleaseDestination($Api, [string]$Environment) {
     }
 }
 
+# サービスの停止や migration の開始前に、DB 名だけを検査する。接続文字列・例外本文は出力しない。
+function Assert-ApiDatabaseTargets([string]$Site,[string]$Environment) {
+    $settings = Read-ReleaseConfig (Join-Path $Site 'appsettings.json')
+    $suffix = if ($Environment -eq 'dev') { '_Dev' } else { '' }
+    $expected = [ordered]@{
+        Management = 'ManagementDB'; SqlServer = "AstralRecord$suffix"
+        MasterData = "MasterDataDB$suffix"; History = "HistoryDB$suffix"
+    }
+    $server = $null
+    foreach ($key in $expected.Keys) {
+        $target = $expected[$key]
+        try {
+            $builder = [System.Data.Common.DbConnectionStringBuilder]::new()
+            $builder.set_ConnectionString([string]$settings['ConnectionStrings'][$key])
+            $databases = @(foreach ($name in 'Database','Initial Catalog') { if ($builder.ContainsKey($name)) { $builder[$name] } })
+            $hosts = @(foreach ($name in 'Server','Data Source','Addr','Address','Network Address') { if ($builder.ContainsKey($name)) { $builder[$name] } })
+            if ($databases.Count -ne 1 -or $databases[0] -ine $target -or $hosts.Count -ne 1 -or
+                [string]::IsNullOrWhiteSpace($hosts[0]) -or ($server -and $server -ine $hosts[0])) { throw 'invalid' }
+            $server = $hosts[0]
+        } catch {
+            throw "配布前に $Environment の appsettings.json の ConnectionStrings:$key を同一 SQL インスタンスの $target に合わせてください。共通 ManagementDB の移行・権限確認が必要です。"
+        }
+    }
+}
+
 function Get-ReleasePackNames([string]$Directory,[string]$Manifest) {
     $manifestPath = Join-Path $Directory $Manifest
     Assert-ReleasePath $manifestPath

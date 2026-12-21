@@ -29,6 +29,7 @@ try {
     if (!$BuildOnly) {
         $exported = Build-MinestomSkillTreeDefinition -Project $project -Repo $repo -ToolsRoot (Join-Path $target 'tools')
         $skillTreePlan = Get-MinestomSkillTreePlan -Target $target -Exported $exported
+        if ($skillTreePlan.Action -eq 'Skip') { throw 'Dev の skilltree-runtime.json を初期設定してから配布してください。' }
         Write-Host $skillTreePlan.Reason
         Publish-MinestomDeployment -Project $project -Target $target -StartIfStopped:$StartIfStopped -SkillTreePlan $skillTreePlan
         . (Join-Path $PSScriptRoot '../_shared/ReleaseArtifacts.ps1')

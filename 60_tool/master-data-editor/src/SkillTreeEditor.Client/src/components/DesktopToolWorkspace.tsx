@@ -220,11 +220,13 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
   if (settings.toolId === '16') {
     if (maintenanceCatalog?.options.some(option => (option.kind === 'Runtime' || option.kind === 'Scripts')
       && maintenanceSelection?.distributionSelection.includes(option.id))) required.push('Minestom')
+    if (maintenanceCatalog?.options.some(option => (option.kind === 'World' || option.kind === 'PlacementSync')
+      && maintenanceSelection?.distributionSelection.includes(option.id))) required.push('World')
     if (settings.workflowMode === 'Full' && (settings.seedMasterData === 'Enable'
       || settings.seedMasterData === 'Config' && maintenanceCatalog?.defaultSeedMasterData)) required.push('Filebase')
   }
   const request: ToolPlanSettings | null = (() => {
-    if (required.some(kind => catalog.busy || !catalog.items.some(item => item.kind === kind && item.confirmedAtUtc
+    if (required.some(kind => catalog.busy || !catalog.items.some(item => item.kind === kind && !item.legacy && item.confirmedAtUtc
       && item.releaseId === choices[kind]))) return null
     if (settings.toolId === '05') return { ...settings, apiReleaseId: choices.Api! }
     if (settings.toolId === '16') {
@@ -235,6 +237,7 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
         workflowMode: settings.workflowMode,
         recovery: settings.recovery,
         ...maintenanceSelection,
+        ...(required.includes('World') && { worldReleaseId: choices.World }),
         ...(required.includes('Minestom') && { minestomReleaseId: choices.Minestom }),
         ...(required.includes('Filebase') && { filebaseReleaseId: choices.Filebase }),
       }

@@ -2,6 +2,10 @@
 
 Dev で一度ビルドし、動作を確認した版を Prod へ配布します。本番では API・両版パックを再生成しません。DB 移行は本番の設定と移行ツールで実行するため、版との互換性を確認してください。
 
+配布計画時と停止直前に、配置先 appsettings.json の ConnectionStrings を確認します。Dev は AstralRecord_Dev / MasterDataDB_Dev / HistoryDB_Dev、Prod は各 DB の接尾辞なし、Management は両環境とも同じ SQL インスタンスの ManagementDB を明示します。旧 ManagementDB_Dev を指定したままでは配布できません。
+
+管理データと役割の差分を確認・統合し、管理 DB の利用者が必要な表にアクセスできることを確認してから接続先を変更してください。接続先名の検査だけでは実際の DB 権限までは保証できません。
+
 ```powershell
 .\60_tool\deploy\api-resourcepack\deploy-dev.bat
 . .\60_tool\deploy\_shared\ReleaseArtifacts.ps1
