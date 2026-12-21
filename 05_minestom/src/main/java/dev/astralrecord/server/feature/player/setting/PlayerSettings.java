@@ -125,11 +125,17 @@ public final class PlayerSettings {
     }
 
     public static String value(Player player, PlayerSettingKey key) {
+        if (player == null) return key.initial();
         var settings = player.getTag(TAG);
         return settings == null ? key.initial() : settings.value(key);
     }
 
     public static boolean enabled(Player player, PlayerSettingKey key) { return "ON".equals(value(player, key)); }
+
+    public static int percentage(Player player, PlayerSettingKey key) {
+        return key.parseIntOrDefault(value(player, key));
+    }
+
     public String value(PlayerSettingKey key) { return values.getOrDefault(key, key.initial()); }
 
     public synchronized String explicit(PlayerSettingKey key) {

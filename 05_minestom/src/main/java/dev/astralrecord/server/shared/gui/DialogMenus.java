@@ -191,7 +191,21 @@ public final class DialogMenus {
         if (payload == null || key == null) return fallback;
         BinaryTag tag = payload.get(key);
         if (tag instanceof StringBinaryTag s) return s.value();
-        if (tag instanceof NumberBinaryTag n) return String.valueOf(n.intValue());
+        if (tag instanceof NumberBinaryTag n) return String.valueOf(Math.round(n.doubleValue()));
+        return fallback;
+    }
+
+    public static int readInt(CompoundBinaryTag payload, String key, int fallback) {
+        if (payload == null || key == null) return fallback;
+        BinaryTag tag = payload.get(key);
+        if (tag instanceof NumberBinaryTag n) return (int) Math.round(n.doubleValue());
+        if (tag instanceof StringBinaryTag s) {
+            try {
+                return (int) Math.round(Double.parseDouble(s.value().trim()));
+            } catch (NumberFormatException ignored) {
+                return fallback;
+            }
+        }
         return fallback;
     }
 

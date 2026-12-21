@@ -60,6 +60,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -103,6 +104,7 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.client.play.ClientInputPacket;
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
+import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 import net.minestom.server.utils.chunk.ChunkUtils;
@@ -131,6 +133,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
     /** 毎秒のカウントダウン表示と、開始の瞬間に続けて送る挑戦パネルのコマ（約 1.5 秒）が消えるまでの tick 数。 */
     private static final int COUNTDOWN_TITLE_TICKS = 32;
+    private static final Tag<Boolean> LOADING_MENU = Tag.Transient("astralrecord.challenge_loading_menu");
     private static final System.Logger LOG = System.getLogger(ChallengeActions.class.getName());
 
     private final AstralApi api;
@@ -972,21 +975,60 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         fillChallengePanel(menu);
         menu.setItemStack(4, InventoryMenusPaperArt.icon("guide", ActionMenu.control(
                 ItemStack.of(Material.KNOWLEDGE_BOOK).withCustomName(Component.text(name)))));
+        var submitted = new AtomicBoolean(false);
         menu.button(12, InventoryMenusPaperArt.icon("confirm",
                 ItemStack.of(Material.LIME_CONCRETE).withCustomName(Component.text(start))), () -> {
-            player.closeInventory();
+            if (!submitted.compareAndSet(false, true)) return;
+            GuiSound.CONFIRM.play(player);
+            showPreparingMenu(player, menu, definition);
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                if (!account.equals(account(player)) || !admissible(player, definition)) return;
+                if (!account.equals(account(player)) || !admissible(player, definition)) {
+                    closeLoadingMenu(player, menu);
+                    if (player.isOnline()) GuiSound.DENY.play(player);
+                    return;
+                }
                 if (catalog.find(definition.type(), definition.id()).orElse(null) != definition) {
+                    closeLoadingMenu(player, menu);
+                    if (player.isOnline()) GuiSound.DENY.play(player);
                     message(player, "challenge_definition_changed");
                     return;
                 }
                 admission.confirmed(player, definition, group);
+                // 受付拒否やパーティー全員の確認待ちで会場生成が始まらなかった場合はロード画面を閉じる。
+                if (runs.find(player).isEmpty()) {
+                    closeLoadingMenu(player, menu);
+                }
             });
         });
         menu.button(14, InventoryMenusPaperArt.icon("cancel", ItemStack.of(Material.RED_CONCRETE).withCustomName(
-                Component.text(message((CommandSender) player, "challenge_entry_close")))), player::closeInventory);
-        BedrockInventoryBridge.open(player, menu);
+                Component.text(message((CommandSender) player, "challenge_entry_close")))), () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
+    }
+
+    private void showPreparingMenu(Player player, ActionMenu menu, Definition definition) {
+        var loading = new ActionMenu(menu.getInventoryType(), menu.getTitle());
+        fillChallengePanel(loading);
+        String titleKey = definition.type() == ChallengeType.DUNGEON
+                ? "challenge_preparing_dungeon" : "challenge_preparing_boss";
+        loading.setItemStack(4, menu.getItemStack(4));
+        loading.setItemStack(13, InventoryMenusPaperArt.icon("processing", ActionMenu.control(
+                ItemStack.of(Material.CLOCK)
+                        .withCustomName(legacyChallengeMessage(player, titleKey))
+                        .withLore(List.of(legacyChallengeMessage(player, "challenge_preparing_wait"))))));
+        menu.setTag(LOADING_MENU, Boolean.TRUE);
+        menu.refreshFrom(loading);
+        BedrockInventoryBridge.refresh(player, menu);
+    }
+
+    private static void closeLoadingMenu(Player player, ActionMenu target) {
+        if (player == null || !player.isOnline()) return;
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu open
+                && (target == null ? open.hasTag(LOADING_MENU) : open == target)) {
+            player.closeInventory();
+        }
     }
 
     private boolean admissible(Player player, Definition definition) {
@@ -1058,7 +1100,11 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             runParties.remove(id);
             players.forEach(member -> {
                 enrolledAccounts.remove(member);
-                message(member, failure instanceof ChallengeRuns.CapacityReached
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    closeLoadingMenu(member, null);
+                    if (member.isOnline()) GuiSound.DENY.play(member);
+                });
+                message(member, cause instanceof ChallengeRuns.CapacityReached
                         ? "challenge_server_capacity_full" : "challenge_start_failed");
             });
         });
@@ -1121,7 +1167,12 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         if (account != null) enrolledAccounts.put(player, account);
     }
 
+    @Override public void entering(Run run, Player player) {
+        closeLoadingMenu(player, null);
+    }
+
     @Override public void countdown(Run run, Player player, int seconds) {
+        closeLoadingMenu(player, null);
         var style = countdownStyle(player);
         try {
             TitleYield.before(player, COUNTDOWN_TITLE_TICKS);
@@ -1359,6 +1410,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     @Override public void entryExcluded(Run run, Player player) {
         enrolledAccounts.remove(player);
+        closeLoadingMenu(player, null);
     }
 
     @Override public void revivalStarted(Run run, Player player, Pos position, int seconds, int totalSeconds) {

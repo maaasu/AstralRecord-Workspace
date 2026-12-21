@@ -173,6 +173,102 @@ public final class SkillTargeting {
                 .toList();
     }
 
+    public List<LivingEntity> rect(Instance instance, Vec origin, Vec direction, double length, double width, double height,
+                                   int maxTargets, boolean requireLineOfSight) {
+        Vec horizForward = direction.withY(0);
+        if (horizForward.lengthSquared() <= EPSILON) horizForward = new Vec(0, 0, 1);
+        else horizForward = horizForward.normalize();
+        Vec right = horizForward.cross(new Vec(0, 1, 0)).normalize();
+        double halfLength = length * 0.5;
+        double halfWidth = width * 0.5;
+        double searchRange = Math.hypot(Math.hypot(halfLength, halfWidth), height);
+        Vec fwd = horizForward;
+        return bodies(instance, origin, searchRange)
+                .filter(body -> {
+                    Vec offset = body.center.sub(origin);
+                    double depth = Math.abs(offset.dot(fwd));
+                    double lateral = Math.abs(offset.dot(right));
+                    return depth <= halfLength && lateral <= halfWidth
+                            && body.maximum.y() >= origin.y() - height && body.minimum.y() <= origin.y() + height
+                            && (!requireLineOfSight || visible(instance, origin.add(0, 0.5, 0), body.center));
+                })
+                .sorted(Comparator.comparingDouble((Body body) -> body.center.distanceSquared(origin))
+                        .thenComparing(body -> body.entity.getUuid().toString()))
+                .limit(maxTargets)
+                .map(Body::entity)
+                .toList();
+    }
+
+    public List<LivingEntity> cross(Instance instance, Vec origin, Vec direction, double length, double width, double height,
+                                    int maxTargets, boolean requireLineOfSight) {
+        Vec horizForward = direction.withY(0);
+        if (horizForward.lengthSquared() <= EPSILON) horizForward = new Vec(0, 0, 1);
+        else horizForward = horizForward.normalize();
+        Vec right = horizForward.cross(new Vec(0, 1, 0)).normalize();
+        double halfLength = length * 0.5;
+        double halfWidth = width * 0.5;
+        double searchRange = Math.hypot(Math.max(halfLength, halfWidth), height);
+        Vec fwd = horizForward;
+        return bodies(instance, origin, searchRange)
+                .filter(body -> {
+                    Vec offset = body.center.sub(origin);
+                    double depth = Math.abs(offset.dot(fwd));
+                    double lateral = Math.abs(offset.dot(right));
+                    boolean inCross = (depth <= halfLength && lateral <= halfWidth)
+                            || (lateral <= halfLength && depth <= halfWidth);
+                    return inCross
+                            && body.maximum.y() >= origin.y() - height && body.minimum.y() <= origin.y() + height
+                            && (!requireLineOfSight || visible(instance, origin.add(0, 0.5, 0), body.center));
+                })
+                .sorted(Comparator.comparingDouble((Body body) -> body.center.distanceSquared(origin))
+                        .thenComparing(body -> body.entity.getUuid().toString()))
+                .limit(maxTargets)
+                .map(Body::entity)
+                .toList();
+    }
+
+    public List<LivingEntity> cylinder(Instance instance, Vec origin, double radius, double height,
+                                       int maxTargets, boolean requireLineOfSight) {
+        return bodies(instance, origin.add(0, height * 0.5, 0), Math.hypot(radius, height * 0.5))
+                .filter(body -> {
+                    double x = origin.x() - Math.clamp(origin.x(), body.minimum.x(), body.maximum.x());
+                    double z = origin.z() - Math.clamp(origin.z(), body.minimum.z(), body.maximum.z());
+                    return x * x + z * z <= radius * radius
+                            && body.maximum.y() >= origin.y() && body.minimum.y() <= origin.y() + height
+                            && (!requireLineOfSight || visible(instance, origin.add(0, 0.5, 0), body.center));
+                })
+                .sorted(Comparator.comparingDouble((Body body) -> horizontalDistanceSquared(body.center, origin))
+                        .thenComparing(body -> body.entity.getUuid().toString()))
+                .limit(maxTargets)
+                .map(Body::entity)
+                .toList();
+    }
+
+    public List<LivingEntity> cuboid(Instance instance, Vec origin, Vec direction, double width, double height, double length,
+                                     int maxTargets, boolean requireLineOfSight) {
+        Vec dir = direction.lengthSquared() <= EPSILON ? new Vec(0, 0, 1) : direction.normalize();
+        Vec ref = Math.abs(dir.y()) > 0.95 ? new Vec(0, 0, 1) : new Vec(0, 1, 0);
+        Vec right = dir.cross(ref).normalize();
+        Vec up = right.cross(dir).normalize();
+        double halfWidth = width * 0.5;
+        double halfHeight = height * 0.5;
+        double searchRange = Math.hypot(length * 0.5, Math.hypot(halfWidth, halfHeight));
+        return bodies(instance, origin.add(dir.mul(length * 0.5)), searchRange)
+                .filter(body -> {
+                    Vec offset = body.center.sub(origin);
+                    double along = offset.dot(dir);
+                    double lateral = Math.abs(offset.dot(right));
+                    double vertical = Math.abs(offset.dot(up));
+                    return along >= 0 && along <= length && lateral <= halfWidth && vertical <= halfHeight
+                            && (!requireLineOfSight || visible(instance, origin, body.center));
+                })
+                .sorted(Comparator.comparingDouble((Body body) -> body.center.distanceSquared(origin))
+                        .thenComparing(body -> body.entity.getUuid().toString()))
+                .limit(maxTargets)
+                .map(Body::entity)
+                .toList();
+    }
+
     /** Check one already selected body using the same range/LOS semantics as sphere(). */
     public boolean oneSphereTarget(Instance instance, LivingEntity target, Vec origin, double radius) {
         if (!canHit(instance, target)) return false;

@@ -8,6 +8,8 @@ import dev.astralrecord.server.feature.challenge.ChallengeLoot;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.NormalAttack;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
+import dev.astralrecord.server.feature.skill.effect.SkillTargeting;
+import dev.astralrecord.server.feature.skill.scripting.engine.ScriptCommandCodec;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import java.io.IOException;
@@ -147,6 +149,7 @@ public final class CombatMob extends EntityCreature {
     private record PendingAttack(LivingEntity target, MobTelegraph.Area area, long releaseTick) {}
     private PendingAttack pendingAttack;
     private volatile Predicate<Player> combatCues = player -> false;
+    private volatile Predicate<Player> combatCuesV3 = player -> false;
     private volatile boolean healthInBossBar;
     private final MobShield shield;
     private volatile Player tauntedBy;
@@ -670,21 +673,55 @@ public final class CombatMob extends EntityCreature {
 
     /** cues は細いゲージ・詠唱警告・地面の攻撃予告に対応したパックを適用済みの Java 接続。 */
     public void setOverheadPackReadiness(Predicate<Player> ready, Predicate<Player> cues) {
-        overhead.setPackReadiness(ready, cues);
-        combatCues = cues;
+        setOverheadPackReadiness(ready, cues, ignored -> false);
     }
 
-    /** TS の全 5 形状（circle / box / line / cone / ring）も通常攻撃と同じ描画・シェーダー警告・寿命管理を使う。 */
+    /** cuesV3 は隙間なしリング・扇形・3D 立体当たり判定モデルを含む v3 パック適用済みの Java 接続。 */
+    public void setOverheadPackReadiness(Predicate<Player> ready, Predicate<Player> cues, Predicate<Player> cuesV3) {
+        overhead.setPackReadiness(ready, cues);
+        combatCues = cues;
+        combatCuesV3 = cuesV3 == null ? ignored -> false : cuesV3;
+    }
+
+    /** TS の全 2D/3D 形状も通常攻撃と同じ描画・シェーダー警告・設定フィルタ・寿命管理を使う。 */
     public void showScriptTelegraph(String shape, Vec origin, Vec direction, double radius, double innerRadius,
                                      double width, double length, double angle, int duration,
                                      Particle particle, String timerId) {
+        showScriptTelegraph(shape, origin, direction, radius, innerRadius, width, 0.0, length,
+                angle, -angle * 0.5, angle * 0.5, false, duration, particle, timerId);
+    }
+
+    public void showScriptTelegraph(String shape, Vec origin, Vec direction, double radius, double innerRadius,
+                                     double width, double height, double length, double angle,
+                                     double startAngle, double endAngle, boolean clipBlocks,
+                                     int duration, Particle particle, String timerId) {
         var area = switch (shape) {
             case "circle" -> MobTelegraph.Area.circle(origin, radius);
             case "cone" -> MobTelegraph.Area.cone(origin, direction, radius, angle);
+            case "arc" -> MobTelegraph.Area.arc(origin, direction, radius, startAngle, endAngle);
             case "ring" -> MobTelegraph.Area.ring(origin, innerRadius, radius);
+            case "rect" -> MobTelegraph.Area.rect(origin, direction, width, length);
+            case "cross" -> MobTelegraph.Area.cross(origin, direction, width, length);
+            case "sphere" -> MobTelegraph.Area.sphere(origin, radius);
+            case "cylinder" -> MobTelegraph.Area.cylinder(origin, radius, height > 0.1 ? height : Math.max(2.0, radius));
+            case "beam", "ray" -> {
+                Vec dir3d = ScriptCommandCodec.normalizeOrDefault(direction, new Vec(0, 0, 1));
+                double effectiveLen = clipBlocks ? clipBeamLength(getInstance(), origin, dir3d, length) : length;
+                double beamRadius = radius > 0.0 ? radius : Math.max(0.25, width * 0.5);
+                yield MobTelegraph.Area.beam(origin, dir3d, beamRadius, effectiveLen);
+            }
+            case "cuboid", "box3d" -> MobTelegraph.Area.cuboid(origin, direction, width,
+                    height > 0.1 ? height : width, length);
             default -> MobTelegraph.Area.lane(origin, direction, width, length);
         };
         telegraph.start(area, getAliveTicks(), duration, particle, timerId);
+    }
+
+    private static double clipBeamLength(Instance world, Vec origin, Vec dir3d, double maxLength) {
+        if (world == null || maxLength <= 0.4) return Math.max(0.4, maxLength);
+        var hit = SkillTargeting.blockHit(world, origin, dir3d.mul(maxLength));
+        if (hit == null) return maxLength;
+        return Math.max(0.4, origin.distance(hit.position()));
     }
 
     public void cancelScriptTelegraph(String timerId) {
@@ -717,7 +754,7 @@ public final class CombatMob extends EntityCreature {
         if (isDead() || isRemoved() || getInstance() == null) return;
         overhead.update(this, currentHealth(), maximumHealth(), shield.current(), shield.displayCapacity(),
                 healthInBossBar, -1, null);
-        telegraph.sync(getViewers(), getInstance(), combatCues, getAliveTicks());
+        telegraph.sync(getViewers(), getInstance(), combatCues, combatCuesV3, getAliveTicks());
     }
 
     private void updateCombat(long time) {
@@ -856,12 +893,19 @@ public final class CombatMob extends EntityCreature {
         if (closeEnough && visible && tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
             finishInitialPursuit(tick);
             if (lastPathDestination != null) stopCurrentPath(tick);
-            // 近接は自分の足元と射程、射撃・魔法は射線を固定。溜めを攻撃周期の中に収める。
+            // 近接は自分の足元と射程、射撃・魔法は目線から標的胴体への 3D 射線を固定。溜めを攻撃周期の中に収める。
             boolean melee = attack.kind() == NormalAttack.Kind.MELEE;
             int windup = Math.clamp(attack.interval() - 1, 1, melee ? 8 : 12);
-            var area = melee ? MobTelegraph.Area.circle(getPosition().asVec(), attack.range())
-                    : MobTelegraph.Area.lane(getPosition().asVec(), targetPosition.asVec().sub(getPosition()),
-                            1.8, attack.range());
+            MobTelegraph.Area area;
+            if (melee) {
+                area = MobTelegraph.Area.circle(getPosition().asVec(), attack.range());
+            } else {
+                Vec eye = getPosition().asVec().add(0, getEyeHeight(), 0);
+                Vec aimDir = ScriptCommandCodec.normalizeOrDefault(
+                        targetPosition.asVec().add(0, 0.9, 0).sub(eye), getPosition().direction());
+                double beamLen = clipBeamLength(getInstance(), eye, aimDir, attack.range());
+                area = MobTelegraph.Area.beam(eye, aimDir, 0.9, beamLen);
+            }
             pendingAttack = new PendingAttack(target, area, tick + windup);
             nextAttack = tick + Math.max(1L, Math.round(attack.interval() * attackIntervalScale));
             telegraph.start(area, tick, windup, Particle.DUST.withColor(new Color(255, 80, 48)), null);

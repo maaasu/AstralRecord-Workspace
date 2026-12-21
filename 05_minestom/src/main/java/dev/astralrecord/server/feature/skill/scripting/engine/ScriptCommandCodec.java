@@ -312,29 +312,64 @@ public final class ScriptCommandCodec {
         }
     }
 
-    /** Skill / Mob / Boss 共通の 5 形状テレグラフ描画。 */
+    /** Skill / Mob / Boss 共通の 2D・3D 形状テレグラフ粒子描画。 */
     public static void renderTelegraph(
             Instance world, String shape, Vec origin, Vec direction,
             double radius, double innerRadius, double length, double width, double angle, Particle particle) {
+        renderTelegraph(world, shape, origin, direction, radius, innerRadius, length, width, 0.0,
+                angle, -angle * 0.5, angle * 0.5, particle, ignored -> true);
+    }
+
+    public static void renderTelegraph(
+            Instance world, String shape, Vec origin, Vec direction,
+            double radius, double innerRadius, double length, double width, double height,
+            double angle, double startAngle, double endAngle, Particle particle, Predicate<Player> viewers) {
         if (world == null) return;
+        Predicate<Player> filter = viewers == null ? ignored -> true : viewers;
         Vec ground = origin.add(0, 0.15, 0);
         Vec flatDir = normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
         Vec right = rightVector(flatDir);
         switch (shape) {
             case "ring" -> {
-                SkillVisuals.ring(world, ground, radius, 28, particle);
+                SkillVisuals.ring(world, ground, radius, 28, particle, filter);
                 if (innerRadius > 0.2 && innerRadius < radius) {
-                    SkillVisuals.ring(world, ground, innerRadius, 20, particle);
+                    SkillVisuals.ring(world, ground, innerRadius, 20, particle, filter);
+                    double band = radius - innerRadius;
+                    if (band >= 3.0) {
+                        SkillVisuals.ring(world, ground, innerRadius + Math.min(band * 0.35, 3.0), 18, particle, filter);
+                    }
                 }
             }
-            case "line" -> SkillVisuals.line(world, ground, ground.add(flatDir.mul(length)), 0.5, particle);
+            case "line" -> SkillVisuals.line(world, ground, ground.add(flatDir.mul(length)), 0.5, particle, filter);
+            case "beam", "ray" -> {
+                Vec dir3 = normalizeOrDefault(direction, new Vec(0, 0, 1));
+                Vec end = origin.add(dir3.mul(length));
+                SkillVisuals.line(world, origin, end, Math.max(0.5, length / 16.0), particle, filter);
+                double r = radius > 0.0 ? radius : Math.max(0.25, width * 0.5);
+                Vec ref = Math.abs(dir3.y()) > 0.95 ? new Vec(0, 0, 1) : new Vec(0, 1, 0);
+                Vec r3 = normalizeOrDefault(dir3.cross(ref), new Vec(1, 0, 0));
+                Vec u3 = r3.cross(dir3).normalize();
+                ring3D(world, origin.lerp(end, 0.5), r3, u3, r, 8, particle, filter);
+                ring3D(world, end, r3, u3, r, 8, particle, filter);
+            }
             case "cone" -> {
-                SkillVisuals.arc(world, ground, flatDir, right, radius, -angle / 2.0, angle / 2.0, 18, particle);
+                SkillVisuals.arc(world, ground, flatDir, right, radius, -angle / 2.0, angle / 2.0, 18, particle, filter);
                 double halfRad = Math.toRadians(angle / 2.0);
                 Vec leftEdge = flatDir.mul(Math.cos(halfRad)).add(right.mul(-Math.sin(halfRad)));
                 Vec rightEdge = flatDir.mul(Math.cos(halfRad)).add(right.mul(Math.sin(halfRad)));
-                SkillVisuals.line(world, ground, ground.add(leftEdge.mul(radius)), 0.6, particle);
-                SkillVisuals.line(world, ground, ground.add(rightEdge.mul(radius)), 0.6, particle);
+                SkillVisuals.line(world, ground, ground.add(leftEdge.mul(radius)), 0.6, particle, filter);
+                SkillVisuals.line(world, ground, ground.add(rightEdge.mul(radius)), 0.6, particle, filter);
+            }
+            case "arc" -> {
+                double lo = Math.min(startAngle, endAngle);
+                double hi = Math.max(startAngle, endAngle);
+                SkillVisuals.arc(world, ground, flatDir, right, radius, lo, hi, 18, particle, filter);
+                double loRad = Math.toRadians(lo);
+                double hiRad = Math.toRadians(hi);
+                Vec leftEdge = flatDir.mul(Math.cos(loRad)).add(right.mul(Math.sin(loRad)));
+                Vec rightEdge = flatDir.mul(Math.cos(hiRad)).add(right.mul(Math.sin(hiRad)));
+                SkillVisuals.line(world, ground, ground.add(leftEdge.mul(radius)), 0.6, particle, filter);
+                SkillVisuals.line(world, ground, ground.add(rightEdge.mul(radius)), 0.6, particle, filter);
             }
             case "box" -> {
                 double halfW = width * 0.5;
@@ -342,12 +377,82 @@ public final class ScriptCommandCodec {
                 Vec c2 = ground.add(right.mul(halfW));
                 Vec c3 = c2.add(flatDir.mul(length));
                 Vec c4 = c1.add(flatDir.mul(length));
-                SkillVisuals.line(world, c1, c2, 0.5, particle);
-                SkillVisuals.line(world, c2, c3, 0.5, particle);
-                SkillVisuals.line(world, c3, c4, 0.5, particle);
-                SkillVisuals.line(world, c4, c1, 0.5, particle);
+                SkillVisuals.line(world, c1, c2, 0.5, particle, filter);
+                SkillVisuals.line(world, c2, c3, 0.5, particle, filter);
+                SkillVisuals.line(world, c3, c4, 0.5, particle, filter);
+                SkillVisuals.line(world, c4, c1, 0.5, particle, filter);
             }
-            default -> SkillVisuals.ring(world, ground, radius, 24, particle);
+            case "rect" -> {
+                double halfW = width * 0.5;
+                double halfL = length * 0.5;
+                Vec c1 = ground.sub(flatDir.mul(halfL)).sub(right.mul(halfW));
+                Vec c2 = ground.sub(flatDir.mul(halfL)).add(right.mul(halfW));
+                Vec c3 = ground.add(flatDir.mul(halfL)).add(right.mul(halfW));
+                Vec c4 = ground.add(flatDir.mul(halfL)).sub(right.mul(halfW));
+                SkillVisuals.line(world, c1, c2, 0.6, particle, filter);
+                SkillVisuals.line(world, c2, c3, 0.6, particle, filter);
+                SkillVisuals.line(world, c3, c4, 0.6, particle, filter);
+                SkillVisuals.line(world, c4, c1, 0.6, particle, filter);
+            }
+            case "cross" -> {
+                double halfL = length * 0.5;
+                double halfW = width * 0.5;
+                for (Vec axis : new Vec[]{ flatDir, right }) {
+                    Vec perp = rightVector(axis).mul(halfW);
+                    Vec a = ground.sub(axis.mul(halfL));
+                    Vec b = ground.add(axis.mul(halfL));
+                    SkillVisuals.line(world, a.add(perp), b.add(perp), 0.7, particle, filter);
+                    SkillVisuals.line(world, a.sub(perp), b.sub(perp), 0.7, particle, filter);
+                }
+            }
+            case "sphere" -> {
+                int pts = Math.clamp((int) Math.round(radius * 4.0), 12, 24);
+                SkillVisuals.ring(world, origin, radius, pts, particle, filter);
+                ring3D(world, origin, new Vec(1, 0, 0), new Vec(0, 1, 0), radius, pts, particle, filter);
+                ring3D(world, origin, new Vec(0, 0, 1), new Vec(0, 1, 0), radius, pts, particle, filter);
+            }
+            case "cylinder" -> {
+                double h = height > 0.1 ? height : Math.max(2.0, radius);
+                int pts = Math.clamp((int) Math.round(radius * 3.5), 12, 24);
+                Vec top = origin.add(0, h, 0);
+                SkillVisuals.ring(world, ground, radius, pts, particle, filter);
+                SkillVisuals.ring(world, top, radius, pts, particle, filter);
+                for (int i = 0; i < 4; i++) {
+                    double rad = i * Math.PI * 0.5;
+                    Vec off = new Vec(Math.cos(rad) * radius, 0, Math.sin(rad) * radius);
+                    SkillVisuals.line(world, origin.add(off), top.add(off), Math.max(0.7, h / 6.0), particle, filter);
+                }
+            }
+            case "cuboid", "box3d" -> {
+                Vec dir3 = normalizeOrDefault(direction, new Vec(0, 0, 1));
+                double h = height > 0.1 ? height : width;
+                Vec ref = Math.abs(dir3.y()) > 0.95 ? new Vec(0, 0, 1) : new Vec(0, 1, 0);
+                Vec r3 = normalizeOrDefault(dir3.cross(ref), new Vec(1, 0, 0)).mul(width * 0.5);
+                Vec u3 = r3.normalize().cross(dir3).normalize().mul(h * 0.5);
+                Vec fwd = dir3.mul(length);
+                Vec b0 = origin.sub(r3).sub(u3);
+                Vec b1 = origin.add(r3).sub(u3);
+                Vec b2 = origin.add(r3).add(u3);
+                Vec b3 = origin.sub(r3).add(u3);
+                SkillVisuals.line(world, b0, b0.add(fwd), 0.8, particle, filter);
+                SkillVisuals.line(world, b1, b1.add(fwd), 0.8, particle, filter);
+                SkillVisuals.line(world, b2, b2.add(fwd), 0.8, particle, filter);
+                SkillVisuals.line(world, b3, b3.add(fwd), 0.8, particle, filter);
+                SkillVisuals.line(world, b0, b1, 0.7, particle, filter);
+                SkillVisuals.line(world, b2, b3, 0.7, particle, filter);
+                SkillVisuals.line(world, b0.add(fwd), b1.add(fwd), 0.7, particle, filter);
+                SkillVisuals.line(world, b2.add(fwd), b3.add(fwd), 0.7, particle, filter);
+            }
+            default -> SkillVisuals.ring(world, ground, radius, 24, particle, filter);
+        }
+    }
+
+    private static void ring3D(Instance world, Vec center, Vec axisA, Vec axisB, double radius, int points,
+                               Particle particle, Predicate<Player> filter) {
+        for (int i = 0; i < points; i++) {
+            double rad = (i * Math.PI * 2.0) / points;
+            Vec pt = center.add(axisA.mul(Math.cos(rad) * radius)).add(axisB.mul(Math.sin(rad) * radius));
+            SkillVisuals.point(world, pt, particle, filter);
         }
     }
 

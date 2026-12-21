@@ -148,9 +148,10 @@ public final class ActionRing {
         long confirmedAt;
         long confirmationRequestedAt = -1;
 
-        JavaSession(Player player, Context context, boolean holding, boolean javaRingLabel, boolean javaRingVfx) {
+        JavaSession(Player player, Context context, boolean holding, boolean javaRingLabel,
+                    boolean javaRingVfx, boolean hudOpacityReady) {
             super(player, context);
-            hud = new ActionRingHud(javaRingLabel, javaRingVfx);
+            hud = new ActionRingHud(javaRingLabel, javaRingVfx, hudOpacityReady);
             aim = ActionRingAim.from(player.getPosition().direction());
             openedAt = player.getAliveTicks();
             this.holding = holding;
@@ -172,6 +173,7 @@ public final class ActionRing {
     private final BiPredicate<Player, String> cast;
     private final boolean javaRingLabel;
     private volatile boolean javaRingVfx;
+    private volatile Predicate<Player> hudOpacityReady = ignored -> false;
     private final Predicate<Entity> npc;
     private final Map<Player, Session> sessions = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastBedrockClick = new ConcurrentHashMap<>();
@@ -200,6 +202,11 @@ public final class ActionRing {
     /** アクションリング v2（シェーダーVFX・飛行アニメーション・照準外ドック・アイコン付きラベル）の有効状態を設定する。 */
     public void javaVfx(boolean enabled) {
         this.javaRingVfx = enabled;
+    }
+
+    /** HUD 透明度シェーダー（actionRingLabel v4）が適用済みかの判定を設定する。 */
+    public void hudOpacityReady(Predicate<Player> ready) {
+        this.hudOpacityReady = ready == null ? ignored -> false : ready;
     }
 
     /** 配布マニフェストの Java リング互換版と照合する識別子。 */
@@ -406,7 +413,8 @@ public final class ActionRing {
         } else if (configured.size() == 1) {
             castSlot(player, configured.getFirst());
         } else if (context.javaHud()) {
-            JavaSession session = new JavaSession(player, context, holding, javaRingLabel, javaRingVfx);
+            JavaSession session = new JavaSession(player, context, holding, javaRingLabel, javaRingVfx,
+                hudOpacityReady.test(player));
             sessions.put(player, session);
             renderJava(player, session, configured);
             GuiSound.OPEN.play(player);

@@ -32,6 +32,7 @@ public final class SkillCasting {
     private final ToDoubleFunction<Player> hpRecoveryMultiplier;
     private final Predicate<Player> campfirePackReady;
     private final Predicate<Player> castHudPackReady;
+    private final Predicate<Player> hudOpacityPackReady;
     private long lastCampfireRecovery = -1;
     private long lastCampfireSound = -1;
     private static final Key CAMPFIRE_RECOVERY_SOUND = Key.key("astralrecord", "campfire.recover");
@@ -50,9 +51,17 @@ public final class SkillCasting {
     public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier,
                         Predicate<Player> campfirePackReady,
                         Predicate<Player> castHudPackReady) {
+        this(hpRecoveryMultiplier, campfirePackReady, castHudPackReady, player -> false);
+    }
+
+    public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier,
+                        Predicate<Player> campfirePackReady,
+                        Predicate<Player> castHudPackReady,
+                        Predicate<Player> hudOpacityPackReady) {
         this.hpRecoveryMultiplier = hpRecoveryMultiplier;
         this.campfirePackReady = campfirePackReady;
         this.castHudPackReady = castHudPackReady == null ? player -> false : castHudPackReady;
+        this.hudOpacityPackReady = hudOpacityPackReady == null ? player -> false : hudOpacityPackReady;
     }
 
     private static final Key CAST_SLOW = Key.key("astralrecord", "skill_cast_slow");
@@ -69,6 +78,8 @@ public final class SkillCasting {
     private final Map<Resource, Double> current = new EnumMap<>(Resource.class);
     private long tick;
     private Attempt pending;
+    private boolean castTitleShown;
+    private boolean lastActivatedShown;
     private Component hudProgress = Component.empty();
     private double maxMana;
     private double maxEnergy;
@@ -161,7 +172,8 @@ public final class SkillCasting {
         String sound = attempt.definition().sound();
         if (!result.suppressCastSound() && !sound.isEmpty())
             player.playSound(Sound.sound(Key.key(sound), Sound.Source.PLAYER, 1f, 1f));
-        SkillCastPresentation.showActivated(player, attempt.definition().name(), castHudPackReady.test(player));
+        lastActivatedShown = SkillCastPresentation.showActivated(player, attempt.definition().name(),
+                castHudPackReady.test(player), hudOpacityPackReady.test(player));
         return Result.ACCEPTED;
     }
 
@@ -234,9 +246,14 @@ public final class SkillCasting {
             return;
         }
         if (tick >= attempt.ends()) {
+            boolean hadCastTitle = castTitleShown;
             clearCast(player, false);
+            lastActivatedShown = false;
             Result result = execute(player, attempt);
-            if (result != Result.ACCEPTED) SkillCastPresentation.clearCasting(player);
+            // 発動失敗時、または発動スキル名透明度 0% で上書き描画しなかった場合は詠唱バーを即時消去する。
+            if (hadCastTitle && (result != Result.ACCEPTED || !lastActivatedShown)) {
+                SkillCastPresentation.clearCasting(player);
+            }
             attempt.completion().accept(result);
         } else if ((attempt.ends() - tick) % 2 == attempt.duration() % 2) {
             showProgress(player, attempt);
@@ -442,18 +459,22 @@ public final class SkillCasting {
     }
 
     private void clearCast(Player player, boolean clearDisplay) {
+        boolean hadCastTitle = castTitleShown;
+        castTitleShown = false;
         pending = null;
         player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(CAST_SLOW);
         hudProgress = Component.empty();
-        if (clearDisplay) SkillCastPresentation.clearCasting(player);
+        if (clearDisplay && hadCastTitle) SkillCastPresentation.clearCasting(player);
     }
 
     private void showProgress(Player player, Attempt attempt) {
         long remaining = attempt.ends() - tick;
         double progress = 1d - (double) remaining / attempt.duration();
         hudProgress = Component.empty();
-        SkillCastPresentation.showCasting(player, attempt.definition().name(), remaining, attempt.duration(),
-                castHudPackReady.test(player));
+        if (SkillCastPresentation.showCasting(player, attempt.definition().name(), remaining, attempt.duration(),
+                castHudPackReady.test(player), hudOpacityPackReady.test(player))) {
+            castTitleShown = true;
+        }
         if ((attempt.duration() - remaining) % 10 == 0)
             player.playSound(Sound.sound(CAST_FEEDBACK, Sound.Source.PLAYER, 0.35f, (float) (0.8 + 0.8 * progress)));
     }

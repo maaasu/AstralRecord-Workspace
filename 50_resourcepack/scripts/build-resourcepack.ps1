@@ -747,14 +747,27 @@ $mobCombatCuesPaths = @(
     'assets/astralrecord/textures/font/mob_overhead_cast.png'
     'assets/astralrecord/textures/item/mob_telegraph_lane.png.mcmeta'
     'assets/astralrecord/textures/item/mob_telegraph_circle.png.mcmeta'
+    'assets/astralrecord/textures/item/mob_telegraph_surface.png.mcmeta'
+    'assets/astralrecord/textures/item/mob_telegraph_ring_border.png.mcmeta'
+    'assets/astralrecord/textures/item/mob_telegraph_wedge.png.mcmeta'
+    'assets/astralrecord/textures/item/mob_telegraph_box_face.png'
+    'assets/astralrecord/textures/item/mob_telegraph_box_face.png.mcmeta'
+    'assets/astralrecord/textures/item/mob_telegraph_box_fill.png'
 )
-foreach ($name in @('mob_telegraph_lane', 'mob_telegraph_lane_fill', 'mob_telegraph_circle', 'mob_telegraph_circle_fill')) {
+foreach ($name in @('mob_telegraph_lane', 'mob_telegraph_lane_fill', 'mob_telegraph_circle', 'mob_telegraph_circle_fill',
+        'mob_telegraph_surface', 'mob_telegraph_surface_fill', 'mob_telegraph_ring_border',
+        'mob_telegraph_wedge', 'mob_telegraph_wedge_fill')) {
     $mobCombatCuesPaths += "assets/astralrecord/items/$name.json"
     $mobCombatCuesPaths += "assets/astralrecord/models/item/$name.json"
     $mobCombatCuesPaths += "assets/astralrecord/textures/item/$name.png"
 }
+foreach ($name in @('mob_telegraph_beam', 'mob_telegraph_beam_fill', 'mob_telegraph_sphere', 'mob_telegraph_sphere_fill',
+        'mob_telegraph_cuboid', 'mob_telegraph_cuboid_fill', 'mob_telegraph_cylinder', 'mob_telegraph_cylinder_fill')) {
+    $mobCombatCuesPaths += "assets/astralrecord/items/$name.json"
+    $mobCombatCuesPaths += "assets/astralrecord/models/item/$name.json"
+}
 Add-PackEntries $java $root $mobCombatCuesPaths
-if ($utf8.GetString($java[$mobCombatCuesVersionMarker]) -cne '2' -or
+if ($utf8.GetString($java[$mobCombatCuesVersionMarker]) -cne '3' -or
     $utf8.GetString($java['assets/astralrecord/font/mob_overhead.json']) -notmatch 'mob_overhead_gauge\.png' -or
     $utf8.GetString($java['assets/astralrecord/font/mob_overhead.json']) -notmatch 'mob_overhead_cast\.png') {
     throw 'Invalid mob combat cues version marker or font in resource pack.'
@@ -938,8 +951,11 @@ foreach ($shader in $hudTextShaders) {
     if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD ACTION RING VFX')) {
         throw "Missing action ring VFX block in Java pack shader: $shader"
     }
+    if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD HUD OPACITY')) {
+        throw "Missing HUD opacity block in Java pack shader: $shader"
+    }
 }
-if ($utf8.GetString($java['action-ring-label-version.txt']) -cne '3') {
+if ($utf8.GetString($java['action-ring-label-version.txt']) -cne '4') {
     throw 'Invalid action ring label version marker in Java resource pack.'
 }
 $java.Add('skill-visuals-version.txt', $utf8.GetBytes('2'))
