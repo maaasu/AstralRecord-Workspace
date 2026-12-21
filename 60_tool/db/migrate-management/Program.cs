@@ -54,6 +54,9 @@ try
         await AcquireLockAsync(connection, transaction);
         foreach (var migration in config.Migrations)
         {
+            // 統合後に管理 DB 側の古い防衛戦テーブルを再作成しない。
+            if (migration.Id == DefenseMigrationId && await IsAppliedAsync(connection, transaction, "20261221_unify_operations"))
+                continue;
             if (await IsAppliedAsync(connection, transaction, migration.Id!))
             {
                 Console.WriteLine($"Management migration already applied: {migration.Id}");

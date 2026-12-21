@@ -247,15 +247,16 @@ public class WebAuthRepositoryTests
         await using var gameContext = new AstralRecordDbContext(gameOptions);
         await using var webContext = new ManagementDbContext(CreateManagementOptions(webConnection));
         var repository = CreateRepository(gameContext, webContext);
+        await webContext.Database.EnsureCreatedAsync();
         var issued = await repository.CreateChallengeAsync(CreateChallengeRequest(userId, "RetryTester", now));
         Assert.NotNull(issued);
         var request = new WebLoginChallengeConsumeRequest { LoginCode = issued.LoginCode };
 
-        // Web DBのテーブルが利用不能な状態を再現する。
+        await webContext.Database.ExecuteSqlRawAsync("ALTER TABLE player RENAME TO player_unavailable");
         await Assert.ThrowsAsync<SqliteException>(() => repository.ConsumeChallengeAsync(request));
-        Assert.Null((await gameContext.WebLoginChallenges.AsNoTracking().SingleAsync()).ConsumedAt);
+        Assert.Null((await webContext.WebLoginChallenges.AsNoTracking().SingleAsync()).ConsumedAt);
 
-        await webContext.Database.EnsureCreatedAsync();
+        await webContext.Database.ExecuteSqlRawAsync("ALTER TABLE player_unavailable RENAME TO player");
         var retried = await repository.ConsumeChallengeAsync(request);
         Assert.NotNull(retried);
         Assert.Equal(userId, retried.UserUuid);
@@ -541,6 +542,39 @@ public class WebAuthRepositoryTests
         }
     }
 
+    [Fact]
+    public async Task DevCodeIdentifiesPlayerWithoutCreatingProductionCharacterOrGrantingLegacyAdmin()
+    {
+        await using var devConnection = new SqliteConnection("Data Source=:memory:");
+        await using var prodConnection = new SqliteConnection("Data Source=:memory:");
+        await using var commonConnection = new SqliteConnection("Data Source=:memory:");
+        await devConnection.OpenAsync();
+        await prodConnection.OpenAsync();
+        await commonConnection.OpenAsync();
+        var player = Guid.NewGuid();
+        await SeedGameUserAsync(CreateGameOptions(devConnection), player, "DevOnly", Guid.NewGuid(), DateTime.UtcNow);
+        await using var dev = new AstralRecordDbContext(CreateGameOptions(devConnection));
+        await using var prod = new AstralRecordDbContext(CreateGameOptions(prodConnection));
+        await using var common = new ManagementDbContext(CreateManagementOptions(commonConnection));
+        await prod.Database.EnsureCreatedAsync();
+        await common.Database.EnsureCreatedAsync();
+        common.NetworkSettings.Add(new ManagedNetworkSettingsEntity { Id = 1, Revision = 1, SettingsJson = "{}" });
+        await common.SaveChangesAsync();
+        var issuer = CreateRepository(dev, common);
+        Assert.Null(await issuer.CreateChallengeAsync(CreateChallengeRequest(player, "Other", DateTime.UtcNow)));
+        var challenge = await issuer.CreateChallengeAsync(CreateChallengeRequest(player, "DevOnly", DateTime.UtcNow));
+        var auth = CreateRepository(prod, common, [player]);
+        var request = new WebLoginChallengeConsumeRequest { LoginCode = challenge!.LoginCode };
+        var result = await auth.ConsumeChallengeAsync(request);
+        Assert.Equal(player, result!.UserUuid);
+        Assert.Empty(result.AccountIds);
+        Assert.Null(result.CurrentAccountId);
+        Assert.False(result.WebAdmin);
+        Assert.Equal(0, result.Permission);
+        Assert.Empty(await prod.Users.ToListAsync());
+        Assert.Null(await auth.ConsumeChallengeAsync(request));
+    }
+
     private static WebAuthRepository CreateRepository(
         AstralRecordDbContext gameContext,
         ManagementDbContext managementContext,
@@ -636,13 +670,6 @@ public class WebAuthRepositoryTests
                 progress_version INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
                 created_by TEXT NOT NULL, updated_by TEXT NOT NULL, is_deleted INTEGER NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS web_login_challenge (
-                challenge_id TEXT NOT NULL PRIMARY KEY, user_id TEXT NOT NULL, login_code_hash TEXT NOT NULL,
-                issued_at TEXT NOT NULL, expires_at TEXT NOT NULL, consumed_at TEXT NULL, revoked_at TEXT NULL,
-                failed_attempts INTEGER NOT NULL, issued_by_server TEXT NOT NULL, created_at TEXT NOT NULL
-            );
-            CREATE UNIQUE INDEX IF NOT EXISTS UX_web_login_challenge_login_code_hash
-                ON web_login_challenge (login_code_hash);
         ");
     }
 }

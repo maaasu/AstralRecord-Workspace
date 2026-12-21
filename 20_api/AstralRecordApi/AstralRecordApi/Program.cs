@@ -73,10 +73,14 @@ var databaseRetryDelayMilliseconds = Math.Max(
     0,
     builder.Configuration.GetValue<int?>("Database:MaxRetryDelayMilliseconds") ?? 250);
 
+var operations = new OperationsScope(builder.Configuration, new DirectoryInfo(AppContext.BaseDirectory).Name);
+builder.Services.AddSingleton(operations);
+if (operations.IsDev)
+    builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options => options.Filters.Add(new DevOperationsFilter()));
+
 builder.Services.AddDbContext<AstralRecordDbContext>(options =>
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("SqlServer")
-        ?? throw new InvalidOperationException("Connection string 'SqlServer' is not configured."),
+        operations.Connection("SqlServer"),
         sqlServerOptions => sqlServerOptions
             .CommandTimeout(databaseCommandTimeoutSeconds)
             .EnableRetryOnFailure(
@@ -86,19 +90,17 @@ builder.Services.AddDbContext<AstralRecordDbContext>(options =>
 
 builder.Services.AddDbContext<MasterDataDbContext>(options =>
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("MasterData")
-        ?? throw new InvalidOperationException("Connection string 'MasterData' is not configured."),
+        operations.Connection("MasterData"),
         sqlServerOptions => sqlServerOptions.EnableRetryOnFailure()));
 
 builder.Services.AddDbContext<HistoryDbContext>(options =>
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("History")
-        ?? throw new InvalidOperationException("Connection string 'History' is not configured."),
+        operations.Connection("History"),
         sqlServerOptions => sqlServerOptions.EnableRetryOnFailure()));
 
 builder.Services.AddDbContext<ManagementDbContext>(options =>
     options.UseSqlServer(
-        ResolveManagementConnectionString(builder.Configuration),
+        operations.Connection("Management"),
         sqlServerOptions => sqlServerOptions
             .CommandTimeout(databaseCommandTimeoutSeconds)
             .EnableRetryOnFailure(
@@ -128,7 +130,7 @@ builder.Services.AddScoped<IDonationRepository, DonationRepository>();
 builder.Services.Configure<DonationDiscordOptions>(builder.Configuration.GetSection(DonationDiscordOptions.SectionName));
 builder.Services.AddHttpClient<DiscordDonationClient>();
 builder.Services.AddScoped<IDonationDiscordRepository, DonationDiscordRepository>();
-builder.Services.AddHostedService<DonationDeliveryHostedService>();
+if (!operations.IsDev) builder.Services.AddHostedService<DonationDeliveryHostedService>();
 builder.Services.AddScoped<IGuideRepository, GuideRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IGeyserHeadRepository, GeyserHeadRepository>();
@@ -157,7 +159,7 @@ builder.Services.AddScoped<IAstraldShopRepository, AstraldShopRepository>();
 builder.Services.AddScoped<IWebMailRepository, WebMailRepository>();
 builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();
 builder.Services.AddScoped<IPlayerAdminEditRepository, PlayerAdminEditRepository>();
-builder.Services.AddHostedService<PlayerAdminAuditProjectionHostedService>();
+if (!operations.IsDev) builder.Services.AddHostedService<PlayerAdminAuditProjectionHostedService>();
 builder.Services.AddScoped<IPetRepository, PetRepository>();
 builder.Services.AddScoped<IPlayerStateSnapshotRepository, PlayerStateSnapshotRepository>();
 builder.Services.AddScoped<IEquipmentRepository, EquipmentRepository>();
@@ -202,7 +204,7 @@ builder.Services.AddHttpClient<IDiscordReleaseNotificationSender, DiscordRelease
 {
     httpClient.BaseAddress = new Uri("https://discord.com/api/v10/");
 });
-builder.Services.AddHostedService<ReleaseNotificationHostedService>();
+if (!operations.IsDev) builder.Services.AddHostedService<ReleaseNotificationHostedService>();
 
 builder.Services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
@@ -305,21 +307,6 @@ app.MapControllers().RequireAuthorization();
 // 起動時の事前ロードは行わない。各 Repository はリクエスト毎に MasterDataDB を参照する。
 
 app.Run();
-
-static string ResolveManagementConnectionString(IConfiguration configuration)
-{
-    var explicitlyConfigured = configuration.GetConnectionString("Management");
-    if (!string.IsNullOrWhiteSpace(explicitlyConfigured))
-        return explicitlyConfigured;
-
-    var gameDatabaseConnection = configuration.GetConnectionString("SqlServer")
-        ?? throw new InvalidOperationException("Connection string 'SqlServer' is not configured.");
-    var connectionBuilder = new SqlConnectionStringBuilder(gameDatabaseConnection)
-    {
-        InitialCatalog = "ManagementDB",
-    };
-    return connectionBuilder.ConnectionString;
-}
 
 static bool IsDatabaseUnavailable(Exception? exception)
 {

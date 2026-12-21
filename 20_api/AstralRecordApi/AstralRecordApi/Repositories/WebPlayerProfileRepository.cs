@@ -123,7 +123,7 @@ public sealed class WebPlayerProfileRepository(
         {
             UserUuid = userUuid,
             Mcid = user?.Mcid ?? managementPlayer!.Mcid,
-            Permission = user?.Permission,
+            Permission = managementPlayer?.WebAdmin == true ? 99 : 0,
             IsPublic = managementPlayer?.IsProfilePublic ?? false,
             CurrentAccount = account is null ? null : await BuildAccountAsync(account, includeConnection),
             Accounts = accounts.Select(candidate => new WebPlayerAccountSummaryResponse

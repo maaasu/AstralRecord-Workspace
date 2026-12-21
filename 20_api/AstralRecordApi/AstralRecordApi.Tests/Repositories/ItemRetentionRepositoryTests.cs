@@ -67,10 +67,16 @@ public sealed class ItemRetentionRepositoryTests
 
         var staleChallenge = Challenge(Old);
         var activeChallenge = Challenge(Now.AddMinutes(1));
-        db.WebLoginChallenges.AddRange(staleChallenge, activeChallenge);
+        await using var managementConnection = new SqliteConnection("Data Source=:memory:");
+        await managementConnection.OpenAsync();
+        await using var management = new ManagementDbContext(new DbContextOptionsBuilder<ManagementDbContext>()
+            .UseSqlite(managementConnection).Options);
+        await management.Database.EnsureCreatedAsync();
+        management.WebLoginChallenges.AddRange(staleChallenge, activeChallenge);
+        await management.SaveChangesAsync();
         await db.SaveChangesAsync(CancellationToken.None);
 
-        var result = await SweepAsync(db);
+        var result = await SweepAsync(db, management: management);
         Assert.Equal(1, result.Equipment);
         Assert.Equal(1, result.Pets);
         Assert.Equal(1, result.InventoryEntries);
@@ -84,7 +90,7 @@ public sealed class ItemRetentionRepositoryTests
         Assert.Equal(activeSlot.EquipmentLoadoutSlotId,
             await db.EquipmentLoadoutSlots.Select(slot => slot.EquipmentLoadoutSlotId)
                 .SingleAsync(CancellationToken.None));
-        Assert.Equal(activeChallenge.ChallengeId, await db.WebLoginChallenges
+        Assert.Equal(activeChallenge.ChallengeId, await management.WebLoginChallenges
             .Select(challenge => challenge.ChallengeId).SingleAsync(CancellationToken.None));
     }
 
@@ -161,8 +167,8 @@ public sealed class ItemRetentionRepositoryTests
         AstralRecordDbContext db,
         int batchSize = 200,
         ItemRetentionSweepCursor cursor = default,
-        DateTime? now = null)
-        => new ItemRetentionRepository(db).SweepAsync(now ?? Now, (now ?? Now).AddDays(-30), batchSize, cursor,
+        DateTime? now = null, ManagementDbContext? management = null)
+        => new ItemRetentionRepository(db, management).SweepAsync(now ?? Now, (now ?? Now).AddDays(-30), batchSize, cursor,
             CancellationToken.None);
 
     private static Guid AddAccount(AstralRecordDbContext db, bool isDeleted = false)

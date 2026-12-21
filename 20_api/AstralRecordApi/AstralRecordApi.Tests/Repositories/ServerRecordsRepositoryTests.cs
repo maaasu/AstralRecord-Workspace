@@ -94,12 +94,12 @@ public sealed class ServerRecordsRepositoryTests
         var secondary = AddAccount(db, "Alice", 20, 8, normal.UserId, slot: 1);
         var other = AddAccount(db, "Bob", 15, 4);
         var authority = AddAccount(db, "OfflineAuthority", 999, 999);
-        AddAccount(db, "StoredOperator", 999, 999, permission: 99);
-        AddAccount(db, "LegacyOperator", 999, 999, permission: 10);
+        var gameAdmin = AddAccount(db, "StoredOperator", 999, 999);
+        var builder = AddAccount(db, "LegacyOperator", 999, 999);
         AddAccount(db, "DeletedOwner", 999, 999, deletedUser: true);
         AddAccount(db, "DeletedAccount", 999, 999, deletedAccount: true);
         AddAccount(db, "Alice", 999, 999, normal.UserId, mode: 2, slot: 2);
-        management.NetworkSettings.Add(new ManagedNetworkSettingsEntity { Id = 1, Revision = 1, SettingsJson = "{\"authorityUsers\":[\"" + authority.UserId + "\"]}" });
+        management.NetworkSettings.Add(new ManagedNetworkSettingsEntity { Id = 1, Revision = 1, SettingsJson = System.Text.Json.JsonSerializer.Serialize(new { authorityUsers = new[] { authority.UserId }, gameAdminUsers = new[] { gameAdmin.UserId }, builderUsers = new[] { builder.UserId } }) });
         AddCurrency(db, normal, "GAME", "99a00002", 3);
         AddCurrency(db, secondary, "GAME", "GOLD_BLOCK", 2);
         AddCurrency(db, normal, "ADMIN", "99a00007", 999);

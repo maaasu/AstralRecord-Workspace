@@ -38,6 +38,7 @@ try
             $"Migration connection must target {config.ExpectedDatabase}, but targets {targetDatabase}.");
     }
     if (targetDatabase.Equals("ManagementDB", StringComparison.OrdinalIgnoreCase)
+        || targetDatabase.Equals("ManagementDB_Dev", StringComparison.OrdinalIgnoreCase)
         || targetDatabase.Equals("WebSiteDB", StringComparison.OrdinalIgnoreCase)
         || targetDatabase.Equals("WorldPlacementDevDB", StringComparison.OrdinalIgnoreCase)
         || targetDatabase.Equals("WorldPlacementDB", StringComparison.OrdinalIgnoreCase))

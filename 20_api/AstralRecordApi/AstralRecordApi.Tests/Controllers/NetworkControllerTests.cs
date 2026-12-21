@@ -32,14 +32,14 @@ public sealed class NetworkControllerTests
         var time = new FixedTimeProvider(new DateTimeOffset(2026, 9, 4, 12, 0, 0, TimeSpan.Zero));
         var user = User(permission: 99, banDate: new DateTime(2026, 9, 4, 12, 5, 0));
         var controller = new NetworkController(
-            new FakeUserRepository(user), new NetworkRuntimeService(time), time, Configuration(), new NoManagedConfiguration());
+            new FakeUserRepository(user), new NetworkRuntimeService(time), time, Configuration(), new NoManagedConfiguration { Ban = new NetworkBanStateResponse { IsActive = true } });
 
         var result = await controller.GetAdmission(user.Uuid);
 
         var response = Assert.IsType<NetworkAdmissionResponse>(Assert.IsType<OkObjectResult>(result).Value);
         Assert.False(response.Admitted);
         Assert.Equal("banned", response.DenyReason);
-        Assert.Equal(99, response.Permission);
+        Assert.Equal(0, response.Permission);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class NetworkControllerTests
     }
 
     [Fact]
-    public async Task AdmissionUsesProxyAuthorityPermissionWithoutBypassingBan()
+    public async Task AdmissionIgnoresLegacyGameBanAndRuntimeAuthority()
     {
         var time = new FixedTimeProvider(new DateTimeOffset(2026, 9, 4, 12, 0, 0, TimeSpan.Zero));
         var user = User(permission: 0, banDate: new DateTime(2026, 9, 4, 12, 5, 0));
@@ -70,8 +70,8 @@ public sealed class NetworkControllerTests
         var result = await controller.GetAdmission(user.Uuid);
 
         var response = Assert.IsType<NetworkAdmissionResponse>(Assert.IsType<OkObjectResult>(result).Value);
-        Assert.False(response.Admitted);
-        Assert.Equal(99, response.Permission);
+        Assert.True(response.Admitted);
+        Assert.Equal(0, response.Permission);
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public sealed class NetworkControllerTests
         public Task<(ManagedNetworkSettings Settings, bool Created)> BootstrapAsync(ManagedNetworkSettings request) => throw new NotSupportedException();
         public Task<ManagedNetworkSettings> UpdateSettingsAsync(ManagedNetworkSettings request, Guid actorUuid) => throw new NotSupportedException();
         public Task<IReadOnlyList<NetworkManagedPlayer>> SearchPlayersAsync(string? query) => throw new NotSupportedException();
-        public Task<NetworkChannelAccessResponse> GetChannelAccessAsync(Guid userUuid, string serverId) => Task.FromResult(NetworkAccessPolicy.Evaluate(userUuid, serverId, Settings, 0));
+        public Task<NetworkChannelAccessResponse> GetChannelAccessAsync(Guid userUuid, string serverId) => Task.FromResult(NetworkAccessPolicy.Evaluate(userUuid, serverId, Settings));
         public Task<IReadOnlyList<NetworkBanStateResponse>> GetActiveBansAsync() => throw new NotSupportedException();
         public Task<NetworkBanStateResponse?> UpdateBanAsync(Guid userUuid, NetworkBanUpdateRequest request, Guid actorUuid)
         {

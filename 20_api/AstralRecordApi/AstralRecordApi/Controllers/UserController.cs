@@ -115,7 +115,8 @@ public class UserController(IUserRepository userRepository) : ControllerBase
         return StatusCode(StatusCodes.Status201Created, created);
     }
 
-    /// <summary>ユーザー情報更新</summary>
+    /// <summary>ゲーム内ユーザー情報を更新します。権限・BAN は共通のネットワーク管理で設定します。</summary>
+    /// <response code="409">旧権限・BAN 項目が指定された場合</response>
     /// <param name="uuid">更新対象のプレイヤー UUID</param>
     /// <param name="request">更新内容</param>
     /// <response code="200">ユーザー更新成功</response>
@@ -124,10 +125,11 @@ public class UserController(IUserRepository userRepository) : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid uuid, [FromBody] UserUpdateRequest request)
     {
-        if (request.Permission.HasValue && !AccessControlContract.IsValidUserPermission(request.Permission.Value))
-            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Validation failed", detail: "User permission is invalid.");
+        if (request.Permission.HasValue || request.BanIndefinite.HasValue || request.BanDate.HasValue)
+            return Conflict(new { message = "権限と BAN は Web のネットワーク管理で更新してください。" });
 
         var updated = await userRepository.UpdateAsync(uuid, request);
         if (updated is null)

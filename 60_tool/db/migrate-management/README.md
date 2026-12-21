@@ -1,6 +1,6 @@
 # ManagementDB Migration Tool
 
-`20260917_web_credentials.sql`、`20260920_trusted_admin_browser.sql`、`20260926_donations.sql`、`20261002_player_admin_edit.sql`、`20261019_defense.sql` の明示登録済み migration だけを非破壊で適用・検査する専用runnerです。防衛戦の5テーブルについて主キー・全列・制約・外部キー・索引（フィルタの有無を含む）と履歴行を検査します。20260917以降の `YYYYMMDD_` / `YYYYMMDD-` 形式のSQLファイルがmanifestから漏れた場合は停止します。ゲーム用 `db-migrate` の対象や保護条件は変更しません。
+`20260917_web_credentials.sql`、`20260920_trusted_admin_browser.sql`、`20260926_donations.sql`、`20261002_player_admin_edit.sql`、`20261019_defense.sql` の明示登録済み migration だけを非破壊で適用・検査する専用runnerです。防衛戦の旧移行は未統合環境だけを対象とし、統合済みなら管理 DB に再作成しません。20260917以降の `YYYYMMDD_` / `YYYYMMDD-` 形式のSQLファイルがmanifestから漏れた場合は停止します。ゲーム用 `db-migrate` の対象や保護条件は変更しません。
 
 `ConnectionStrings:Management` を配置先APIの `appsettings.json` から優先して読み、未設定時は同じ `ConnectionStrings:SqlServer` のDB名だけを `ManagementDB` に置換します。レビュー済みSQL本文のSHA-256、接続先、SQLの `USE`、各バッチ後のDB名を検査し、ManagementDB以外へ接続・移動しません。`dbo.player` と `dbo.schema_migration` がない初回環境では変更せず、`ManagementDB/init.sql` の適用を案内して停止します。
 
@@ -35,10 +35,20 @@ if ($LASTEXITCODE -ne 0) { throw 'ManagementDB network migration verification fa
 4. Velocityを公開入口にしてオンライン認証とmodern forwardingを構成します。バックエンド側（Minestom / Lobby）のポートはループバックまたはfirewallで直接接続を制限し、forwardingの共通secretを揃えます。ProxyとLobbyのAPI接続先は実際の配置に合わせ、本番のHTTPSでは証明書検証を使います。
 5. Proxyの設定取得、入場、Webからの設定反映を確認します。BANを確認する場合は専用の検証ユーザーを使います。
 
+## 既存の両環境を一度だけ統合する
+
+通常配布の自動移行はこの操作を含みません。管理 DB とゲーム DB が同じ SQL Server にある旧構成を対象に、`60_tool/db/migrate-management` から SQLCMD で実施します。新規構築は統合後の各 `init.sql` を使用してください。
+
+1. 読取専用の `sqlcmd -S <対象> -E -b -f 65001 -d ManagementDB -i check-operations.sql` で不一致の件数を確認します。ロール、旧権限・BAN、寄付・通知、未配達報酬などに差異があれば停止します。自動で権限を付与したり、台帳を統合したりしません。運営が正本を決定し、認証・連携先やプレイヤーの差分も点検してください。
+2. Web、各 API、ゲーム、Proxy、配信処理を停止し、両環境のゲーム DB・管理 DB と認証鍵を同一時点で保全します。旧環境で処理中の配信や決済を解消し、同じ確認を再実施します。
+3. `sqlcmd -S <対象> -E -b -f 65001 -d ManagementDB -i unify-operations.sql` は照合を再実行し、単一トランザクションで新しい表と本番 VIP ビューを作成します。本番のノート・通知状態、各環境の未使用コードと防衛戦をコピーし、ゲームと管理の旧表は残します。既存の共通認証・BAN・寄付・Discord は本番側を保持します。既存の配布済み・配達済み履歴は再発行しません。
+4. 両 API の `ConnectionStrings:Management` を ManagementDB に設定します。Dev の実行主体には [本番 VIP ビュー](../../../00_docs/40_Database設計書/table-definitions/AstralRecord/dbo.network_vip.md) の SELECT と共通ログインコードの読取・発行・失効に必要な権限だけを追加し、管理情報への包括的な書込権限を与えません。関連テーブルの読取権限も確認します。
+5. 両 API を更新してからアプリを再開し、Dev のコードで本人としてログインできること、Dev で管理変更・課金・実通知ができないこと、件数と配達履歴の一致を確認します。失敗時は停止を維持し、移行記録を照合して同一時点の DB・設定・バイナリに戻します。旧表だけで再稼働しないでください。
+
 ## Webログイン変更時の配置
 
-- Web管理を許可する場合は、プレイヤー本人のUUIDをAPI側の `WebAuth__AdditionalAdminPlayerUuids__0` に設定します。複数人は末尾を `0`、`1`、`2` と連番にします。設定後はAPIを再起動し、運用者はご自身のMinecraftアカウントのログインコードで入ります。本人の初回のコードログイン時に管理DBへプレイヤー行が作成されます。
-- 設定による権限を取り消す前に、その管理者本人が所有する編集を安全に完了または取り消してください。その後、対象UUIDを設定から削除し、残りを連番にしてAPIを再起動します。既存セッションも以後の管理操作で再判定されます。管理DBの `web_admin` フラグによる権限は別途管理します。
+- `WebAuth__AdditionalAdminPlayerUuids__0` は初回のみ使用できます。管理 DB にネットワーク設定が一件もなく Web 管理者もいない場合に限り、本人の初回ログイン後、設定した UUID に Web 管理を許可します。
+- 最初の設定保存で必ず Web 管理者を登録してください。以後は `/Admin/Network` で管理し、追加 UUID 設定は取り除きます。ゲームの旧 permission による自動昇格はありません。
 - 自分のキャラクターを編集中は、参加停止により自分のログインコードを発行できません。削除に再認証が必要になった場合は編集を取り消し、Web管理を許可済みの別アカウントで操作してください。
 
 - APIとWebを更新する前にManagementDBをバックアップし、認証情報と信頼済みブラウザのmigrationを適用します。Web切替では旧インスタンスを停止し、既存ブラウザの再ログインと管理画面へのアクセスを確認します。

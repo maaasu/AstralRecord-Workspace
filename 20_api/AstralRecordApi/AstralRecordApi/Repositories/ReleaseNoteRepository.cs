@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AstralRecordApi.Repositories;
 
-public sealed class ReleaseNoteRepository(AstralRecordDbContext dbContext) : IReleaseNoteRepository
+public sealed class ReleaseNoteRepository(ManagementDbContext dbContext) : IReleaseNoteRepository
 {
     public async Task<ReleaseNotePublicationResult> PublishAsync(
         ReleaseNotePublishRequest request,
@@ -86,7 +86,7 @@ public sealed class ReleaseNoteRepository(AstralRecordDbContext dbContext) : IRe
         var candidateId = await dbContext.ReleaseNotificationOutboxes
             .Where(outbox =>
                 outbox.Channel == notificationChannel
-                && outbox.ReleaseNote.IsPublished
+                && outbox.ReleaseNote.IsPublished && outbox.ReleaseNote.NotifyDiscord
                 && outbox.ReleaseNote.PublishedAtUtc <= nowUtc
                 && (((outbox.Status == ReleaseNotificationStatus.Pending
                       || outbox.Status == ReleaseNotificationStatus.Failed)
@@ -107,7 +107,7 @@ public sealed class ReleaseNoteRepository(AstralRecordDbContext dbContext) : IRe
             .Where(outbox =>
                 outbox.OutboxId == candidateId
                 && outbox.Channel == notificationChannel
-                && outbox.ReleaseNote.IsPublished
+                && outbox.ReleaseNote.IsPublished && outbox.ReleaseNote.NotifyDiscord
                 && outbox.ReleaseNote.PublishedAtUtc <= nowUtc
                 && (((outbox.Status == ReleaseNotificationStatus.Pending
                       || outbox.Status == ReleaseNotificationStatus.Failed)

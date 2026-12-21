@@ -13,7 +13,7 @@ namespace AstralRecordApi.Repositories;
 
 public sealed class NetworkManagementRepository(
     ManagementDbContext managementDb, AstralRecordDbContext gameDb, TimeProvider clock,
-    ServerBoostScope? boostScope = null, IOptions<WebAuthOptions>? webAuthOptions = null) : INetworkManagementRepository
+    ServerBoostScope? boostScope = null, IOptions<WebAuthOptions>? webAuthOptions = null, OperationsScope? operations = null) : INetworkManagementRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -86,8 +86,19 @@ public sealed class NetworkManagementRepository(
             var newUserIds = AllUserIds(normalized).Except(existingIds).ToArray();
             var knownIds = await gameDb.Users.AsNoTracking().Where(user => !user.IsDeleted && newUserIds.Contains(user.Uuid))
                 .Select(user => user.Uuid).ToListAsync();
+            var missingIds = newUserIds.Except(knownIds).ToArray();
+            if (missingIds.Length > 0)
+            {
+                var registered = await managementDb.Players.AsNoTracking()
+                    .Where(p => missingIds.Contains(p.PlayerUuid) && p.FirstWebLoginAt != null)
+                    .Select(p => p.PlayerUuid).ToListAsync();
+                var deleted = await gameDb.Users.AsNoTracking().Where(u => u.IsDeleted && registered.Contains(u.Uuid))
+                    .Select(u => u.Uuid).ToListAsync();
+                knownIds.AddRange(registered.Except(deleted));
+            }
             if (newUserIds.Except(knownIds).Any()) throw new ArgumentException("追加するプレイヤーは登録済みMCIDの候補から選択してください。");
-            var explicitlyAllowed = webAuthOptions?.Value.AdditionalAdminPlayerUuids?.Contains(actorUuid) == true;
+            var explicitlyAllowed = previous is null && !currentWebAdmins.Any()
+                && webAuthOptions?.Value.AdditionalAdminPlayerUuids?.Contains(actorUuid) == true;
             var previouslyAuthority = previous?.AuthorityUsers?.Contains(actorUuid) == true
                 || currentWebAdmins.Contains(actorUuid);
             var syncWebAdmins = normalized.AuthorityUsers.Count > 0 || previous is not null;
@@ -115,32 +126,51 @@ public sealed class NetworkManagementRepository(
     {
         var prefix = query?.Trim() ?? string.Empty;
         if (prefix.Length > 100) throw new ArgumentException("MCIDの検索文字列が長すぎます。");
-        return await gameDb.Users.AsNoTracking().Where(user => !user.IsDeleted && user.Mcid.StartsWith(prefix))
+        var players = await gameDb.Users.AsNoTracking().Where(user => !user.IsDeleted && user.Mcid.StartsWith(prefix))
             .OrderBy(user => user.Mcid).ThenBy(user => user.Uuid).Take(20)
             .Select(user => new NetworkManagedPlayer(user.Uuid, user.Mcid)).ToListAsync();
+        var shared = await managementDb.Players.AsNoTracking().Where(p => p.FirstWebLoginAt != null && p.Mcid.StartsWith(prefix))
+            .OrderBy(p => p.Mcid).ThenBy(p => p.PlayerUuid).Take(20)
+            .Select(p => new NetworkManagedPlayer(p.PlayerUuid, p.Mcid)).ToListAsync();
+        if (shared.Count == 0) return players;
+        var ids = shared.Select(p => p.UserUuid).ToArray();
+        var existing = await gameDb.Users.AsNoTracking().Where(u => ids.Contains(u.Uuid)).Select(u => u.Uuid).ToListAsync();
+        return players.Concat(shared.Where(p => !existing.Contains(p.UserUuid)))
+            .OrderBy(p => p.Mcid).ThenBy(p => p.UserUuid).Take(20).ToArray();
     }
 
     public async Task<NetworkChannelAccessResponse> GetChannelAccessAsync(Guid userUuid, string serverId)
     {
-        var user = await gameDb.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Uuid == userUuid && !user.IsDeleted);
-        var state = user?.AccountId is Guid accountId
-            ? await (from benefit in gameDb.AccountBenefits.AsNoTracking()
-                     join account in gameDb.Accounts.AsNoTracking() on benefit.AccountId equals account.Uuid
-                     where account.Uuid == accountId && account.UserId == userUuid && !account.IsDeleted
-                     select benefit).SingleOrDefaultAsync() : null;
+        AccountBenefitsEntity? state;
+        if (operations?.IsDev == true)
+        {
+            // Dev の仮付与・キャラクター選択を共通の参加資格に使わない。
+            var vip = await managementDb.Database.SqlQuery<VipDates>($"""
+                SELECT doner_expires_at AS Doner, astralder_expires_at AS Astralder
+                FROM [AstralRecord].[dbo].[network_vip] WHERE user_uuid = {userUuid}
+                """).SingleOrDefaultAsync();
+            state = vip is null ? null : new AccountBenefitsEntity { DonerExpiresAt = vip.Doner, AstralderExpiresAt = vip.Astralder };
+        }
+        else
+        {
+            state = await (from user in gameDb.Users.AsNoTracking()
+                           join account in gameDb.Accounts.AsNoTracking() on user.AccountId equals account.Uuid
+                           join benefit in gameDb.AccountBenefits.AsNoTracking() on account.Uuid equals benefit.AccountId
+                           where user.Uuid == userUuid && !user.IsDeleted && account.UserId == userUuid && !account.IsDeleted
+                           select benefit).SingleOrDefaultAsync();
+        }
         var benefits = state is null ? null : AccountBenefitsPolicy.Describe(state, clock.GetUtcNow().UtcDateTime);
-        return NetworkAccessPolicy.Evaluate(userUuid, serverId, await GetSettingsAsync(), user?.Permission ?? 0, benefits);
+        return NetworkAccessPolicy.Evaluate(userUuid, serverId, await GetSettingsAsync(), benefits);
     }
+
+    private sealed record VipDates(DateTime? Doner, DateTime? Astralder);
 
     public async Task<bool> CanManageBanFromGameAsync(Guid actorUuid)
     {
         // Existing server console operations use SystemUser's nil UUID. This endpoint is API-key protected.
         if (actorUuid == Guid.Empty) return true;
-        var permission = await gameDb.Users.AsNoTracking().Where(user => user.Uuid == actorUuid && !user.IsDeleted)
-            .Select(user => (int?)user.Permission).FirstOrDefaultAsync() ?? 0;
         var settings = await GetSettingsAsync();
-        return permission >= 99
-            || settings?.AuthorityUsers.Contains(actorUuid) == true
+        return settings?.AuthorityUsers.Contains(actorUuid) == true
             || settings?.GameAdminUsers.Contains(actorUuid) == true;
     }
 
@@ -151,15 +181,9 @@ public sealed class NetworkManagementRepository(
         var identity = user?.Mcid ?? await managementDb.Players.AsNoTracking().Where(x => x.PlayerUuid == userUuid).Select(x => x.Mcid).SingleOrDefaultAsync();
         if (identity is null && row is null) return null;
         if (row is not null) return BanResponse(row, identity ?? string.Empty);
-        DateTimeOffset? legacyExpiry = user?.BanDate is DateTime date
-            ? new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(date, DateTimeKind.Unspecified), clock.LocalTimeZone)) : null;
-        var indefinite = user?.BanIndefinite == true;
         return new NetworkBanStateResponse
         {
-            UserUuid = userUuid, Mcid = identity!, Revision = 0,
-            IsBanned = indefinite || legacyExpiry.HasValue,
-            IsActive = indefinite || legacyExpiry > clock.GetUtcNow(),
-            IsIndefinite = indefinite, ExpiresAtUtc = indefinite ? null : legacyExpiry, ServerTimeUtc = clock.GetUtcNow(),
+            UserUuid = userUuid, Mcid = identity!, Revision = 0, ServerTimeUtc = clock.GetUtcNow(),
         };
     }
 

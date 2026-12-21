@@ -9,7 +9,7 @@ namespace AstralRecordApi.Controllers;
 [Route("api/web-auth")]
 public class WebAuthController(IWebAuthRepository webAuthRepository) : ControllerBase
 {
-    /// <summary>Issues a one-time web login challenge for a Minecraft player.</summary>
+    /// <summary>本人の UUID と MCID を発行元で照合し、共通の一回限りのコードを発行します。</summary>
     /// <param name="request">Challenge issue request.</param>
     /// <response code="201">Challenge issued.</response>
     /// <response code="400">Request body is invalid.</response>
@@ -35,7 +35,7 @@ public class WebAuthController(IWebAuthRepository webAuthRepository) : Controlle
         return Created($"/api/web-auth/challenges/{created.ChallengeId}", created);
     }
 
-    /// <summary>Consumes a one-time web login challenge.</summary>
+    /// <summary>本番 API で Dev または Prod 発行の本人確認コードを一度だけ消費します。</summary>
     /// <param name="request">Challenge consume request.</param>
     /// <response code="200">Challenge consumed.</response>
     /// <response code="400">Code is invalid, expired, revoked, or already consumed.</response>

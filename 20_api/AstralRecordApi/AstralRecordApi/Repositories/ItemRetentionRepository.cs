@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AstralRecordApi.Repositories;
 
-public sealed class ItemRetentionRepository(AstralRecordDbContext dbContext) : IItemRetentionRepository
+public sealed class ItemRetentionRepository(AstralRecordDbContext dbContext, ManagementDbContext? management = null, OperationsScope? operations = null) : IItemRetentionRepository
 {
     public async Task<ItemRetentionSweepResult> SweepAsync(
         DateTime utcNow, DateTime cutoffUtc, int batchSize, ItemRetentionSweepCursor cursor,
@@ -69,12 +69,12 @@ public sealed class ItemRetentionRepository(AstralRecordDbContext dbContext) : I
                 .Where(pet => petIds.Contains(pet.InstanceId))
                 .ExecuteDeleteAsync(cancellationToken);
 
-            var challengeIds = await dbContext.WebLoginChallenges
+            var challengeIds = management is null || operations?.IsDev == true ? Array.Empty<Guid>() : await management.WebLoginChallenges
                 .Where(challenge => challenge.ExpiresAt <= cutoffUtc)
                 .OrderBy(challenge => challenge.ExpiresAt).ThenBy(challenge => challenge.ChallengeId)
                 .Select(challenge => challenge.ChallengeId)
                 .Take(batchSize).ToArrayAsync(cancellationToken);
-            var challengeCount = challengeIds.Length == 0 ? 0 : await dbContext.WebLoginChallenges
+            var challengeCount = challengeIds.Length == 0 ? 0 : await management!.WebLoginChallenges
                 .Where(challenge => challengeIds.Contains(challenge.ChallengeId))
                 .ExecuteDeleteAsync(cancellationToken);
 

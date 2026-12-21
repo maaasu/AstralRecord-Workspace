@@ -25,7 +25,7 @@ public sealed class NetworkManagementController(INetworkManagementRepository rep
         return await Execute(async () => await repository.UpdateSettingsAsync(request, actor));
     }
 
-    /// <summary>AstralRecord DBの登録済みMCIDからUUID付き候補を検索します。</summary>
+    /// <summary>本番のゲーム利用者と共通 Web にログイン済みの利用者から UUID 付き候補を検索します。</summary>
     [HttpGet("players")]
     public async Task<IActionResult> SearchPlayers([FromQuery(Name = "actor_user_uuid")] Guid actor, [FromQuery] string? query)
     {

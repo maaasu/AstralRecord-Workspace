@@ -276,121 +276,102 @@ INSERT INTO dbo.schema_migration(migration_id) VALUES(N'20261002_player_admin_ed
 COMMIT;
 GO
 
--- 防衛戦の設定、開催、参加者と確定報酬をゲームDBのリセットから独立して保持する。
-USE [ManagementDB];
-GO
-SET ANSI_NULLS ON;
-SET ANSI_PADDING ON;
-SET ANSI_WARNINGS ON;
-SET ARITHABORT ON;
-SET CONCAT_NULL_YIELDS_NULL ON;
-SET QUOTED_IDENTIFIER ON;
-SET NUMERIC_ROUNDABORT OFF;
-GO
+-- 共通の Web ログインと公開通知。旧構成の実データは専用の移行手順で取り込む。
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
-DECLARE @lockResult INT;
-EXEC @lockResult = sys.sp_getapplock
-    @Resource = N'ManagementDB.schema_migration', @LockMode = N'Exclusive',
-    @LockOwner = N'Transaction', @LockTimeout = 60000;
-IF @lockResult < 0 THROW 51000, 'ManagementDB migration lock unavailable.', 1;
-IF OBJECT_ID(N'dbo.schema_migration', N'U') IS NULL THROW 51010, 'Run ManagementDB init.sql first.', 1;
-IF EXISTS (SELECT 1 FROM dbo.schema_migration WHERE migration_id = N'20261019_defense')
+IF NOT EXISTS (SELECT 1 FROM dbo.schema_migration WHERE migration_id=N'20261221_unify_operations')
 BEGIN
-    COMMIT;
-    RETURN;
+    IF OBJECT_ID(N'dbo.defense_channel', N'U') IS NOT NULL
+        THROW 51303, 'Use unify-operations.sql for an existing operations database.', 1;
+    CREATE TABLE [dbo].[web_login_challenge] (
+        [challenge_id]     UNIQUEIDENTIFIER NOT NULL,
+        [user_id]          UNIQUEIDENTIFIER NOT NULL,
+        [issued_mcid]      NVARCHAR(64)         NULL,
+        [login_code_hash]  NVARCHAR(256)    NOT NULL,
+        [issued_at]        DATETIME2(3)     NOT NULL,
+        [expires_at]       DATETIME2(3)     NOT NULL,
+        [consumed_at]      DATETIME2(3)         NULL,
+        [revoked_at]       DATETIME2(3)         NULL,
+        [failed_attempts]  INT              NOT NULL CONSTRAINT [DF_web_login_challenge_failed_attempts] DEFAULT (0),
+        [issued_by_server] NVARCHAR(100)    NOT NULL,
+        [created_at]       DATETIME2(3)     NOT NULL,
+
+        CONSTRAINT [PK_web_login_challenge] PRIMARY KEY CLUSTERED ([challenge_id]),
+        CONSTRAINT [CK_web_login_challenge_hash_not_blank] CHECK (LEN(LTRIM(RTRIM([login_code_hash]))) > 0),
+        CONSTRAINT [CK_web_login_challenge_server_not_blank] CHECK (LEN(LTRIM(RTRIM([issued_by_server]))) > 0),
+        CONSTRAINT [CK_web_login_challenge_expiry] CHECK ([expires_at] > [issued_at]),
+        CONSTRAINT [CK_web_login_challenge_failed_attempts] CHECK ([failed_attempts] >= 0)
+    );
+
+    CREATE UNIQUE NONCLUSTERED INDEX [UX_web_login_challenge_login_code_hash]
+        ON [dbo].[web_login_challenge] ([login_code_hash]);
+
+    CREATE NONCLUSTERED INDEX [IX_web_login_challenge_user_expires]
+        ON [dbo].[web_login_challenge] ([user_id], [expires_at]);
+
+    CREATE NONCLUSTERED INDEX [IX_web_login_challenge_expires_at]
+        ON [dbo].[web_login_challenge] ([expires_at], [challenge_id]);
+
+    CREATE TABLE [dbo].[release_note] (
+        [release_note_id]   UNIQUEIDENTIFIER NOT NULL,
+        [slug]              NVARCHAR(80)     NOT NULL,
+        [version]           NVARCHAR(64)     NOT NULL,
+        [title]             NVARCHAR(200)    NOT NULL,
+        [summary]           NVARCHAR(500)    NOT NULL,
+        [release_url]       NVARCHAR(512)    NOT NULL,
+        [source_path]       NVARCHAR(260)    NOT NULL,
+        [content_sha256]    NVARCHAR(64)     NOT NULL,
+        [published_at_utc]  DATETIME2(3)     NOT NULL,
+        [is_published]      BIT              NOT NULL,
+        [notify_discord]    BIT              NOT NULL,
+        [created_at_utc]    DATETIME2(3)     NOT NULL,
+        [updated_at_utc]    DATETIME2(3)     NOT NULL,
+
+        CONSTRAINT [PK_release_note] PRIMARY KEY CLUSTERED ([release_note_id]),
+        CONSTRAINT [CK_release_note_slug_not_blank] CHECK (LEN(LTRIM(RTRIM([slug]))) > 0),
+        CONSTRAINT [CK_release_note_url_not_blank] CHECK (LEN(LTRIM(RTRIM([release_url]))) > 0),
+        CONSTRAINT [CK_release_note_sha256] CHECK ([content_sha256] LIKE N'[0-9A-Fa-f]' + REPLICATE(N'[0-9A-Fa-f]', 63))
+    );
+
+    CREATE UNIQUE NONCLUSTERED INDEX [UX_release_note_slug]
+        ON [dbo].[release_note] ([slug]);
+
+    CREATE NONCLUSTERED INDEX [IX_release_note_published_at]
+        ON [dbo].[release_note] ([is_published], [published_at_utc]);
+
+    -- ============================================================
+    -- ManagementDB\dbo.release_notification_outbox.md
+    -- ============================================================
+
+    CREATE TABLE [dbo].[release_notification_outbox] (
+        [outbox_id]            UNIQUEIDENTIFIER NOT NULL,
+        [release_note_id]      UNIQUEIDENTIFIER NOT NULL,
+        [channel]              NVARCHAR(50)     NOT NULL,
+        [status]               INT              NOT NULL CONSTRAINT [DF_release_notification_outbox_status] DEFAULT (0),
+        [attempt_count]        INT              NOT NULL CONSTRAINT [DF_release_notification_outbox_attempt_count] DEFAULT (0),
+        [next_attempt_at_utc]  DATETIME2(3)     NOT NULL,
+        [lease_until_utc]      DATETIME2(3)         NULL,
+        [lease_token]          UNIQUEIDENTIFIER     NULL,
+        [sent_at_utc]          DATETIME2(3)         NULL,
+        [discord_message_id]   NVARCHAR(64)         NULL,
+        [last_error]           NVARCHAR(2000)        NULL,
+        [created_at_utc]       DATETIME2(3)     NOT NULL,
+        [updated_at_utc]       DATETIME2(3)     NOT NULL,
+
+        CONSTRAINT [PK_release_notification_outbox] PRIMARY KEY CLUSTERED ([outbox_id]),
+        CONSTRAINT [FK_release_notification_outbox_note] FOREIGN KEY ([release_note_id])
+            REFERENCES [dbo].[release_note] ([release_note_id]) ON DELETE CASCADE ON UPDATE NO ACTION,
+        CONSTRAINT [CK_release_notification_outbox_channel_not_blank] CHECK (LEN(LTRIM(RTRIM([channel]))) > 0),
+        CONSTRAINT [CK_release_notification_outbox_status] CHECK ([status] IN (0, 1, 2, 3)),
+        CONSTRAINT [CK_release_notification_outbox_attempt_count] CHECK ([attempt_count] >= 0)
+    );
+
+    CREATE UNIQUE NONCLUSTERED INDEX [UX_release_notification_outbox_note_channel]
+        ON [dbo].[release_notification_outbox] ([release_note_id], [channel]);
+
+    CREATE NONCLUSTERED INDEX [IX_release_notification_outbox_due]
+        ON [dbo].[release_notification_outbox] ([channel], [status], [next_attempt_at_utc]);
+    INSERT dbo.schema_migration(migration_id) VALUES(N'20261221_unify_operations');
 END;
-
-CREATE TABLE dbo.defense_channel (
-    server_id NVARCHAR(64) NOT NULL CONSTRAINT PK_defense_channel PRIMARY KEY,
-    revision INT NOT NULL,
-    daily_enabled BIT NOT NULL,
-    daily_start_time_jst NVARCHAR(5) NULL,
-    configuration_json NVARCHAR(MAX) NOT NULL,
-    updated_at_utc DATETIME2(3) NOT NULL,
-    updated_by UNIQUEIDENTIFIER NOT NULL,
-    last_runtime_poll_at_utc DATETIME2(3) NULL,
-    last_runtime_instance_id UNIQUEIDENTIFIER NULL,
-    registration_status VARCHAR(16) NULL,
-    registered_count INT NULL,
-    registration_reported_at_utc DATETIME2(3) NULL,
-    CONSTRAINT CK_defense_channel_revision CHECK (revision > 0),
-    CONSTRAINT CK_defense_channel_json CHECK (ISJSON(configuration_json) = 1),
-    CONSTRAINT CK_defense_channel_daily CHECK (daily_enabled = 0 OR daily_start_time_jst IS NOT NULL),
-    CONSTRAINT CK_defense_channel_registration CHECK (registration_status IS NULL OR registration_status IN ('CLOSED','OPEN','PREPARING')),
-    CONSTRAINT CK_defense_channel_registered_count CHECK (registered_count IS NULL OR registered_count BETWEEN 0 AND 30)
-);
-CREATE TABLE dbo.defense_run (
-    run_id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_defense_run PRIMARY KEY,
-    server_id NVARCHAR(64) NOT NULL,
-    source VARCHAR(16) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    operation_id UNIQUEIDENTIFIER NOT NULL,
-    scheduled_at_utc DATETIME2(3) NULL,
-    scheduled_date_jst DATE NULL,
-    created_at_utc DATETIME2(3) NOT NULL,
-    started_at_utc DATETIME2(3) NULL,
-    ended_at_utc DATETIME2(3) NULL,
-    last_heartbeat_at_utc DATETIME2(3) NULL,
-    instance_id UNIQUEIDENTIFIER NULL,
-    configuration_json NVARCHAR(MAX) NOT NULL,
-    defense_level INT NULL,
-    participant_count INT NULL,
-    reason NVARCHAR(500) NULL,
-    CONSTRAINT FK_defense_run_channel FOREIGN KEY (server_id) REFERENCES dbo.defense_channel(server_id),
-    CONSTRAINT CK_defense_run_source CHECK (source IN ('MANUAL','DAILY')),
-    CONSTRAINT CK_defense_run_status CHECK (status IN ('PENDING','RUNNING','STOP_REQUESTED','ENDED','ABORTED','SKIPPED')),
-    CONSTRAINT CK_defense_run_json CHECK (ISJSON(configuration_json) = 1),
-    CONSTRAINT CK_defense_run_participants CHECK (participant_count IS NULL OR participant_count BETWEEN 1 AND 30)
-);
-CREATE UNIQUE INDEX UX_defense_run_operation ON dbo.defense_run(operation_id);
-CREATE UNIQUE INDEX UX_defense_run_daily ON dbo.defense_run(server_id,scheduled_date_jst) WHERE source='DAILY';
-CREATE UNIQUE INDEX UX_defense_run_active ON dbo.defense_run(server_id)
-    WHERE status IN ('PENDING','RUNNING','STOP_REQUESTED');
-CREATE INDEX IX_defense_run_history ON dbo.defense_run(server_id,created_at_utc DESC);
-
-CREATE TABLE dbo.defense_participant (
-    run_id UNIQUEIDENTIFIER NOT NULL,
-    account_id UNIQUEIDENTIFIER NOT NULL,
-    user_uuid UNIQUEIDENTIFIER NOT NULL,
-    active_seconds INT NOT NULL CONSTRAINT DF_defense_participant_active DEFAULT (0),
-    is_afk BIT NOT NULL CONSTRAINT DF_defense_participant_afk DEFAULT (0),
-    eliminated BIT NOT NULL CONSTRAINT DF_defense_participant_eliminated DEFAULT (0),
-    CONSTRAINT PK_defense_participant PRIMARY KEY (run_id,account_id),
-    CONSTRAINT FK_defense_participant_run FOREIGN KEY (run_id) REFERENCES dbo.defense_run(run_id),
-    CONSTRAINT CK_defense_participant_active CHECK (active_seconds >= 0)
-);
-CREATE UNIQUE INDEX UX_defense_participant_user ON dbo.defense_participant(run_id,user_uuid);
-
-CREATE TABLE dbo.defense_reward (
-    run_id UNIQUEIDENTIFIER NOT NULL,
-    account_id UNIQUEIDENTIFIER NOT NULL,
-    defense_level INT NOT NULL,
-    user_uuid UNIQUEIDENTIFIER NOT NULL,
-    orb_item_id NVARCHAR(150) NOT NULL,
-    orb_quantity INT NOT NULL,
-    mail_id NVARCHAR(200) NOT NULL,
-    created_at_utc DATETIME2(3) NOT NULL,
-    delivered_at_utc DATETIME2(3) NULL,
-    CONSTRAINT PK_defense_reward PRIMARY KEY (run_id,account_id,defense_level),
-    CONSTRAINT FK_defense_reward_participant FOREIGN KEY (run_id,account_id)
-        REFERENCES dbo.defense_participant(run_id,account_id),
-    CONSTRAINT CK_defense_reward_level CHECK (defense_level >= 1),
-    CONSTRAINT CK_defense_reward_quantity CHECK (orb_quantity >= 1)
-);
-CREATE UNIQUE INDEX UX_defense_reward_mail ON dbo.defense_reward(mail_id);
-CREATE INDEX IX_defense_reward_pending ON dbo.defense_reward(created_at_utc) WHERE delivered_at_utc IS NULL;
-
-CREATE TABLE dbo.defense_report (
-    operation_id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_defense_report PRIMARY KEY,
-    run_id UNIQUEIDENTIFIER NOT NULL,
-    kind VARCHAR(16) NOT NULL,
-    request_hash CHAR(64) NOT NULL,
-    created_at_utc DATETIME2(3) NOT NULL,
-    CONSTRAINT FK_defense_report_run FOREIGN KEY (run_id) REFERENCES dbo.defense_run(run_id),
-    CONSTRAINT CK_defense_report_kind CHECK (kind IN ('STOP','STARTED','HEARTBEAT','ENDED','ABORTED','REWARD')),
-    CONSTRAINT CK_defense_report_hash CHECK (LEN(request_hash) = 64)
-);
-INSERT dbo.schema_migration(migration_id) VALUES(N'20261019_defense');
 COMMIT;
 GO
