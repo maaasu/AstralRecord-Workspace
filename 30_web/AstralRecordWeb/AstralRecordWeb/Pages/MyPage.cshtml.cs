@@ -11,13 +11,16 @@ namespace AstralRecordWeb.Pages;
 [Authorize]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class MyPageModel(
+    GameReference game,
     PlayerProfileApiClient profiles,
     PaidServicesApiClient paid,
     SkillTreeEditorApiClient editor,
     MinecraftAvatarService avatars,
     DonationApiClient donations) : PageModel
 {
+    public GameReference Game => game;
     public WebPlayerProfileResponse? Profile { get; private set; }
+    public WebPlayerProfileResponse? ProductionProfile { get; private set; }
     public JsonElement? SkillTreeEditorState { get; private set; }
     public WebSkillTreeProfileResponse? EditableSkillTree { get; private set; }
     public AccountBenefits? Benefits { get; private set; }
@@ -41,10 +44,12 @@ public class MyPageModel(
         {
             DiscordStatusAvailable = true;
         }
-        var result = await profiles.GetMeAsync(viewer, ct);
+        var result = await game.GetMeAsync(viewer, ct);
         Profile = result.Value;
-        if (!result.Succeeded) ErrorMessage = "プレイヤー情報を取得できませんでした。時間をおいて再読み込みしてください。";
-        if (result.Succeeded && result.Value?.UserUuid == viewer && result.Value.CurrentAccount is { } account)
+        if (!result.Succeeded) ErrorMessage = game.Error;
+        var production = game.IsDev ? await profiles.GetMeAsync(viewer, ct) : result;
+        if (production.Succeeded && production.Value?.UserUuid == viewer) ProductionProfile = production.Value;
+        if (ProductionProfile?.CurrentAccount is { } account)
         {
             var benefits = await paid.BenefitsAsync(viewer, account.AccountId, ct);
             if (benefits.Succeeded && benefits.Value?.AccountId == account.AccountId) Benefits = benefits.Value;
@@ -52,7 +57,7 @@ public class MyPageModel(
         }
         if (result.Succeeded && result.Value?.UserUuid == viewer && result.Value.CurrentAccount is { } selected)
         {
-            var editorResult = await editor.GetStateAsync(viewer, selected.AccountId, ct);
+            var editorResult = await game.SkillTree(editor).GetStateAsync(viewer, selected.AccountId, ct);
             if (editorResult.Succeeded && editorResult.Value.TryGetProperty("accountId", out var editorAccountId)
                 && editorAccountId.ValueKind == JsonValueKind.String
                 && editorAccountId.TryGetGuid(out var stateAccountId) && stateAccountId == selected.AccountId
@@ -85,6 +90,8 @@ public class MyPageModel(
     public async Task<IActionResult> OnPostVisibilityAsync(CancellationToken ct)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var viewer)) return Challenge();
+        if (!game.Matches(Request.Form["GameRevision"]))
+            return StatusCode(StatusCodes.Status409Conflict, "参照先が変更されました。画面を再読み込みしてください。");
         if (!ModelState.IsValid || !await profiles.SetVisibilityAsync(viewer, IsPublic, ct))
         {
             await OnGetAsync(ct);

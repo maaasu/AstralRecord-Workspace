@@ -18,6 +18,10 @@
             <div><h1>マイページ</h1></div>
             <a asp-page="/MyPage" class="ar-btn-stone">情報を更新する</a>
         </header>
+        @if (Model.Game.Available)
+        {
+            <p class="ar-portal-sub">ゲーム進行・スキルツリー・図鑑　<strong>@Model.Game.Label</strong>　特典・公開設定は常に Prod（本番）です。</p>
+        }
         @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
         @if (Model.ErrorMessage is not null) { <div class="alert alert-warning" role="alert">@Model.ErrorMessage</div> }
 
@@ -40,9 +44,15 @@
             {
                 ViewData["ProfileSection"] = "progress";
                 <partial name="_PlayerProfile" model="profile" />
+            }
+        }
+        @if (Model.ProductionProfile is { } production)
+        {
+            @if (production.CurrentAccount is { } prodAccount)
+            {
                 <section class="ar-panel ar-panel-block" id="benefits">
-                    <h2>現在のアカウント特典</h2>
-                    <p class="ar-account-name-line"><strong>@account.AccountName</strong><span class="ar-slot-memo">#@account.SlotIndex</span></p>
+                    <h2>現在のアカウント特典@(Model.Game.IsDev ? "（Prod）" : "")</h2>
+                    <p class="ar-account-name-line"><strong>@prodAccount.AccountName</strong><span class="ar-slot-memo">#@prodAccount.SlotIndex</span></p>
                     @if (Model.Benefits is { } benefits)
                     {
                         <dl class="ar-profile-facts ar-benefit-tiles">
@@ -57,15 +67,19 @@
             }
             <section class="ar-panel ar-panel-block ar-visibility" id="visibility" aria-labelledby="visibility-title">
                 <div>
-                    <h2 id="visibility-title">プロフィールの公開設定</h2>
-                    <span class="ar-profile-badge @(profile.IsPublic ? "" : "ar-profile-badge--private")">@(profile.IsPublic ? "公開中" : "非公開")</span>
+                    <h2 id="visibility-title">プロフィールの公開設定@(Model.Game.IsDev ? "（Prod）" : "")</h2>
+                    <span class="ar-profile-badge @(production.IsPublic ? "" : "ar-profile-badge--private")">@(production.IsPublic ? "公開中" : "非公開")</span>
                     <p>公開すると、MCID・UUID、各アカウントの所持金、レベル、クラス、スキルツリー、総討伐数がプレイヤー一覧と詳細ページに表示されます。モブ別の討伐記録は公開されません。<br />いつでも非公開に戻せます。非公開のプロフィール情報も管理者は確認できます。</p>
                 </div>
                 <form method="post" asp-page-handler="Visibility">
-                    <input type="hidden" name="IsPublic" value="@((!profile.IsPublic).ToString().ToLowerInvariant())" />
-                    <button type="submit" class="@(profile.IsPublic ? "ar-btn-stone" : "ar-btn-gilded")">@(profile.IsPublic ? "非公開にする" : "プロフィールを公開する")</button>
+                    <input type="hidden" name="GameRevision" value="@Model.Game.Revision" />
+                    <input type="hidden" name="IsPublic" value="@((!production.IsPublic).ToString().ToLowerInvariant())" />
+                    <button type="submit" class="@(production.IsPublic ? "ar-btn-stone" : "ar-btn-gilded")">@(production.IsPublic ? "非公開にする" : "プロフィールを公開する")</button>
                 </form>
             </section>
+        }
+        @if (profile is not null)
+        {
             ViewData["ProfileSection"] = "details";
             <partial name="_PlayerProfile" model="profile" />
         }

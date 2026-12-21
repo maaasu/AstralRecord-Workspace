@@ -11,8 +11,11 @@ namespace AstralRecordWeb.Pages.SkillTree;
 
 [Authorize]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IndexModel(SkillTreeEditorApiClient editor) : PageModel
+public sealed class IndexModel(SkillTreeEditorApiClient production, GameReference game) : PageModel
 {
+    public GameReference Game => game;
+    private SkillTreeEditorApiClient Editor => game.SkillTree(production);
+
     [BindProperty(SupportsGet = true)] public Guid AccountId { get; set; }
     public JsonElement? EditorState { get; private set; }
     public WebSkillTreeProfileResponse? Tree { get; private set; }
@@ -27,10 +30,14 @@ public sealed class IndexModel(SkillTreeEditorApiClient editor) : PageModel
     {
         if (!TryActor(out var actor)) return Challenge();
         if (!ModelState.IsValid || AccountId == Guid.Empty) return BadRequest();
-        var result = await editor.GetStateAsync(actor, AccountId, ct);
-        if (result.Status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden) return NotFound();
+        if (!game.Available) { ErrorMessage = game.Error; return Page(); }
+        var result = await Editor.GetStateAsync(actor, AccountId, ct);
+        if (result.Status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+            return game.IsDev ? RedirectToPage("/MyPage") : NotFound();
         if (result.Succeeded)
         {
+            if (!result.Value.TryGetProperty("accountId", out var id) || id.ValueKind != JsonValueKind.String
+                || !id.TryGetGuid(out var account) || account != AccountId) return NotFound();
             EditorState = result.Value;
             if (result.Value.TryGetProperty("tree", out var tree) && tree.ValueKind == JsonValueKind.Object)
             {
@@ -39,7 +46,7 @@ public sealed class IndexModel(SkillTreeEditorApiClient editor) : PageModel
             }
             Tree ??= new WebSkillTreeProfileResponse { StructureId = "", Name = "", RootNodeId = "", Nodes = [], Edges = [] };
         }
-        else ErrorMessage = "現在の状態を取得できませんでした。時間をおいて再取得してください。";
+        else ErrorMessage = game.Error;
         return Page();
     }
 
@@ -47,7 +54,8 @@ public sealed class IndexModel(SkillTreeEditorApiClient editor) : PageModel
     {
         if (!TryActor(out var actor)) return Challenge();
         if (!ModelState.IsValid || AccountId == Guid.Empty) return BadRequest();
-        return ApiResult(await editor.GetStateAsync(actor, AccountId, ct));
+        if (!game.Matches(Request.Headers["X-Game-Revision"])) return ChangedTarget();
+        return ApiResult(await Editor.GetStateAsync(actor, AccountId, ct));
     }
 
     /// <summary>クラス切替用に、解放済みクラスの一覧と選択した系統の閲覧専用ノードを返す。</summary>
@@ -55,28 +63,38 @@ public sealed class IndexModel(SkillTreeEditorApiClient editor) : PageModel
     {
         if (!TryActor(out var actor)) return Challenge();
         if (!ModelState.IsValid || AccountId == Guid.Empty || string.IsNullOrWhiteSpace(generationId)) return BadRequest();
-        return ApiResult(await editor.GetClassTreesAsync(actor, AccountId, generationId, classId, ct));
+        if (!game.Matches(Request.Headers["X-Game-Revision"])) return ChangedTarget();
+        return ApiResult(await Editor.GetClassTreesAsync(actor, AccountId, generationId, classId, ct));
     }
 
     public async Task<IActionResult> OnPostOperationAsync([FromBody] SkillTreeOperationInput input, CancellationToken ct)
     {
         if (!TryActor(out var actor)) return Challenge();
         if (!ModelState.IsValid || AccountId == Guid.Empty || input.OperationId == Guid.Empty) return BadRequest();
-        return ApiResult(await editor.SubmitAsync(actor, AccountId, input, ct));
+        if (!game.Matches(Request.Headers["X-Game-Revision"])) return ChangedTarget();
+        return ApiResult(await Editor.SubmitAsync(actor, AccountId, input, ct));
     }
 
     public async Task<IActionResult> OnGetOperationAsync(Guid operationId, CancellationToken ct)
     {
         if (!TryActor(out var actor)) return Challenge();
         if (!ModelState.IsValid || AccountId == Guid.Empty || operationId == Guid.Empty) return BadRequest();
-        return ApiResult(await editor.GetOperationAsync(actor, AccountId, operationId, ct));
+        if (!game.Matches(Request.Headers["X-Game-Revision"])) return ChangedTarget();
+        return ApiResult(await Editor.GetOperationAsync(actor, AccountId, operationId, ct));
     }
 
     public async Task<IActionResult> OnPostCancelAsync(Guid operationId, CancellationToken ct)
     {
         if (!TryActor(out var actor)) return Challenge();
         if (!ModelState.IsValid || AccountId == Guid.Empty || operationId == Guid.Empty) return BadRequest();
-        return ApiResult(await editor.CancelAsync(actor, AccountId, operationId, ct));
+        if (!game.Matches(Request.Headers["X-Game-Revision"])) return ChangedTarget();
+        return ApiResult(await Editor.CancelAsync(actor, AccountId, operationId, ct));
+    }
+
+    private IActionResult ChangedTarget()
+    {
+        Response.Headers["X-Game-Reference-Changed"] = "1";
+        return StatusCode(StatusCodes.Status409Conflict, new { message = "参照先が変更されました。ページを再読み込みしてください。" });
     }
 
     private bool TryActor(out Guid actor) => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out actor);

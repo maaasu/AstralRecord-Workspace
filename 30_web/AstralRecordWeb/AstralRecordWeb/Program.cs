@@ -129,6 +129,16 @@ builder.Services.AddAuthorization(options =>
 });
 builder.Services.AddScoped<IAuthorizationHandler, WebAdminAuthorizationHandler>();
 builder.Services.AddScoped<IAuthorizationHandler, BuilderAccessAuthorizationHandler>();
+builder.Services.AddScoped<GameReference>();
+builder.Services.AddHttpClient(GameReference.DevClient, client =>
+{
+    client.BaseAddress = new Uri("https://app-01:1444/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+}).RemoveAllLoggers();
 builder.Services.AddHttpClient<SkillTreeEditorApiClient>((serviceProvider, httpClient) =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<AstralRecordApiOptions>>().Value;

@@ -18,7 +18,8 @@ function startEditor(editor) {
     let submissionCount = 0, operationReadError = '';
     let changes = [], draft = createDraft(state), baseline = draftContext(state), confirmation = null, draftOperationId = null;
     let operation = state.pendingOperation ?? null, unknownSubmission = null;
-    const storageKey = `skilltree-operation:${editor.dataset.accountId}`;
+    const revision = editor.dataset.gameRevision || '';
+    const storageKey = `skilltree-operation:${editor.dataset.accountId}` + (revision ? ':' + revision : '');
     const terminal = new Set(['APPLIED', 'RECONFIRMATION_REQUIRED', 'FAILED', 'CANCELED', 'EXPIRED']);
     const labels = { PENDING_ONLINE: '適用待ち', PENDING_OFFLINE: '適用待ち（次回参加時に検証）', CLAIMED: '適用待ち（サーバーで確認中）', APPLIED: '反映しました', RECONFIRMATION_REQUIRED: '再確認が必要', FAILED: '失敗', CANCELED: '取消済み', EXPIRED: '期限切れ・再確認が必要' };
     const q = selector => editor.querySelector(selector);
@@ -68,9 +69,12 @@ function startEditor(editor) {
         const response = await fetch(endpoint(handler, extra), {
             method, cache: 'no-store', credentials: 'same-origin',
             signal,
-            headers: { 'Content-Type': 'application/json', RequestVerificationToken: q('input[name="__RequestVerificationToken"]').value },
+            headers: { 'Content-Type': 'application/json', 'X-Game-Revision': revision, RequestVerificationToken: q('input[name="__RequestVerificationToken"]').value },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
+        if (response.headers.get('X-Game-Reference-Changed')) {
+            text('[data-game-target]', '参照先が変更されました。マイページから開き直してください。');
+        }
         if (!response.ok || response.redirected) throw new Error(String(response.status));
         return response.json();
     };
