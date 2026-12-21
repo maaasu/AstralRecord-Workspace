@@ -125,13 +125,36 @@ export function MasterDataEditor({ active = true, android = false, androidNaviga
   const referenceSequence = useRef(0)
   const referenceHandled = useCallback((id: string, requestId: number) => dispatch({ type: 'referenceHandled', id, requestId }), [])
   const dirty = welcomeDirty || tabsState.tabs.some((tab) => tab.dirty)
-  const openFile = useCallback(async (path: string, document?: MasterDocument, reference?: Omit<MasterReferenceTarget, 'requestId'>, preview = false) => {
+  const pendingPreview = useRef<AbortController | null>(null)
+  const [previewMessage, setPreviewMessage] = useState<{ error: boolean; text: string } | null>(null)
+  useLayoutEffect(() => {
+    setPreviewMessage(null)
+    return () => pendingPreview.current?.abort()
+  }, [tabsState.activeId])
+  const openFile = useCallback(async (path: string, document?: MasterDocument, reference?: Omit<MasterReferenceTarget, 'requestId'>, preview = !document) => {
     if (!document && latestWelcomeDirty.current && !(await confirm('未保存の新規原稿を破棄してファイルを開きますか？', { document: editorWindow().document }))) return false
     latestWelcomeDirty.current = false
     setWelcomeDirty(false)
+    pendingPreview.current?.abort()
+    setPreviewMessage(null)
+    const existing = latestTabs.current.tabs.find((tab) => tab.path === path)
+    // 読込に成功するまで前のプレビューを残す。待機中の編集・保持は reducer が最新の状態で判定する。
+    if (preview && !existing && latestTabs.current.tabs.some(tab => tab.preview && tab.loadState === 'ready')) {
+      const controller = new AbortController()
+      pendingPreview.current = controller
+      setPreviewMessage({ error: false, text: `${baseName(path)} を読み込んでいます…` })
+      try {
+        document = await masterDataApi.file(path, controller.signal)
+        if (controller.signal.aborted) return false
+      } catch (reason) {
+        if (!controller.signal.aborted) setPreviewMessage({ error: true, text: `${path} を読み込めませんでした。 ${reason instanceof Error ? reason.message : String(reason)}` })
+        return false
+      } finally {
+        if (pendingPreview.current === controller) pendingPreview.current = null
+      }
+    }
     dispatch({ type: 'open', path, document, preview, referenceTarget: reference ? { ...reference, requestId: ++referenceSequence.current } : undefined })
     latestDocking.current?.show('master')
-    const existing = latestTabs.current.tabs.find((tab) => tab.path === path)
     if (!android && !latestDocking.current && existing && (!preview || !existing.preview) && window.innerWidth <= 1100) {
       workspace.setSidebarCollapsed(true)
       if (!reference) requestAnimationFrame(() => tabButtons.current.get(existing.id)?.focus())
@@ -359,9 +382,10 @@ export function MasterDataEditor({ active = true, android = false, androidNaviga
     </div>) : <div className="master-editor-panel"><MasterDataEditorPane android={android} workspace={workspace} tabId="welcome" active={active} onOpenFile={openFile} onCloseTab={() => {}} onTabStatus={updateStatus} onRegisterBrowserActions={registerBrowserActions} browserDialogOpen={browserDialogOpen || aiOpen} onRecoveryHandled={recoveryHandled} onOpenSkillTree={onOpenSkillTree} onAiOpen={() => setAiOpen(true)} onRegisterAiPane={registerAiPane} onAiDraftHandled={aiDraftHandled} /></div>}
   </section>
   const workspaceNotices = <>
+    {previewMessage && <div className={`master-message master-global-message ${previewMessage.error ? 'error' : ''}`} role={previewMessage.error ? 'alert' : 'status'}><span>{previewMessage.text}</span>{previewMessage.error && <button type="button" className="button compact subtle" onClick={() => setPreviewMessage(null)}>閉じる</button>}</div>}
     {(workspace.error || workspace.notice) && <div className={`master-message master-global-message ${workspace.error ? 'error' : 'success'}`} role={workspace.error ? 'alert' : 'status'}><span>{workspace.error || workspace.notice}</span><button type="button" className="button compact subtle" onClick={() => { workspace.setError(''); workspace.setNotice('') }}>閉じる</button></div>}
     {workspace.error && !workspace.catalog && <div className="master-empty"><p>マスターを読み込めませんでした。接続を確認して再試行してください。</p><button type="button" className="button" disabled={workspace.refreshing} onClick={() => void workspace.refresh().catch((reason) => workspace.setError(reason instanceof Error ? reason.message : String(reason)))}>再試行</button></div>}
-    {recoverableDrafts.length > 0 && <details className="master-recovery-list"><summary>復元できる未保存の下書き · {recoverableDrafts.length} 件</summary><p>{android ? 'この端末に保存された下書きです。' : '同じブラウザタブの再読込前の編集です。'}ファイルを開いて復元または破棄できます。</p>{recoverableDrafts.map((entry) => <button type="button" className="button compact" key={entry.document.path} onClick={() => openFile(entry.document.path)}>{masterDisplayName(entry.draft.content) || baseName(entry.document.path)}</button>)}</details>}
+    {recoverableDrafts.length > 0 && <details className="master-recovery-list"><summary>復元できる未保存の下書き · {recoverableDrafts.length} 件</summary><p>{android ? 'この端末に保存された下書きです。' : '同じブラウザタブの再読込前の編集です。'}ファイルを開いて復元または破棄できます。</p>{recoverableDrafts.map((entry) => <button type="button" className="button compact" key={entry.document.path} onClick={() => openBrowserFile(entry.document.path, false)}>{masterDisplayName(entry.draft.content) || baseName(entry.document.path)}</button>)}</details>}
   </>
   if (docking) return <>{dialog}
     {browser}
@@ -491,6 +515,7 @@ function MasterDataEditorPane({ android, selected = true, preview = false, works
   const paneActive = useRef(active)
   useLayoutEffect(() => { paneActive.current = active }, [active])
   const initialLoadHandled = useRef(false)
+  const initialPreview = useRef(preview)
   const latestRenderWarnings = useRef<string[]>([])
   const reviewedRaw = useRef('')
   const history = useHistory(emptyDraft)
@@ -615,7 +640,7 @@ function MasterDataEditorPane({ android, selected = true, preview = false, works
           acceptDocument(loaded)
           setLoadState('ready')
         })
-        if (!initialDocument) {
+        if (!initialDocument || initialPreview.current) {
           const { filesByPath, candidates, referencePrefixes } = latestReferences.current
           const summary = filesByPath.get(loaded.path)
           const boss = loaded.path.startsWith('65.features.dungeon/')

@@ -35,6 +35,50 @@ function saveKey(repeat = false) {
 }
 
 describe('saving without losing the editing context', () => {
+  it('reuses one preview for cross-panel links and keeps pinned and edited tabs', async () => {
+    vi.mocked(masterDataApi.file).mockImplementation(async path => ({ ...original, path }))
+    const view = render(<MasterDataEditor />)
+    const follow = (path: string, requestId: number) => view.rerender(
+      <MasterDataEditor openRequest={{ path, pointer: '/name', requestId }} />)
+    fireEvent.click(await screen.findByRole('button', { name: /検証クラス/ }))
+    await screen.findByRole('textbox', { name: '/name' })
+    follow('20.features.class/second.yml', 1)
+    await screen.findByRole('button', { name: 'second.yml のタブを閉じる' })
+    expect(screen.getAllByRole('tab')).toHaveLength(1)
+    fireEvent.doubleClick(await screen.findByRole('tab', { name: '検証クラス · プレビュー' }))
+    follow(original.path, 2)
+    await screen.findByRole('tab', { name: '検証クラス · プレビュー' })
+    fireEvent.change(screen.getByRole('textbox', { name: '/name' }), { target: { value: '変更済み' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存 (Ctrl+S)' }))
+    await screen.findByText('v1.sample.yml を保存しました。')
+    follow('20.features.class/third.yml', 3)
+    await screen.findByRole('tab', { name: '検証クラス · プレビュー' })
+    expect(screen.getByRole('tab', { name: '変更済み' })).toBeVisible()
+    follow('20.features.class/second.yml', 4)
+    expect(screen.getByRole('tab', { name: '検証クラス', selected: true })).toBeVisible()
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+  })
+
+  it('retains the current preview on read failure and ignores superseded reads', async () => {
+    const view = render(<MasterDataEditor />)
+    const follow = (requestId: number) => view.rerender(
+      <MasterDataEditor openRequest={{ path: `20.features.class/${requestId}.yml`, pointer: '', requestId }} />)
+    fireEvent.click(await screen.findByRole('button', { name: /検証クラス/ }))
+    await screen.findByRole('textbox', { name: '/name' })
+    vi.mocked(masterDataApi.file).mockRejectedValueOnce(new Error('読込失敗のテスト'))
+    follow(1)
+    await screen.findByText(/読込失敗のテスト/)
+    expect(screen.getByRole('textbox', { name: '/name' })).toHaveValue('検証クラス')
+    let finish!: (value: MasterDocument) => void
+    vi.mocked(masterDataApi.file).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    follow(2)
+    follow(3)
+    await screen.findByRole('button', { name: '3.yml のタブを閉じる' })
+    await act(async () => finish(original))
+    expect(screen.getByRole('button', { name: '3.yml のタブを閉じる' })).toBeVisible()
+    expect(screen.getAllByRole('tab')).toHaveLength(1)
+  })
+
   it('consumes Ctrl+S without writing an unchanged document', async () => {
     await openFile()
     act(() => expect(saveKey().defaultPrevented).toBe(true))
