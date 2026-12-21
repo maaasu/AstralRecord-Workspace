@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DockIcon } from '../docking/DockIcon'
 import type { DesktopBridge } from '../docking/DockWorkspace'
 import { services, type Environment, type ServiceId } from './ProjectTopologyData'
 
@@ -15,6 +16,15 @@ const machines = {
   'APP-01': 'API・DB・Web・運転管理',
 }
 const checkState = { ok: '接続可', unknown: '未確認', failed: '接続失敗' }
+
+const stateIcons = { ok: 'M5 10l3 3 7-7', unknown: 'M6 10h8', failed: 'M7 7l6 6m0-6-6 6' }
+
+function State({ value }: { value: Check['state'] }) {
+  return <strong className={'pt-state ' + value}>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" /><path d={stateIcons[value]} /></svg>
+    {checkState[value]}
+  </strong>
+}
 
 export function useProjectStatus(desktop: DesktopBridge | undefined, active: boolean) {
   const [started, setStarted] = useState(false)
@@ -70,37 +80,61 @@ export function ProjectTopologyStatus({ desktop, status, environment, onEnvironm
   environment: Environment; onEnvironment: (value: Environment) => void
 }) {
   const databases = status.result?.databases.filter(item => item.id === environment) ?? []
+  const sources = [...new Set(databases.map(db => db.source))]
   return <section className="pt-scroll pt-checks" aria-label="実機確認">
-    <div className="pt-line"><h2>サービスの疎通</h2><span role="status">{status.summary}</span>
+    <div className="pt-line pt-check-time">
+      <span role="status">{status.summary}</span>
       {status.refresh && <button type="button" className="button compact" disabled={status.busy} onClick={status.refresh}>再確認</button>}
     </div>
-    <p>公開 Web と Control は HTTPS、その他は TCP の疎通を確認します。Prod・Lobby は MC-01 内部からのみ接続できる場合があり、未応答でも停止とは限りません。ログイン・稼働状態・配布済みの版は未確認です。</p>
-    <div className="pt-machines">{Object.entries(machines).map(([machine, role]) =>
-      <section key={machine}><h3>{machine}</h3><p>{role}</p>
-        {Object.entries(services).filter(([, [host]]) => host === machine).map(([id, [, name, port]]) => {
-          const check = status.result?.services.find(item => item.id === id)
-          return <div key={id} className="pt-check"><span>{name} {port && <code>:{port}</code>}</span>
-            <strong className={check?.state}>{checkState[check?.state ?? 'unknown']}</strong>
-            {check?.detail && <small>{check.detail}</small>}
+    <div className="pt-monitor">
+      <section>
+        <h2>サービスの疎通</h2>
+        <p>Web と Control は HTTPS、ほかは TCP で確認します。接続できてもログインや動作、配布済みの版は未確認です。</p>
+        {Object.entries(machines).map(([machine, role]) =>
+          <section className="pt-machine" key={machine}>
+            <h3>{machine}<span>{role}</span></h3>
+            {Object.entries(services).filter(([, [host]]) => host === machine).map(([id, [, name, port]]) => {
+              const check = status.result?.services.find(item => item.id === id)
+              return <div key={id} className="pt-check">
+                <div><b>{name}</b> <code>{port ? ':' + port : 'HTTPS'}</code></div>
+                <State value={check?.state ?? 'unknown'} />
+                {check?.detail && <small>{check.detail}</small>}
+              </div>
+            })}
+            {machine === 'MC-01' && <p>Prod・Lobby は MC-01 内部からのみ接続できる場合があり、未応答でも停止とは限りません。</p>}
+          </section>)}
+      </section>
+      <section className={'pt-settings pt-' + (environment === 'prod' ? 'prod' : 'dev')}>
+        <div className="pt-line">
+          <h2>DB 接続設定</h2>
+          <select aria-label="接続元の API" value={environment} onChange={event => onEnvironment(event.target.value as Environment)}>
+            {Object.entries(environments).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </div>
+        <p>{environment === 'placement' ? 'DEV-01' : 'APP-01'} の {environments[environment]} が使用する DB 接続ユーザーです。PC の管理者アカウントとは区別してください。</p>
+        {environment === 'placement' && <p>配置 API の接続設定は DEV-01 上のデスクトップ版でのみ確認できます。</p>}
+        <div className="pt-config">
+          <div className="pt-line"><h3>設定元</h3>
+            {desktop && (environment !== 'placement' || databases.length > 0) &&
+              <button className="button compact" type="button" onClick={() => desktop.postMessage({ type: 'project-settings', id: environment })}>
+                <DockIcon name="folder" />接続設定の場所を開く
+              </button>}
           </div>
-        })}
-      </section>)}</div>
-    <div className="pt-line"><h2>DB 接続設定</h2>
-      <select aria-label="接続元の API" value={environment} onChange={event => onEnvironment(event.target.value as Environment)}>
-        {Object.entries(environments).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-      </select>
-      {desktop && (environment !== 'placement' || databases.length > 0) && <button className="button compact" type="button" onClick={() => desktop.postMessage({ type: 'project-settings', id: environment })}>接続設定の場所を開く</button>}
+          {sources.length ? sources.map(source => <code key={source}>{source}</code>) : <code>appsettings.json</code>}
+        </div>
+        {databases.length > 0 ? databases.map(db =>
+          <section key={db.key} className="pt-database">
+            <div>
+              <h3>{db.name || 'DB 名未確認'}</h3>
+              <code>{db.server}</code>
+              <code>ConnectionStrings:{db.key}</code>
+            </div>
+            <div>接続ユーザー　<strong>{db.user || '指定なし'}</strong><br />{db.authentication || '認証方式未確認'}</div>
+            {db.hasPassword && desktop
+              ? <button type="button" className="button compact" onClick={() => desktop.postMessage({ type: 'project-credential', id: environment, key: db.key })}>パスワードを確認</button>
+              : <span>パスワードの設定なし</span>}
+          </section>) : <p className="pt-alert">{environments[environment]} の接続設定は{status.busy ? '確認中です。' : status.result ? '読み取れませんでした。' : '未確認です。'}</p>}
+      </section>
     </div>
-    <p>{environment === 'placement' ? 'DEV-01' : 'APP-01'} の {environments[environment]} が使う接続ユーザーです。PC の管理者アカウントとは区別してください。設定は配置先の appsettings.json の ConnectionStrings にあります。</p>
-    {environment === 'placement' && <p>配置 API の接続設定は DEV-01 上のデスクトップ版でのみ確認できます。</p>}
-    {databases.length > 0 ? databases.map(db =>
-      <section key={db.key} className="pt-database">
-        <div><h3>{db.name || 'DB 名未確認'}</h3><code>{db.server}</code></div>
-        <div>接続ユーザー　<strong>{db.user || '指定なし'}</strong><br />認証方式　{db.authentication || '未確認'}</div>
-        <div><code>ConnectionStrings:{db.key}</code><br />{db.source}</div>
-        <div>{db.hasPassword && desktop
-          ? <button type="button" className="button compact" onClick={() => desktop.postMessage({ type: 'project-credential', id: environment, key: db.key })}>パスワードを確認</button>
-          : 'パスワードの設定なし'}</div>
-      </section>) : <p className="pt-alert">{environments[environment]} の接続設定は{status.busy ? '確認中です。' : status.result ? '読み取れませんでした。' : '未確認です。'}</p>}
   </section>
 }
