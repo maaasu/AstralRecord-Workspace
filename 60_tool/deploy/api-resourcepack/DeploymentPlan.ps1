@@ -34,6 +34,7 @@ function Get-ApiResourcePackDeploymentPlan {
     }
 
     $settingsFiles = @($ConfigPath, (Join-Path $api.deployPath 'appsettings.json'))
+    $migrationSources = [ordered]@{}
     foreach ($name in @('databaseMigrations', 'historyDatabaseMigrations', 'managementDatabaseMigrations')) {
         $property = $Configuration.PSObject.Properties[$name]
         if (!$property -or !$property.Value -or !$property.Value.enabled) {
@@ -44,6 +45,7 @@ function Get-ApiResourcePackDeploymentPlan {
         $migration.projectPath = Resolve-ApiResourcePackSourcePath $migration.projectPath $workspace
         $migration.configPath = Resolve-ApiResourcePackSourcePath $migration.configPath $workspace
         $settingsFiles += $migration.configPath
+        $migrationSources[$name] = $migration
     }
 
     $resourcePackRoot = Join-Path $workspace '50_resourcepack'
@@ -67,5 +69,6 @@ function Get-ApiResourcePackDeploymentPlan {
             (Join-Path $resourcePackRoot 'scripts/build-resourcepack.ps1')
         )
         SettingsFiles = $settingsFiles
+        MigrationSources = $migrationSources
     }
 }

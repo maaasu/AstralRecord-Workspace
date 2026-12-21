@@ -4,6 +4,8 @@ param(
     [ValidateSet('Workflow','Plan','Deploy','Restore')]
     [string]$Phase = 'Workflow',
     [string]$ConfigPath,
+    [string]$MinestomReleaseId,
+    [string]$FilebaseReleaseId,
     [string]$RunDirectory,
     [ValidateSet('Auto','Restart','Restore')][string]$Recovery = 'Auto',
     [switch]$RecoveryChecked,
@@ -19,6 +21,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'Distribution.ps1')
+. (Join-Path $PSScriptRoot '../_shared/ReleaseArtifacts.ps1')
 . (Join-Path $PSScriptRoot 'SkillTreeMigration.ps1')
 . (Join-Path $PSScriptRoot 'WorldPlacementSync.ps1')
 . (Join-Path $PSScriptRoot 'DeploymentSelection.ps1')
@@ -57,6 +60,8 @@ try {
     $read = Read-MaintenanceConfiguration $ConfigPath
     $config = $read.config
     $configDigest = $read.digest
+    $config.Remove('releaseRuntime')
+    $config.Remove('releaseFilebase')
     Assert-MaintenanceV2Configuration $config
 
     if ($ListDistributionOptions) {
@@ -131,7 +136,6 @@ try {
         }
         if ($Phase -eq 'Workflow' -and !$resume -and !$pendingRun) {
             if ($promptForScope) { $distributionIds = @(Select-MaintenanceDistributionScope $config) }
-            $null = Get-MaintenanceNonemptyPlan (Get-MaintenanceSelectedConfig $config -DistributionIds $distributionIds)
         }
 
         if ($skipPendingPrecheck) {
@@ -147,6 +151,14 @@ try {
                 if (!$seedExplicit) { $effectiveSeedMode = $resolvedGateSelection.Saved.seedMasterData }
                 if ($effectiveWorkflowMode -ceq 'DeployOnly') { $effectiveSeedMode = 'Config' }
             }
+            if ($Phase -ne 'Restore' -and !($resume -and $resume.Completed)) {
+                $seed = (Get-MaintenanceEffectiveWorkflowConfig $config -SeedMasterData $effectiveSeedMode).seedMasterData
+                Set-MaintenanceReleaseSources -Config $selectedConfigForGate -MinestomReleaseId $MinestomReleaseId -FilebaseReleaseId $FilebaseReleaseId -IncludeFilebase:($effectiveWorkflowMode -eq 'Full' -and $seed)
+                foreach ($sourceKey in @('releaseRuntime','releaseFilebase')) {
+                    if ($selectedConfigForGate[$sourceKey]) { $config[$sourceKey] = $selectedConfigForGate[$sourceKey] }
+                }
+                $null = Get-MaintenanceNonemptyPlan $selectedConfigForGate
+            }
             $migrationIdsForGate = if ($config['migration']['enabled']) { @($normalizedMigration.ServerIds) } else { @() }
             $gateScope = Get-MaintenanceControlGateScope -Config $config -SelectedConfig $selectedConfigForGate `
                 -MigrationServerIds $migrationIdsForGate -MigrationEnabled:([bool]$config['migration']['enabled']) `
@@ -158,6 +170,11 @@ try {
             $gateServerIds = $gateScope.RuntimeServerIds
         }
 
+        $journalRoot = if ($Phase -eq 'Restore') { $RunDirectory } elseif ($resume -and $resume.Completed) { $resume.RunReference } else { '' }
+        if ($journalRoot -and (Test-Path -LiteralPath (Join-Path $journalRoot 'deployment.json'))) {
+            $restoreRecord = Read-ReleaseConfig (Join-Path $journalRoot 'deployment.json')
+            $gatePaths = @($gatePaths) + @($restoreRecord.operations | Where-Object kind -eq 'Filebase' | ForEach-Object { $_.destination })
+        }
         $resumeReference = if ($resume) { $resume.RunReference } elseif ($Phase -eq 'Workflow' -and $gateMode -eq 'Managed') { New-ControlGateRunReference $gateRunRoot } else { $RunDirectory }
         $resumeWorkflowId = if ($resume) { $resume.WorkflowId } else { '' }
         $gateContext = Enter-ControlGate -Configuration $config -Operation '16' -RuntimeServerIds $gateServerIds `
@@ -186,7 +203,8 @@ try {
             -ConfiguredRunRoot $effectiveWorkflow['runRoot']
 
         $roots = if ($skipPendingPrecheck) { @() } else { @($gateScope.ServerRoots) }
-        $fingerprint = Get-SkillTreeMigrationSha256 ("$configDigest|ProdMaintenance|$($effectiveWorkflow.seedMasterData)|$effectiveWorkflowMode")
+        $releaseSuffix = if ($MinestomReleaseId -or $FilebaseReleaseId) { "|$MinestomReleaseId|$FilebaseReleaseId" } else { '' }
+        $fingerprint = Get-SkillTreeMigrationSha256 ("$configDigest|ProdMaintenance|$($effectiveWorkflow.seedMasterData)|$effectiveWorkflowMode$releaseSuffix")
         $entryScript = $PSCommandPath
         $pwsh = (Get-Process -Id $PID).Path
         $selection = @{ choices = $null }
@@ -212,6 +230,8 @@ try {
                 '-SeedMasterData', $selection.choices.seedMasterData,
                 '-WorkflowMode', $selection.choices.workflowMode
             )
+            if ($MinestomReleaseId) { $details += @('-MinestomReleaseId',$MinestomReleaseId) }
+            if ($FilebaseReleaseId) { $details += @('-FilebaseReleaseId',$FilebaseReleaseId) }
             & $pwsh -NoProfile -File $entryScript -Phase Deploy -ConfigPath $ConfigPath -RunDirectory $RunDirectory -ServersStopped @details 2>&1 |
                 Tee-Object -FilePath (Join-Path $RunDirectory 'distribution.log') -Append | Out-Host
             Write-MaintenanceDiagnostic 'child.exit' @{exitCode=$LASTEXITCODE}
@@ -262,6 +282,8 @@ try {
         }
         $workflowResult = Invoke-UpdateWorkflow @workflowParams
         if ($workflowResult.Status -cne 'COMPLETED') { throw 'Control gate retained: workflow did not reach completion.' }
+        if ($MinestomReleaseId) { Write-ReleaseDeployment Minestom $MinestomReleaseId }
+        if ($FilebaseReleaseId) { Write-ReleaseDeployment Filebase $FilebaseReleaseId }
         Complete-ControlGate $gateContext $workflowResult.RunDirectory
         exit 0
     }
@@ -269,6 +291,7 @@ try {
     if ($Phase -eq 'Plan') {
         $selectedConfig = Get-MaintenanceSelectedConfig $config -DistributionIds $distributionIds
         $planWorkflow = Get-MaintenanceEffectiveWorkflowConfig $config -SeedMasterData $effectiveSeedMode
+        Set-MaintenanceReleaseSources -Config $selectedConfig -MinestomReleaseId $MinestomReleaseId -FilebaseReleaseId $FilebaseReleaseId -IncludeFilebase:($effectiveWorkflowMode -eq 'Full' -and $planWorkflow.seedMasterData)
         $plan = @(Get-MaintenancePlan $selectedConfig)
         $hasSync = Test-MaintenanceHasWorldPlacementSync $selectedConfig
         Write-Host "Workflow mode: $WorkflowMode; Seed master data: $($planWorkflow.seedMasterData) (plan only)"
@@ -335,6 +358,7 @@ try {
         $roots = if ($Phase -eq 'Deploy') {
             $deployScope = Get-MaintenanceControlGateScope -Config $config -SelectedConfig $selectedConfig -MigrationEnabled:$false -GateMode 'Legacy'
             @($deployScope.ServerRoots)
+            if ($config['releaseFilebase']) { [IO.Path]::GetDirectoryName($config.releaseFilebase.destination) }
         } else {
             $journal = Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $RunDirectory 'deployment.json') | ConvertFrom-Json -AsHashtable
             $restoredRoots = @($journal.operations | ForEach-Object { Get-MaintenanceAbsolutePath $_.root })

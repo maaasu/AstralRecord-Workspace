@@ -4,6 +4,7 @@ param(
     [string]$ConfigPath,
     [ValidateSet('prod', 'dev')]
     [string]$Environment = 'prod',
+    [string]$ReleaseId,
     [switch]$Plan,
     [switch]$ResourcePackOnly
 )
@@ -26,4 +27,4 @@ if (!$ConfigPath) {
     }
 }
 
-& (Join-Path $shared 'deploy-debug.ps1') -ConfigPath $ConfigPath -ApiResourcePackOnly -ApiResourcePackPlan:$Plan -ResourcePackOnly:$ResourcePackOnly -AllowOptionalMigrations:($Environment -eq 'dev' -or $ResourcePackOnly)
+& (Join-Path $shared 'deploy-debug.ps1') -ConfigPath $ConfigPath -ApiResourcePackOnly -ApiEnvironment $Environment -ReleaseId $ReleaseId -ApiResourcePackPlan:$Plan -ResourcePackOnly:$ResourcePackOnly -AllowOptionalMigrations:($Environment -eq 'dev' -or $ResourcePackOnly)

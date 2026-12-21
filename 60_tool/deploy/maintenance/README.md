@@ -8,9 +8,12 @@ Minestom `dev`（`10_Dev`）から `prod`（`10_Prod`）へのファイル配布
 - **CLI から**:
   ```powershell
   .\60_tool\deploy\maintenance\run.bat -Phase Plan -ListDistributionOptions
-  .\60_tool\deploy\maintenance\run.bat -Phase Plan
-  .\60_tool\deploy\maintenance\run.bat
+  .\60_tool\deploy\maintenance\run.bat -Phase Plan -MinestomReleaseId $game -FilebaseReleaseId $master
+  .\60_tool\deploy\maintenance\run.bat -MinestomReleaseId $game -FilebaseReleaseId $master
   ```
+
+`Runtime` または `Scripts` を含む場合は [確認登録](../api-resourcepack/README.md)した Minestom の版を指定します。フル実行かつマスタ投入時は [Filebase](../master-data-reload/README.md) の確認版も必要です。対象外の版 ID は省略します。
+`Data` と `World` は従来通り停止中の Dev から選択配布します。再開は元の版 ID で行い、配布中断時は既存の復旧案内に従ってください。
 
 ## 設定ファイル (`schemaVersion: 2`)
 

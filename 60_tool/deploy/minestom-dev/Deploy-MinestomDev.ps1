@@ -31,6 +31,8 @@ try {
         $skillTreePlan = Get-MinestomSkillTreePlan -Target $target -Exported $exported
         Write-Host $skillTreePlan.Reason
         Publish-MinestomDeployment -Project $project -Target $target -StartIfStopped:$StartIfStopped -SkillTreePlan $skillTreePlan
+        . (Join-Path $PSScriptRoot '../_shared/ReleaseArtifacts.ps1')
+        Save-MinestomRelease $project $target
     }
 } finally {
     if ($owned) { $mutex.ReleaseMutex() }
