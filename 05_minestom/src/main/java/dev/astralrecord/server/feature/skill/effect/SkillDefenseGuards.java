@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.skill.effect;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.feature.skill.SkillDefinition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,12 @@ public final class SkillDefenseGuards {
             JsonObject triggerState,
             UUID ownerPlayerId,
             JsonObject castParams,
-            Set<String> castSigils) {
+            Set<String> castSigils,
+            List<SkillDefinition.SigilBehavior> castSigilBehaviors) {
+
+        public GuardSpec {
+            castSigilBehaviors = castSigilBehaviors == null ? List.of() : List.copyOf(castSigilBehaviors);
+        }
 
         public boolean active(Player victim, long now) {
             return world != null && victim.getInstance() == world && !victim.isDead() && now < expiresAtTick;
@@ -54,7 +60,7 @@ public final class SkillDefenseGuards {
                     guardId, world, expiresAtTick, remainingCharges - 1,
                     damageMultiplier, reflectRatio, redirectToPlayerId, redirectRatio, redirectRange,
                     preventDeath, reviveHealthRatio, triggerSkillId, triggerTimerId, triggerState,
-                    ownerPlayerId, castParams, castSigils);
+                    ownerPlayerId, castParams, castSigils, castSigilBehaviors);
         }
     }
 
@@ -64,7 +70,12 @@ public final class SkillDefenseGuards {
             String timerId,
             JsonObject state,
             JsonObject castParams,
-            Set<String> castSigils) {}
+            Set<String> castSigils,
+            List<SkillDefinition.SigilBehavior> castSigilBehaviors) {
+        public TriggeredCallback {
+            castSigilBehaviors = castSigilBehaviors == null ? List.of() : List.copyOf(castSigilBehaviors);
+        }
+    }
 
     public record Outcome(
             double damageMultiplier,
@@ -228,7 +239,8 @@ public final class SkillDefenseGuards {
                     spec.triggerTimerId(),
                     spec.triggerState() != null ? spec.triggerState().deepCopy() : new JsonObject(),
                     spec.castParams() != null ? spec.castParams().deepCopy() : new JsonObject(),
-                    spec.castSigils() != null ? Set.copyOf(spec.castSigils()) : Set.of()));
+                    spec.castSigils() != null ? Set.copyOf(spec.castSigils()) : Set.of(),
+                    spec.castSigilBehaviors() != null ? List.copyOf(spec.castSigilBehaviors()) : List.of()));
         }
     }
 

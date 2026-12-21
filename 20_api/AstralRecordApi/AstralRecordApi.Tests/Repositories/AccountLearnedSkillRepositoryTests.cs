@@ -363,10 +363,11 @@ public class AccountLearnedSkillRepositoryTests
     }
 
     /// <summary>
-    /// 検証契約: 装着済みシジルの指定行だけを論理削除し、同一 transaction で BAG へ1個返却する。
+    /// 検証契約: シジルは装着後に取り外し不可のため、DetachSigilAsync は SigilDetachDisabled で拒否し、
+    /// 装着済みシジルとオーブを一切変更しない。
     /// </summary>
     [Fact]
-    public async Task DetachSigilAsync_AggregatesIntoFullSlotlessBagEntryRegardlessOfCategory()
+    public async Task DetachSigilAsync_RejectsDetachAndKeepsSigilAndOrbIntact()
     {
         await using var fixture = await TestDatabase.CreateAsync();
         await fixture.SeedMasterAsync("adventurer_smash", "skill", null);
@@ -402,8 +403,6 @@ public class AccountLearnedSkillRepositoryTests
                 });
         }
         var attached = attachedResult.Skill!;
-        var returnedEntryId = await fixture.AddInventoryEntryAsync(
-            accountId, "material", "cooldown_sigil", 64);
 
         AccountLearnedSkillMutationResult detached;
         await using (var requestDb = fixture.CreatePlayerDb())
@@ -420,93 +419,129 @@ public class AccountLearnedSkillRepositoryTests
                     });
         }
 
-        Assert.True(detached.Succeeded);
-        Assert.Empty(detached.Skill!.Sigils);
-        Assert.Equal(returnedEntryId, detached.ReturnedInventoryEntryId);
-        Assert.NotNull(attachedResult.InventorySnapshot);
-        Assert.Equal(
-            new[] { sigilEntryId, bragiOrb }.Order(),
-            attachedResult.InventorySnapshot!.CoveredEntryIds.Order());
-        Assert.NotNull(detached.InventorySnapshot);
-        Assert.Equal(
-            new[] { mimirOrb, detached.ReturnedInventoryEntryId!.Value }.Order(),
-            detached.InventorySnapshot!.CoveredEntryIds.Order());
-        Assert.Contains(detached.InventorySnapshot.Entries,
-            entry => entry.InventoryEntryId == returnedEntryId
-                && entry.Quantity == 65);
-        Assert.True((await fixture.PlayerDb.AccountLearnedSkillSigils.AsNoTracking()
+        Assert.False(detached.Succeeded);
+        Assert.Equal(AccountLearnedSkillMutationFailure.SigilDetachDisabled, detached.Failure);
+        Assert.False((await fixture.PlayerDb.AccountLearnedSkillSigils.AsNoTracking()
             .SingleAsync(sigil => sigil.LearnedSkillSigilId == attached.Sigils.Single().LearnedSkillSigilId)).IsDeleted);
-        var returned = await fixture.PlayerDb.InventoryEntries.AsNoTracking()
-            .SingleAsync(entry => entry.InventoryEntryId == returnedEntryId);
-        Assert.False(returned.IsDeleted);
-        Assert.Equal("material", returned.ItemCategory);
-        Assert.Equal("cooldown_sigil", returned.ItemId);
-        Assert.Equal(65, returned.Quantity);
         Assert.Equal(1, (await fixture.PlayerDb.InventoryEntries.AsNoTracking()
             .SingleAsync(entry => entry.InventoryEntryId == bragiOrb)).Quantity);
-        Assert.Equal(1, (await fixture.PlayerDb.InventoryEntries.AsNoTracking()
+        Assert.Equal(2, (await fixture.PlayerDb.InventoryEntries.AsNoTracking()
             .SingleAsync(entry => entry.InventoryEntryId == mimirOrb)).Quantity);
     }
 
+    /// <summary>
+    /// 検証契約: シジルの3階層適用範囲（ALL / TAG / SKILL）に応じて装着可否を判定する。
+    /// </summary>
     [Fact]
-    public async Task DetachSigilAsync_RejectsSlotlessBagEntryAtLongMaximumWithoutConsumingOrb()
+    public async Task AttachSigilAsync_EvaluatesThreeTierTargetScopes()
     {
         await using var fixture = await TestDatabase.CreateAsync();
-        await fixture.SeedMasterAsync("adventurer_smash", "skill", null);
-        await fixture.SeedMasterAsync("cooldown_sigil", "item", "sigil");
+        await fixture.SeedCustomMasterAsync("mage_fireball", "skill", null, """
+            {
+              "schemaVersion": 1,
+              "id": "mage_fireball",
+              "type": "SKILL",
+              "implementationId": "mage_fireball",
+              "name": "ファイアボール",
+              "maxLevel": 5,
+              "tags": ["fire", "projectile"],
+              "sigilSlotsByLevel": [
+                { "level": 1, "slots": 3 }
+              ],
+              "allowedSigilIds": []
+            }
+            """);
+        await fixture.SeedCustomMasterAsync("sigil_all", "item", "sigil", """
+            {
+              "schemaVersion": 1,
+              "id": "sigil_all",
+              "category": "sigil",
+              "name": "汎用シジル",
+              "icon": "LINGERING_POTION",
+              "rarity": "COMMON",
+              "sigil": { "equipGroupId": "power", "tier": 1, "targetScope": "ALL", "modifiers": [{ "status": "SKILL_DAMAGE_INCREASE", "value": 5 }] }
+            }
+            """);
+        await fixture.SeedCustomMasterAsync("sigil_tag_match", "item", "sigil", """
+            {
+              "schemaVersion": 1,
+              "id": "sigil_tag_match",
+              "category": "sigil",
+              "name": "追尾シジル",
+              "icon": "LINGERING_POTION",
+              "rarity": "RARE",
+              "sigil": { "equipGroupId": "trajectory", "tier": 3, "targetScope": "TAG", "requiredTags": ["projectile"], "behaviors": [{ "id": "homing" }] }
+            }
+            """);
+        await fixture.SeedCustomMasterAsync("sigil_tag_miss", "item", "sigil", """
+            {
+              "schemaVersion": 1,
+              "id": "sigil_tag_miss",
+              "category": "sigil",
+              "name": "氷専用シジル",
+              "icon": "LINGERING_POTION",
+              "rarity": "RARE",
+              "sigil": { "equipGroupId": "ice_special", "tier": 3, "targetScope": "TAG", "requiredTags": ["ice"] }
+            }
+            """);
+        await fixture.SeedCustomMasterAsync("sigil_skill_match", "item", "sigil", """
+            {
+              "schemaVersion": 1,
+              "id": "sigil_skill_match",
+              "category": "sigil",
+              "name": "火球特化シジル",
+              "icon": "LINGERING_POTION",
+              "rarity": "EPIC",
+              "sigil": { "equipGroupId": "fireball_special", "tier": 5, "targetScope": "SKILL", "targetSkillIds": ["skill:mage_fireball"] }
+            }
+            """);
         await fixture.SeedMasterAsync("bragi_orb", "item", "orb");
-        await fixture.SeedMasterAsync("mimir_orb", "item", "orb");
+
         var accountId = Guid.NewGuid();
         await fixture.AddAccountAsync(accountId);
-        var sigilEntryId = await fixture.AddInventoryEntryAsync(accountId, "sigil", "cooldown_sigil", 1);
-        var bragiOrb = await fixture.AddInventoryEntryAsync(accountId, "orb", "bragi_orb", 1);
-        var mimirOrb = await fixture.AddInventoryEntryAsync(accountId, "orb", "mimir_orb", 1);
+        var eAll = await fixture.AddInventoryEntryAsync(accountId, "sigil", "sigil_all", 1);
+        var eTagMatch = await fixture.AddInventoryEntryAsync(accountId, "sigil", "sigil_tag_match", 1);
+        var eTagMiss = await fixture.AddInventoryEntryAsync(accountId, "sigil", "sigil_tag_miss", 1);
+        var eSkillMatch = await fixture.AddInventoryEntryAsync(accountId, "sigil", "sigil_skill_match", 1);
+        var orb = await fixture.AddInventoryEntryAsync(accountId, "orb", "bragi_orb", 5);
 
         AccountLearnedSkillResponse learned;
-        await using (var requestDb = fixture.CreatePlayerDb())
+        await using (var db = fixture.CreatePlayerDb())
         {
-            learned = (await new AccountLearnedSkillRepository(requestDb, fixture.MasterDb)
-                .LearnAsync(accountId, new AccountLearnedSkillLearnRequest
-                {
-                    SkillId = "adventurer_smash",
-                    UpdatedBy = accountId,
-                })).Skill!;
-        }
-        AccountLearnedSkillMutationResult attached;
-        await using (var requestDb = fixture.CreatePlayerDb())
-        {
-            attached = await new AccountLearnedSkillRepository(requestDb, fixture.MasterDb)
-                .AttachSigilAsync(accountId, learned.LearnedSkillId, new AccountLearnedSkillAttachSigilRequest
-                {
-                    SigilId = "cooldown_sigil",
-                    SigilInventoryEntryId = sigilEntryId,
-                    OrbInventoryEntryId = bragiOrb,
-                    UpdatedBy = accountId,
-                });
-        }
-        var existingEntryId = await fixture.AddInventoryEntryAsync(
-            accountId, "material", "cooldown_sigil", long.MaxValue);
-
-        AccountLearnedSkillMutationResult detached;
-        await using (var requestDb = fixture.CreatePlayerDb())
-        {
-            detached = await new AccountLearnedSkillRepository(requestDb, fixture.MasterDb)
-                .DetachSigilAsync(accountId, learned.LearnedSkillId, attached.Skill!.Sigils.Single().LearnedSkillSigilId,
-                    new AccountLearnedSkillDetachSigilRequest
-                    {
-                        OrbInventoryEntryId = mimirOrb,
-                        UpdatedBy = accountId,
-                    });
+            learned = (await new AccountLearnedSkillRepository(db, fixture.MasterDb)
+                .LearnAsync(accountId, new AccountLearnedSkillLearnRequest { SkillId = "mage_fireball", UpdatedBy = accountId })).Skill!;
         }
 
-        Assert.False(detached.Succeeded);
-        Assert.Equal(AccountLearnedSkillMutationFailure.InventoryQuantityOverflow, detached.Failure);
-        Assert.Equal(long.MaxValue, (await fixture.PlayerDb.InventoryEntries.AsNoTracking()
-            .SingleAsync(entry => entry.InventoryEntryId == existingEntryId)).Quantity);
-        Assert.Equal(1, (await fixture.PlayerDb.InventoryEntries.AsNoTracking()
-            .SingleAsync(entry => entry.InventoryEntryId == mimirOrb)).Quantity);
-        Assert.False((await fixture.PlayerDb.AccountLearnedSkillSigils.AsNoTracking()
-            .SingleAsync(sigil => sigil.LearnedSkillSigilId == attached.Skill.Sigils.Single().LearnedSkillSigilId)).IsDeleted);
+        await using (var db = fixture.CreatePlayerDb())
+        {
+            var repo = new AccountLearnedSkillRepository(db, fixture.MasterDb);
+            var rAll = await repo.AttachSigilAsync(accountId, learned.LearnedSkillId,
+                new AccountLearnedSkillAttachSigilRequest { SigilId = "sigil_all", SigilInventoryEntryId = eAll, OrbInventoryEntryId = orb, UpdatedBy = accountId });
+            Assert.True(rAll.Succeeded);
+        }
+        await using (var db = fixture.CreatePlayerDb())
+        {
+            var repo = new AccountLearnedSkillRepository(db, fixture.MasterDb);
+            var rTag = await repo.AttachSigilAsync(accountId, learned.LearnedSkillId,
+                new AccountLearnedSkillAttachSigilRequest { SigilId = "sigil_tag_match", SigilInventoryEntryId = eTagMatch, OrbInventoryEntryId = orb, UpdatedBy = accountId });
+            Assert.True(rTag.Succeeded);
+        }
+        await using (var db = fixture.CreatePlayerDb())
+        {
+            var repo = new AccountLearnedSkillRepository(db, fixture.MasterDb);
+            var rMiss = await repo.AttachSigilAsync(accountId, learned.LearnedSkillId,
+                new AccountLearnedSkillAttachSigilRequest { SigilId = "sigil_tag_miss", SigilInventoryEntryId = eTagMiss, OrbInventoryEntryId = orb, UpdatedBy = accountId });
+            Assert.False(rMiss.Succeeded);
+            Assert.Equal(AccountLearnedSkillMutationFailure.SigilNotAllowed, rMiss.Failure);
+        }
+        await using (var db = fixture.CreatePlayerDb())
+        {
+            var repo = new AccountLearnedSkillRepository(db, fixture.MasterDb);
+            var rSkill = await repo.AttachSigilAsync(accountId, learned.LearnedSkillId,
+                new AccountLearnedSkillAttachSigilRequest { SigilId = "sigil_skill_match", SigilInventoryEntryId = eSkillMatch, OrbInventoryEntryId = orb, UpdatedBy = accountId });
+            Assert.True(rSkill.Succeeded);
+            Assert.Equal(3, rSkill.Skill!.Sigils.Count);
+        }
     }
 
     /// <summary>
@@ -886,6 +921,13 @@ public class AccountLearnedSkillRepositoryTests
             => await MasterDataTestSeed.SeedInlinePayloadAsync(
                 MasterDb,
                 MasterDataTestFixtures.Get(masterId),
+                masterType,
+                category);
+
+        public async Task SeedCustomMasterAsync(string masterId, string masterType, string? category, string payloadJson)
+            => await MasterDataTestSeed.SeedInlinePayloadAsync(
+                MasterDb,
+                payloadJson,
                 masterType,
                 category);
 

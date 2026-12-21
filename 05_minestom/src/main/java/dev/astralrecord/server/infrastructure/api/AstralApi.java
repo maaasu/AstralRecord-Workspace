@@ -1204,7 +1204,7 @@ public final class AstralApi {
         var sigil = requireSkillMaterial(inventory, masters, sigilEntry, "sigil");
         String itemId = sigil.get("id").getAsString();
         var detail = sigil.getAsJsonObject("sigil");
-        if (detail == null || !definition.allowedSigils().contains(itemId)) {
+        if (detail == null || !definition.allowsSigil(sigil)) {
             throw new InventoryStore.InvalidMove("このスキルには指定したシジルを装着できません");
         }
         String group = detail.get("equipGroupId").getAsString();
@@ -1228,21 +1228,7 @@ public final class AstralApi {
     public SkillWrite prepareDetachSkillSigil(CharacterState character, UUID operationId, SkillLoadout current,
             InventoryStore.View inventory, MasterData.Snapshot masters, UUID learnedId, UUID orbEntry, UUID attachedSigilId)
             throws IOException {
-        requireSkillOwner(character, current);
-        var learned = requireLearnedSkill(current, learnedId);
-        requireSigilOrb(inventory, masters, orbEntry, "SIGIL_DETACH");
-        var attached = learned.sigils().stream().filter(value -> value.learnedSigilId().equals(attachedSigilId))
-                .findFirst().orElseThrow(() -> new InventoryStore.InvalidMove("取り外すシジルが見つかりません"));
-        var returned = masters.item(attached.id());
-        if (returned == null || !attached.id().equalsIgnoreCase(returned.get("id").getAsString())
-                || !"sigil".equalsIgnoreCase(returned.get("category").getAsString())) {
-            throw new InventoryStore.InvalidMove("取り外すシジルのマスターが一致しません");
-        }
-        var paid = InventoryStore.skillSigilPayment(inventory, character.playerId(), character.accountId(),
-                Set.of(orbEntry), returned, operationId);
-        var nextSigils = new ArrayList<>(learned.sigils());
-        nextSigils.remove(attached);
-        return prepareSkillSigils(current, learned, nextSigils, paid);
+        throw new InventoryStore.InvalidMove("装着済みシジルは取り外せません。変更したい場合はスキル忘却で再習得してください");
     }
 
     private SkillWrite prepareSkillSigils(SkillLoadout current,

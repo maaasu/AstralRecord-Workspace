@@ -821,6 +821,11 @@ export interface EntitySnapshot {
     readonly tags?: Readonly<Record<string, number>>;
 }
 
+export interface SigilBehaviorSpec {
+    readonly id: string;
+    readonly params: Readonly<Record<string, unknown>>;
+}
+
 export interface SkillCastContext {
     readonly skillId: string;
     readonly skillLevel?: number;
@@ -828,6 +833,7 @@ export interface SkillCastContext {
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
     readonly sigils: readonly string[];
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly weaponTag: string;
     readonly nearbyEnemies: readonly EntitySnapshot[];
     readonly nearbyAllies?: readonly EntitySnapshot[];
@@ -841,6 +847,7 @@ export interface SkillTimerContext {
     readonly caster: EntitySnapshot;
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly state: Readonly<Record<string, unknown>>;
     readonly nearbyEnemies: readonly EntitySnapshot[];
     readonly nearbyAllies?: readonly EntitySnapshot[];
@@ -857,6 +864,7 @@ export interface SkillProjectileHitContext {
     readonly caster: EntitySnapshot;
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly state: Readonly<Record<string, unknown>>;
     readonly nearbyEnemies?: readonly EntitySnapshot[];
 }
@@ -870,6 +878,7 @@ export interface SkillZoneTickContext {
     readonly caster: EntitySnapshot;
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly state: Readonly<Record<string, unknown>>;
     readonly enemiesInZone: readonly EntitySnapshot[];
     readonly alliesInZone: readonly EntitySnapshot[];
@@ -883,6 +892,7 @@ export interface SkillSummonTickContext {
     readonly caster: EntitySnapshot;
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly state: Readonly<Record<string, unknown>>;
     readonly nearbyEnemies: readonly EntitySnapshot[];
     readonly nearbyAllies: readonly EntitySnapshot[];
@@ -903,6 +913,7 @@ export interface SkillBeforeDamagedContext {
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
     readonly sigils: readonly string[];
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly weaponTag: string;
     readonly nearbyEnemies: readonly EntitySnapshot[];
     readonly nearbyAllies?: readonly EntitySnapshot[];
@@ -926,6 +937,7 @@ export interface SkillCastPassiveContext {
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
     readonly sigils: readonly string[];
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly weaponTag: string;
     readonly nearbyEnemies: readonly EntitySnapshot[];
     readonly nearbyAllies?: readonly EntitySnapshot[];
@@ -941,6 +953,7 @@ export interface SkillPassiveEventContext {
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
     readonly sigils: readonly string[];
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly weaponTag: string;
     readonly nearbyEnemies: readonly EntitySnapshot[];
 }
@@ -960,6 +973,7 @@ export interface SkillTickContext {
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
     readonly sigils: readonly string[];
+    readonly sigilBehaviors?: readonly SigilBehaviorSpec[];
     readonly weaponTag: string;
     readonly state: Readonly<Record<string, unknown>>;
     readonly nearbyEnemies: readonly EntitySnapshot[];

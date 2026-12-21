@@ -290,7 +290,17 @@ public class ItemSigilResponse
 {
     public required string EquipGroupId { get; init; }
 
+    public int Tier { get; init; } = 1;
+
+    public string? TargetScope { get; init; }
+
+    public IReadOnlyList<string> RequiredTags { get; init; } = [];
+
+    public IReadOnlyList<string> TargetSkillIds { get; init; } = [];
+
     public IReadOnlyList<ItemSigilModifierResponse> Modifiers { get; init; } = [];
+
+    public IReadOnlyList<ItemSigilBehaviorResponse> Behaviors { get; init; } = [];
 }
 
 public class ItemSigilModifierResponse
@@ -298,6 +308,13 @@ public class ItemSigilModifierResponse
     public required string Status { get; init; }
 
     public double Value { get; init; }
+}
+
+public class ItemSigilBehaviorResponse
+{
+    public required string Id { get; init; }
+
+    public IReadOnlyDictionary<string, object?> Params { get; init; } = new Dictionary<string, object?>();
 }
 
 public class ItemOrbResponse

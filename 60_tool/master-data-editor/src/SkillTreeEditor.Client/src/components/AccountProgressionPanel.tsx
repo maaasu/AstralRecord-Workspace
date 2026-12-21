@@ -58,7 +58,22 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
     })) : picker?.kind === 'sigil' ? (() => {
     const assignment = getSkill(picker.target)
     const skill = assignment && skillsById.get(assignment.skillId)
-    return catalog.items.filter(item => item.category === 'sigil' && skill?.allowedSigilIds.includes(item.id)).map(item => ({
+    const sigilMatchesSkill = (item: typeof catalog.items[number]) => {
+      if (!skill || item.category !== 'sigil') return false
+      const scope = item.sigilTargetScope?.trim().toUpperCase()
+      if (!scope) return skill.allowedSigilIds.some(id => id.toLowerCase() === item.id.toLowerCase())
+      if (scope === 'ALL') return true
+      if (scope === 'TAG') {
+        const required = item.sigilRequiredTags ?? []
+        const tags = new Set((skill.tags ?? []).map(tag => tag.toLowerCase()))
+        return required.length > 0 && required.every(tag => tags.has(tag.toLowerCase()))
+      }
+      if (scope === 'SKILL') {
+        return (item.sigilTargetSkillIds ?? []).some(id => id.toLowerCase() === skill.id.toLowerCase())
+      }
+      return false
+    }
+    return catalog.items.filter(sigilMatchesSkill).map(item => ({
       ...item, category: 'シジル', disabledReason: assignment?.sigils.some(entry => {
         if (entry.slot === picker.sigilSlot) return false
         const other = itemsById.get(entry.itemId)

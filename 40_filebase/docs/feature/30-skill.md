@@ -14,6 +14,7 @@ Skill は、プレイヤーまたは Mob が実行する能動・受動能力を
 - 攻撃演出は当たり判定の形と発生時刻が読み取れる輪郭を優先し、持続パーティクルを常時大量に表示しません。
 - スキルジェムアイテムは生成しません。初回習得・レベルアップの消費素材は `learnRequiredItems` / `levelUpRequiredItems` で通常アイテムを参照し、未指定時は無条件とします。
 - レベル差分は `levels` に前レベルからの増分で定義し、ステータス補正は共有カタログの既知 ID のみ使用します。最大レベルは `maxLevel` を正本とします。
+- `sigilSlotsByLevel` でレベル別シジル枠数を定義します。装着可能対象はシジル側の `targetScope`（`ALL` / `TAG` / `SKILL`）で定義し、スキル側の `allowedSigilIds` は後方互換用途のみとします。
 - 新規作成・修正するプレイヤーの発動スキルには `requiredStatuses`（必要能力値）を定義します。基準は [必要能力値](../必要能力値.md) に従います。
 
 ## 表示文と lore の使い分け
@@ -29,7 +30,10 @@ Skill は、プレイヤーまたは Mob が実行する能動・受動能力を
 
 ## シジル
 
-現在は `70.sigil` にシジル定義を持たず、全スキルの `allowedSigilIds` は空配列 `[]` としています。将来シジルを再設計する際は、系統ごとの重複装着禁止（`equipGroupId`）と短縮率上限50%の制約を維持します。
+シジルは `40_filebase/10.features.item/70.sigil/` で定義し、適用範囲をシジル側の3階層（`targetScope`: `ALL` / `TAG` / `SKILL`、`tier`）で管理します（現在は定義なし、全スキルの `allowedSigilIds` は空配列 `[]`）。
+
+- 数値補正は `sigil.modifiers[]` でデータ駆動とし、追尾・分裂などの挙動変化は `sigil.behaviors[]` 経由で TypeScript スキル基盤へ渡します。
+- 系統ごとの重複装着禁止（`equipGroupId`）と短縮率上限50%を維持します。装着は `SIGIL_ATTACH` オーブとシジルを消費して行い、**装着後の取り外しは不可**とします（変更はスキル忘却で再習得）。
 
 ## progression
 

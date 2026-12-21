@@ -856,7 +856,7 @@ public final class InventoryStore {
         };
     }
 
-    /** シジル操作は画面で選択した行を使い、取り外したシジルをかばんに返す。 */
+    /** シジル装着操作で選択したオーブ・シジル所持行を消費する。 */
     public static View skillSigilPayment(View view, UUID player, UUID account, Set<UUID> materials,
             JsonObject returnedItem, UUID operation) throws IOException {
         requireSkillInventory(view, player, account);

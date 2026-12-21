@@ -55,8 +55,25 @@ public final class SkillDefinition {
 
     public record ConditionalLore(String requiredSkillId, List<String> lines) {}
 
+    public record SigilBehavior(String id, JsonObject params) {
+        public SigilBehavior {
+            id = id == null ? "" : id.strip();
+            params = params == null ? new JsonObject() : params.deepCopy();
+        }
+    }
+
     public record Resolved(JsonObject params, Map<String, Double> bonuses, Set<String> sigils,
-                           long castTicks, long cooldownTicks, Map<Resource, Double> costs) {}
+                           List<SigilBehavior> behaviors,
+                           long castTicks, long cooldownTicks, Map<Resource, Double> costs) {
+        public Resolved {
+            behaviors = behaviors == null ? List.of() : List.copyOf(behaviors);
+        }
+
+        public Resolved(JsonObject params, Map<String, Double> bonuses, Set<String> sigils,
+                        long castTicks, long cooldownTicks, Map<Resource, Double> costs) {
+            this(params, bonuses, sigils, List.of(), castTicks, cooldownTicks, costs);
+        }
+    }
 
     private record PlaceholderValue(String text, boolean numeric) {}
 
@@ -91,7 +108,11 @@ public final class SkillDefinition {
     }
 
     public boolean tagged(String tag) {
-        for (var item : array(master, "tags")) if (tag.equalsIgnoreCase(item.getAsString())) return true;
+        String expected = reference(tag == null ? null : new JsonPrimitive(tag));
+        if (expected.isBlank()) return false;
+        for (var item : array(master, "tags")) {
+            if (expected.equalsIgnoreCase(reference(item))) return true;
+        }
         return false;
     }
 
@@ -179,6 +200,47 @@ public final class SkillDefinition {
         var ids = new LinkedHashSet<String>();
         for (var value : array(master, "allowedSigilIds")) ids.add(reference(value));
         return Set.copyOf(ids);
+    }
+
+    /** シジル側の3階層適用条件（ALL / TAG / SKILL）と旧 allowedSigilIds 互換で装着可否を判定する。 */
+    public boolean allowsSigil(JsonObject itemMaster) {
+        if (itemMaster == null || !"sigil".equalsIgnoreCase(text(itemMaster, "category"))) return false;
+        if (!(itemMaster.get("sigil") instanceof JsonObject sigil)) return false;
+        String scope = text(sigil, "targetScope").toUpperCase(Locale.ROOT);
+        if (scope.isBlank()) {
+            String itemId = reference(itemMaster.get("id"));
+            return !itemId.isBlank() && allowedSigils().contains(itemId);
+        }
+        return switch (scope) {
+            case "ALL" -> true;
+            case "TAG" -> {
+                var required = array(sigil, "requiredTags");
+                if (required.isEmpty()) yield false;
+                boolean matchedAll = true;
+                for (var element : required) {
+                    String tag = reference(element);
+                    if (tag.isBlank() || !tagged(tag)) {
+                        matchedAll = false;
+                        break;
+                    }
+                }
+                yield matchedAll;
+            }
+            case "SKILL" -> {
+                var targets = array(sigil, "targetSkillIds");
+                String selfId = id().strip().toLowerCase(Locale.ROOT);
+                if (selfId.isBlank() || targets.isEmpty()) yield false;
+                boolean matched = false;
+                for (var element : targets) {
+                    if (selfId.equalsIgnoreCase(reference(element))) {
+                        matched = true;
+                        break;
+                    }
+                }
+                yield matched;
+            }
+            default -> false;
+        };
     }
 
     public List<SigilSlotUnlock> sigilSlotUnlockLevels() {
@@ -438,25 +500,32 @@ public final class SkillDefinition {
         });
 
         var sigilIds = new LinkedHashSet<String>();
+        var sigilBehaviors = new ArrayList<SigilBehavior>();
+        var seenBehaviors = new LinkedHashSet<String>();
         var groups = new LinkedHashSet<String>();
-        var allowed = allowedSigils();
         int slots = sigilSlots(learned.level());
         for (var attached : learned.sigils()) {
-            if (attached.slotIndex() < 0 || attached.slotIndex() >= slots || !allowed.contains(attached.id())) continue;
+            if (attached.slotIndex() < 0 || attached.slotIndex() >= slots) continue;
             var item = itemMaster.apply(attached.id());
-            if (item == null) continue;
+            if (item == null || !allowsSigil(item)) continue;
             var sigil = object(item, "sigil");
             String group = text(sigil, "equipGroupId");
             if (!group.equalsIgnoreCase(attached.equipGroupId()) || !groups.add(group.toLowerCase(Locale.ROOT))) continue;
             sigilIds.add(attached.id());
             addModifiers(bonuses, array(sigil, "modifiers"));
+            for (var entry : array(sigil, "behaviors")) {
+                if (!(entry instanceof JsonObject behavior)) continue;
+                String behaviorId = text(behavior, "id");
+                if (behaviorId.isBlank() || !seenBehaviors.add(behaviorId.toLowerCase(Locale.ROOT))) continue;
+                sigilBehaviors.add(new SigilBehavior(behaviorId, object(behavior, "params")));
+            }
         }
 
         var costs = new EnumMap<Resource, Double>(Resource.class);
         costs.put(resource, Math.max(0d, cost) * (1 + sigilIds.size()));
         if (resource == Resource.ENERGY && mana > 0d) costs.put(Resource.MANA, mana * (1 + sigilIds.size()));
-        return new Resolved(params, Map.copyOf(bonuses), Set.copyOf(sigilIds), Math.max(0, cast),
-                Math.max(0, cooldown), Map.copyOf(costs));
+        return new Resolved(params, Map.copyOf(bonuses), Set.copyOf(sigilIds), List.copyOf(sigilBehaviors),
+                Math.max(0, cast), Math.max(0, cooldown), Map.copyOf(costs));
     }
 
     private Resource resource(JsonObject params) {
@@ -476,7 +545,8 @@ public final class SkillDefinition {
         if (value instanceof JsonObject reference) value = reference.get("ref");
         if (value == null || value.isJsonNull()) return "";
         String raw = value.getAsString().strip().toLowerCase(Locale.ROOT);
-        return raw.substring(raw.indexOf(':') + 1);
+        int colon = raw.indexOf(':');
+        return colon >= 0 ? raw.substring(colon + 1).strip() : raw;
     }
 
     static JsonArray array(JsonObject parent, String key) {

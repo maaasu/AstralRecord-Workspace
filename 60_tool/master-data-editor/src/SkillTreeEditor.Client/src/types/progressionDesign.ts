@@ -19,7 +19,7 @@ export interface DesignGuide { id: string; name: string }
 export interface DesignSkill {
   id: string; name: string; path: string; icon: string | null; customModelData: number | null; iconTexture: string | null
   passive: boolean; bindRequired: boolean; requiredLevel: number; maxLevel: number
-  sigilSlotsByLevel: { level: number; slots: number }[]; allowedSigilIds: string[]
+  sigilSlotsByLevel: { level: number; slots: number }[]; allowedSigilIds: string[]; tags?: string[]
 }
 export interface DesignNode { id: number; name: string; path: string; icon: string | null; customModelData: number | null; iconTexture: string | null; skillIds?: string[] }
 export interface DesignPreset { id: string; name: string; path: string; classId: string; buildId: string; checkpoints: DesignCheckpoint[] }
@@ -30,6 +30,7 @@ export interface DesignItem {
   compatibleSlots: string[]; maxEnhanceLevel: number; sigilEquipGroupId?: string | null; usableSkillIds?: string[]
   requiredClassLevels?: { classId: string; level: number }[]
   maxEnchantSlots?: number; enchantEquipmentType?: string | null
+  sigilTargetScope?: string | null; sigilRequiredTags?: string[]; sigilTargetSkillIds?: string[]
 }
 export interface DesignIngredient extends DesignLocation { itemId: string; itemPointer: string; quantity: DesignField[] }
 export interface DesignContext extends DesignLocation { kind: string; id: string; name: string }

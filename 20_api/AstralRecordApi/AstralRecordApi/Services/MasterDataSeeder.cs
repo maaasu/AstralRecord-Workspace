@@ -775,11 +775,58 @@ public class MasterDataSeeder(
                 || item.Sigil.EquipGroupId.Length > LearnedSkillSigilIdMaxLength)
                 throw new InvalidOperationException(
                     $"sigil.equipGroupId は1～{LearnedSkillSigilIdMaxLength}文字です: {entry.SourceFilePath}");
-            if (item.Sigil.Modifiers.Any(modifier => string.IsNullOrWhiteSpace(modifier.Status)
+            if (item.Sigil.Tier < 1)
+                throw new InvalidOperationException($"sigil.tier は1以上の整数です: {entry.SourceFilePath}");
+            var requiredTags = item.Sigil.RequiredTags ?? [];
+            var targetSkillIds = item.Sigil.TargetSkillIds ?? [];
+            var modifiers = item.Sigil.Modifiers ?? [];
+            var behaviors = item.Sigil.Behaviors ?? [];
+            var sigilScope = item.Sigil.TargetScope?.Trim().ToUpperInvariant();
+            static string NormalizeSigilRef(string? raw)
+            {
+                var trimmed = raw?.Trim() ?? string.Empty;
+                var colon = trimmed.IndexOf(':');
+                return colon >= 0 ? trimmed[(colon + 1)..].Trim() : trimmed;
+            }
+            if (string.IsNullOrEmpty(sigilScope))
+            {
+                if (requiredTags.Count > 0 || targetSkillIds.Count > 0)
+                    throw new InvalidOperationException($"sigil.targetScope 省略時は requiredTags / targetSkillIds を指定できません: {entry.SourceFilePath}");
+            }
+            else
+            {
+                if (sigilScope is not ("ALL" or "TAG" or "SKILL"))
+                    throw new InvalidOperationException($"sigil.targetScope は ALL / TAG / SKILL のいずれかです: {entry.SourceFilePath}");
+                if (sigilScope == "ALL" && (requiredTags.Count > 0 || targetSkillIds.Count > 0))
+                    throw new InvalidOperationException($"sigil.targetScope=ALL では requiredTags / targetSkillIds を指定できません: {entry.SourceFilePath}");
+                if (sigilScope == "TAG")
+                {
+                    if (requiredTags.Count == 0 || targetSkillIds.Count > 0)
+                        throw new InvalidOperationException($"sigil.targetScope=TAG では requiredTags が必須で targetSkillIds は指定できません: {entry.SourceFilePath}");
+                    if (requiredTags.Select(NormalizeSigilRef).GroupBy(tag => tag, KeyComparer).Any(g => string.IsNullOrWhiteSpace(g.Key) || g.Count() > 1))
+                        throw new InvalidOperationException($"sigil.requiredTags に空値または重複があります: {entry.SourceFilePath}");
+                }
+                if (sigilScope == "SKILL")
+                {
+                    if (targetSkillIds.Count == 0 || requiredTags.Count > 0)
+                        throw new InvalidOperationException($"sigil.targetScope=SKILL では targetSkillIds が必須で requiredTags は指定できません: {entry.SourceFilePath}");
+                    var normalizedTargets = targetSkillIds.Select(NormalizeSigilRef).ToArray();
+                    if (normalizedTargets.GroupBy(id => id, KeyComparer).Any(g => string.IsNullOrWhiteSpace(g.Key) || g.Count() > 1))
+                        throw new InvalidOperationException($"sigil.targetSkillIds に空値または重複があります: {entry.SourceFilePath}");
+                    var unknownTargets = normalizedTargets.Where(id => !skillIds.Contains(id)).ToArray();
+                    if (unknownTargets.Length > 0)
+                        throw new InvalidOperationException($"sigil.targetSkillIds に未定義スキルがあります ({string.Join(", ", unknownTargets)}): {entry.SourceFilePath}");
+                }
+            }
+            if (modifiers.Any(modifier => modifier is null || string.IsNullOrWhiteSpace(modifier.Status)
                 || !StatusTypes.TryGet(modifier.Status, out _)
                 || !double.IsFinite(modifier.Value)))
                 throw new InvalidOperationException(
                     $"sigil.modifiersには既知status IDと有限値を指定してください: {entry.SourceFilePath}");
+            if (behaviors.GroupBy(b => b?.Id?.Trim() ?? string.Empty, KeyComparer)
+                .Any(g => string.IsNullOrWhiteSpace(g.Key) || g.Key.Length > LearnedSkillSigilIdMaxLength || g.Count() > 1))
+                throw new InvalidOperationException(
+                    $"sigil.behaviors[].id は1～{LearnedSkillSigilIdMaxLength}文字かつ重複なしで指定してください: {entry.SourceFilePath}");
         }
         foreach (var entry in entries.Where(entry => KeyComparer.Equals(entry.MasterType, "skill")))
         {

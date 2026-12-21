@@ -284,7 +284,7 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
                 foreach (var child in ReferenceValues(array[index], pointer + "/" + index, key)) yield return child;
         else if (node?.GetValueKind() == JsonValueKind.String && Text(node) is { } value
                  && value.Contains(':') && (key == "ref" || key.EndsWith("Id", StringComparison.Ordinal)
-                     || key.EndsWith("Ref", StringComparison.Ordinal) || key is "usableSkills" or "allowedSigilIds"))
+                     || key.EndsWith("Ref", StringComparison.Ordinal) || key is "usableSkills" or "allowedSigilIds" or "targetSkillIds"))
             yield return (pointer, value, key == "ref");
     }
 

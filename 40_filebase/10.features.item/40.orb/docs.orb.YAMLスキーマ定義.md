@@ -24,6 +24,6 @@
 - `ENHANCE` / `REPAIR` / `TRANSCENDENCE`: `chargeSaleValue` を指定可能。`REPAIR` は `repairAmount` または `repairFull: true` のいずれかを指定する。
 - `ENCHANT`: `enchantOperation` が必須。候補参照を伴う操作では `enchantMasterId`（[Enchant スキーマ](../../12.features.enchant/docs.enchant.YAMLスキーマ定義.md)）が必須。
 - `RUNE_ATTACH` / `RUNE_DETACH`: ルーン適合条件は [Rune スキーマ](../60.rune/docs.rune.YAMLスキーマ定義.md) を参照。
-- `SIGIL_ATTACH` / `SIGIL_DETACH`: シジル装着条件は [Sigil スキーマ](../70.sigil/docs.sigil.YAMLスキーマ定義.md) を参照。
+- `SIGIL_ATTACH` / `SIGIL_DETACH`: シジル装着条件（`targetScope: ALL | TAG | SKILL`・枠数・`equipGroupId`）は [Sigil スキーマ](../70.sigil/docs.sigil.YAMLスキーマ定義.md) を参照。装着後の取り外しは不可とし、`SIGIL_DETACH` は後方互換定義のみ残し実行は無効化。
 - `PET_REVIVE`: `rank` / `targetSlots` は指定せず、Pet マスタの `rules.reviveOrbItemId` と一致するアイテム ID を使用する。
 - `ENHANCE_BOOST` / `NEXUS_FUSION`: `type` 以外の効果パラメータは不要。

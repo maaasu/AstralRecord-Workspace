@@ -20,7 +20,6 @@ public class AccountLearnedSkillRepository(
     private const string SigilCategory = "sigil";
     private const string OrbCategory = "orb";
     private const string SigilAttachOrbEffectType = "SIGIL_ATTACH";
-    private const string SigilDetachOrbEffectType = "SIGIL_DETACH";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<IReadOnlyList<AccountLearnedSkillResponse>> GetByAccountIdAsync(Guid accountId)
@@ -187,7 +186,7 @@ public class AccountLearnedSkillRepository(
             var skill = await GetSkillAsync(entity.SkillId);
             if (skill is null)
                 return Failure(AccountLearnedSkillMutationFailure.SkillNotFound);
-            if (!skill.AllowedSigilIds.Any(id => IdEquals(id, requestedSigilId)))
+            if (!IsSigilAllowed(skill, requestedSigilId, sigil))
                 return Failure(AccountLearnedSkillMutationFailure.SigilNotAllowed);
 
             var activeSigils = entity.Sigils.Where(attached => !attached.IsDeleted).ToArray();
@@ -235,114 +234,12 @@ public class AccountLearnedSkillRepository(
             [request.SigilInventoryEntryId, request.OrbInventoryEntryId]));
     }
 
-    public async Task<AccountLearnedSkillMutationResult> DetachSigilAsync(
+    public Task<AccountLearnedSkillMutationResult> DetachSigilAsync(
         Guid accountId,
         Guid learnedSkillId,
         Guid learnedSkillSigilId,
         AccountLearnedSkillDetachSigilRequest request)
-    {
-        var operationId = NormalizeOperationId(request.OperationId);
-        return await ExecuteIdempotentAsync(
-            accountId,
-            operationId,
-            "SIGIL_DETACH",
-            ComputeRequestHash(
-                operationId,
-                accountId,
-                "SIGIL_DETACH",
-                learnedSkillId.ToString("D"),
-                learnedSkillSigilId.ToString("D"),
-                request.OrbInventoryEntryId.ToString("D"),
-                request.UpdatedBy.ToString("D")),
-            async () =>
-        {
-            var entity = await FindLearnedSkillAsync(accountId, learnedSkillId);
-            if (entity is null)
-                return Failure(AccountLearnedSkillMutationFailure.LearnedSkillNotFound);
-
-            var attached = entity.Sigils.FirstOrDefault(candidate =>
-                candidate.LearnedSkillSigilId == learnedSkillSigilId && !candidate.IsDeleted);
-            if (attached is null)
-                return Failure(AccountLearnedSkillMutationFailure.SigilAttachmentNotFound);
-
-            var sigilItem = await GetSigilItemAsync(attached.SigilId);
-            if (sigilItem?.Sigil is null)
-                return Failure(AccountLearnedSkillMutationFailure.SigilNotFound);
-            var orb = await FindOwnedMaterialAsync(accountId, request.OrbInventoryEntryId);
-            var orbItem = await GetOrbItemAsync(orb?.ItemId);
-            if (!IsExpectedOrb(orb, orbItem, SigilDetachOrbEffectType))
-                return Failure(AccountLearnedSkillMutationFailure.InvalidMaterial);
-
-            var bag = await dbContext.Inventories.FirstOrDefaultAsync(inventory =>
-                inventory.AccountId == accountId
-                && !inventory.IsDeleted
-                && inventory.IsEnabled
-                && inventory.InventoryProfile == "GAME"
-                && inventory.InventoryType == "BAG");
-            if (bag is null)
-                return Failure(AccountLearnedSkillMutationFailure.InventoryNotFound);
-
-            var now = DateTime.UtcNow;
-            var maxStack = Math.Max(1, sigilItem.MaxStack);
-            var bagEntries = await dbContext.InventoryEntries
-                .Where(entry => entry.InventoryId == bag.InventoryId
-                    && !entry.IsDeleted
-                    && entry.InstanceId == null
-                    && (entry.InstanceType == null || entry.InstanceType == string.Empty))
-                .OrderBy(entry => entry.SlotIndex ?? int.MaxValue)
-                .ThenBy(entry => entry.CreatedAt)
-                .ToArrayAsync();
-            // slot 未指定の通常 entry は DB の (inventory_id, item_id) 一意キーで集約する。
-            // item_category は同キーに含まれないため、既存行の選択条件に使用しない。
-            var returnedEntry = bagEntries.FirstOrDefault(entry =>
-                    entry.SlotIndex is null
-                    && IdEquals(entry.ItemId, attached.SigilId))
-                ?? bagEntries.FirstOrDefault(entry =>
-                    entry.SlotIndex.HasValue
-                    && entry.Quantity < maxStack
-                    && IdEquals(entry.ItemId, attached.SigilId));
-            if (returnedEntry?.Quantity == long.MaxValue)
-                return Failure(AccountLearnedSkillMutationFailure.InventoryQuantityOverflow);
-            if (returnedEntry is null)
-            {
-                returnedEntry = new InventoryEntryEntity
-                {
-                    InventoryEntryId = Guid.NewGuid(),
-                    InventoryId = bag.InventoryId,
-                    SlotIndex = null,
-                    ItemCategory = SigilCategory,
-                    ItemId = NormalizeId(attached.SigilId),
-                    Quantity = 1,
-                    CreatedAt = now,
-                    UpdatedAt = now,
-                    CreatedBy = request.UpdatedBy,
-                    UpdatedBy = request.UpdatedBy,
-                    IsDeleted = false,
-                };
-                await dbContext.InventoryEntries.AddAsync(returnedEntry);
-            }
-            else
-            {
-                returnedEntry.Quantity = checked(returnedEntry.Quantity + 1);
-                returnedEntry.UpdatedAt = now;
-                returnedEntry.UpdatedBy = request.UpdatedBy;
-            }
-
-            attached.IsDeleted = true;
-            attached.UpdatedAt = now;
-            attached.UpdatedBy = request.UpdatedBy;
-            entity.Version += 1;
-            entity.UpdatedAt = now;
-            entity.UpdatedBy = request.UpdatedBy;
-            ConsumeMaterial(orb!, request.UpdatedBy, now);
-            await dbContext.SaveChangesAsync();
-            return Success(Map(entity), returnedEntry.InventoryEntryId);
-        }, result => ReadInventorySnapshotAsync(
-            accountId,
-            result.ReturnedInventoryEntryId.HasValue
-                ? [request.OrbInventoryEntryId, result.ReturnedInventoryEntryId.Value]
-                : [request.OrbInventoryEntryId]));
-    }
+        => Task.FromResult(Failure(AccountLearnedSkillMutationFailure.SigilDetachDisabled));
 
     public async Task<AccountLearnedSkillMutationResult> ForgetAsync(
         Guid accountId,
@@ -827,7 +724,7 @@ public class AccountLearnedSkillRepository(
             {
                 var sigilId = NormalizeId(attached.SigilId);
                 var valid = sigils.TryGetValue(sigilId, out var sigilMaster)
-                    && skillMaster.AllowedSigilIds.Any(allowed => IdEquals(allowed, sigilId))
+                    && IsSigilAllowed(skillMaster, sigilId, sigilMaster!)
                     && attached.SlotIndex >= 0
                     && attached.SlotIndex < slotCount
                     && occupiedSlots.Add(attached.SlotIndex)
@@ -1012,6 +909,40 @@ public class AccountLearnedSkillRepository(
         CreatedAt = entity.CreatedAt,
         UpdatedAt = entity.UpdatedAt,
     };
+
+    private static bool IsSigilAllowed(SkillResponse skill, string sigilId, ItemSigilResponse sigil)
+    {
+        var scope = sigil.TargetScope?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(scope))
+            return (skill.AllowedSigilIds ?? []).Any(id => IdEquals(NormalizeReferenceId(id), sigilId));
+
+        return scope switch
+        {
+            "ALL" => true,
+            "TAG" => (sigil.RequiredTags ?? []) is { Count: > 0 } requiredTags
+                && requiredTags.All(required =>
+                {
+                    var expectedTag = NormalizeReferenceId(required);
+                    return !string.IsNullOrEmpty(expectedTag)
+                        && (skill.Tags ?? []).Any(tag => IdEquals(NormalizeReferenceId(tag), expectedTag));
+                }),
+            "SKILL" => (sigil.TargetSkillIds ?? []) is { Count: > 0 } targetSkillIds
+                && !string.IsNullOrWhiteSpace(skill.Id)
+                && targetSkillIds.Any(target =>
+                {
+                    var expectedId = NormalizeReferenceId(target);
+                    return !string.IsNullOrEmpty(expectedId) && IdEquals(expectedId, skill.Id);
+                }),
+            _ => false,
+        };
+    }
+
+    private static string NormalizeReferenceId(string? value)
+    {
+        var normalized = NormalizeId(value);
+        var colon = normalized.IndexOf(':');
+        return colon >= 0 ? normalized[(colon + 1)..].Trim() : normalized;
+    }
 
     private static string NormalizeId(string? value) => value?.Trim().ToLowerInvariant() ?? string.Empty;
     private static Guid? NormalizeOperationId(Guid? operationId)

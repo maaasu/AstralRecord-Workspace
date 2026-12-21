@@ -487,6 +487,16 @@ public final class ScriptSkillExecutor {
             cast.sigils().forEach(sigilsArr::add);
         }
         payload.add("sigils", sigilsArr);
+        var behaviorsArr = new JsonArray();
+        if (cast.sigilBehaviors() != null) {
+            for (var behavior : cast.sigilBehaviors()) {
+                var obj = new JsonObject();
+                obj.addProperty("id", behavior.id());
+                obj.add("params", behavior.params().deepCopy());
+                behaviorsArr.add(obj);
+            }
+        }
+        payload.add("sigilBehaviors", behaviorsArr);
         payload.addProperty("weaponTag", cast.weaponTag() == null ? "" : cast.weaponTag());
         if (includeNearbyEnemies) {
             payload.add("nearbyEnemies", nearbyEnemies(cast));
@@ -1140,6 +1150,8 @@ public final class ScriptSkillExecutor {
                 && !preventDeath;
         JsonObject savedParams = cast.params() != null ? cast.params().deepCopy() : new JsonObject();
         Set<String> savedSigils = cast.sigils() != null ? Set.copyOf(cast.sigils()) : Set.of();
+        var savedBehaviors = cast.sigilBehaviors() != null
+                ? List.copyOf(cast.sigilBehaviors()) : List.<dev.astralrecord.server.feature.skill.SkillDefinition.SigilBehavior>of();
 
         for (Player recipient : partyRecipients(cast, cmd)) {
             if (redirectOnly && recipient == cast.player()) continue;
@@ -1152,7 +1164,7 @@ public final class ScriptSkillExecutor {
                     preventDeath, reviveHealthRatio,
                     triggerTimerId.isBlank() ? null : skillId,
                     triggerTimerId.isBlank() ? null : triggerTimerId,
-                    triggerState, ownerId, savedParams, savedSigils);
+                    triggerState, ownerId, savedParams, savedSigils, savedBehaviors);
             SkillDefenseGuards.setGuard(recipient, spec);
         }
     }

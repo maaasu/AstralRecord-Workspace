@@ -36,7 +36,8 @@ public sealed record ProgressionDesignSigilAssignment(int Slot, string ItemId, s
 public sealed record ProgressionDesignSigilSlots(int Level, int Slots);
 public sealed record ProgressionDesignSkill(string Id, string Name, string Path, string? Icon, string? IconTexture,
     int? CustomModelData, bool Passive, bool BindRequired, int RequiredLevel, int MaxLevel,
-    IReadOnlyList<ProgressionDesignSigilSlots> SigilSlotsByLevel, IReadOnlyList<string> AllowedSigilIds);
+    IReadOnlyList<ProgressionDesignSigilSlots> SigilSlotsByLevel, IReadOnlyList<string> AllowedSigilIds,
+    IReadOnlyList<string>? Tags = null);
 public sealed record ProgressionDesignNode(int Id, string Name, string Path, string? Icon, string? IconTexture,
     int? CustomModelData, IReadOnlyList<string> SkillIds);
 
@@ -51,7 +52,9 @@ public sealed record ProgressionDesignItem(string Id, string Name, string Path, 
     IReadOnlyList<string> RequiredClasses, IReadOnlyList<string> CompatibleSlots, int MaxEnhanceLevel,
     string? SigilEquipGroupId = null, IReadOnlyList<string>? UsableSkillIds = null,
     IReadOnlyList<ProgressionDesignClassRequirement>? RequiredClassLevels = null,
-    int MaxEnchantSlots = 0, string? EnchantEquipmentType = null);
+    int MaxEnchantSlots = 0, string? EnchantEquipmentType = null,
+    string? SigilTargetScope = null, IReadOnlyList<string>? SigilRequiredTags = null,
+    IReadOnlyList<string>? SigilTargetSkillIds = null);
 public sealed record ProgressionDesignClassRequirement(string ClassId, int Level);
 
 public sealed record ProgressionDesignLocation(string Path, string Pointer);

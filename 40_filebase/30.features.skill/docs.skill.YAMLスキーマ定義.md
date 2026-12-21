@@ -59,7 +59,7 @@
 | `sigilSlotsByLevel[]` | List | 任意 | `[]` | 指定レベル以降のシジル装着枠数。現在レベル以下で最大の定義を採用（重複不可・非減少） |
 | `sigilSlotsByLevel[].level` | Integer | 必須 | - | 枠数を解放するレベル（1〜`maxLevel`） |
 | `sigilSlotsByLevel[].slots` | Integer | 必須 | - | 装着可能枠数（0以上） |
-| `allowedSigilIds` | List<String> | 任意 | `[]` | 装着可能なシジル ID 一覧（重複・空文字不可） |
+| `allowedSigilIds` | List<String> | 任意 | `[]` | 後方互換用。新規シジルの装着可否はシジル側の `targetScope` / `requiredTags` / `targetSkillIds` で定義する（重複・空文字不可） |
 | `learnRequiredItems[]` | List | 任意 | `[]` | 初回習得時の消費アイテム一覧。空なら無条件習得 |
 | `learnRequiredItems[].itemId` | String | 必須 | - | 消費する有効なアイテム ID |
 | `learnRequiredItems[].amount` | Integer | 任意 | `1` | 消費個数（1以上） |
