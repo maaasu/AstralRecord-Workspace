@@ -39,9 +39,9 @@ import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.entity.EntityTeleportEvent;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.inventory.InventoryCloseEvent;
+import net.minestom.server.event.inventory.InventoryOpenEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
-import net.minestom.server.event.player.PlayerAnvilInputEvent;
 import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
 import net.minestom.server.event.player.PlayerChatEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
@@ -161,7 +161,7 @@ public final class GameEvents {
     public static void parties(PartyFeature party) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerChatEvent.class, party::chat);
-        events.addListener(PlayerAnvilInputEvent.class, party::anvilInput);
+        events.addListener(InventoryOpenEvent.class, event -> party.clearPendingChatInput(event.getPlayer()));
         events.addListener(PlayerDisconnectEvent.class, event -> party.disconnect(event.getPlayer()));
     }
 

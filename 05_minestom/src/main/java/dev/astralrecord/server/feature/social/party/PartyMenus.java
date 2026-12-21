@@ -4,32 +4,43 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.social.party.PartyRoster.View;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.DialogMenus;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
+import net.minestom.server.dialog.DialogAfterAction;
+import net.minestom.server.dialog.DialogInput;
 import net.minestom.server.entity.Player;
-import net.minestom.server.event.player.PlayerAnvilInputEvent;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.player.ResolvableProfile;
-import net.minestom.server.tag.Tag;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
 
 /** Java 版と統合版に共通のパーティー画面。画面を開いた時点の対象 ID をクリック時に照合する。 */
 final class PartyMenus {
     private static final List<Integer> MEMBER_SLOTS = List.of(31, 30, 32, 29, 33);
     private static final int PAGE_SIZE = 45;
-    private static final Tag<RecruitmentInput> RECRUITMENT_INPUT = Tag.Transient("astralrecord.party.recruitment_input");
+    private static final int INPUT_WIDTH = 300;
+    private static final int CHAT_INPUT_TIMEOUT_SECONDS = 60;
+    private static final TextColor GOLD_TITLE = TextColor.color(0xFFE9A0);
+    private static final TextColor MUTED = TextColor.color(0xC8BEAA);
 
     private final PartyFeature feature;
     private final PartyRoster roster;
+    private final Map<UUID, PendingChatInput> pendingChatInputs = new ConcurrentHashMap<>();
 
     PartyMenus(PartyFeature feature, PartyRoster roster) {
         this.feature = feature;
@@ -45,6 +56,7 @@ final class PartyMenus {
     }
 
     private void open(Player player, Runnable back, boolean initial) {
+        clearPendingChatInput(player.getUuid());
         boolean fresh = !hasOpenPage(player);
         UUID actor = player.getUuid();
         View party = roster.party(actor);
@@ -208,6 +220,7 @@ final class PartyMenus {
 
     private void openBoard(Player player, int page, Runnable back, boolean initial) {
         if (!feature.requireReady(player)) return;
+        clearPendingChatInput(player.getUuid());
         boolean fresh = !hasOpenPage(player);
         List<View> parties = roster.recruitmentBoard().stream().filter(party -> leaderAvailable(party.leader())).toList();
         ActionMenu menu = menu(player, InventoryType.CHEST_6_ROW, "party_board");
@@ -253,6 +266,7 @@ final class PartyMenus {
 
     void openSettings(Player player, Runnable back) {
         if (!feature.requireReady(player)) return;
+        clearPendingChatInput(player.getUuid());
         UUID actor = player.getUuid();
         View party = roster.party(actor);
         if (party == null || !party.isLeader(actor)) {
@@ -268,10 +282,7 @@ final class PartyMenus {
         menu.button(11, item(Material.PAPER, label(player, "party_edit_message", NamedTextColor.YELLOW),
                         currentMessage.color(configured ? NamedTextColor.WHITE : NamedTextColor.RED),
                         text(player, configured ? "party_edit_message_help" : "party_edit_message_required")),
-                () -> {
-                    GuiSound.SELECT.play(player);
-                    openInput(player, party, back);
-                });
+                () -> openInput(player, party, back));
         Runnable reopen = () -> openSettings(player, back);
         boolean approval = party.approvalRequired();
         menu.button(13, item(approval ? Material.WRITABLE_BOOK : Material.LIME_DYE,
@@ -312,31 +323,213 @@ final class PartyMenus {
 
     private void openInput(Player player, View party, Runnable back) {
         if (!checkParty(player, party)) return;
-        ActionMenu menu = menu(player, InventoryType.ANVIL, "party_recruitment_anvil_title");
-        var draft = new RecruitmentInput(player.getUuid(), party.recruitmentMessage());
-        menu.setTag(RECRUITMENT_INPUT, draft);
-        menu.button(0, item(Material.PAPER, Component.text(party.recruitmentMessage(), NamedTextColor.WHITE), text(player, "party_save_message")),
-                () -> {
-                    if (!feature.requireReady(player)) return;
-                    var actor = player.getUuid();
-                    var result = roster.updateFromMenu(actor, party.id(),
-                            () -> roster.setRecruitmentMessage(actor, draft.text));
-                    feature.result(player, result);
-                    // Paper keeps the text editor (and its draft) open after invalid input.
-                    boolean saved = PartyRoster.RECRUITMENT_MESSAGE_UPDATED.equals(result.key());
-                    (saved ? GuiSound.SUCCESS : GuiSound.DENY).play(player);
-                    if (saved) openSettings(player, back);
-                });
-        BedrockInventoryBridge.open(player, menu);
+        UUID actor = player.getUuid();
+        View current = roster.party(actor);
+        if (current == null || !current.id().equals(party.id()) || !current.isLeader(actor)) {
+            GuiSound.DENY.play(player);
+            feature.send(player, current == null ? "P_5902"
+                    : current.id().equals(party.id()) ? "P_5920" : "party_changed");
+            return;
+        }
+        GuiSound.SELECT.play(player);
+        if (DialogMenus.canUse(player)) {
+            openInputDialog(player, current, current.recruitmentMessage(), null, back);
+            return;
+        }
+        beginChatInput(player, current, back);
     }
 
-    void anvilInput(PlayerAnvilInputEvent event) {
-        Player player = event.getPlayer();
-        RecruitmentInput draft = event.getInventory().getTag(RECRUITMENT_INPUT);
-        if (draft != null && draft.owner.equals(player.getUuid()) && player.getOpenInventory() == event.getInventory()
-                && feature.canUse(player)) {
-            draft.text = event.getInput();
+    private void openInputDialog(Player player, View party, String draftText, Component error, Runnable back) {
+        if (!DialogMenus.canUse(player)) return;
+        UUID actor = player.getUuid();
+        UUID partyId = party.id();
+        int dialogMaxLength = PartyRoster.MAX_RECRUITMENT_LENGTH * 2;
+        String initial = clampUtf16(draftText == null ? "" : draftText, dialogMaxLength);
+        Component title = text(player, "party_recruitment_input_title")
+                .color(GOLD_TITLE).decorate(TextDecoration.BOLD);
+
+        var builder = DialogMenus.builder(title)
+                .category("party_recruitment")
+                .afterAction(DialogAfterAction.NONE)
+                .onRefresh(() -> {
+                    if (!feature.canUse(player)) {
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    View current = roster.party(actor);
+                    if (current == null || !current.id().equals(partyId) || !current.isLeader(actor)) {
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    openInputDialog(player, current, initial, error, back);
+                })
+                .bodyText(text(player, "party_recruitment_input_help", PartyRoster.MAX_RECRUITMENT_LENGTH)
+                        .color(MUTED));
+
+        if (error != null) {
+            builder.bodyText(error);
         }
+
+        builder.input(new DialogInput.Text(
+                "message",
+                INPUT_WIDTH,
+                text(player, "party_recruitment_message").color(NamedTextColor.WHITE),
+                true,
+                initial,
+                dialogMaxLength,
+                null));
+
+        Component saveLabel = DialogMenus.iconLabel(player, "party",
+                label(player, "party_recruitment_save", NamedTextColor.GREEN));
+        builder.submitButton(saveLabel,
+                text(player, "party_recruitment_save_help").color(NamedTextColor.GRAY),
+                DialogMenus.WIDE_BUTTON_WIDTH,
+                payload -> {
+                    if (!feature.requireReady(player)) {
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    String raw = DialogMenus.readString(payload, "message", "");
+                    var result = roster.updateFromMenu(actor, partyId,
+                            () -> roster.setRecruitmentMessage(actor, raw));
+                    feature.result(player, result);
+                    boolean saved = PartyRoster.RECRUITMENT_MESSAGE_UPDATED.equals(result.key());
+                    (saved ? GuiSound.SUCCESS : GuiSound.DENY).play(player);
+                    if (saved) {
+                        openSettings(player, back);
+                        return;
+                    }
+                    View current = roster.party(actor);
+                    if (current == null || !current.id().equals(partyId) || !current.isLeader(actor)) {
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    Component reason = feature.text(player, result.key(), result.args()).color(NamedTextColor.RED);
+                    openInputDialog(player, current, raw, reason, back);
+                });
+
+        Component backLabel = DialogMenus.iconLabel(player, "back",
+                text(player, "gui_back_to", text(player, "party_recruitment")).color(NamedTextColor.WHITE));
+        builder.exitAction(backLabel,
+                text(player, "gui_back_help").color(NamedTextColor.GRAY),
+                DialogMenus.WIDE_BUTTON_WIDTH,
+                () -> {
+                    if (!feature.requireReady(player)) {
+                        GuiSound.DENY.play(player);
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    View current = roster.party(actor);
+                    if (current == null || !current.id().equals(partyId) || !current.isLeader(actor)) {
+                        GuiSound.DENY.play(player);
+                        feature.send(player, current == null ? "P_5902"
+                                : current.id().equals(partyId) ? "P_5920" : "party_changed");
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    GuiSound.SELECT.play(player);
+                    openSettings(player, back);
+                });
+
+        builder.showMultiAction(player, 1);
+    }
+
+    private void beginChatInput(Player player, View party, Runnable back) {
+        UUID actor = player.getUuid();
+        var pending = new PendingChatInput(party.id(), back);
+        PendingChatInput previous = pendingChatInputs.put(actor, pending);
+        if (previous != null) previous.cancel();
+        player.closeInventory();
+        Task timeout = MinecraftServer.getSchedulerManager()
+                .buildTask(() -> {
+                    boolean expired;
+                    synchronized (pending) {
+                        expired = pending.isActive() && pendingChatInputs.remove(actor, pending);
+                        if (expired) pending.cancelLocked();
+                    }
+                    if (!expired) return;
+                    Player online = feature.online(actor);
+                    if (online != null && feature.canUse(online)) {
+                        View current = roster.party(actor);
+                        if (current != null && current.id().equals(pending.partyId) && current.isLeader(actor)) {
+                            GuiSound.CANCEL.play(online);
+                            feature.send(online, "party_recruitment_chat_timeout");
+                        }
+                    }
+                })
+                .delay(TaskSchedule.seconds(CHAT_INPUT_TIMEOUT_SECONDS))
+                .schedule();
+        pending.attach(timeout);
+        feature.send(player, "party_recruitment_chat_prompt",
+                PartyRoster.MAX_RECRUITMENT_LENGTH, CHAT_INPUT_TIMEOUT_SECONDS);
+    }
+
+    boolean consumeChatInput(Player player, String rawMessage) {
+        UUID actor = player.getUuid();
+        PendingChatInput pending = pendingChatInputs.get(actor);
+        if (pending == null) return false;
+
+        Runnable postAction;
+        synchronized (pending) {
+            if (!pending.isActive() || pendingChatInputs.get(actor) != pending) return false;
+            if (!feature.canUse(player)) {
+                pending.cancelLocked();
+                pendingChatInputs.remove(actor, pending);
+                postAction = () -> {
+                    GuiSound.DENY.play(player);
+                    feature.send(player, "request_pending");
+                };
+            } else {
+                View current = roster.party(actor);
+                if (current == null || !current.id().equals(pending.partyId) || !current.isLeader(actor)) {
+                    pending.cancelLocked();
+                    pendingChatInputs.remove(actor, pending);
+                    return false;
+                }
+                String input = rawMessage == null ? "" : rawMessage;
+                String trimmed = input.replaceAll("\\p{Cc}", "").strip();
+                if ("cancel".equalsIgnoreCase(trimmed) || "キャンセル".equals(trimmed)) {
+                    pending.cancelLocked();
+                    pendingChatInputs.remove(actor, pending);
+                    postAction = () -> {
+                        GuiSound.CANCEL.play(player);
+                        feature.send(player, "party_recruitment_chat_cancelled");
+                        openSettings(player, pending.back);
+                    };
+                } else {
+                    var result = roster.updateFromMenu(actor, pending.partyId,
+                            () -> roster.setRecruitmentMessage(actor, input));
+                    boolean saved = PartyRoster.RECRUITMENT_MESSAGE_UPDATED.equals(result.key());
+                    boolean retryable = "P_5971".equals(result.key()) || "P_5972".equals(result.key());
+                    if (!retryable) {
+                        pending.cancelLocked();
+                        pendingChatInputs.remove(actor, pending);
+                    }
+                    postAction = () -> {
+                        feature.result(player, result);
+                        (saved ? GuiSound.SUCCESS : GuiSound.DENY).play(player);
+                        if (saved) openSettings(player, pending.back);
+                        else if (retryable) feature.send(player, "party_recruitment_chat_retry");
+                    };
+                }
+            }
+        }
+        postAction.run();
+        return true;
+    }
+
+    void clearPendingChatInput(UUID playerId) {
+        PendingChatInput pending = pendingChatInputs.remove(playerId);
+        if (pending != null) pending.cancel();
+    }
+
+    private static String clampUtf16(String text, int maxUtf16Length) {
+        if (text.length() <= maxUtf16Length) return text;
+        int end = maxUtf16Length;
+        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(0, end);
     }
 
     private boolean leaderAvailable(UUID leader) {
@@ -450,13 +643,39 @@ final class PartyMenus {
         void add(int index, int slot);
     }
 
-    private static final class RecruitmentInput {
-        private final UUID owner;
-        private String text;
+    private static final class PendingChatInput {
+        private final UUID partyId;
+        private final Runnable back;
+        private Task timeout;
+        private boolean cancelled;
 
-        private RecruitmentInput(UUID owner, String text) {
-            this.owner = owner;
-            this.text = text;
+        private PendingChatInput(UUID partyId, Runnable back) {
+            this.partyId = partyId;
+            this.back = back;
+        }
+
+        private boolean isActive() {
+            return !cancelled;
+        }
+
+        private synchronized void attach(Task task) {
+            if (cancelled) {
+                task.cancel();
+                return;
+            }
+            this.timeout = task;
+        }
+
+        private synchronized void cancel() {
+            cancelLocked();
+        }
+
+        private void cancelLocked() {
+            cancelled = true;
+            if (timeout != null) {
+                timeout.cancel();
+                timeout = null;
+            }
         }
     }
 }
