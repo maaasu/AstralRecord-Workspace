@@ -134,6 +134,17 @@ public final class StellaSeedPortals implements AutoCloseable {
         return existing != null && !existing.closing;
     }
 
+    /** 指定オーナーの展開中ゲートを閉じる（管理コマンドからのデータ削除時など）。 */
+    public synchronized boolean closeOwnerGate(UUID ownerUserId) {
+        if (ownerUserId == null) return false;
+        Portal existing = portalsByOwner.get(ownerUserId);
+        if (existing == null) return false;
+        if (!existing.closing) {
+            beginClose(existing, false);
+        }
+        return true;
+    }
+
     /** ActionRing / AttackActions の優先判定用。 */
     public boolean isInteraction(Entity entity) {
         return entity != null && portalsByInteraction.containsKey(entity) && !entity.isRemoved();
@@ -406,12 +417,13 @@ public final class StellaSeedPortals implements AutoCloseable {
 
         Pos left = portal.origin.add(-rightX * side, height, -rightZ * side);
         Pos right = portal.origin.add(rightX * side, 2.6 - (height - 0.45), rightZ * side);
-        Pos core = portal.origin.add(0, 1.4, 0);
+        Pos core = portal.origin.add(0, 1.45, 0);
 
         List<ServerPacket> packets = List.of(
-                new ParticlePacket(Particle.END_ROD, left, new Vec(0.05, 0.08, 0.05), 0.01f, 1),
-                new ParticlePacket(Particle.GLOW, right, new Vec(0.05, 0.08, 0.05), 0.015f, 2),
-                new ParticlePacket(Particle.PORTAL, core, new Vec(0.45, 0.8, 0.45), 0.06f, 4));
+                new ParticlePacket(Particle.END_ROD, left, new Vec(0.06, 0.1, 0.06), 0.012f, 2),
+                new ParticlePacket(Particle.GLOW, right, new Vec(0.06, 0.1, 0.06), 0.016f, 2),
+                new ParticlePacket(Particle.ENCHANT, core.add(0, 0.25, 0), new Vec(0.75, 0.95, 0.75), 0.32f, 4),
+                new ParticlePacket(Particle.REVERSE_PORTAL, core, new Vec(0.45, 0.75, 0.45), 0.04f, 3));
         for (Player viewer : portal.viewers.keySet()) {
             if (viewer.isOnline() && viewer.getInstance() == portal.instance) {
                 viewer.sendPackets(packets);
@@ -577,7 +589,10 @@ public final class StellaSeedPortals implements AutoCloseable {
             item.setNoGravity(true);
             item.editEntityMeta(ItemDisplayMeta.class, meta -> {
                 meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
-                meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, ITEM_MODEL));
+                // 透過レンダーレイヤー（STAINED_GLASS）＋輝度15で透明感のあるオーロラ星環を描画する。
+                meta.setItemStack(ItemStack.of(Material.LIGHT_BLUE_STAINED_GLASS)
+                        .with(DataComponents.ITEM_MODEL, ITEM_MODEL));
+                meta.setBrightness(15, 15);
                 meta.setLeftRotation(rotation);
                 meta.setScale(scale);
             });

@@ -4,7 +4,7 @@
     "description": {
       "identifier": "astralrecord:stella_seed_portal",
       "materials": {
-        "default": "entity_alphatest",
+        "default": "entity_alphablend",
         "emissive": "entity_emissive_alpha",
         "portal": "entity_alphablend"
       },
