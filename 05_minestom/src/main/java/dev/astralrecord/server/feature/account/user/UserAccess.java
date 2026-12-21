@@ -175,25 +175,6 @@ public final class UserAccess {
         return users.suggestMcids(prefix);
     }
 
-    public User setPermission(UUID id, int permission, UUID actor) throws IOException {
-        try {
-            return users.setPermission(id, permission, actor);
-        } finally {
-            forget(id);
-        }
-    }
-
-    public static Integer parsePermission(String permission) {
-        if ("PLAYER".equalsIgnoreCase(permission)) return 0;
-        if ("ADMIN".equalsIgnoreCase(permission)) return ADMIN_LEVEL;
-        try {
-            int value = Integer.parseInt(permission);
-            return value == 0 || value == ADMIN_LEVEL ? value : null;
-        } catch (NumberFormatException invalid) {
-            return null;
-        }
-    }
-
     public Component unavailable() {
         return gameMessage("ja", "P_5313");
     }

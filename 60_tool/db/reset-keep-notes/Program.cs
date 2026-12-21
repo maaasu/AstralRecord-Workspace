@@ -28,7 +28,8 @@ static async Task<int> RunAsync(string[] args)
             options.IntegrationTestSuffix,
             options.IntegrationApplicationRoots);
         astralRecordTarget = settings.AstralRecord;
-        var schemas = LoadSchemaScripts(settings.Targets);
+        var legacyRestore = !string.IsNullOrWhiteSpace(options.RestoreBackupDatabaseName);
+        var schemas = LoadSchemaScripts(settings.Targets, legacyRestore);
 
         if (options.FailAfterAstralRecordRebuild && string.IsNullOrWhiteSpace(options.IntegrationTestSuffix))
             throw new InvalidOperationException("Failure injection is available only with --integration-test-suffix.");
@@ -57,31 +58,21 @@ static async Task<int> RunAsync(string[] args)
             settings.CommandTimeoutSeconds,
             CancellationToken.None);
         await ValidateConnectivityAsync(settings, CancellationToken.None);
-        if (string.IsNullOrWhiteSpace(options.RestoreBackupDatabaseName))
+        if (string.IsNullOrWhiteSpace(options.IntegrationTestSuffix))
+            await OperationsReset.CheckAsync(settings.AstralRecord.ConnectionString, legacyRestore,
+                options.AllowBenefitReset, options.IsMaintenanceResume);
+        if (!legacyRestore)
         {
             await EnsureNoPendingBackupsAsync(
                 settings.AstralRecord,
                 settings.CommandTimeoutSeconds,
                 CancellationToken.None);
-            if (string.IsNullOrWhiteSpace(options.ResumeOperationId))
-            {
-                backup = await BackupReleaseNotesAsync(
-                    settings.AstralRecord,
-                    maintenanceOperationId,
-                    settings.CommandTimeoutSeconds,
-                    CancellationToken.None);
-            }
-            else
-            {
-                Console.WriteLine(
-                    "Resuming a failed rebuild that had no release note backup; the partial databases will be rebuilt again.");
-            }
         }
         else
         {
             backup = await LoadExistingBackupAsync(
                 settings.AstralRecord,
-                options.RestoreBackupDatabaseName,
+                options.RestoreBackupDatabaseName!,
                 settings.CommandTimeoutSeconds,
                 CancellationToken.None);
         }
@@ -339,7 +330,7 @@ static void ValidateIntegrationTestSuffix(string? integrationTestSuffix)
     }
 }
 
-static IReadOnlyList<DatabaseSchema> LoadSchemaScripts(IReadOnlyList<DatabaseTarget> targets)
+static IReadOnlyList<DatabaseSchema> LoadSchemaScripts(IReadOnlyList<DatabaseTarget> targets, bool legacyRestore)
 {
     var schemaRoot = Path.Combine(AppContext.BaseDirectory, "schemas");
     var schemas = new List<DatabaseSchema>(targets.Count);
@@ -355,6 +346,9 @@ static IReadOnlyList<DatabaseSchema> LoadSchemaScripts(IReadOnlyList<DatabaseTar
             throw new InvalidOperationException($"Initialization script is empty: {scriptPath}");
 
         ValidateSchemaScript(target.BaseDatabaseName, script, scriptPath);
+        if (target.BaseDatabaseName == "AstralRecord")
+            script = OperationsReset.GameSchema(script, legacyRestore
+                ? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "LegacyRelease.sql")) : null);
         if (!string.Equals(target.BaseDatabaseName, target.ExpectedDatabaseName, StringComparison.Ordinal))
         {
             script = script.Replace(
@@ -688,146 +682,6 @@ static async Task<ReleaseNoteBackup> LoadExistingBackupAsync(
     return new ReleaseNoteBackup(backupDatabaseName, releaseNoteCount, outboxCount);
 }
 
-static async Task<ReleaseNoteBackup?> BackupReleaseNotesAsync(
-    DatabaseTarget target,
-    string operationId,
-    int commandTimeoutSeconds,
-    CancellationToken cancellationToken)
-{
-    await using var connection = CreateMasterConnection(target.ConnectionString);
-    await connection.OpenAsync(cancellationToken);
-
-    var tableState = await GetReleaseTableStateAsync(
-        connection,
-        target.ExpectedDatabaseName,
-        commandTimeoutSeconds,
-        cancellationToken);
-    if (!tableState.DatabaseExists)
-    {
-        Console.WriteLine("AstralRecord does not exist; there is no release note data to preserve.");
-        return null;
-    }
-
-    if (!tableState.ReleaseNoteExists && !tableState.OutboxExists)
-    {
-        Console.WriteLine("Release note tables do not exist; there is no release note data to preserve.");
-        return null;
-    }
-
-    if (!tableState.ReleaseNoteExists || !tableState.OutboxExists)
-        throw new InvalidOperationException("Release note tables are incomplete; refusing to rebuild without a complete backup.");
-
-    var backupDatabaseName = CreateBackupDatabaseName(target.ExpectedDatabaseName, operationId);
-    var quotedBackupDatabaseName = QuoteIdentifier(backupDatabaseName);
-    var quotedSourceDatabaseName = QuoteIdentifier(target.ExpectedDatabaseName);
-
-    try
-    {
-        await ExecuteNonQueryAsync(
-            connection,
-            $"CREATE DATABASE {quotedBackupDatabaseName};",
-            commandTimeoutSeconds,
-            cancellationToken);
-
-        long releaseNoteCount;
-        long outboxCount;
-        await using (var transaction = (SqlTransaction)await connection.BeginTransactionAsync(
-                         IsolationLevel.Serializable,
-                         cancellationToken))
-        {
-            try
-            {
-                var acquireSourceLocksSql = $"""
-                    SELECT COUNT_BIG(*)
-                    FROM {quotedSourceDatabaseName}.[dbo].[release_note] WITH (TABLOCKX, HOLDLOCK);
-
-                    SELECT COUNT_BIG(*)
-                    FROM {quotedSourceDatabaseName}.[dbo].[release_notification_outbox] WITH (TABLOCKX, HOLDLOCK);
-                    """;
-                await ExecuteNonQueryAsync(
-                    connection,
-                    acquireSourceLocksSql,
-                    commandTimeoutSeconds,
-                    cancellationToken,
-                    transaction);
-
-                var backupSql = $"""
-                    SELECT *
-                    INTO {quotedBackupDatabaseName}.[dbo].[release_note]
-                    FROM {quotedSourceDatabaseName}.[dbo].[release_note] WITH (TABLOCKX, HOLDLOCK);
-
-                    SELECT *
-                    INTO {quotedBackupDatabaseName}.[dbo].[release_notification_outbox]
-                    FROM {quotedSourceDatabaseName}.[dbo].[release_notification_outbox] WITH (TABLOCKX, HOLDLOCK);
-                    """;
-                await ExecuteNonQueryAsync(
-                    connection,
-                    backupSql,
-                    commandTimeoutSeconds,
-                    cancellationToken,
-                    transaction);
-
-                releaseNoteCount = await CountRowsAsync(
-                    connection,
-                    $"{quotedBackupDatabaseName}.[dbo].[release_note]",
-                    commandTimeoutSeconds,
-                    cancellationToken,
-                    transaction);
-                outboxCount = await CountRowsAsync(
-                    connection,
-                    $"{quotedBackupDatabaseName}.[dbo].[release_notification_outbox]",
-                    commandTimeoutSeconds,
-                    cancellationToken,
-                    transaction);
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                throw;
-            }
-        }
-
-        Console.WriteLine(
-            $"Release note backup created: {backupDatabaseName} (releaseNoteRows={releaseNoteCount}, outboxRows={outboxCount})");
-        return new ReleaseNoteBackup(backupDatabaseName, releaseNoteCount, outboxCount);
-    }
-    catch
-    {
-        await TryDropIncompleteBackupAsync(
-            target.ConnectionString,
-            backupDatabaseName,
-            commandTimeoutSeconds,
-            cancellationToken);
-        throw;
-    }
-}
-
-static async Task<ReleaseTableState> GetReleaseTableStateAsync(
-    SqlConnection connection,
-    string databaseName,
-    int commandTimeoutSeconds,
-    CancellationToken cancellationToken)
-{
-    var quotedDatabaseName = QuoteIdentifier(databaseName);
-    var sql = $"""
-        SELECT
-            CASE WHEN DB_ID(@databaseName) IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END,
-            CASE WHEN OBJECT_ID(N'{quotedDatabaseName}.[dbo].[release_note]', N'U') IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END,
-            CASE WHEN OBJECT_ID(N'{quotedDatabaseName}.[dbo].[release_notification_outbox]', N'U') IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END;
-        """;
-
-    await using var command = connection.CreateCommand();
-    command.CommandText = sql;
-    command.CommandTimeout = commandTimeoutSeconds;
-    command.Parameters.AddWithValue("@databaseName", databaseName);
-    await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-    if (!await reader.ReadAsync(cancellationToken))
-        throw new InvalidOperationException("Release note table check returned no result.");
-
-    return new ReleaseTableState(reader.GetBoolean(0), reader.GetBoolean(1), reader.GetBoolean(2));
-}
-
 static async Task<SqlConnection?> RebuildDatabaseAsync(
     DatabaseSchema schema,
     int commandTimeoutSeconds,
@@ -844,7 +698,7 @@ static async Task<SqlConnection?> RebuildDatabaseAsync(
     try
     {
         await connection.OpenAsync(cancellationToken);
-        foreach (var batch in SplitSqlBatches(schema.Script))
+        foreach (var batch in OperationsReset.Split(schema.Script))
             await ExecuteNonQueryAsync(connection, batch, commandTimeoutSeconds, cancellationToken);
 
         await using var verifyCommand = connection.CreateCommand();
@@ -875,13 +729,6 @@ static async Task<SqlConnection?> RebuildDatabaseAsync(
         await connection.DisposeAsync();
         throw;
     }
-}
-
-static IEnumerable<string> SplitSqlBatches(string script)
-{
-    return Regex
-        .Split(script, @"(?im)^\s*GO\s*(?:--.*)?\s*$")
-        .Where(batch => !string.IsNullOrWhiteSpace(batch));
 }
 
 static async Task RestoreReleaseNotesAsync(
@@ -1288,27 +1135,6 @@ static async Task DropDatabaseIfExistsAsync(
     await command.ExecuteNonQueryAsync(cancellationToken);
 }
 
-static async Task TryDropIncompleteBackupAsync(
-    string connectionString,
-    string databaseName,
-    int commandTimeoutSeconds,
-    CancellationToken cancellationToken)
-{
-    try
-    {
-        await DropDatabaseIfExistsAsync(
-            connectionString,
-            databaseName,
-            commandTimeoutSeconds,
-            cancellationToken);
-    }
-    catch (Exception cleanupException)
-    {
-        Console.Error.WriteLine(
-            $"Incomplete backup database cleanup failed for {databaseName}: {cleanupException.Message}");
-    }
-}
-
 static async Task ExecuteNonQueryAsync(
     SqlConnection connection,
     string sql,
@@ -1331,9 +1157,6 @@ static SqlConnection CreateMasterConnection(string connectionString)
     };
     return new SqlConnection(builder.ConnectionString);
 }
-
-static string CreateBackupDatabaseName(string sourceDatabaseName, string operationId)
-    => $"{GetBackupDatabasePrefix(sourceDatabaseName)}{DateTime.UtcNow:yyyyMMddHHmmss}_{operationId}";
 
 static string GetBackupDatabasePrefix(string sourceDatabaseName)
     => $"{sourceDatabaseName}_ReleaseNotesBackup_";
@@ -1428,12 +1251,9 @@ static void PrintSummary(
     Console.WriteLine($"Config: {configPath}");
     foreach (var schema in schemas)
         Console.WriteLine($"{schema.Target.ExpectedDatabaseName}: {schema.ScriptPath}");
-    Console.WriteLine($"Preserved: {settings.AstralRecord.ExpectedDatabaseName}.dbo.release_note");
-    Console.WriteLine($"Preserved: {settings.AstralRecord.ExpectedDatabaseName}.dbo.release_notification_outbox");
-    Console.WriteLine(
-        string.IsNullOrWhiteSpace(restoreBackupDatabaseName)
-            ? "Mode: create a new backup"
-            : $"Mode: recover from {restoreBackupDatabaseName}");
+    Console.WriteLine(string.IsNullOrWhiteSpace(restoreBackupDatabaseName)
+        ? "管理 DB にあるリリースノート・通知状態・Web ログインコードは変更しません。"
+        : $"統合前の退避 DB を復旧します。 {restoreBackupDatabaseName}");
     foreach (var applicationRoot in settings.ApplicationOffline.Roots)
         Console.WriteLine($"Application offline root: {applicationRoot}");
     Console.WriteLine($"Command timeout: {settings.CommandTimeoutSeconds} seconds");
@@ -1460,6 +1280,7 @@ internal sealed class CliOptions
     public IReadOnlyList<string> IntegrationApplicationRoots { get; init; } = Array.Empty<string>();
     public bool FailAfterAstralRecordRebuild { get; init; }
     public bool Yes { get; init; }
+    public bool AllowBenefitReset { get; init; }
     public bool IsMaintenanceResume
         => !string.IsNullOrWhiteSpace(RestoreBackupDatabaseName)
            || !string.IsNullOrWhiteSpace(ResumeOperationId);
@@ -1476,6 +1297,7 @@ internal sealed class CliOptions
         var integrationApplicationRoots = new List<string>();
         var failAfterAstralRecordRebuild = false;
         var yes = false;
+        var allowBenefitReset = false;
 
         for (var index = 0; index < args.Length; index++)
         {
@@ -1486,6 +1308,10 @@ internal sealed class CliOptions
                         throw new ArgumentException("--config requires a value.");
 
                     configPath = args[++index];
+                    break;
+
+                case "--allow-benefit-reset":
+                    allowBenefitReset = true;
                     break;
 
                 case "--yes":
@@ -1532,6 +1358,7 @@ internal sealed class CliOptions
         return new CliOptions
         {
             ConfigPath = configPath,
+            AllowBenefitReset = allowBenefitReset,
             RestoreBackupDatabaseName = restoreBackupDatabaseName,
             ResumeOperationId = resumeOperationId,
             IntegrationTestSuffix = integrationTestSuffix,
@@ -1691,11 +1518,6 @@ internal sealed record ReleaseNoteBackup(
     string DatabaseName,
     long ReleaseNoteCount,
     long OutboxCount);
-
-internal sealed record ReleaseTableState(
-    bool DatabaseExists,
-    bool ReleaseNoteExists,
-    bool OutboxExists);
 
 internal sealed record ColumnDefinition(
     string Name,

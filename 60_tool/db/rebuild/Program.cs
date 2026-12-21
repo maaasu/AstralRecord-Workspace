@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 var options = CliOptions.Parse(args);
 var configPath = ResolveConfigPath(options.ConfigPath);
 var config = LoadConfig(configPath);
-var effectiveSettings = await ResolveEffectiveSettingsAsync(config, configPath, CancellationToken.None);
+var effectiveSettings = await ResolveEffectiveSettingsAsync(config, CancellationToken.None);
 
 PrintSummary(effectiveSettings, configPath);
 
@@ -33,13 +33,38 @@ using var scope = host.Services.CreateScope();
 var services = scope.ServiceProvider;
 var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("DbRebuildTool");
 
+string gameSchema;
+try
+{
+    gameSchema = OperationsReset.GameSchema(File.ReadAllText(
+        Path.Combine(AppContext.BaseDirectory, "schemas", "AstralRecord", "init.sql")));
+    await OperationsReset.CheckAsync(effectiveSettings.ConnectionStrings.SqlServer, false, options.AllowBenefitReset, false);
+}
+catch (Exception failure)
+{
+    Console.Error.WriteLine(failure is InvalidOperationException ? failure.Message :
+        $"運営 DB とゲーム DB の事前確認ができません（{failure.GetType().Name}）。削除は行いません。");
+    return 1;
+}
+
 logger.LogInformation("Starting database rebuild.");
 
 await DropDatabaseIfExistsAsync(effectiveSettings.ConnectionStrings.SqlServer, logger, CancellationToken.None);
 await DropDatabaseIfExistsAsync(effectiveSettings.ConnectionStrings.MasterData, logger, CancellationToken.None);
 await DropDatabaseIfExistsAsync(effectiveSettings.ConnectionStrings.History, logger, CancellationToken.None);
 
-await EnsureCreatedAsync<AstralRecordDbContext>(services, "AstralRecord", logger, CancellationToken.None);
+// EF の EnsureCreated だけでは Dev が読む dbo.network_vip ビューを作成できない。
+var master = new SqlConnectionStringBuilder(effectiveSettings.ConnectionStrings.SqlServer) { InitialCatalog = "master" };
+await using (var game = new SqlConnection(master.ConnectionString))
+{
+    await game.OpenAsync();
+    foreach (var batch in OperationsReset.Split(gameSchema))
+    {
+        await using var command = game.CreateCommand();
+        command.CommandText = batch;
+        await command.ExecuteNonQueryAsync();
+    }
+}
 await EnsureCreatedAsync<MasterDataDbContext>(services, "MasterDataDB", logger, CancellationToken.None);
 await EnsureCreatedAsync<HistoryDbContext>(services, "HistoryDB", logger, CancellationToken.None);
 
@@ -83,7 +108,6 @@ static RebuildToolConfig LoadConfig(string configPath)
 
 static async Task<EffectiveSettings> ResolveEffectiveSettingsAsync(
     RebuildToolConfig config,
-    string configPath,
     CancellationToken cancellationToken)
 {
     var sourceConfiguration = await LoadSourceConfigurationAsync(config.SourceApiAppsettingsPath, cancellationToken);
@@ -133,13 +157,12 @@ static async Task<EffectiveSettings> ResolveEffectiveSettingsAsync(
             throw new InvalidOperationException($"Rebuild connection must target database '{target.Expected}'. Persistent databases are not rebuild targets.");
     }
 
-    var fileDatabaseRootPath = ResolveFileDatabaseRootPath(
-        configuredFileDatabaseRootPath,
-        config.SourceApiAppsettingsPath,
-        configPath);
-
-    if (config.SeedMasterData && string.IsNullOrWhiteSpace(fileDatabaseRootPath))
-        throw new InvalidOperationException("FileDatabase:RootPath is required when SeedMasterData is true.");
+    // 作業ツリーの未確認マスタを本番へ暗黙に seed しない。
+    var fileDatabaseRootPath = ExpandPath(configuredFileDatabaseRootPath);
+    if (config.SeedMasterData && (!IsUsableFileDatabaseRoot(fileDatabaseRootPath)
+        || Path.GetFileName(Path.TrimEndingDirectorySeparator(fileDatabaseRootPath!))
+            .Equals("40_filebase-dev", StringComparison.OrdinalIgnoreCase)))
+        throw new InvalidOperationException("本番用 Filebase を参照できません。fileDatabase.rootPath に本番の共有パスを指定するか、seedMasterData を false にしてください。");
 
     var systemUserId = Guid.TryParse(systemUserIdText, out var parsedSystemUserId)
         ? parsedSystemUserId
@@ -150,25 +173,6 @@ static async Task<EffectiveSettings> ResolveEffectiveSettingsAsync(
         fileDatabaseRootPath ?? string.Empty,
         systemUserId,
         config.SeedMasterData);
-}
-
-static string? ResolveFileDatabaseRootPath(
-    string? configuredRootPath,
-    string? sourceApiAppsettingsPath,
-    string configPath)
-{
-    var normalizedConfiguredPath = ExpandPath(configuredRootPath);
-    if (IsUsableFileDatabaseRoot(normalizedConfiguredPath))
-        return normalizedConfiguredPath;
-
-    foreach (var startPath in GetWorkspaceSearchStartPaths(sourceApiAppsettingsPath, configPath))
-    {
-        var discoveredRootPath = TryFindWorkspaceFileDatabaseRoot(startPath);
-        if (!string.IsNullOrWhiteSpace(discoveredRootPath))
-            return discoveredRootPath;
-    }
-
-    return normalizedConfiguredPath;
 }
 
 static async Task<IConfigurationRoot> LoadSourceConfigurationAsync(
@@ -187,44 +191,6 @@ static async Task<IConfigurationRoot> LoadSourceConfigurationAsync(
     return new ConfigurationBuilder()
         .AddJsonStream(stream)
         .Build();
-}
-
-static IEnumerable<string> GetWorkspaceSearchStartPaths(string? sourceApiAppsettingsPath, string configPath)
-{
-    yield return AppContext.BaseDirectory;
-    yield return Directory.GetCurrentDirectory();
-    yield return Path.GetDirectoryName(configPath) ?? string.Empty;
-
-    var normalizedSourceConfigPath = ExpandPath(sourceApiAppsettingsPath);
-    if (!string.IsNullOrWhiteSpace(normalizedSourceConfigPath))
-        yield return Path.GetDirectoryName(normalizedSourceConfigPath) ?? string.Empty;
-}
-
-static string? TryFindWorkspaceFileDatabaseRoot(string startPath)
-{
-    if (string.IsNullOrWhiteSpace(startPath))
-        return null;
-
-    DirectoryInfo? currentDirectory;
-    try
-    {
-        currentDirectory = new DirectoryInfo(Path.GetFullPath(startPath));
-    }
-    catch
-    {
-        return null;
-    }
-
-    while (currentDirectory is not null)
-    {
-        var candidate = Path.Combine(currentDirectory.FullName, "40_filebase");
-        if (IsUsableFileDatabaseRoot(candidate))
-            return candidate;
-
-        currentDirectory = currentDirectory.Parent;
-    }
-
-    return null;
 }
 
 static bool IsUsableFileDatabaseRoot(string? rootPath)
@@ -376,11 +342,13 @@ internal sealed class CliOptions
 {
     public string? ConfigPath { get; init; }
     public bool Yes { get; init; }
+    public bool AllowBenefitReset { get; init; }
 
     public static CliOptions Parse(string[] args)
     {
         string? configPath = null;
         var yes = false;
+        var allowBenefitReset = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -392,6 +360,10 @@ internal sealed class CliOptions
                         throw new ArgumentException("--config requires a value.");
 
                     configPath = args[++i];
+                    break;
+
+                case "--allow-benefit-reset":
+                    allowBenefitReset = true;
                     break;
 
                 case "--yes":
@@ -406,6 +378,7 @@ internal sealed class CliOptions
         return new CliOptions
         {
             ConfigPath = configPath,
+            AllowBenefitReset = allowBenefitReset,
             Yes = yes
         };
     }
