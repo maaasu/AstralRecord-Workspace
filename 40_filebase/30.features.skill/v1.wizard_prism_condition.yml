@@ -26,6 +26,7 @@ levels:
     paramDeltas: { radius: 1.0, durationTicks: 60.0 }
 sigilSlotsByLevel: []
 allowedSigilIds: []
+
 learnRequiredItems: []
 levelUpRequiredItems: [{ itemId: 10a00025, amount: 2 }]
 passive:

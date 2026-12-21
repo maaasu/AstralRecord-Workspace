@@ -4,14 +4,14 @@
 schemaVersion: 1
 id: 10a00022
 category: material
-name: "&b星灯花の花弁"
+name: "&bスターブロッサムの花びら"
 icon: cactus_flower
 customModelData: 230022
 rarity: RARE
 maxStack: 64
 saleValue: 36
 lore:
-  - "&7星の灯りのように淡く輝く希少な花弁。"
+  - "&7星の灯りのように淡く輝く希少な花びら。"
   - "&7少量でも強い光を宿す調合素材。"
 unTradeable: false
 unSellable: false

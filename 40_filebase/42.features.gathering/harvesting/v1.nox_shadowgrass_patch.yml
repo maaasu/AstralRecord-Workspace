@@ -5,7 +5,7 @@ schemaVersion: 1
 id: nox_shadowgrass_patch
 type: GATHERING
 category: HARVESTING
-name: "&a影草の茂み"
+name: "&aシャドウグラスの茂み"
 level: 1
 maxHealth: 1
 displayBlock: SHORT_GRASS

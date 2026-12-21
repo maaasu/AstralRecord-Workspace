@@ -13,7 +13,7 @@ saleValue: 35
 appearance:
   potionType: STRONG_HEALING
 lore:
-  - "&7風待ち若葉と灯茸の胞子を調合した中瓶。"
+  - "&7ウィンドリーフとグロウキャップの胞子を調合した中瓶。"
 unTradeable: false
 unSellable: false
 

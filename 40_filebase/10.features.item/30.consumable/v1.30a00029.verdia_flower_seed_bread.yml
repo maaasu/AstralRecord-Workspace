@@ -4,14 +4,14 @@
 schemaVersion: 1
 id: 30a00029
 category: consumable
-name: '&a花くも種の花びらパン'
+name: '&aクラウドグラスの種パン'
 icon: BREAD
 customModelData: 231029
 rarity: UNCOMMON
 maxStack: 16
 saleValue: 1
 lore:
-  - '&7花くも草の種を挽き、陽だまりの花びらを練り込んだパン。'
+  - '&7クラウドグラスの種を挽き、サンブルームの花びらを練り込んだパン。'
   - '&7エネルギーを60回復する。'
 unTradeable: false
 unSellable: false

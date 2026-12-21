@@ -4,10 +4,10 @@
 schemaVersion: 1
 id: 10a00081
 category: material
-name: "&d花守りの種"
+name: "&dガードリーフの種"
 icon: PITCHER_POD
 customModelData: 230081
 rarity: EPIC
 maxStack: 64
 lore:
-  - "&7花守りの茂みの奥で静かに育った種。"
+  - "&7ガードリーフの茂みの奥で静かに育った種。"

@@ -2,14 +2,14 @@
 schemaVersion: 1
 id: 10a00004
 category: material
-name: "&f灯茸の胞子"
+name: "&fグロウキャップの胞子"
 icon: BROWN_MUSHROOM
 customModelData: 230004
 rarity: COMMON
 maxStack: 64
 saleValue: 5
 lore:
-  - "&7ほのかに光る小さな茸から採れる胞子。"
+  - "&7ほのかに光る小さなキノコから採れる胞子。"
   - "&7回復薬の効きを安定させる調合素材。"
 unTradeable: false
 unSellable: false

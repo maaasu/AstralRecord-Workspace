@@ -129,7 +129,6 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         ChallengeAdmission.Hooks, ShutdownSequence.Challenges {
     private static final net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer LEGACY =
             net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
-    private static final String HOROLOGIUM = "horologium_clockwork_sovereign";
     /** 毎秒のカウントダウン表示と、開始の瞬間に続けて送る挑戦パネルのコマ（約 1.5 秒）が消えるまでの tick 数。 */
     private static final int COUNTDOWN_TITLE_TICKS = 32;
     private static final System.Logger LOG = System.getLogger(ChallengeActions.class.getName());
@@ -509,7 +508,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                         .min(Comparator.comparingDouble(d -> d.entrance().position().distanceSquared(player.getPosition())))
                         .ifPresent(definition -> {
                             if (definition.type() == ChallengeType.DUNGEON) startDungeon(player, definition.id());
-                            else offer(player, definition, false);
+                            else offer(player, definition);
                         });
             }
         });
@@ -948,34 +947,19 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 && player.getPosition().distanceSquared(entrance.position()) <= entrance.radius() * entrance.radius();
     }
 
-    private boolean baseOrHub(Player player) {
-        return worlds.isBaseOrHub(player.getInstance());
-    }
-
-    @Override public Integer horologiumRecommendedLevel() {
-        return catalog.find(ChallengeType.BOSS, HOROLOGIUM).map(Definition::recommendedLevel)
-                .filter(level -> level > 0).orElse(null);
-    }
-
-    @Override public void startHorologium(Player player) {
-        catalog.find(ChallengeType.BOSS, HOROLOGIUM).ifPresentOrElse(
-                definition -> offer(player, definition, true),
-                () -> message(player, "challenge_boss_unavailable"));
-    }
-
     @Override public void startDungeon(Player player, String id) {
         catalog.find(ChallengeType.DUNGEON, id.toLowerCase(Locale.ROOT)).ifPresentOrElse(
                 definition -> {
                     if (isCurrent(player) && inEntrance(player, definition)
                             && runs.active().stream().anyMatch(run -> run.definition().id().equals(definition.id())
                                     && run.definition().type() == definition.type() && runs.rejoin(player, run, false))) return;
-                    offer(player, definition, false);
+                    offer(player, definition);
                 },
                 () -> message(player, "challenge_definition_missing", id));
     }
 
-    private void offer(Player player, Definition definition, boolean commandEntry) {
-        if (!admissible(player, definition, commandEntry)) return;
+    private void offer(Player player, Definition definition) {
+        if (!admissible(player, definition)) return;
         var session = sessions.get(player);
         UUID account = session.character.accountId();
         String name = plain(definition.name());
@@ -992,7 +976,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 ItemStack.of(Material.LIME_CONCRETE).withCustomName(Component.text(start))), () -> {
             player.closeInventory();
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                if (!account.equals(account(player)) || !admissible(player, definition, commandEntry)) return;
+                if (!account.equals(account(player)) || !admissible(player, definition)) return;
                 if (catalog.find(definition.type(), definition.id()).orElse(null) != definition) {
                     message(player, "challenge_definition_changed");
                     return;
@@ -1005,7 +989,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         BedrockInventoryBridge.open(player, menu);
     }
 
-    private boolean admissible(Player player, Definition definition, boolean commandEntry) {
+    private boolean admissible(Player player, Definition definition) {
         if (!isCurrent(player) || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
             message(player, "challenge_gameplay_required");
             return false;
@@ -1014,8 +998,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             message(player, "challenge_conflict");
             return false;
         }
-        if (commandEntry ? !baseOrHub(player) : !inEntrance(player, definition)) {
-            message(player, commandEntry ? "challenge_horologium_location" : "challenge_entry_required");
+        if (!inEntrance(player, definition)) {
+            message(player, "challenge_entry_required");
             return false;
         }
         return true;

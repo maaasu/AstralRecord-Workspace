@@ -4,14 +4,14 @@
 schemaVersion: 1
 id: 10a00010
 category: material
-name: "&7洞窟の石ころ"
+name: "&7洞窟の石"
 icon: COBBLESTONE
 customModelData: 230010
 rarity: COMMON
 maxStack: 64
 saleValue: 1
 lore:
-  - "&7洞窟の岩盤から採れる素朴な石ころ。"
+  - "&7洞窟の岩場から採れる素朴な石。"
   - "&7建材や基礎素材として扱われる。"
 unTradeable: false
 unSellable: false

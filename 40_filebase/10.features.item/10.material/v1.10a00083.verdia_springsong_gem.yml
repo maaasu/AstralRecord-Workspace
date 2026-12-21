@@ -4,10 +4,10 @@
 schemaVersion: 1
 id: 10a00083
 category: material
-name: "&d泉うたの玉"
+name: "&dスプリングジェム"
 icon: PRISMARINE_CRYSTALS
 customModelData: 230083
 rarity: EPIC
 maxStack: 64
 lore:
-  - "&7泉うた花にまれに結ぶ、澄んだ光の玉。"
+  - "&7スプリングブルームにまれに結ぶ、澄んだ光の玉。"

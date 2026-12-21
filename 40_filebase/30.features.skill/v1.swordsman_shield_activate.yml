@@ -19,6 +19,7 @@ requiredLevel: 1
 maxLevel: 1
 sigilSlotsByLevel: []
 allowedSigilIds: []
+
 learnRequiredItems: [{ itemId: 10a00019, amount: 2 }]
 levelUpRequiredItems: [{ itemId: 10a00019, amount: 2 }]
 passive:

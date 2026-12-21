@@ -40,6 +40,7 @@ levels:
   - { level: 10, paramDeltas: { counterTicks: 1, counterDamageRatio: 0.1 } }
 sigilSlotsByLevel: []
 allowedSigilIds: []
+
 learnRequiredItems: [{ itemId: 10a00019, amount: 3 }]
 levelUpRequiredItems: [{ itemId: 10a00019, amount: 3 }]
 passive:

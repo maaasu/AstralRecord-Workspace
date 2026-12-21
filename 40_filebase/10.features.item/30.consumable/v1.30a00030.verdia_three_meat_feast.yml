@@ -11,7 +11,7 @@ rarity: RARE
 maxStack: 16
 saleValue: 1
 lore:
-  - '&7牛・茸牛・上質グラスボアの肉を茸と花の香草で煮込んだ料理。'
+  - '&7牛・茸牛・グラスボアの肉を茸と花の香草で煮込んだ料理。'
   - '&7エネルギーを110回復する。'
 unTradeable: false
 unSellable: false

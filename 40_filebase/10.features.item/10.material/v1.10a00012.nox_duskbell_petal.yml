@@ -4,14 +4,14 @@
 schemaVersion: 1
 id: 10a00012
 category: material
-name: "&f宵鐘花の花弁"
+name: "&fダスクベルの花びら"
 icon: BLUE_DYE
 customModelData: 230012
 rarity: COMMON
 maxStack: 64
 saleValue: 5
 lore:
-  - "&7夕暮れに鈴のような形を開く花の花弁。"
+  - "&7夕暮れに鈴のような形を開く花の花びら。"
   - "&7香りづけや染料の材料に使われる。"
 unTradeable: false
 unSellable: false

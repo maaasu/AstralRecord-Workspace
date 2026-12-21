@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_earthheart_flower
 type: GATHERING
 category: HARVESTING
-name: "&6大地の心花"
+name: "&6アースハートの群生"
 level: 2
 maxHealth: 32
 displayBlock: SPORE_BLOSSOM

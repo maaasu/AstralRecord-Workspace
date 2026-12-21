@@ -13,7 +13,7 @@ saleValue: 60
 appearance:
   potionType: SWIFTNESS
 lore:
-  - "&7月影草と夜露草から作る中級の魔力瓶。"
+  - "&7ムーンリーフとデューグラスから作る中級の魔力瓶。"
 unTradeable: false
 unSellable: false
 

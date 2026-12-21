@@ -4,10 +4,10 @@
 schemaVersion: 1
 id: 10a00079
 category: material
-name: "&d星かすみのしずく"
+name: "&dスターミストのしずく"
 icon: AMETHYST_SHARD
 customModelData: 230079
 rarity: EPIC
 maxStack: 64
 lore:
-  - "&7星かすみ花の中心に、まれに宿る光のしずく。"
+  - "&7スターミストの中心に、まれに宿る光のしずく。"

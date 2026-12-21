@@ -5,7 +5,7 @@ schemaVersion: 1
 id: nox_moonshadowgrass_patch
 type: GATHERING
 category: HARVESTING
-name: "&b月影草の茂み"
+name: "&bムーンリーフの茂み"
 level: 1
 maxHealth: 13
 displayBlock: LARGE_FERN
