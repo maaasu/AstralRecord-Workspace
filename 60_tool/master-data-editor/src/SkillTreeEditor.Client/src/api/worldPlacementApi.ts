@@ -1,6 +1,10 @@
 import { flagAndroidSessionExpiry } from '../androidEditor'
 
-export type PlacementKind = 'spawner' | 'npc' | 'waystone' | 'dummy'
+export const placementKindLabels = {
+  spawner: 'スポナー', npc: 'NPC', waystone: '道標', dummy: '訓練用カカシ',
+  gathering_spawner: '採集スポナー', text_display: '固定テキスト', server_record: '記録看板',
+}
+export type PlacementKind = keyof typeof placementKindLabels
 export interface WorldPlacementDummy {
   id: string
   defense: number
@@ -23,6 +27,7 @@ export interface WorldPlacement {
   enabled: boolean
   waystone: null | { id: string; name: string; lockEnabled: boolean; unlockGold: number; icon: string | null; createdAt: string | null; createdBy: string }
   dummy?: null | WorldPlacementDummy
+  display?: null | { id: string; value: string }
 }
 export interface PlacementSnapshot { schemaVersion: 1; revision: string; placements: WorldPlacement[] }
 
@@ -51,7 +56,7 @@ async function request(method: 'GET' | 'PUT', body?: unknown, placementId?: stri
 
 export const worldPlacementApi = {
   read: () => request('GET'),
-  save: (expectedRevision: string, placements: WorldPlacement[]) => request('PUT', { expectedRevision, placements }),
+  save: (expectedRevision: string, placements: WorldPlacement[]) => request('PUT', { expectedRevision, placements, includeDisplayAndGathering: true }),
   savePlacement: (expectedRevision: string, placement: WorldPlacement) =>
     request('PUT', { expectedRevision, placement }, placement.placementId),
 }

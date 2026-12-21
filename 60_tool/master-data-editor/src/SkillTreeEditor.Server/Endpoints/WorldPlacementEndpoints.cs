@@ -16,8 +16,9 @@ public static class WorldPlacementEndpoints
             proxy.ForwardAsync(context, true, token, placementId)).AllowMobileEdit();
         group.MapGet("/challenge-entries", async (string worldId, MasterDataService masters, CancellationToken token) =>
             Results.Ok(await masters.ListChallengeEntriesAsync(worldId, token))).AllowMobileEdit();
-        group.MapGet("/gathering-spawners", async (string worldId, GatheringSpawnerPlacementService service, CancellationToken token) =>
-            Results.Ok(await service.ListAsync(worldId, token))).AllowMobileEdit();
+        group.MapGet("/gathering-spawners", (HttpContext context, string worldId, GatheringSpawnerPlacementService service,
+            WorldPlacementProxyService proxy, CancellationToken token) =>
+            proxy.ForwardAsync(context, false, token, readSnapshot: snapshot => Results.Ok(service.List(worldId, snapshot)))).AllowMobileEdit();
         group.MapGet("/catalog", async (MasterDataService masters, CancellationToken token) =>
         {
             var spawners = await masters.ListAsync("41.features.mob.spawner", null, token, reload: true);

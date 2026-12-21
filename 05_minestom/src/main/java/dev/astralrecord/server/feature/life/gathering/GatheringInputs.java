@@ -91,8 +91,7 @@ final class GatheringInputs implements AutoCloseable {
                     || !clickedBlock.equals(loadedBlock(instance, clicked))
                     || !previous.equals(loadedBlock(instance, pos))) return;
             try {
-                String result = gatherings.place(id, site) ? "P_5709" : "P_5711";
-                gatherings.tell(player, result, gatherings.spawnerName(id));
+                gatherings.place(player, id, site, () -> gatherings.tell(player, "P_5709", gatherings.spawnerName(id)));
             } catch (IOException failure) {
                 saveFailed(player, failure);
             }
@@ -201,14 +200,10 @@ final class GatheringInputs implements AutoCloseable {
         Player player = input.player();
         authorizePlacement.accept(player, () -> {
             if (!input.current() || !gatherings.canManageTools(player) || !stillTargeted.getAsBoolean()) return;
-            try {
-                if (gatherings.remove(site)) {
-                    lastRemoval.put(player.getUuid(), player.getAliveTicks());
-                    gatherings.tell(player, "P_5710");
-                }
-            } catch (IOException failure) {
-                saveFailed(player, failure);
-            }
+            gatherings.remove(player, site, () -> {
+                lastRemoval.put(player.getUuid(), player.getAliveTicks());
+                gatherings.tell(player, "P_5710");
+            });
         });
     }
 

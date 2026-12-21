@@ -275,56 +275,18 @@ public sealed class MasterDataTests : IDisposable
     }
 
     [Fact]
-    public async Task GatheringSpawnersUseTheSavedBukkitPathAndReadCurrentCoordinates()
+    public void GatheringMarkersUseEnabledRowsFromTheSelectedWorldOnly()
     {
-        const string file = "gathering_spawners.yml";
-        Write("60.features.world/v1.verdia.yml", "id: verdia\nbaseWorldPath: plugins/AstralRecord/worlds/overworld/verdia\n");
-        Write("60.features.world/v1.other.yml", "id: other\nbaseWorldPath: plugins/AstralRecord/worlds/other/verdia\n");
-        await File.WriteAllTextAsync(Path.Combine(_root, file), """
-            spawners:
-            - id: flora
-              world: plugins/AstralRecord/worlds/overworld/verdia
-              x: -418
-              y: 13
-              z: -579
-            - id: mining
-              world: verdia
-              x: 12
-              y: -4
-              z: 0
-            - id: other_flora
-              world: plugins/AstralRecord/worlds/other/verdia
-              x: 0
-              y: 64
-              z: 0
+        using var snapshot = System.Text.Json.JsonDocument.Parse("""
+            {"schemaVersion":1,"revision":"5","placements":[
+              {"kind":"npc"},{"kind":"gathering_spawner","worldId":"other"},
+              {"kind":"gathering_spawner","worldId":"verdia","enabled":false},
+              {"kind":"gathering_spawner","worldId":"verdia","enabled":true,"templateId":"flora","x":-418,"y":13,"z":-579}]}
             """);
-        var spawners = CreateGatheringPlacementService(file);
-        Assert.Equal(new GatheringSpawnerMarker[] { new("flora", -418, 13, -579), new("mining", 12, -4, 0) },
-            await spawners.ListAsync("verdia", CancellationToken.None));
-        Assert.Equal("other_flora", Assert.Single(await spawners.ListAsync("other", CancellationToken.None)).Id);
-        Assert.Empty(await spawners.ListAsync("unknown", CancellationToken.None));
-
-        await File.WriteAllTextAsync(Path.Combine(_root, file), "spawners: []");
-        Assert.Empty(await spawners.ListAsync("verdia", CancellationToken.None));
+        var service = new GatheringSpawnerPlacementService();
+        Assert.Equal(new GatheringSpawnerMarker("flora",-418,13,-579), Assert.Single(service.List("verdia", snapshot.RootElement)));
+        Assert.Empty(service.List("unknown", snapshot.RootElement));
     }
-
-    [Fact]
-    public async Task GatheringSpawnersDistinguishMissingFilesAndInvalidCoordinatesFromAnEmptyWorld()
-    {
-        const string file = "gathering_spawners.yml";
-        Write("60.features.world/v1.verdia.yml", "id: verdia\n");
-        await Assert.ThrowsAsync<FileNotFoundException>(() => CreateGatheringPlacementService(null).ListAsync("verdia", CancellationToken.None));
-        var spawners = CreateGatheringPlacementService(file);
-        await Assert.ThrowsAsync<FileNotFoundException>(() => spawners.ListAsync("verdia", CancellationToken.None));
-        await File.WriteAllTextAsync(Path.Combine(_root, file), """
-            spawners:
-            - { id: flora, world: verdia, x: 12.5, y: 6, z: 1 }
-            """);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => spawners.ListAsync("verdia", CancellationToken.None));
-    }
-
-    private GatheringSpawnerPlacementService CreateGatheringPlacementService(string? path) =>
-        new(Microsoft.Extensions.Options.Options.Create(new EditorOptions { GatheringSpawnerLocationsPath = path }), _workspace, _codec, _service);
 
     [Fact]
     public async Task SpawnerListUsesEverySummonedMobJapaneseNameAndLevel()

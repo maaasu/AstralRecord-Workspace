@@ -64,3 +64,9 @@
 
 - テストは `src/test/java/dev/astralrecord/server/` の対応パッケージに置きます。
 - 配布 JAR の `Main-Class` は起動入口、`Premain-Class` は HotSwap エージェントを指定します。クラス構成やリソース変更を伴う反映は [01-deploy-debug](../../60_tool/deploy/minestom-dev/README.md)、稼働中メソッド本体のみの反映は [deploy/minestom-hotswap](../../60_tool/deploy/minestom-hotswap/README.md) を使用します。
+
+## ワールド配置と環境の判定
+
+- `config/api.json` に `server_id` を指定します。開発用は `Dev` と `placement_environment` の `dev`、本番用は管理設定と一致する `Prod` と `channels` を指定してください。`channel_name` も対象チャンネルに合わせます。本番側は配置更新キーを持たせません。
+- 未指定 ID、Dev での channels、本番での dev または未指定の配置環境は起動時に拒否します。旧 Dev の配置環境省略時だけ dev に解決します。テンポラリワールドは Dev 専用です。Web の購入処理は本番側だけが監視します。
+- モブ・採集スポナー、NPC、道標、訓練カカシ、固定テキスト、記録看板を同じ配置 API から読み、`/worldplacements reload` で再読込します。採集物・モブの定義は従来どおり Filebase、道標の解放履歴やランキングの集計値はゲームデータです。切替前に [旧ファイルの取り込み](../../60_tool/db/world-placement/README.md) を行います。

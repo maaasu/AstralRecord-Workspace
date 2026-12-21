@@ -526,7 +526,7 @@ export function SpawnerPlanningMap(props: Props) {
       const selected = props.selectedPlacement === placement.placementId
       const template = masters.get(placement.templateId ?? '')
       const style = masterStyles.get(placement.templateId ?? ''), levels = style?.levels ?? unknownLevels
-      const color = placement.kind === 'spawner' ? style?.color ?? (markerMode === 'masters' ? spawnerMasterColor(placement.templateId) : levels.color) : placement.kind === 'npc' ? '#ec99fa' : '#f7cf6d'
+      const color = placement.kind === 'spawner' ? style?.color ?? (markerMode === 'masters' ? spawnerMasterColor(placement.templateId) : levels.color) : placement.kind === 'npc' ? '#ec99fa' : placement.kind === 'gathering_spawner' ? '#7adb96' : placement.display ? '#8bd6ff' : '#f7cf6d'
       const number = masterNumbers.get(placement.templateId ?? '')
       const radius = hasRadius(template?.radiusMeters) ? template.radiusMeters * view.scale : 0
       if (placement.kind === 'spawner' && radius > 0 && selected && circleIntersectsViewport(x, z, radius, size.width, size.height)) {
@@ -546,7 +546,7 @@ export function SpawnerPlanningMap(props: Props) {
       if (!placement.enabled) { ctx.beginPath(); ctx.moveTo(x - r, z + r); ctx.lineTo(x + r, z - r); ctx.stroke() }
       if (selected || (placement.kind === 'spawner' && view.scale >= 2)) {
         const text = placement.kind === 'spawner' ? `#${number ?? '?'} ${selected ? plainName(template?.name ?? placement.templateId ?? 'マスター不明') + ' · ' : ''}${levels.label}${placement.enabled ? '' : ' · 無効'}`
-          : `${placement.kind === 'npc' ? plainName(props.placementCatalog?.npcs.find(item => item.id === placement.templateId)?.name ?? placement.templateId ?? 'NPC') : plainName(placement.waystone?.name ?? '道標')}${placement.enabled ? '' : ' · 無効'}`
+          : `${placement.kind === 'npc' ? plainName(props.placementCatalog?.npcs.find(item => item.id === placement.templateId)?.name ?? placement.templateId ?? 'NPC') : plainName(placement.display?.id ?? placement.dummy?.id ?? placement.templateId ?? placement.waystone?.name ?? '道標')}${placement.enabled ? '' : ' · 無効'}`
         ctx.font = 'bold 11px sans-serif'
         const width = Math.min(size.width - 16, ctx.measureText(text).width + 12)
         const lx = Math.max(4, Math.min(size.width - width - 4, x + r + 5)), lz = Math.max(4, Math.min(size.height - 20, z - 10))

@@ -8,7 +8,7 @@ import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
-import java.nio.file.Path;
+import dev.astralrecord.server.feature.world.PlacementCommands;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -93,7 +93,8 @@ public final class Gatherings implements AutoCloseable {
         }
     }
 
-    private final GatheringPlacements files;
+    private PlacementCommands editor;
+    private Map<Site, String> placementIds = Map.of();
     private final Supplier<Source> source;
     private final Function<Instance, String> worldId;
     private final Function<String, Instance> findWorld;
@@ -118,11 +119,10 @@ public final class Gatherings implements AutoCloseable {
     private GatheringInputs inputs;
     private volatile boolean closed;
 
-    public Gatherings(Path dataRoot, Supplier<Source> definitions, Function<Instance, String> worldId,
+    public Gatherings(JsonObject snapshot, Supplier<Source> definitions, Function<Instance, String> worldId,
                       Function<String, Instance> findWorld, Predicate<Player> admin, Predicate<Player> adminMode,
                       Predicate<Player> spawnerViewer, Function<Player, String> language,
                       MessageCatalog messages) throws IOException {
-        this.files = new GatheringPlacements(dataRoot);
         this.source = definitions;
         this.worldId = worldId;
         this.findWorld = findWorld;
@@ -132,10 +132,12 @@ public final class Gatherings implements AutoCloseable {
         this.language = language;
         this.messages = messages;
         reload(false);
+        prepareReload(snapshot).run();
     }
 
     /** 通常攻撃より先に採集の操作を受け取り、管理コマンドと配置編集の権限を確認する。 */
-    public synchronized void register(BiConsumer<Player, Runnable> authorize) {
+    public synchronized void register(BiConsumer<Player, Runnable> authorize, PlacementCommands editor) {
+        this.editor = editor;
         if (closed || command != null) throw new IllegalStateException("採集管理の登録状態が不正です");
         command = new GatheringCommands(this, authorize).command();
         MinecraftServer.getCommandManager().register(command);
@@ -149,11 +151,9 @@ public final class Gatherings implements AutoCloseable {
         Source definitions = source.get();
         Map<String, ObjectType> nextObjects = spawnersOnly ? objects : GatheringDefinitions.objects(definitions.gatherings());
         Map<String, Spawner> nextSpawners = GatheringDefinitions.spawners(definitions.spawners());
-        Map<Site, String> nextPlacements = readPlacements();
         clearNodes();
         objects = nextObjects;
         spawners = nextSpawners;
-        installPlacements(nextPlacements);
         nextCheck.clear();
         return new Counts(objects.size(), spawners.size());
     }
@@ -437,41 +437,54 @@ public final class Gatherings implements AutoCloseable {
         return world == null ? List.of() : orderedSites.stream().filter(site -> world.equals(site.world())).toList();
     }
 
-    synchronized boolean place(String id, Site site) throws IOException {
-        if (closed || site == null || !spawners.containsKey(id) || placements.containsKey(site)) return false;
-        Map<Site, String> updated = new LinkedHashMap<>(placements);
-        updated.put(site, id);
-        files.write(updated);
-        installPlacements(updated);
-        return true;
-    }
-
-    synchronized boolean remove(Site site) throws IOException {
-        if (closed || orderedSites.stream().noneMatch(current -> current == site)) return false;
-        Map<Site, String> updated = new LinkedHashMap<>(placements);
-        updated.remove(site);
-        files.write(updated);
-        installPlacements(updated);
-        nextCheck.remove(site);
-        nodes.entrySet().removeIf(entry -> {
-            if (!site.equals(entry.getValue().source())) return false;
-            entry.getValue().remove();
-            return true;
-        });
-        return true;
-    }
-
-    private Map<Site, String> readPlacements() throws IOException {
-        Map<Site, String> normalized = new LinkedHashMap<>();
-        for (var entry : files.read().entrySet()) {
-            Site site = entry.getKey();
-            Instance instance = findWorld.apply(site.world());
-            String name = instance == null ? null : worldId.apply(instance);
-            Site location = name == null ? site : new Site(name, site.x(), site.y(), site.z());
-            if (normalized.putIfAbsent(location, entry.getValue()) != null)
-                throw new IOException("採集スポナーの配置座標が重複しています " + location);
+    synchronized void place(Player player, String id, Site site, Runnable completed) throws IOException {
+        if (closed || site == null || !spawners.containsKey(id) || placementIds.containsKey(site)) {
+            tell(player, "P_5711", spawnerName(id));
+            return;
         }
-        return normalized;
+        var row = editor.createRow("gathering_spawner", null, site.world(), site.x(), site.y(), site.z(), 0, 0);
+        row.addProperty("templateId", id);
+        editor.save(player, row, completed);
+    }
+
+    synchronized void remove(Player player, Site site, Runnable completed) {
+        if (closed || orderedSites.stream().noneMatch(current -> current == site)) return;
+        editor.remove(player, placementIds.get(site), completed);
+    }
+
+    void refresh(Player player, Runnable completed) { editor.reload(player, completed); }
+
+    public Runnable prepareReload(JsonObject snapshot) throws IOException {
+        Map<Site, String> ids = new LinkedHashMap<>(), next = new LinkedHashMap<>();
+        for (var entry : snapshot.getAsJsonArray("placements")) {
+            var row = entry.getAsJsonObject();
+            if (!"gathering_spawner".equals(row.get("kind").getAsString())) continue;
+            String world = row.get("worldName").getAsString();
+            Instance instance = findWorld.apply(world);
+            String name = instance == null ? null : worldId.apply(instance);
+            var site = new Site(name == null ? world : name, row.get("x").getAsInt(),
+                    row.get("y").getAsInt(), row.get("z").getAsInt());
+            if (ids.putIfAbsent(site, row.get("placementId").getAsString()) != null)
+                throw new IOException("採集スポナーの配置座標が重複しています " + site);
+            if (row.get("enabled").getAsBoolean()) next.put(site, row.get("templateId").getAsString());
+        }
+        return () -> replacePlacements(ids, next);
+    }
+
+    private synchronized void replacePlacements(Map<Site, String> ids, Map<Site, String> next) {
+        if (closed) return;
+        placementIds = ids;
+        if (next.equals(placements)) return;
+        if (placements != null) {
+            nextCheck.keySet().removeIf(site -> !java.util.Objects.equals(next.get(site), placements.get(site)));
+            nodes.entrySet().removeIf(entry -> {
+                var source = entry.getValue().source();
+                if (source == null || java.util.Objects.equals(next.get(source), placements.get(source))) return false;
+                entry.getValue().remove();
+                return true;
+            });
+        }
+        installPlacements(next);
     }
 
     private void installPlacements(Map<Site, String> locations) {

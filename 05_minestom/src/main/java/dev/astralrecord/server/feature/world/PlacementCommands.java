@@ -284,6 +284,53 @@ public final class PlacementCommands implements AutoCloseable {
                     stone.unlockGold(), stone.displayIcon().key().value());
     }
 
+    /** 権限確認済みの配置操作は一つの更新キューと読込時の revision を使う。 */
+    public void save(Player player, JsonObject row, Runnable completed) {
+        change(player, () -> api.saveWorldPlacement(state.revision(), row), completed);
+    }
+
+    public void remove(Player player, String id, Runnable completed) {
+        change(player, () -> api.deleteWorldPlacement(state.revision(), id), completed);
+    }
+
+    private void change(Player player, PlacementRequest action, Runnable completed) {
+        var session = sessions.get(player);
+        if (session == null || !player.isOnline()) return;
+        if (!api.canWriteWorldPlacements()) {
+            send(player, session, api.placementsReadOnly() ? "P_6430" : "P_6416");
+            return;
+        }
+        request(player, session, null, action, ignored -> {
+            if (player.isOnline() && sessions.get(player) == session) completed.run();
+        });
+    }
+
+    public void reload(Player player, Runnable completed) {
+        var session = sessions.get(player);
+        if (session != null) request(player, session, null, api::worldPlacements, ignored -> {
+            if (player.isOnline() && sessions.get(player) == session) completed.run();
+        });
+    }
+
+    public JsonObject createRow(String kind, String id, String worldName, double x, double y, double z, float yaw, float pitch)
+            throws IOException {
+        String worldId = worlds.resolve(worldName);
+        if (worldId == null || worlds.isTemporaryWorld(worldName))
+            throw new IOException("固定ワールドの配置だけを保存できます。");
+        var row = new JsonObject();
+        row.addProperty("placementId", id == null ? UUID.randomUUID().toString() : id);
+        row.addProperty("kind", kind);
+        row.addProperty("worldId", worldId);
+        row.addProperty("worldName", worlds.paperWorldName(worldId));
+        row.addProperty("x", x);
+        row.addProperty("y", y);
+        row.addProperty("z", z);
+        row.addProperty("yaw", yaw);
+        row.addProperty("pitch", pitch);
+        row.addProperty("enabled", true);
+        return row;
+    }
+
     private void request(CommandSender sender, Session session, String affectedId, PlacementRequest work,
                          Consumer<JsonObject> completed) {
         if (closed) return;

@@ -4,7 +4,9 @@ import dev.astralrecord.server.ServerExceptions;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import com.google.gson.JsonObject;
 import java.util.ArrayList;
+import net.minestom.server.coordinate.Pos;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +33,7 @@ import net.minestom.server.instance.Instance;
 
 public final class DisplayPlacements implements AutoCloseable {
     public record Placement(String id, DisplayLocation location, String value) {}
-    public record Diagnostics(DisplayDataFile.Origin origin, int placements, Map<String, Integer> unresolvedWorlds) {}
+    public record Diagnostics(int placements, Map<String, Integer> unresolvedWorlds) {}
 
     private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
     private static final Pattern UNSAFE_INPUT = Pattern.compile("[\\p{javaWhitespace}\\p{Cntrl}\\u00A0§]+");
@@ -39,7 +41,7 @@ public final class DisplayPlacements implements AutoCloseable {
             .character('&').hexColors().build();
 
     private final Function<String, Instance> resolveInstance;
-    private final DisplayDataFile file;
+    private Map<String, String> placementIds = Map.of();
     private final boolean ranking;
     private final Predicate<String> validValue;
     private final Function<Placement, Component> text;
@@ -48,56 +50,57 @@ public final class DisplayPlacements implements AutoCloseable {
     private final Map<String, Visible> visible = new LinkedHashMap<>();
     private final Map<Long, Map<String, List<Placement>>> byChunk = new HashMap<>();
     private Map<String, Placement> saved = new LinkedHashMap<>();
-    private DisplayDataFile.Origin origin = DisplayDataFile.Origin.MISSING;
     private boolean initialized;
     private boolean closed;
 
     public DisplayPlacements(
-            Function<String, Instance> resolveInstance, DisplayDataFile file, boolean ranking, Predicate<String> validValue,
+            Function<String, Instance> resolveInstance, boolean ranking, Predicate<String> validValue,
             Function<Placement, Component> text) {
         this.resolveInstance = resolveInstance;
-        this.file = file;
         this.ranking = ranking;
         this.validValue = validValue;
         this.text = text;
     }
 
-    public synchronized int reload() throws IOException {
-        ensureOpen();
-        var read = file.readPlacements(this::decode);
-        var next = read.value();
+    public Runnable prepareReload(JsonObject snapshot) throws IOException {
+        var next = new LinkedHashMap<String, Placement>();
+        var ids = new LinkedHashMap<String, String>();
+        for (var entry : snapshot.getAsJsonArray("placements")) {
+            var row = entry.getAsJsonObject();
+            if (!kind().equals(row.get("kind").getAsString())) continue;
+            var display = row.getAsJsonObject("display");
+            String id = display.get("id").getAsString();
+            String value = display.get("value").getAsString();
+            if (ids.putIfAbsent(id, row.get("placementId").getAsString()) != null || !validValue.test(value))
+                throw new IOException("表示 ID が重複しているか、表示の種類が不正です。");
+            if (!row.get("enabled").getAsBoolean()) continue;
+            var point = new Pos(row.get("x").getAsDouble(), row.get("y").getAsDouble(), row.get("z").getAsDouble(),
+                    row.get("yaw").getAsFloat(), row.get("pitch").getAsFloat());
+            next.put(id, new Placement(id, new DisplayLocation(row.get("worldName").getAsString(), point), value));
+        }
+        return () -> install(next, ids);
+    }
+
+    private synchronized void install(Map<String, Placement> next, Map<String, String> ids) {
+        if (closed) return;
         for (String id : List.copyOf(visible.keySet())) {
             if (!Objects.equals(saved.get(id), next.get(id))) despawn(id);
         }
+        placementIds = ids;
         replaceSaved(next);
-        origin = read.origin();
         initialized = true;
         showLoaded();
-        return next.size();
     }
 
-    public synchronized Placement place(String id, String prefix, DisplayLocation location, String value)
-            throws IOException {
-        ensureWritable();
-        if (!validValue.test(value)) throw new IllegalArgumentException("表示内容が無効です。");
-        String name = id == null ? allocateId(prefix) : id;
-        var entry = new Placement(name, location, value);
-        var next = new LinkedHashMap<>(saved);
-        next.put(name, entry);
-        persist(next);
-        despawn(name);
-        show(entry);
-        return entry;
-    }
+    public String kind() { return ranking ? "server_record" : "text_display"; }
 
-    public synchronized boolean remove(String id) throws IOException {
+    public synchronized String placementId(String name) { return placementIds.get(name); }
+
+    public synchronized String newName(String requested, String prefix) throws IOException {
         ensureWritable();
-        if (!saved.containsKey(id)) return false;
-        var next = new LinkedHashMap<>(saved);
-        next.remove(id);
-        persist(next);
-        despawn(id);
-        return true;
+        if (requested != null && placementIds.containsKey(requested) && !saved.containsKey(requested))
+            throw new IOException("同じ ID の無効な配置が存在します。");
+        return requested == null ? allocateId(prefix) : requested;
     }
 
     public synchronized List<Placement> list() {
@@ -111,7 +114,7 @@ public final class DisplayPlacements implements AutoCloseable {
             String world = entry.location().world();
             if (resolveInstance.apply(world) == null) unresolved.merge(world, 1, Integer::sum);
         }
-        return new Diagnostics(origin, saved.size(), Map.copyOf(unresolved));
+        return new Diagnostics(saved.size(), Map.copyOf(unresolved));
     }
 
     public synchronized void showLoaded() {
@@ -185,49 +188,8 @@ public final class DisplayPlacements implements AutoCloseable {
         String candidate;
         do {
             candidate = prefix + "-" + number++;
-        } while (saved.containsKey(candidate));
+        } while (placementIds.containsKey(candidate));
         return candidate;
-    }
-
-    private Map<String, Placement> decode(Map<?, ?> root) {
-        var result = new LinkedHashMap<String, Placement>();
-        if (root.isEmpty()) return result;
-        if (!(root.get(rootKey()) instanceof List<?> rows)) {
-            throw new IllegalArgumentException(rootKey() + " の一覧が必要です。");
-        }
-        for (Object element : rows) {
-            if (!(element instanceof Map<?, ?> row)) throw new IllegalArgumentException("配置行が無効です。");
-            String id = DisplayLocation.requiredString(row, "id");
-            Object raw = row.get(valueKey());
-            String value = raw == null ? null : raw.toString();
-            if (value == null || !validValue.test(value)
-                    || result.putIfAbsent(id, new Placement(id, DisplayLocation.read(row, ranking), value)) != null) {
-                throw new IllegalArgumentException("配置 ID が重複しているか表示内容が無効です。");
-            }
-        }
-        return result;
-    }
-
-    private void persist(Map<String, Placement> next) throws IOException {
-        var rows = new ArrayList<Map<String, Object>>();
-        for (Placement entry : next.values()) {
-            var row = new LinkedHashMap<String, Object>();
-            row.put("id", entry.id());
-            row.put(valueKey(), entry.value());
-            row.putAll(entry.location().toRow());
-            rows.add(row);
-        }
-        file.write(Map.of(rootKey(), rows));
-        replaceSaved(next);
-        origin = DisplayDataFile.Origin.DEV;
-    }
-
-    private String rootKey() {
-        return ranking ? "placements" : "textDisplays";
-    }
-
-    private String valueKey() {
-        return ranking ? "type" : "text";
     }
 
     // ワールドの追加や別名の変更を反映できるよう、登録名から実体への解決は読込時に行う。

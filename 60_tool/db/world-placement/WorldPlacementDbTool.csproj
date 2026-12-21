@@ -8,5 +8,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.0.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
+    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <Compile Include="../../../20_api/AstralRecordApi/AstralRecordApi/Models/WorldPlacementModels.cs" Link="WorldPlacementModels.cs" />
+    <Compile Include="../../../20_api/AstralRecordApi/AstralRecordApi/Repositories/WorldPlacementValidation.cs" Link="WorldPlacementValidation.cs" />
   </ItemGroup>
 </Project>
