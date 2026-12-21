@@ -120,6 +120,9 @@ public final class ChallengeRuns implements AutoCloseable {
 
         default void entryExcluded(Run run, Player player) {}
 
+        /** 準備完了後の会場転送直前に呼ばれる。生成中ローディング画面のクローズに使う。 */
+        default void entering(Run run, Player player) {}
+
         default void closed(Run run) {}
 
         default void rejoined(Run run, Player player) {}
@@ -751,6 +754,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 run.pending++;
                 run.transfers.add(player.getUuid());
                 try {
+                    hooks.entering(run, player);
                     player.setInstance(run.instance(), run.spawn())
                             .whenComplete((v, e) -> main(() -> arrived(run, player, e)));
                 } catch (RuntimeException e) {

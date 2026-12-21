@@ -706,16 +706,23 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         Vec direction = ScriptCommandCodec.normalizeOrDefault(
                 ScriptCommandCodec.jsonToVec(cmd.get("direction"), mob.getPosition().direction()),
                 new Vec(0, 0, 1));
-        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.5), 0.3, 48.0);
-        double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, radius - 0.1);
+        boolean beamLike = "beam".equals(shape) || "ray".equals(shape);
+        double padding = Math.clamp(ScriptCommandCodec.number(cmd, "padding", beamLike ? 0.5 : 1.0), 0.2, 6.0);
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", beamLike ? padding : 3.5), 0.25, 48.0);
+        double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, Math.max(0.0, radius - 0.1));
         double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", radius), 0.3, 48.0);
-        double range = Math.clamp(ScriptCommandCodec.number(cmd, "range", Math.max(radius, 6.0)), 0.5, 64.0);
-        double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", range), 0.5, 64.0);
-        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 3.0), 0.4, 32.0);
+        double range = Math.clamp(ScriptCommandCodec.number(cmd, "range", Math.max(radius, 6.0)), 0.4, 64.0);
+        double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", range), 0.4, 64.0);
+        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", beamLike ? radius * 2.0 : 3.0), 0.3, 32.0);
         double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
         double startAngle = ScriptCommandCodec.number(cmd, "startAngle", -angle / 2.0);
         double endAngle = ScriptCommandCodec.number(cmd, "endAngle", angle / 2.0);
-        double padding = Math.clamp(ScriptCommandCodec.number(cmd, "padding", 1.0), 0.2, 6.0);
+        boolean clipBlocks = ScriptCommandCodec.bool(cmd, "clipBlocks", beamLike);
+        if (clipBlocks && beamLike) {
+            var hit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
+                    world, origin, direction.mul(length));
+            if (hit != null) length = Math.max(0.4, origin.distance(hit.position()));
+        }
         int maxTargets = Math.clamp(ScriptCommandCodec.integer(cmd, "maxTargets", 32), 1, 64);
 
         double ratio = Math.clamp(ScriptCommandCodec.number(cmd, "ratio", 1.0), 0.0, 50.0);
@@ -771,6 +778,45 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 double lateral = Math.abs(flatDelta.dot(right));
                 yield along >= -0.25 && along <= length && lateral <= width * 0.5 && Math.abs(delta.y()) <= height;
             }
+            case "rect" -> {
+                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
+                Vec right = ScriptCommandCodec.rightVector(flatDir);
+                Vec flatDelta = delta.withY(0);
+                double along = Math.abs(flatDelta.dot(flatDir));
+                double lateral = Math.abs(flatDelta.dot(right));
+                yield along <= length * 0.5 && lateral <= width * 0.5 && Math.abs(delta.y()) <= height;
+            }
+            case "cross" -> {
+                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
+                Vec right = ScriptCommandCodec.rightVector(flatDir);
+                Vec flatDelta = delta.withY(0);
+                double along = Math.abs(flatDelta.dot(flatDir));
+                double lateral = Math.abs(flatDelta.dot(right));
+                yield Math.abs(delta.y()) <= height
+                        && ((along <= length * 0.5 && lateral <= width * 0.5)
+                                || (lateral <= length * 0.5 && along <= width * 0.5));
+            }
+            case "cylinder" -> {
+                double hSq = delta.x() * delta.x() + delta.z() * delta.z();
+                yield hSq <= radius * radius && target.y() + 1.8 >= origin.y() && target.y() <= origin.y() + height;
+            }
+            case "beam", "ray" -> {
+                Vec body = target.add(0, 0.9, 0);
+                Vec end = origin.add(direction.mul(length));
+                double beamRadius = radius > 0.0 ? radius : Math.max(0.25, padding);
+                yield ScriptCommandCodec.distanceSqPointToSegment(origin, end, body) <= beamRadius * beamRadius;
+            }
+            case "cuboid", "box3d" -> {
+                Vec body = target.add(0, 0.9, 0);
+                Vec delta3 = body.sub(origin);
+                Vec ref = Math.abs(direction.y()) > 0.95 ? new Vec(0, 0, 1) : new Vec(0, 1, 0);
+                Vec right = ScriptCommandCodec.normalizeOrDefault(direction.cross(ref), new Vec(1, 0, 0));
+                Vec up = right.cross(direction).normalize();
+                double along = delta3.dot(direction);
+                double lateral = Math.abs(delta3.dot(right));
+                double vertical = Math.abs(delta3.dot(up));
+                yield along >= 0 && along <= length && lateral <= width * 0.5 && vertical <= height * 0.5;
+            }
             case "cone" -> {
                 Vec flatDelta = delta.withY(0);
                 double distSq = flatDelta.lengthSquared();
@@ -800,7 +846,10 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 Vec proj = flatDir.mul(along);
                 yield flatDelta.sub(proj).lengthSquared() <= padding * padding;
             }
-            default -> delta.lengthSquared() <= radius * radius;
+            default -> {
+                Vec bodyDelta = target.add(0, 0.9, 0).sub(origin);
+                yield Math.min(delta.lengthSquared(), bodyDelta.lengthSquared()) <= radius * radius;
+            }
         };
     }
 
@@ -1117,16 +1166,23 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         Vec direction = ScriptCommandCodec.normalizeOrDefault(
                 ScriptCommandCodec.jsonToVec(cmd.get("direction"), mob.getPosition().direction()),
                 new Vec(0, 0, 1));
-        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.5), 0.3, 48.0);
-        double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, radius - 0.1);
-        double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", 8.0), 0.5, 64.0);
-        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 2.5), 0.4, 32.0);
+        boolean beamLike = "beam".equals(shape) || "ray".equals(shape);
+        double defaultRadius = beamLike ? 0.5 : 3.5;
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", defaultRadius), 0.25, 48.0);
+        double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, Math.max(0.0, radius - 0.1));
+        double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", 8.0), 0.4, 64.0);
+        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", beamLike ? radius * 2.0 : 2.5), 0.3, 32.0);
+        double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", 0.0), 0.0, 48.0);
         double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
+        double startAngle = ScriptCommandCodec.number(cmd, "startAngle", -angle * 0.5);
+        double endAngle = ScriptCommandCodec.number(cmd, "endAngle", angle * 0.5);
+        boolean clipBlocks = ScriptCommandCodec.bool(cmd, "clipBlocks", beamLike);
         int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 2, 200);
         Particle particle = ScriptCommandCodec.resolveParticle(cmd, "particle", "flame");
-        // Mob・Boss 共通で全 5 形状を床枠・充填・シェーダー発光警告付きの MobTelegraph で描画する。
-        mob.showScriptTelegraph(shape, origin, direction, radius, innerRadius, width, length, angle,
-                durationTicks, particle, ScriptCommandCodec.string(cmd, "timerId", ""));
+        // Mob・Boss 共通で全 2D/3D 形状を MobTelegraph（設定フィルタ・シェーダー警告付き）で描画する。
+        mob.showScriptTelegraph(shape, origin, direction, radius, innerRadius, width, height, length,
+                angle, startAngle, endAngle, clipBlocks, durationTicks, particle,
+                ScriptCommandCodec.string(cmd, "timerId", ""));
     }
 
     private void handleSound(Instance world, JsonObject cmd) {

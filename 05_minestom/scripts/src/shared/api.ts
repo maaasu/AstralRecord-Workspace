@@ -39,8 +39,34 @@ export type ConditionKind =
     | "HEALING_INHIBITION";
 export type CrowdControlKind = "STUN" | "ROOT" | "SILENCE";
 export type BuffOperation = "FLAT" | "SCALAR" | "FINAL_SCALAR";
-export type AreaShape = "sphere" | "radius" | "cone" | "arc" | "line" | "ring" | "box";
-export type TelegraphShape = "circle" | "ring" | "line" | "cone" | "box";
+export type AreaShape =
+    | "sphere"
+    | "radius"
+    | "cone"
+    | "arc"
+    | "line"
+    | "ring"
+    | "box"
+    | "rect"
+    | "cross"
+    | "cylinder"
+    | "beam"
+    | "ray"
+    | "cuboid";
+export type TelegraphShape =
+    | "circle"
+    | "ring"
+    | "line"
+    | "cone"
+    | "arc"
+    | "box"
+    | "rect"
+    | "cross"
+    | "sphere"
+    | "cylinder"
+    | "beam"
+    | "ray"
+    | "cuboid";
 export type ZoneShape = "circle" | "ring" | "line";
 export type ParticlePattern =
     | "point"
@@ -97,6 +123,8 @@ export interface DamageAreaCommand {
     readonly startAngle?: number;
     readonly endAngle?: number;
     readonly padding?: number;
+    /** shape="beam"/"ray" 時に壁・床に当たった位置で射程を打ち切るか（既定 true） */
+    readonly clipBlocks?: boolean;
     readonly maxTargets?: number;
     readonly requireLineOfSight?: boolean;
     /** 命中判定から除外するエンティティ UUID 一覧 */
@@ -527,7 +555,14 @@ export interface TelegraphCommand {
     readonly innerRadius?: number;
     readonly length?: number;
     readonly width?: number;
+    /** 3D 立体形状（cylinder / cuboid）の高さ */
+    readonly height?: number;
     readonly angle?: number;
+    /** shape="arc" 時の開始・終了角度（度） */
+    readonly startAngle?: number;
+    readonly endAngle?: number;
+    /** shape="beam"/"ray" 時に壁・床の衝突位置で予告を打ち切るか（既定 true） */
+    readonly clipBlocks?: boolean;
     readonly durationTicks: number;
     readonly particle?: string;
     readonly rgb?: RgbColor;

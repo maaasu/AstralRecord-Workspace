@@ -647,6 +647,50 @@ public final class ScriptSkillExecutor {
                 double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", 3.0), 0.5, 32.0);
                 yield cast.targeting().box(cast.instance(), origin, direction, length, width, height, queryLimit, requireLos);
             }
+            case "rect" -> {
+                double length = Math.clamp(ScriptCommandCodec.number(cmd, "length",
+                        ScriptCommandCodec.number(cmd, "range", 8.0)), 0.5, 64.0);
+                double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 3.0), 0.4, 32.0);
+                double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", 3.0), 0.5, 32.0);
+                yield cast.targeting().rect(cast.instance(), origin, direction, length, width, height, queryLimit, requireLos);
+            }
+            case "cross" -> {
+                double length = Math.clamp(ScriptCommandCodec.number(cmd, "length",
+                        ScriptCommandCodec.number(cmd, "range", 10.0)), 0.6, 64.0);
+                double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 2.5), 0.4, 32.0);
+                double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", 3.0), 0.5, 32.0);
+                yield cast.targeting().cross(cast.instance(), origin, direction, length, width, height, queryLimit, requireLos);
+            }
+            case "cylinder" -> {
+                double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.5), 0.25, 48.0);
+                double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", Math.max(2.0, radius)), 0.4, 48.0);
+                yield cast.targeting().cylinder(cast.instance(), origin, radius, height, queryLimit, requireLos);
+            }
+            case "cuboid", "box3d" -> {
+                double length = Math.clamp(ScriptCommandCodec.number(cmd, "length",
+                        ScriptCommandCodec.number(cmd, "range", 8.0)), 0.4, 64.0);
+                double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 2.5), 0.3, 32.0);
+                double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", width), 0.3, 32.0);
+                yield cast.targeting().cuboid(cast.instance(), origin, direction, width, height, length, queryLimit, requireLos);
+            }
+            case "beam", "ray" -> {
+                double range = Math.clamp(ScriptCommandCodec.number(cmd, "length",
+                        ScriptCommandCodec.number(cmd, "range", 12.0)), 0.4, 64.0);
+                double padding = Math.clamp(ScriptCommandCodec.number(cmd, "radius",
+                        ScriptCommandCodec.number(cmd, "padding", 0.5)), 0.25, 4.0);
+                Vec lineOrigin = ScriptCommandCodec.jsonToVec(cmd.get("origin"),
+                        cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight(), 0));
+                boolean clipBlocks = ScriptCommandCodec.bool(cmd, "clipBlocks", true);
+                if (clipBlocks) {
+                    var hit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
+                            cast.instance(), lineOrigin, direction.mul(range));
+                    if (hit != null) range = Math.max(0.4, lineOrigin.distance(hit.position()));
+                }
+                yield cast.targeting().line(cast.instance(), lineOrigin, direction, range, padding, requireLos)
+                        .limit(queryLimit)
+                        .map(hit -> hit.entity())
+                        .toList();
+            }
             case "cone" -> {
                 double range = Math.clamp(ScriptCommandCodec.number(cmd, "range", 6.0), 0.5, 48.0);
                 double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
@@ -2005,17 +2049,40 @@ public final class ScriptSkillExecutor {
 
     private void handleTelegraph(SkillEffects.Cast cast, JsonObject cmd) {
         String shape = ScriptCommandCodec.string(cmd, "shape", "circle").toLowerCase(Locale.ROOT);
-        Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec());
+        boolean beamLike = "beam".equals(shape) || "ray".equals(shape);
+        Vec defaultOrigin = beamLike
+                ? cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight(), 0)
+                : cast.player().getPosition().asVec();
+        Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), defaultOrigin);
         Vec direction = ScriptCommandCodec.normalizeOrDefault(
                 ScriptCommandCodec.jsonToVec(cmd.get("direction"), cast.player().getPosition().direction()),
                 cast.forward());
-        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.5), 0.3, 32.0);
-        double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, radius - 0.1);
-        double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", 8.0), 0.5, 48.0);
-        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 2.5), 0.4, 24.0);
+        double radius = beamLike
+                ? Math.clamp(ScriptCommandCodec.number(cmd, "radius",
+                        ScriptCommandCodec.number(cmd, "padding", 0.5)), 0.25, 4.0)
+                : Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.5), 0.25, 32.0);
+        double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, Math.max(0.0, radius - 0.1));
+        double length = beamLike
+                ? Math.clamp(ScriptCommandCodec.number(cmd, "length",
+                        ScriptCommandCodec.number(cmd, "range", 12.0)), 0.4, 64.0)
+                : Math.clamp(ScriptCommandCodec.number(cmd, "length", 8.0), 0.4, 48.0);
+        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", beamLike ? radius * 2.0 : 2.5), 0.3, 24.0);
+        double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", 0.0), 0.0, 32.0);
         double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
+        double startAngle = ScriptCommandCodec.number(cmd, "startAngle", -angle * 0.5);
+        double endAngle = ScriptCommandCodec.number(cmd, "endAngle", angle * 0.5);
+        boolean clipBlocks = ScriptCommandCodec.bool(cmd, "clipBlocks", beamLike);
+        if (clipBlocks && beamLike) {
+            var hit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
+                    cast.instance(), origin, direction.mul(length));
+            if (hit != null) length = Math.max(0.4, origin.distance(hit.position()));
+        }
+        double effectiveLength = length;
         int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 2, 200);
         Particle particle = ScriptCommandCodec.resolveParticle(cmd, "particle", "flame");
+        java.util.function.Predicate<Player> viewers = viewer ->
+                dev.astralrecord.server.feature.player.setting.PlayerSettings.enabled(
+                        viewer, dev.astralrecord.server.feature.player.setting.PlayerSettingKey.ATTACK_TELEGRAPH_DISPLAY);
 
         Set<Task> tracked = tasksFor(cast.player());
         int interval = 4;
@@ -2027,7 +2094,7 @@ public final class ScriptSkillExecutor {
                 return TaskSchedule.stop();
             }
             ScriptCommandCodec.renderTelegraph(cast.instance(), shape, origin, direction,
-                    radius, innerRadius, length, width, angle, particle);
+                    radius, innerRadius, effectiveLength, width, height, angle, startAngle, endAngle, particle, viewers);
             return TaskSchedule.tick(interval);
         }), TaskSchedule.nextTick());
         tracked.add(taskRef[0]);

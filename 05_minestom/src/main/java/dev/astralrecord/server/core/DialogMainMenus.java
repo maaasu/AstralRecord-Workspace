@@ -49,12 +49,16 @@ public final class DialogMainMenus {
                 AREA_NAME_DISPLAY,
                 BUFF_SIDEBAR_DISPLAY,
                 DODGE_CHARGE_DISPLAY)),
-        SKILL("skill", "スキル・操作設定", "アクションリングやスキルCT・スキルツリー表示を設定します", "skill", false, List.of(
+        SKILL("skill", "スキル・操作設定", "アクションリングや詠唱・発動表示の透明度、スキルCT・スキルツリー表示を設定します", "skill", false, List.of(
                 ACTION_RING_HOLD_SELECT,
+                ACTION_RING_OPACITY,
+                SKILL_CAST_TIME_OPACITY,
+                SKILL_ACTIVATION_NAME_OPACITY,
                 ACTION_RING_COOLDOWN_DISPLAY,
                 EQUIPPED_SKILL_COOLDOWN_DISPLAY,
                 SKILL_TREE_COMPACT_DISPLAY)),
-        VISUAL("visual", "描画・演出設定", "パーティクル密度・防具表示・暗視・装備詳細表示を設定します", "equipment", false, List.of(
+        VISUAL("visual", "描画・演出設定", "攻撃範囲・当たり判定表示、パーティクル密度、防具表示、暗視、装備詳細表示を設定します", "equipment", false, List.of(
+                ATTACK_TELEGRAPH_DISPLAY,
                 PARTICLE_DENSITY,
                 ARMOR_DISPLAY,
                 NIGHT_VISION,
@@ -181,6 +185,11 @@ public final class DialogMainMenus {
 
     private void showCategory(Player player, Session session, Category category, boolean backToMenu,
                               boolean playOpenSound) {
+        showCategory(player, session, category, backToMenu, playOpenSound, java.util.Map.of());
+    }
+
+    private void showCategory(Player player, Session session, Category category, boolean backToMenu,
+                              boolean playOpenSound, java.util.Map<PlayerSettingKey, String> draftOverrides) {
         if (!usable(player, session)) return;
         String language = session.language;
         long generation = session.characterGeneration;
@@ -198,7 +207,7 @@ public final class DialogMainMenus {
                 })
                 .bodyText(Component.text(category.description, ACCENT)
                         .append(Component.newline())
-                        .append(Component.text("クリックして値を切り替え、「設定を保存」または「保存して戻る」で反映します。", MUTED)));
+                        .append(Component.text("値を調整し、「設定を保存」または「保存して戻る」で反映します。", MUTED)));
 
         var activeKeys = new ArrayList<PlayerSettingKey>();
         var unavailableNames = new ArrayList<String>();
@@ -208,16 +217,23 @@ public final class DialogMainMenus {
                 continue;
             }
             activeKeys.add(key);
-            String currentValue = session.settings.value(key);
+            String currentValue = draftOverrides.getOrDefault(key, session.settings.value(key));
             Component label = Component.text(plainLegacy(text(language, key.messageKey())), NamedTextColor.WHITE);
-            var options = new ArrayList<DialogInput.SingleOption.Option>();
-            for (String choice : key.choices()) {
-                Component optionText = key.onOff()
-                        ? Component.text(key.label(choice), "ON".equals(choice) ? NamedTextColor.GREEN : NamedTextColor.RED)
-                        : Component.text(key.label(choice), NamedTextColor.YELLOW);
-                options.add(new DialogInput.SingleOption.Option(choice, optionText, choice.equals(currentValue)));
+            if (key.isPercentage()) {
+                float initial = key.parseIntOrDefault(currentValue);
+                builder.input(new DialogInput.NumberRange(
+                        inputKey(key), OPTION_WIDTH, label, "%s: %s%%",
+                        key.minValue(), key.maxValue(), initial, 1.0f));
+            } else {
+                var options = new ArrayList<DialogInput.SingleOption.Option>();
+                for (String choice : key.choices()) {
+                    Component optionText = key.onOff()
+                            ? Component.text(key.label(choice), "ON".equals(choice) ? NamedTextColor.GREEN : NamedTextColor.RED)
+                            : Component.text(key.label(choice), NamedTextColor.YELLOW);
+                    options.add(new DialogInput.SingleOption.Option(choice, optionText, choice.equals(currentValue)));
+                }
+                builder.input(new DialogInput.SingleOption(inputKey(key), OPTION_WIDTH, options, label, true));
             }
-            builder.input(new DialogInput.SingleOption(inputKey(key), OPTION_WIDTH, options, label, true));
         }
 
         if (category.includeLanguage) {
@@ -246,9 +262,7 @@ public final class DialogMainMenus {
                         DialogMenus.close(player);
                         return;
                     }
-                    boolean changed = applyForm(player, session, generation, activeKeys, category.includeLanguage, payload);
-                    (changed ? GuiSound.SUCCESS : GuiSound.SELECT).play(player);
-                    showCategory(player, session, category, backToMenu, false);
+                    handleCategorySave(player, session, generation, category, activeKeys, backToMenu, payload, false);
                 });
 
         Component saveBackLabel = DialogMenus.iconLabel(player, "back",
@@ -259,9 +273,7 @@ public final class DialogMainMenus {
                         DialogMenus.close(player);
                         return;
                     }
-                    boolean changed = applyForm(player, session, generation, activeKeys, category.includeLanguage, payload);
-                    (changed ? GuiSound.SUCCESS : GuiSound.SELECT).play(player);
-                    showSettingsHub(player, session, backToMenu, false);
+                    handleCategorySave(player, session, generation, category, activeKeys, backToMenu, payload, true);
                 });
 
         Component backLabel = DialogMenus.iconLabel(player, "back",
@@ -287,17 +299,85 @@ public final class DialogMainMenus {
                 && !session.joining && !session.reloading && !session.transferring && !session.departed;
     }
 
-    private boolean applyForm(Player player, Session session, long generation,
-                              List<PlayerSettingKey> keys, boolean includeLanguage, CompoundBinaryTag payload) {
+    private record ParsedForm(EnumMap<PlayerSettingKey, String> allValues,
+                              EnumMap<PlayerSettingKey, String> changes,
+                              String nextLanguage) {}
+
+    private void handleCategorySave(Player player, Session session, long generation, Category category,
+                                    List<PlayerSettingKey> activeKeys, boolean backToMenu,
+                                    CompoundBinaryTag payload, boolean returnToHub) {
+        ParsedForm parsed = parseForm(player, session, generation, activeKeys, category.includeLanguage, payload);
+        if (parsed == null) {
+            DialogMenus.close(player);
+            return;
+        }
+        // アクションリング透明度が 0% のまま保存しようとした場合のみ確認警告を出す（1% 以上や他項目は警告不要）。
+        if (activeKeys.contains(ACTION_RING_OPACITY) && "0".equals(parsed.allValues.get(ACTION_RING_OPACITY))) {
+            GuiSound.SELECT.play(player);
+            showActionRingZeroWarning(player, session, generation, category, activeKeys, backToMenu, parsed, returnToHub);
+            return;
+        }
+        boolean changed = commitForm(player, session, generation, activeKeys, parsed);
+        (changed ? GuiSound.SUCCESS : GuiSound.SELECT).play(player);
+        if (returnToHub) showSettingsHub(player, session, backToMenu, false);
+        else showCategory(player, session, category, backToMenu, false);
+    }
+
+    private void showActionRingZeroWarning(Player player, Session session, long generation, Category category,
+                                           List<PlayerSettingKey> activeKeys, boolean backToMenu,
+                                           ParsedForm parsed, boolean returnToHub) {
+        Component warnTitle = Component.text("アクションリング非表示の確認", NamedTextColor.RED, TextDecoration.BOLD);
+        Component warnBody = Component.text("アクションリングの透明度が 0% に設定されています。", NamedTextColor.YELLOW)
+                .append(Component.newline())
+                .append(Component.text("このまま保存すると、アクションリングが表示されなくなりますがよろしいですか？", NamedTextColor.WHITE));
+        DialogMenus.confirm(
+                player,
+                warnTitle,
+                List.of(new net.minestom.server.dialog.DialogBody.PlainMessage(warnBody, DialogMenus.BODY_WIDTH)),
+                Component.text("このまま保存する", NamedTextColor.RED, TextDecoration.BOLD),
+                Component.text("アクションリングを非表示（透明度 0%）として保存します", NamedTextColor.GRAY),
+                () -> {
+                    if (!validSettingsSession(player, session, generation)) {
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    boolean changed = commitForm(player, session, generation, activeKeys, parsed);
+                    (changed ? GuiSound.SUCCESS : GuiSound.SELECT).play(player);
+                    if (returnToHub) showSettingsHub(player, session, backToMenu, false);
+                    else showCategory(player, session, category, backToMenu, false);
+                },
+                Component.text("戻って調整する", NamedTextColor.WHITE),
+                Component.text("保存せず設定画面へ戻ります", NamedTextColor.GRAY),
+                () -> {
+                    GuiSound.CANCEL.play(player);
+                    if (!validSettingsSession(player, session, generation)) {
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    showCategory(player, session, category, backToMenu, false, parsed.allValues);
+                });
+    }
+
+    private ParsedForm parseForm(Player player, Session session, long generation,
+                                 List<PlayerSettingKey> keys, boolean includeLanguage, CompoundBinaryTag payload) {
+        var allValues = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);
         var changes = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);
         String nextLanguage = null;
         synchronized (session) {
-            if (!validSettingsSession(player, session, generation)) return false;
+            if (!validSettingsSession(player, session, generation)) return null;
             for (PlayerSettingKey key : keys) {
                 String saved = session.settings.value(key);
-                String raw = DialogMenus.readString(payload, inputKey(key), saved);
-                String parsed = key.parse(raw);
-                String chosen = parsed == null ? saved : parsed;
+                String chosen;
+                if (key.isPercentage()) {
+                    int val = Math.clamp(DialogMenus.readInt(payload, inputKey(key), key.parseIntOrDefault(saved)),
+                            key.minValue(), key.maxValue());
+                    chosen = String.valueOf(val);
+                } else {
+                    String raw = DialogMenus.readString(payload, inputKey(key), saved);
+                    String parsed = key.parse(raw);
+                    chosen = parsed == null ? saved : parsed;
+                }
+                allValues.put(key, chosen);
                 if (!saved.equals(chosen)) changes.put(key, chosen);
             }
             if (includeLanguage) {
@@ -307,18 +387,26 @@ public final class DialogMainMenus {
                     nextLanguage = requested;
                 }
             }
-            if (!changes.isEmpty()) {
-                session.settings.edit(changes);
-                navigation.settings.publish(player, session, changes, true);
+        }
+        return new ParsedForm(allValues, changes, nextLanguage);
+    }
+
+    private boolean commitForm(Player player, Session session, long generation,
+                               List<PlayerSettingKey> keys, ParsedForm parsed) {
+        synchronized (session) {
+            if (!validSettingsSession(player, session, generation)) return false;
+            if (!parsed.changes.isEmpty()) {
+                session.settings.edit(parsed.changes);
+                navigation.settings.publish(player, session, parsed.changes, true);
             }
-            if (keys.contains(NIGHT_VISION) && !changes.containsKey(NIGHT_VISION)) {
+            if (keys.contains(NIGHT_VISION) && !parsed.changes.containsKey(NIGHT_VISION)) {
                 PlayerSettingActions.syncNightVision(player);
             }
         }
-        if (nextLanguage != null) {
-            navigation.changeLanguage(player, nextLanguage, () -> {});
+        if (parsed.nextLanguage != null) {
+            navigation.changeLanguage(player, parsed.nextLanguage, () -> {});
         }
-        return !changes.isEmpty() || nextLanguage != null;
+        return !parsed.changes.isEmpty() || parsed.nextLanguage != null;
     }
 
     private static String inputKey(PlayerSettingKey key) {

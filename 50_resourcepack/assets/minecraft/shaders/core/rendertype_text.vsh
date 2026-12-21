@@ -336,8 +336,12 @@ void main() {
     // BEGIN ASTRALRECORD ACTION RING VFX
 #if 1
     float arVfxY = questScreen.y - questHeight * 0.5;
-    if (questProjection && questType >= 228 && questType <= 230
+    bool arVfxLegacy = questType >= 228 && questType <= 230;
+    bool arVfxScaled = questType >= 1 && questType <= 191 && (questType & 63) != 0;
+    if (questProjection && (arVfxLegacy || arVfxScaled)
             && arVfxY > 12700.0 && arVfxY < 13100.0) {
+        int arKind = arVfxLegacy ? questType : (228 + (questType >> 6));
+        float arOpacity = arVfxLegacy ? 1.0 : float(questType & 63) / 63.0;
         int arCorner = gl_VertexID & 3;
         if ((arVfxY > 12884.0) != (arCorner == 1 || arCorner == 2)) {
             arCorner ^= 2;
@@ -367,7 +371,7 @@ void main() {
         vec3 arColor = vec3(1.0);
         float arAlpha = 0.0;
         bool arAlphaDriven = false;
-        if (questType == 228) {
+        if (arKind == 228) {
             int arCount = ((questCode.g >> 3) & 7) + 1;
             int arSlot = questCode.g & 7;
             int arTrail = (questCode.g >> 6) & 3;
@@ -422,7 +426,7 @@ void main() {
                     }
                 }
             }
-        } else if (questType == 229) {
+        } else if (arKind == 229) {
             int arCount = ((questCode.g >> 3) & 7) + 1;
             int arSlot = questCode.g & 7;
             int arStyle = (questCode.g >> 6) & 3;
@@ -580,12 +584,25 @@ void main() {
         vec2 arPixel = arPos + vec2(arLocal.x * arCos - arLocal.y * arSin,
             arLocal.x * arSin + arLocal.y * arCos);
         gl_Position.xy = (vec2(-1.0, 1.0) + arPixel / arViewport * vec2(2.0, -2.0)) * gl_Position.w;
-        vertexColor = vec4(arColor, arAlphaDriven ? arAlpha : arAlpha * Color.a);
+        vertexColor = vec4(arColor, (arAlphaDriven ? arAlpha : arAlpha * Color.a) * arOpacity);
         sphericalVertexDistance = 0.0;
         cylindricalVertexDistance = 0.0;
     }
 #endif
     // END ASTRALRECORD ACTION RING VFX
+    // BEGIN ASTRALRECORD HUD OPACITY
+#if 1
+    if (questProjection && questType == 231) {
+        if (questCode.b == 255 && questCode.g == 0) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vertexColor = vec4(0.0);
+        } else if (questCode.b == 253 || questCode.b == 254) {
+            vec3 opTint = questCode.b == 254 ? vec3(0.6039, 0.6196, 0.6824) : vec3(1.0);
+            vertexColor = vec4(opTint, Color.a * (float(questCode.g) / 255.0));
+        }
+    }
+#endif
+    // END ASTRALRECORD HUD OPACITY
     // BEGIN ASTRALRECORD SKILL VFX
     ivec3 vfxCode = ivec3(round(Color.rgb * 255.0));
     // BEGIN ASTRALRECORD MOB TELEGRAPH

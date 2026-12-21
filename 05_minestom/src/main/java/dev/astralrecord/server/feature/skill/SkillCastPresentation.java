@@ -1,5 +1,8 @@
 package dev.astralrecord.server.feature.skill;
 
+import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
+import dev.astralrecord.server.feature.player.setting.PlayerSettings;
+import dev.astralrecord.server.shared.hud.HudOpacity;
 import dev.astralrecord.server.shared.hud.TitleYield;
 import java.util.Locale;
 import net.kyori.adventure.key.Key;
@@ -17,6 +20,7 @@ import net.minestom.server.network.packet.server.play.SetTitleTimePacket;
 /**
  * スキル詠唱中・発動時の表示をサブタイトル規模（タイトル領域＋専用フォント）で描画する。
  * Java 版リソースパック適用時は装飾バーとアイコンを重ね、統合版・未適用接続では同サイズの装飾サブタイトルへフォールバックする。
+ * プレイヤー設定の透明度（0〜100%）に従い、0% は完全非表示、1〜99% はコアテキストシェーダーで透過描画する。
  */
 public final class SkillCastPresentation {
     public static final Key FONT = Key.key("astralrecord", "skill_cast");
@@ -49,23 +53,29 @@ public final class SkillCastPresentation {
 
     /** 詠唱中のサブタイトル規模表示（進捗バー＋スキル名＋残り時間）を生成する。 */
     public static View castView(Component skillName, long remainingTicks, long durationTicks, boolean packReady) {
+        return castView(skillName, remainingTicks, durationTicks, packReady, 100, false);
+    }
+
+    public static View castView(Component skillName, long remainingTicks, long durationTicks,
+                                boolean packReady, int opacity, boolean opacityShaderReady) {
         Component safeName = normalizeName(skillName, NamedTextColor.WHITE);
         double progress = durationTicks <= 0L
                 ? 1.0
                 : Math.clamp(1.0 - (double) Math.max(0L, remainingTicks) / durationTicks, 0.0, 1.0);
         String seconds = String.format(Locale.ROOT, "%.1fs", Math.max(0L, remainingTicks) / 20.0);
+        boolean shaded = opacity < 100 && opacityShaderReady;
 
         if (packReady) {
             int step = Math.clamp((int) Math.round(progress * BAR_STEPS), 0, BAR_STEPS);
-            Component title = glyph(Character.toString(BAR_BASE + step));
+            Component title = glyph(Character.toString(BAR_BASE + step), opacity, shaded);
             Component subtitle = Component.empty()
-                    .append(glyph(ICON_CAST_ORB))
+                    .append(glyph(ICON_CAST_ORB, 100, false))
                     .append(Component.space())
                     .append(safeName)
                     .append(Component.text("  "))
-                    .append(glyph(ICON_TIMER))
+                    .append(glyph(ICON_TIMER, 100, false))
                     .append(Component.text(" " + seconds, CAST_TIMER));
-            return new View(title, subtitle);
+            return new View(title, HudOpacity.applySubtitleOpacity(subtitle, opacity, shaded, NamedTextColor.WHITE));
         }
 
         int filled = Math.clamp((int) Math.round(progress * FALLBACK_BAR_SEGMENTS), 0, FALLBACK_BAR_SEGMENTS);
@@ -75,47 +85,67 @@ public final class SkillCastPresentation {
                 .append(Component.text("  " + seconds + "  ", CAST_TIMER))
                 .append(Component.text("━".repeat(filled), FALLBACK_BAR_FILLED))
                 .append(Component.text("─".repeat(FALLBACK_BAR_SEGMENTS - filled), FALLBACK_BAR_EMPTY));
-        return new View(Component.empty(), subtitle);
+        return new View(Component.empty(), HudOpacity.applySubtitleOpacity(subtitle, opacity, shaded, NamedTextColor.WHITE));
     }
 
     /** スキル発動時のサブタイトル規模表示（装飾ライン＋スキル名）を生成する。 */
     public static View activatedView(Component skillName, boolean packReady) {
+        return activatedView(skillName, packReady, 100, false);
+    }
+
+    public static View activatedView(Component skillName, boolean packReady, int opacity, boolean opacityShaderReady) {
         Component safeName = normalizeName(skillName, ACTIVATE_NAME);
+        boolean shaded = opacity < 100 && opacityShaderReady;
         if (packReady) {
-            Component title = glyph(ACTIVATION_BANNER);
+            Component title = glyph(ACTIVATION_BANNER, opacity, shaded);
             Component subtitle = Component.empty()
-                    .append(glyph(ICON_WING_LEFT))
+                    .append(glyph(ICON_WING_LEFT, 100, false))
                     .append(Component.space())
                     .append(safeName)
                     .append(Component.space())
-                    .append(glyph(ICON_WING_RIGHT));
-            return new View(title, subtitle);
+                    .append(glyph(ICON_WING_RIGHT, 100, false));
+            return new View(title, HudOpacity.applySubtitleOpacity(subtitle, opacity, shaded, ACTIVATE_NAME));
         }
 
         Component subtitle = Component.empty()
                 .append(Component.text("✦ ", ACTIVATE_ACCENT))
                 .append(safeName)
                 .append(Component.text(" ✦", ACTIVATE_ACCENT));
-        return new View(Component.empty(), subtitle);
+        return new View(Component.empty(), HudOpacity.applySubtitleOpacity(subtitle, opacity, shaded, ACTIVATE_NAME));
     }
 
-    public static void showCasting(Player player, Component skillName, long remainingTicks, long durationTicks,
-                                   boolean packReady) {
-        if (player == null) return;
-        View view = castView(skillName, remainingTicks, durationTicks, packReady);
+    public static boolean showCasting(Player player, Component skillName, long remainingTicks, long durationTicks,
+                                      boolean packReady) {
+        return showCasting(player, skillName, remainingTicks, durationTicks, packReady, false);
+    }
+
+    public static boolean showCasting(Player player, Component skillName, long remainingTicks, long durationTicks,
+                                      boolean packReady, boolean opacityShaderReady) {
+        if (player == null) return false;
+        int opacity = PlayerSettings.percentage(player, PlayerSettingKey.SKILL_CAST_TIME_OPACITY);
+        if (opacity <= 0) return false;
+        View view = castView(skillName, remainingTicks, durationTicks, packReady, opacity, opacityShaderReady);
         TitleYield.before(player, CAST_STAY_TICKS + CAST_FADE_OUT_TICKS);
         player.sendPacket(new SetTitleTimePacket(0, CAST_STAY_TICKS, CAST_FADE_OUT_TICKS));
         player.sendPacket(new SetTitleSubTitlePacket(view.subtitle()));
         player.sendPacket(new SetTitleTextPacket(view.title()));
+        return true;
     }
 
-    public static void showActivated(Player player, Component skillName, boolean packReady) {
-        if (player == null) return;
-        View view = activatedView(skillName, packReady);
+    public static boolean showActivated(Player player, Component skillName, boolean packReady) {
+        return showActivated(player, skillName, packReady, false);
+    }
+
+    public static boolean showActivated(Player player, Component skillName, boolean packReady, boolean opacityShaderReady) {
+        if (player == null) return false;
+        int opacity = PlayerSettings.percentage(player, PlayerSettingKey.SKILL_ACTIVATION_NAME_OPACITY);
+        if (opacity <= 0) return false;
+        View view = activatedView(skillName, packReady, opacity, opacityShaderReady);
         TitleYield.before(player, ACTIVATE_TOTAL_TICKS);
         player.sendPacket(new SetTitleTimePacket(ACTIVATE_FADE_IN_TICKS, ACTIVATE_STAY_TICKS, ACTIVATE_FADE_OUT_TICKS));
         player.sendPacket(new SetTitleSubTitlePacket(view.subtitle()));
         player.sendPacket(new SetTitleTextPacket(view.title()));
+        return true;
     }
 
     public static void clearCasting(Player player) {
@@ -123,10 +153,11 @@ public final class SkillCastPresentation {
         player.sendPacket(new ClearTitlesPacket(true));
     }
 
-    private static Component glyph(String symbol) {
+    private static Component glyph(String symbol, int opacity, boolean shaded) {
+        TextColor color = shaded ? HudOpacity.bitmapColor(opacity, false, true) : NamedTextColor.WHITE;
         return Component.text(symbol)
                 .font(FONT)
-                .color(NamedTextColor.WHITE)
+                .color(color)
                 .shadowColor(ShadowColor.none());
     }
 

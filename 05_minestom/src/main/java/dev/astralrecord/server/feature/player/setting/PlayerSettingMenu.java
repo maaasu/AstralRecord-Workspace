@@ -18,6 +18,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.tag.Tag;
@@ -49,8 +50,12 @@ public final class PlayerSettingMenu {
             new Entry(21, WORLD_NAME_DISPLAY, Material.FILLED_MAP, "setting_world_name"),
             new Entry(22, AREA_NAME_DISPLAY, Material.COMPASS, "setting_area_name"),
             new Entry(23, DODGE_CHARGE_DISPLAY, Material.FEATHER, "setting_dodge_charge"),
+            new Entry(24, ATTACK_TELEGRAPH_DISPLAY, Material.TARGET, "settings"),
+            new Entry(25, ACTION_RING_OPACITY, Material.TRIDENT, "setting_action_ring"),
             new Entry(30, MSPT_DISPLAY, Material.CLOCK, "setting_performance"),
-            new Entry(31, PING_DISPLAY, Material.REDSTONE, "setting_ping"));
+            new Entry(31, PING_DISPLAY, Material.REDSTONE, "setting_ping"),
+            new Entry(32, SKILL_CAST_TIME_OPACITY, Material.CLOCK, "processing"),
+            new Entry(33, SKILL_ACTIVATION_NAME_OPACITY, Material.NAME_TAG, "skill"));
     /** 表示言語のボタンの位置。 */
     public static final int LANGUAGE_SLOT = 33;
     private static final Tag<PlayerSettingMenu> PAGE = Tag.Transient("astralrecord.settings_page");
@@ -64,6 +69,7 @@ public final class PlayerSettingMenu {
     private static final Tag<Runnable> REFRESH = Tag.Transient("astralrecord.settings_refresh");
     private final ActionMenu menu;
     private final Map<PlayerSettingKey, String> draft = new EnumMap<>(PlayerSettingKey.class);
+    private boolean confirmingZero;
 
     public PlayerSettingMenu(Player player, Session session, PlayerSettingActions settings, PlayerMenus navigation, boolean hud, Runnable returnAction) {
         this.player = player;
@@ -86,10 +92,10 @@ public final class PlayerSettingMenu {
         // 画面切り替え時にカーソル位置を中央へ戻さないよう、ClearDialogPacket は送らずセッションのみ解除する。
         DialogMenus.detach(player);
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
-            page.getTag(PAGE).save();
+            page.getTag(PAGE).saveFromReplace();
         draw();
         menu.setTag(PAGE, this);
-        BedrockInventoryBridge.onReplace(menu, this::save);
+        BedrockInventoryBridge.onReplace(menu, this::saveFromReplace);
         menu.setTag(REFRESH, () -> {
             draw();
             BedrockInventoryBridge.refresh(player, menu);
@@ -126,18 +132,42 @@ public final class PlayerSettingMenu {
     public static void finish(Player player) {
         if (DialogMenus.isOpen(player)) DialogMenus.close(player);
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
-            page.getTag(PAGE).save();
+            page.getTag(PAGE).saveFromReplace();
     }
 
     public static void collect(Player player) {
         if (DialogMenus.isOpen(player)) DialogMenus.close(player);
-        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
-            page.getTag(PAGE).commit(false);
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE)) {
+            PlayerSettingMenu target = page.getTag(PAGE);
+            target.discardUnconfirmedActionRingZero();
+            target.commit(false);
+        }
     }
 
     public static void closed(net.minestom.server.event.inventory.InventoryCloseEvent event) {
-        if (BedrockInventoryBridge.page(event.getInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
-            page.getTag(PAGE).save();
+        if (BedrockInventoryBridge.page(event.getInventory()) instanceof ActionMenu page && page.hasTag(PAGE)) {
+            PlayerSettingMenu target = page.getTag(PAGE);
+            if (!target.confirmingZero) {
+                target.discardUnconfirmedActionRingZero();
+                target.save();
+            }
+        }
+    }
+
+    private void saveFromReplace() {
+        discardUnconfirmedActionRingZero();
+        save();
+    }
+
+    private void discardUnconfirmedActionRingZero() {
+        synchronized (session) {
+            if (!needsActionRingZeroConfirm()) return;
+            draft.remove(ACTION_RING_OPACITY);
+            if (player.isOnline()) {
+                player.sendMessage(Component.text("アクションリング透明度 0% は確認操作が必要なため保存せず取り消しました。",
+                        NamedTextColor.YELLOW));
+            }
+        }
     }
 
     private void save() {
@@ -192,12 +222,20 @@ public final class PlayerSettingMenu {
                 ItemStack.of(hud ? Material.COMPARATOR : back ? Material.PLAYER_HEAD : Material.BARRIER)
                         .withCustomName(msg(hud ? "setting_back_general" : back ? "setting_back_menu" : "setting_close"))
                         .withLore(msg(back ? "setting_back_hint" : "setting_close_hint"))), () -> {
-            if (hud) GuiSound.SELECT.play(player);
-            else if (returnAction == null) GuiSound.CLOSE.play(player);
-            save();
-            if (hud) navigation.openSettingsPage(player, session, false, returnAction);
-            else if (returnAction != null) returnAction.run();
-            else player.closeInventory();
+            Runnable proceed = () -> {
+                if (hud) GuiSound.SELECT.play(player);
+                else if (returnAction == null) GuiSound.CLOSE.play(player);
+                save();
+                if (hud) navigation.openSettingsPage(player, session, false, returnAction);
+                else if (returnAction != null) returnAction.run();
+                else player.closeInventory();
+            };
+            if (needsActionRingZeroConfirm()) {
+                GuiSound.SELECT.play(player);
+                openActionRingZeroConfirm(proceed);
+                return;
+            }
+            proceed.run();
         });
         if (!hud) {
             button(51, icon(Material.COMPARATOR, "setting_screen_hud", msg("P_6810"),
@@ -225,6 +263,57 @@ public final class PlayerSettingMenu {
         menu.setItemStack(slot, ItemStack.of(material).withCustomName(msg(title).color(color)).withLore(msg("P_6829")));
     }
 
+    private boolean needsActionRingZeroConfirm() {
+        return "0".equals(draft.get(ACTION_RING_OPACITY));
+    }
+
+    private void openActionRingZeroConfirm(Runnable onConfirm) {
+        var confirmMenu = new ActionMenu(InventoryType.CHEST_3_ROW,
+                Component.text("アクションリング非表示の確認", NamedTextColor.RED, TextDecoration.BOLD));
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = 0; slot < confirmMenu.getSize(); slot++) confirmMenu.setItemStack(slot, panel);
+        confirmMenu.setItemStack(4, ActionMenu.control(ItemStack.of(Material.TRIDENT)
+                .withCustomName(Component.text("アクションリングの透明度が 0% です", NamedTextColor.YELLOW))
+                .withLore(List.of(
+                        Component.text("このまま保存するとアクションリングが", NamedTextColor.WHITE),
+                        Component.text("表示されなくなりますがよろしいですか？", NamedTextColor.WHITE)))));
+        confirmMenu.button(12, InventoryMenusPaperArt.icon("confirm",
+                ItemStack.of(Material.LIME_CONCRETE).withCustomName(Component.text("このまま保存する", NamedTextColor.RED))), () -> {
+            synchronized (session) {
+                confirmingZero = false;
+                if (!currentGeneration()) {
+                    player.closeInventory();
+                    return;
+                }
+                if (session.transferring || session.reloading) return;
+                GuiSound.SUCCESS.play(player);
+                onConfirm.run();
+            }
+        });
+        confirmMenu.button(14, InventoryMenusPaperArt.icon("cancel",
+                ItemStack.of(Material.RED_CONCRETE).withCustomName(Component.text("戻って調整する", NamedTextColor.WHITE))), () -> {
+            synchronized (session) {
+                confirmingZero = false;
+                if (!currentGeneration()) {
+                    player.closeInventory();
+                    return;
+                }
+                if (session.transferring || session.reloading) return;
+                GuiSound.CANCEL.play(player);
+                BedrockInventoryBridge.open(player, menu);
+            }
+        });
+        // 確認画面へ切り替える際に元の下書きを自動保存しないよう、confirmingZero と onReplace を一時制御する。
+        confirmingZero = true;
+        BedrockInventoryBridge.onReplace(menu, () -> {});
+        try {
+            if (BedrockInventoryBridge.open(player, confirmMenu) == null) confirmingZero = false;
+        } finally {
+            BedrockInventoryBridge.onReplace(menu, this::saveFromReplace);
+        }
+    }
+
     private void button(Entry entry) {
         var key = entry.key;
         Component name = settings.name(player, key).decoration(TextDecoration.ITALIC, false);
@@ -244,12 +333,43 @@ public final class PlayerSettingMenu {
         boolean changed = !chosen.equals(saved);
         var color = NamedTextColor.AQUA;
         if (key.onOff()) color = chosen.equals("ON") ? NamedTextColor.GREEN : NamedTextColor.RED;
+        else if (key.isPercentage()) color = "0".equals(chosen) ? NamedTextColor.RED : NamedTextColor.GREEN;
         lore.add(changed ? msg("P_5329", Component.text(key.label(saved)), Component.text(key.label(chosen)))
                 : msg("P_5396", Component.text(key.label(saved))).color(color));
-        lore.add(msg(key == DAMAGE_NUMBER_SIZE ? "P_5397" : key == PARTICLE_DENSITY ? "P_6826" : "P_6825"));
+        if (key.isPercentage()) {
+            lore.add(Component.text("左クリック: -10% / 右クリック: +10%（Shiftで1%刻み）", NamedTextColor.GRAY)
+                    .decoration(TextDecoration.ITALIC, false));
+        } else {
+            lore.add(msg(key == DAMAGE_NUMBER_SIZE ? "P_5397" : key == PARTICLE_DENSITY ? "P_6826" : "P_6825"));
+        }
         for (String note : entry.notes) lore.add(msg(note));
         ItemStack item = icon(entry.material, entry.role, name.color(NamedTextColor.WHITE), lore);
-        button(entry.slot, changed ? item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true) : item, () -> {
+        ItemStack display = changed ? item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true) : item;
+        if (key.isPercentage()) {
+            menu.buttonClick(entry.slot, display, click -> {
+                synchronized (session) {
+                    if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
+                    if (!currentGeneration()) {
+                        player.closeInventory();
+                        return;
+                    }
+                    if (session.transferring || session.reloading) return;
+                    GuiSound.TOGGLE.play(player);
+                    int cur = key.parseIntOrDefault(chosen);
+                    String next;
+                    if (click instanceof Click.LeftShift) next = String.valueOf(Math.max(key.minValue(), cur - 1));
+                    else if (click instanceof Click.RightShift) next = String.valueOf(Math.min(key.maxValue(), cur + 1));
+                    else if (click instanceof Click.Right) next = key.previous(chosen);
+                    else next = key.next(chosen);
+                    if (session.settings.value(key).equals(next)) draft.remove(key);
+                    else draft.put(key, next);
+                    button(entry);
+                    BedrockInventoryBridge.refresh(player, menu);
+                }
+            });
+            return;
+        }
+        button(entry.slot, display, () -> {
             GuiSound.TOGGLE.play(player);
             String next = key.next(chosen);
             if (session.settings.value(key).equals(next)) draft.remove(key);

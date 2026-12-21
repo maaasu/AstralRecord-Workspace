@@ -69,6 +69,17 @@ public final class ServerResourcePack {
                 && features.mobCombatCuesSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
+    /** 隙間なしリング・扇形・3D立体当たり判定モデルを含む v3 予告パック適用済み接続。 */
+    public static boolean javaMobCombatCuesV3Ready(Player player, Features features) {
+        return javaMobCombatCuesReady(player, features) && !features.mobCombatCuesV3Sha1().isEmpty()
+                && features.mobCombatCuesV3Sha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
+    }
+
+    /** アクションリング・詠唱時間・発動スキル名の透明度シェーダー適用済み接続。 */
+    public static boolean javaHudOpacityReady(Player player, Features features) {
+        return javaPackApplied(player, features.hudOpacitySha1());
+    }
+
     public static boolean javaReceptionDisplayReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.receptionDisplaySha1().isEmpty()
                 && features.receptionDisplaySha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
@@ -147,8 +158,8 @@ public final class ServerResourcePack {
                     String skillSoundsSha1, String adventurerSkillSoundsSha1, String skillVisualsSha1,
                     String adventurerSkillVisualsSha1, String mobOverheadSha1, String receptionDisplaySha1,
                     String challengePanelSha1, String combatRewardPlaqueSha1, String skillTooltipsSha1,
-                    String mobCombatCuesSha1, String hotbarEmptySlotSha1, String dungeonReturnPortalSha1,
-                    String skillCastHudSha1) {
+                    String mobCombatCuesSha1, String mobCombatCuesV3Sha1, String hotbarEmptySlotSha1,
+                    String dungeonReturnPortalSha1, String skillCastHudSha1, String hudOpacitySha1) {
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown,
                  boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
@@ -160,13 +171,13 @@ public final class ServerResourcePack {
                     dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation, morgrasPresentation,
                     seleneaPresentation, fishingRodTipSha1, skillEffectsSha1, dungeonClearSoundSha1, campfireRecoverySha1,
                     levelUpSoundsSha1, "", "", "", "", mobOverheadSha1, receptionDisplaySha1, challengePanelSha1,
-                    combatRewardPlaqueSha1, skillTooltipsSha1, mobCombatCuesSha1, "", "", "");
+                    combatRewardPlaqueSha1, skillTooltipsSha1, mobCombatCuesSha1, "", "", "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, false, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
-                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -273,8 +284,10 @@ public final class ServerResourcePack {
         int locationVersion = pixelGlyphs && "7".equals(location) ? 7 : pixelGlyphs && "6".equals(location) ? 6 : 0;
         boolean actionRing = ActionRing.javaHudRevision().equals(property(published, "actionRingPanel"));
         String ringLabel = property(published, "actionRingLabel");
-        boolean actionRingLabel = actionRing && ("1".equals(ringLabel) || "2".equals(ringLabel) || "3".equals(ringLabel));
-        boolean actionRingVfx = actionRing && "3".equals(ringLabel);
+        boolean actionRingLabel = actionRing
+                && ("1".equals(ringLabel) || "2".equals(ringLabel) || "3".equals(ringLabel) || "4".equals(ringLabel));
+        boolean actionRingVfx = actionRing && ("3".equals(ringLabel) || "4".equals(ringLabel));
+        String mobCombatCues = property(published, "mobCombatCues");
         var selenea=published.get("seleneaPresentation");
         var fishing=published.get("fishingRodTip");
         var skillEffects = published.get("skillEffects");
@@ -309,10 +322,12 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "challengePanel", sha1),
                 "2".equals(property(published, "combatRewardPlaque")) ? sha1 : "",
                 versionOneSha1(published, "skillTooltips", sha1),
-                "2".equals(property(published, "mobCombatCues")) ? sha1 : "",
+                "2".equals(mobCombatCues) || "3".equals(mobCombatCues) ? sha1 : "",
+                "3".equals(mobCombatCues) ? sha1 : "",
                 versionOneSha1(published, "hotbarEmptySlot", sha1),
                 versionOneSha1(published, "dungeonReturnPortal", sha1),
-                versionOneSha1(published, "skillCastHud", sha1));
+                versionOneSha1(published, "skillCastHud", sha1),
+                "4".equals(ringLabel) ? sha1 : "");
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {

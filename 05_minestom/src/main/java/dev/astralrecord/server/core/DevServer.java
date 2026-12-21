@@ -529,9 +529,10 @@ public final class DevServer {
         Predicate<Player> overheadPack = player -> ServerResourcePack.javaMobOverheadReady(player, packFeatures)
                 || challengeBedrockPack.mobOverheadReady(player);
         Predicate<Player> combatCuesPack = player -> ServerResourcePack.javaMobCombatCuesReady(player, packFeatures);
+        Predicate<Player> combatCuesV3Pack = player -> ServerResourcePack.javaMobCombatCuesV3Ready(player, packFeatures);
         MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, event -> {
             if (event.getEntity() instanceof CombatMob mob) {
-                mob.setOverheadPackReadiness(overheadPack, combatCuesPack);
+                mob.setOverheadPackReadiness(overheadPack, combatCuesPack, combatCuesV3Pack);
                 if (dynamicContent != null) {
                     dev.astralrecord.server.feature.mob.scripting.ScriptEntityController.attachIfScripted(
                             mob, dynamicContent, mobs::spawnDynamicMinion);

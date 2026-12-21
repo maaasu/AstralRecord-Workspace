@@ -22,17 +22,80 @@ export function lane(origin: Vec3, direction: Vec3, length: number, width: numbe
     return cmd.telegraph({ ...warning, shape: "box", origin, direction, length, width, durationTicks, timerId });
 }
 
+export function rect(origin: Vec3, direction: Vec3, length: number, width: number, durationTicks: number, timerId?: string) {
+    return cmd.telegraph({ ...warning, shape: "rect", origin, direction, length, width, durationTicks, timerId });
+}
+
 export function cone(origin: Vec3, direction: Vec3, radius: number, angle: number, durationTicks: number, timerId?: string) {
     return cmd.telegraph({ ...warning, shape: "cone", origin, direction, radius, angle, durationTicks, timerId });
+}
+
+export function arc(
+    origin: Vec3,
+    direction: Vec3,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+    durationTicks: number,
+    timerId?: string,
+) {
+    return cmd.telegraph({ ...warning, shape: "arc", origin, direction, radius, startAngle, endAngle, durationTicks, timerId });
 }
 
 export function ring(origin: Vec3, innerRadius: number, outerRadius: number, durationTicks: number, timerId?: string) {
     return cmd.telegraph({ ...warning, shape: "ring", origin, innerRadius, radius: outerRadius, durationTicks, timerId });
 }
 
+export function cross(origin: Vec3, direction: Vec3, length: number, width: number, durationTicks: number, timerId?: string) {
+    return cmd.telegraph({ ...warning, shape: "cross", origin, direction, length, width, durationTicks, timerId });
+}
+
+export function sphere(origin: Vec3, radius: number, durationTicks: number, timerId?: string) {
+    return cmd.telegraph({ ...warning, shape: "sphere", origin, radius, durationTicks, timerId });
+}
+
+export function cylinder(origin: Vec3, radius: number, height: number, durationTicks: number, timerId?: string) {
+    return cmd.telegraph({ ...warning, shape: "cylinder", origin, radius, height, durationTicks, timerId });
+}
+
+export function beam(
+    origin: Vec3,
+    direction: Vec3,
+    length: number,
+    radius: number,
+    durationTicks: number,
+    timerId?: string,
+    clipBlocks = true,
+) {
+    return cmd.telegraph({
+        ...warning,
+        shape: "beam",
+        origin,
+        direction,
+        length,
+        radius,
+        width: radius * 2,
+        clipBlocks,
+        durationTicks,
+        timerId,
+    });
+}
+
+export function cuboid(
+    origin: Vec3,
+    direction: Vec3,
+    width: number,
+    height: number,
+    length: number,
+    durationTicks: number,
+    timerId?: string,
+) {
+    return cmd.telegraph({ ...warning, shape: "cuboid", origin, direction, width, height, length, durationTicks, timerId });
+}
+
 /**
- * 予告表示（シェーダー発光警告付きの床テレグラフ）と着弾時の当たり判定で共有する範囲定義。
- * 当たり判定の形状・座標・寸法を 1 箇所で決めることで、予告と実判定のズレ・表示漏れを防ぐ。
+ * 予告表示（Java 側で自動生成する 2D/3D シェーダー予告）と着弾時の当たり判定で共有する範囲定義。
+ * TS 側では当たり判定の形状と大きさだけを指定し、描画・遮蔽クリップ・表示設定切替は Java 共通側へ任せる。
  */
 export type AttackAreaSpec =
     | {
@@ -50,6 +113,14 @@ export type AttackAreaSpec =
           readonly height?: number;
       }
     | {
+          readonly shape: "rect";
+          readonly origin: Vec3;
+          readonly direction: Vec3;
+          readonly length: number;
+          readonly width: number;
+          readonly height?: number;
+      }
+    | {
           readonly shape: "cone";
           readonly origin: Vec3;
           readonly direction: Vec3;
@@ -58,11 +129,55 @@ export type AttackAreaSpec =
           readonly height?: number;
       }
     | {
+          readonly shape: "arc";
+          readonly origin: Vec3;
+          readonly direction: Vec3;
+          readonly radius: number;
+          readonly startAngle: number;
+          readonly endAngle: number;
+          readonly height?: number;
+      }
+    | {
           readonly shape: "ring";
           readonly origin: Vec3;
           readonly innerRadius: number;
           readonly outerRadius: number;
           readonly height?: number;
+      }
+    | {
+          readonly shape: "cross";
+          readonly origin: Vec3;
+          readonly direction: Vec3;
+          readonly length: number;
+          readonly width: number;
+          readonly height?: number;
+      }
+    | {
+          readonly shape: "sphere";
+          readonly origin: Vec3;
+          readonly radius: number;
+      }
+    | {
+          readonly shape: "cylinder";
+          readonly origin: Vec3;
+          readonly radius: number;
+          readonly height: number;
+      }
+    | {
+          readonly shape: "beam";
+          readonly origin: Vec3;
+          readonly direction: Vec3;
+          readonly length: number;
+          readonly radius: number;
+          readonly clipBlocks?: boolean;
+      }
+    | {
+          readonly shape: "cuboid";
+          readonly origin: Vec3;
+          readonly direction: Vec3;
+          readonly width: number;
+          readonly height: number;
+          readonly length: number;
       };
 
 /** 範囲攻撃のダメージ条件（着弾時に damageArea コマンドへそのまま展開する）。 */
@@ -85,7 +200,7 @@ export interface AreaPreviewOptions {
     readonly rgb?: RgbColor;
 }
 
-/** AttackAreaSpec と完全一致する床テレグラフ（シェーダー警告付き）を生成する。 */
+/** AttackAreaSpec と完全一致する 2D/3D テレグラフ（シェーダー警告付き）を生成する。 */
 export function previewArea(
     area: AttackAreaSpec,
     durationTicks: number,
@@ -118,6 +233,18 @@ export function previewArea(
                 rgb,
                 timerId,
             });
+        case "rect":
+            return cmd.telegraph({
+                shape: "rect",
+                origin: area.origin,
+                direction: area.direction,
+                length: area.length,
+                width: area.width,
+                durationTicks,
+                particle,
+                rgb,
+                timerId,
+            });
         case "cone":
             return cmd.telegraph({
                 shape: "cone",
@@ -125,6 +252,19 @@ export function previewArea(
                 direction: area.direction,
                 radius: area.radius,
                 angle: area.angle,
+                durationTicks,
+                particle,
+                rgb,
+                timerId,
+            });
+        case "arc":
+            return cmd.telegraph({
+                shape: "arc",
+                origin: area.origin,
+                direction: area.direction,
+                radius: area.radius,
+                startAngle: area.startAngle,
+                endAngle: area.endAngle,
                 durationTicks,
                 particle,
                 rgb,
@@ -141,14 +281,75 @@ export function previewArea(
                 rgb,
                 timerId,
             });
+        case "cross":
+            return cmd.telegraph({
+                shape: "cross",
+                origin: area.origin,
+                direction: area.direction,
+                length: area.length,
+                width: area.width,
+                durationTicks,
+                particle,
+                rgb,
+                timerId,
+            });
+        case "sphere":
+            return cmd.telegraph({
+                shape: "sphere",
+                origin: area.origin,
+                radius: area.radius,
+                durationTicks,
+                particle,
+                rgb,
+                timerId,
+            });
+        case "cylinder":
+            return cmd.telegraph({
+                shape: "cylinder",
+                origin: area.origin,
+                radius: area.radius,
+                height: area.height,
+                durationTicks,
+                particle,
+                rgb,
+                timerId,
+            });
+        case "beam":
+            return cmd.telegraph({
+                shape: "beam",
+                origin: area.origin,
+                direction: area.direction,
+                length: area.length,
+                radius: area.radius,
+                width: area.radius * 2,
+                clipBlocks: area.clipBlocks ?? true,
+                durationTicks,
+                particle,
+                rgb,
+                timerId,
+            });
+        case "cuboid":
+            return cmd.telegraph({
+                shape: "cuboid",
+                origin: area.origin,
+                direction: area.direction,
+                width: area.width,
+                height: area.height,
+                length: area.length,
+                durationTicks,
+                particle,
+                rgb,
+                timerId,
+            });
     }
 }
 
 /** AttackAreaSpec と同じ座標・寸法の damageArea コマンドを生成する。 */
 export function damageFromArea(area: AttackAreaSpec, damage: AreaDamageSpec): DamageAreaCommand {
+    const areaHeight = "height" in area ? area.height : undefined;
     const common = {
         origin: area.origin,
-        height: area.height ?? damage.height,
+        height: areaHeight ?? damage.height,
         attack: damage.attack,
         ratio: damage.ratio,
         element: damage.element,
@@ -174,6 +375,14 @@ export function damageFromArea(area: AttackAreaSpec, damage: AreaDamageSpec): Da
                 length: area.length,
                 width: area.width,
             });
+        case "rect":
+            return cmd.damageArea({
+                ...common,
+                shape: "rect",
+                direction: area.direction,
+                length: area.length,
+                width: area.width,
+            });
         case "cone":
             return cmd.damageArea({
                 ...common,
@@ -182,12 +391,60 @@ export function damageFromArea(area: AttackAreaSpec, damage: AreaDamageSpec): Da
                 range: area.radius,
                 angle: area.angle,
             });
+        case "arc":
+            return cmd.damageArea({
+                ...common,
+                shape: "arc",
+                direction: area.direction,
+                range: area.radius,
+                startAngle: area.startAngle,
+                endAngle: area.endAngle,
+            });
         case "ring":
             return cmd.damageArea({
                 ...common,
                 shape: "ring",
                 innerRadius: area.innerRadius,
                 radius: area.outerRadius,
+            });
+        case "cross":
+            return cmd.damageArea({
+                ...common,
+                shape: "cross",
+                direction: area.direction,
+                length: area.length,
+                width: area.width,
+            });
+        case "sphere":
+            return cmd.damageArea({
+                ...common,
+                shape: "sphere",
+                radius: area.radius,
+            });
+        case "cylinder":
+            return cmd.damageArea({
+                ...common,
+                shape: "cylinder",
+                radius: area.radius,
+                height: area.height,
+            });
+        case "beam":
+            return cmd.damageArea({
+                ...common,
+                shape: "beam",
+                direction: area.direction,
+                length: area.length,
+                radius: area.radius,
+                clipBlocks: area.clipBlocks ?? true,
+            });
+        case "cuboid":
+            return cmd.damageArea({
+                ...common,
+                shape: "cuboid",
+                direction: area.direction,
+                width: area.width,
+                height: area.height,
+                length: area.length,
             });
     }
 }
@@ -218,7 +475,7 @@ export function prepareAreaAttack(opts: PrepareAreaAttackOptions): ScriptCommand
         attackArea: opts.area,
         attackDamage: opts.damage,
     };
-    if (opts.area.shape === "box" || opts.area.shape === "cone") {
+    if ("direction" in opts.area) {
         timerState.direction = opts.area.direction;
     }
     return [
@@ -266,13 +523,10 @@ interface Shot {
     hitRadius: number;
 }
 
-// 予告と発射で原点・射線・判定幅を共有する。飛距離は床に投影し、半径を全幅に直す。
-export function prepareShot(feet: Vec3, shot: Shot, ticks: number, timerId: string) {
-    const flat = vec.horizontal(shot.direction);
-    const length = vec.length(flat) * shot.range;
+// 予告と発射で 3D 発射点（目線）・3D 射線・判定半径を共有し、Java 側で壁衝突クリップと 3D 表示を自動処理する。
+export function prepareShot(_feet: Vec3, shot: Shot, ticks: number, timerId: string) {
     return [
-        length > 0 ? lane(feet, vec.normalize(flat), length, shot.hitRadius * 2, ticks, timerId)
-            : circle(feet, shot.hitRadius, ticks, timerId),
+        beam(shot.origin, shot.direction, shot.range, shot.hitRadius, ticks, timerId, true),
         cmd.timer(timerId, ticks, { state: { shot } }),
     ];
 }

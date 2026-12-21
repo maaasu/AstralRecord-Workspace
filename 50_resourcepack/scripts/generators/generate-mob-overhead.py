@@ -63,7 +63,31 @@ GAUGE_BASE = 0xE010
 SHIELD_BASE = 0xE040
 CAST_BASE = 0xE070
 
-TELEGRAPHS = ("mob_telegraph_lane", "mob_telegraph_lane_fill", "mob_telegraph_circle", "mob_telegraph_circle_fill")
+TELEGRAPHS = (
+    "mob_telegraph_lane",
+    "mob_telegraph_lane_fill",
+    "mob_telegraph_circle",
+    "mob_telegraph_circle_fill",
+    "mob_telegraph_surface",
+    "mob_telegraph_surface_fill",
+    "mob_telegraph_ring_border",
+    "mob_telegraph_wedge",
+    "mob_telegraph_wedge_fill",
+)
+TELEGRAPH_3D_TEXTURES = (
+    "mob_telegraph_box_face",
+    "mob_telegraph_box_fill",
+)
+TELEGRAPH_3D_MODELS = (
+    "mob_telegraph_beam",
+    "mob_telegraph_beam_fill",
+    "mob_telegraph_sphere",
+    "mob_telegraph_sphere_fill",
+    "mob_telegraph_cuboid",
+    "mob_telegraph_cuboid_fill",
+    "mob_telegraph_cylinder",
+    "mob_telegraph_cylinder_fill",
+)
 PULSE = (0.72, 0.86, 1.0, 0.86)
 DANGER_RIM, DANGER_EDGE, DANGER_BODY = (255, 112, 64), (255, 80, 48), (230, 56, 36)
 CHARGE = (255, 196, 92)
@@ -303,13 +327,40 @@ def generate():
         "mob_telegraph_lane_fill": lane_fill(),
         "mob_telegraph_circle": animated([circle(pulse) for pulse in PULSE]),
         "mob_telegraph_circle_fill": circle_fill(),
+        "mob_telegraph_surface": animated([surface(pulse) for pulse in PULSE]),
+        "mob_telegraph_surface_fill": surface_fill(),
+        "mob_telegraph_ring_border": animated([ring_border(pulse) for pulse in PULSE]),
+        "mob_telegraph_wedge": animated([wedge(pulse) for pulse in PULSE]),
+        "mob_telegraph_wedge_fill": wedge_fill(),
+        "mob_telegraph_box_face": animated([box_face(pulse) for pulse in PULSE]),
+        "mob_telegraph_box_fill": box_fill(),
     }
     for name in TELEGRAPHS:
         outputs[ITEM_TEXTURES / f"{name}.png"] = textures[name]
         if textures[name].height > textures[name].width:
             outputs[ITEM_TEXTURES / f"{name}.png.mcmeta"] = json.dumps(
                 {"animation": {"frametime": 3, "interpolate": True}}, indent=1) + "\n"
-        outputs[MODELS / f"{name}.json"] = json.dumps(flat_model(name), indent=2) + "\n"
+        model_data = flat_wedge_model(name) if "wedge" in name else flat_model(name)
+        outputs[MODELS / f"{name}.json"] = json.dumps(model_data, indent=2) + "\n"
+        outputs[ITEMS / f"{name}.json"] = json.dumps(
+            {"model": {"type": "minecraft:model", "model": f"astralrecord:item/{name}"}}, indent=2) + "\n"
+    for tex_name in TELEGRAPH_3D_TEXTURES:
+        outputs[ITEM_TEXTURES / f"{tex_name}.png"] = textures[tex_name]
+        if textures[tex_name].height > textures[tex_name].width:
+            outputs[ITEM_TEXTURES / f"{tex_name}.png.mcmeta"] = json.dumps(
+                {"animation": {"frametime": 3, "interpolate": True}}, indent=1) + "\n"
+    models_3d = {
+        "mob_telegraph_beam": beam_model("mob_telegraph_lane"),
+        "mob_telegraph_beam_fill": beam_model("mob_telegraph_lane_fill"),
+        "mob_telegraph_sphere": sphere_model("mob_telegraph_circle"),
+        "mob_telegraph_sphere_fill": sphere_model("mob_telegraph_circle_fill"),
+        "mob_telegraph_cuboid": cuboid_model("mob_telegraph_box_face"),
+        "mob_telegraph_cuboid_fill": cuboid_model("mob_telegraph_box_fill"),
+        "mob_telegraph_cylinder": cylinder_model("mob_telegraph_circle", "mob_telegraph_lane"),
+        "mob_telegraph_cylinder_fill": cylinder_model("mob_telegraph_circle_fill", "mob_telegraph_lane_fill"),
+    }
+    for name in TELEGRAPH_3D_MODELS:
+        outputs[MODELS / f"{name}.json"] = json.dumps(models_3d[name], indent=2) + "\n"
         outputs[ITEMS / f"{name}.json"] = json.dumps(
             {"model": {"type": "minecraft:model", "model": f"astralrecord:item/{name}"}}, indent=2) + "\n"
     return outputs
@@ -364,9 +415,11 @@ def disc(size, shade):
                     dy = (y + (sy + .5) / samples) / size * 2 - 1
                     radius = math.hypot(dx, dy)
                     if radius <= 1:
-                        coverage += 1
-                        if colour is None or radius < colour[0]:
-                            colour = (radius, shade(radius))
+                        shaded = shade(radius)
+                        if shaded is not None:
+                            coverage += 1
+                            if colour is None or radius < colour[0]:
+                                colour = (radius, shaded)
             if colour:
                 red, green, blue, alpha = colour[1]
                 pixels[x, y] = (red, green, blue, round(alpha * coverage / samples ** 2))
@@ -387,6 +440,94 @@ def circle_fill():
     return disc(64, lambda radius: (*CHARGE, 190 if radius >= .9 else 120))
 
 
+def surface(pulse):
+    """Borderless translucent danger surface tile for gap-free ring interiors."""
+    return Image.new("RGBA", (32, 32), (*DANGER_BODY, round(72 * pulse)))
+
+
+def surface_fill():
+    """Borderless translucent amber-gold charge tile for gap-free ring fills."""
+    return Image.new("RGBA", (32, 32), (*CHARGE, 108))
+
+
+def ring_border(pulse):
+    """Crisp thin circular border with transparent interior for exact ring outlines."""
+    def shade(radius):
+        if radius >= .955:
+            return (*DANGER_RIM, round(240 * pulse))
+        if radius >= .925:
+            return (*DANGER_EDGE, round(155 * pulse))
+        return None
+    return disc(128, shade)
+
+
+def wedge(pulse):
+    """Supersampled isosceles triangle: apex at (0.5, 0) (V=0), base across [0, 1] at V=1."""
+    size = 64
+    samples = 4
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    px = image.load()
+    for y in range(size):
+        for x in range(size):
+            cov = 0
+            for sy in range(samples):
+                for sx in range(samples):
+                    u = (x + (sx + .5) / samples) / size
+                    v = (y + (sy + .5) / samples) / size
+                    if abs(u - .5) <= .5 * v:
+                        cov += 1
+            if cov:
+                alpha = round((62 + 34 * (y / size)) * pulse * cov / samples ** 2)
+                px[x, y] = (*DANGER_BODY, alpha)
+    return image
+
+
+def wedge_fill():
+    size = 64
+    samples = 4
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    px = image.load()
+    for y in range(size):
+        for x in range(size):
+            cov = 0
+            for sy in range(samples):
+                for sx in range(samples):
+                    u = (x + (sx + .5) / samples) / size
+                    v = (y + (sy + .5) / samples) / size
+                    if abs(u - .5) <= .5 * v:
+                        cov += 1
+            if cov:
+                alpha = round((118 if y >= size - 4 else 98) * cov / samples ** 2)
+                px[x, y] = (*CHARGE, alpha)
+    return image
+
+
+def box_face(pulse):
+    """Translucent 3D cuboid face with bright glowing perimeter on all 4 edges."""
+    image = Image.new("RGBA", (32, 32))
+    px = image.load()
+    for y in range(32):
+        for x in range(32):
+            edge = min(x, 31 - x, y, 31 - y)
+            if edge <= 1:
+                px[x, y] = (*DANGER_RIM, round(230 * pulse))
+            elif edge == 2:
+                px[x, y] = (*DANGER_EDGE, round(135 * pulse))
+            else:
+                px[x, y] = (*DANGER_BODY, round(54 * pulse))
+    return image
+
+
+def box_fill():
+    image = Image.new("RGBA", (32, 32))
+    px = image.load()
+    for y in range(32):
+        for x in range(32):
+            edge = min(x, 31 - x, y, 31 - y)
+            px[x, y] = (*CHARGE, 175 if edge <= 1 else 86)
+    return image
+
+
 def flat_model(name):
     face = {"uv": [0, 0, 16, 16], "texture": "#0"}
     return {
@@ -394,6 +535,97 @@ def flat_model(name):
         "textures": {"0": f"astralrecord:item/{name}"},
         "elements": [{"from": [0, 7.99, 0], "to": [16, 8.01, 16], "shade": False, "light_emission": 15,
                       "faces": {"up": face, "down": face}}],
+    }
+
+
+def flat_wedge_model(name):
+    # ItemDisplay (FIXED) rotates the model 180 deg around Y, so model +Z faces -dir (cone apex)
+    # and model -Z faces +dir (wide outer arc). Map texture V=0 (apex) to +Z and V=1 (base) to -Z.
+    up = {"uv": [0, 16, 16, 0], "texture": "#0"}
+    down = {"uv": [0, 0, 16, 16], "texture": "#0"}
+    return {
+        "ambientocclusion": False,
+        "textures": {"0": f"astralrecord:item/{name}"},
+        "elements": [{"from": [0, 7.99, 0], "to": [16, 8.01, 16], "shade": False, "light_emission": 15,
+                      "faces": {"up": up, "down": down}}],
+    }
+
+
+def beam_model(tex_name):
+    """3D volumetric crossed-plane tube along local Z axis (0..16)."""
+    f = {"uv": [0, 0, 16, 16], "texture": "#0"}
+    f90 = {"uv": [0, 0, 16, 16], "texture": "#0", "rotation": 90}
+    return {
+        "ambientocclusion": False,
+        "textures": {"0": f"astralrecord:item/{tex_name}"},
+        "elements": [
+            {"from": [0, 7.99, 0], "to": [16, 8.01, 16], "shade": False, "light_emission": 15,
+             "faces": {"up": f, "down": f}},
+            {"from": [7.99, 0, 0], "to": [8.01, 16, 16], "shade": False, "light_emission": 15,
+             "faces": {"east": f90, "west": f90}},
+            {"from": [0, 7.99, 0], "to": [16, 8.01, 16], "shade": False, "light_emission": 15,
+             "rotation": {"origin": [8, 8, 8], "axis": "z", "angle": 45},
+             "faces": {"up": f, "down": f}},
+            {"from": [0, 7.99, 0], "to": [16, 8.01, 16], "shade": False, "light_emission": 15,
+             "rotation": {"origin": [8, 8, 8], "axis": "z", "angle": -45},
+             "faces": {"up": f, "down": f}},
+        ],
+    }
+
+
+def sphere_model(tex_name):
+    """3D volumetric sphere composed of 3 orthogonal glowing circles."""
+    f = {"uv": [0, 0, 16, 16], "texture": "#0"}
+    return {
+        "ambientocclusion": False,
+        "textures": {"0": f"astralrecord:item/{tex_name}"},
+        "elements": [
+            {"from": [0, 7.99, 0], "to": [16, 8.01, 16], "shade": False, "light_emission": 15,
+             "faces": {"up": f, "down": f}},
+            {"from": [0, 0, 7.99], "to": [16, 16, 8.01], "shade": False, "light_emission": 15,
+             "faces": {"north": f, "south": f}},
+            {"from": [7.99, 0, 0], "to": [8.01, 16, 16], "shade": False, "light_emission": 15,
+             "faces": {"east": f, "west": f}},
+        ],
+    }
+
+
+def cuboid_model(tex_name):
+    """3D volumetric translucent cuboid with bright edges on all 6 faces."""
+    f = {"uv": [0, 0, 16, 16], "texture": "#0"}
+    return {
+        "ambientocclusion": False,
+        "textures": {"0": f"astralrecord:item/{tex_name}"},
+        "elements": [
+            {"from": [0, 0, 0], "to": [16, 16, 16], "shade": False, "light_emission": 15,
+             "faces": {"north": f, "south": f, "east": f, "west": f, "up": f, "down": f}},
+        ],
+    }
+
+
+def cylinder_model(cap_tex, wall_tex):
+    """3D volumetric cylinder with top/bottom glowing discs and crossed vertical walls."""
+    fc = {"uv": [0, 0, 16, 16], "texture": "#0"}
+    fw = {"uv": [0, 0, 16, 16], "texture": "#1"}
+    return {
+        "ambientocclusion": False,
+        "textures": {"0": f"astralrecord:item/{cap_tex}", "1": f"astralrecord:item/{wall_tex}"},
+        "elements": [
+            {"from": [0, 0.01, 0], "to": [16, 0.03, 16], "shade": False, "light_emission": 15,
+             "faces": {"up": fc, "down": fc}},
+            {"from": [0, 15.97, 0], "to": [16, 15.99, 16], "shade": False, "light_emission": 15,
+             "faces": {"up": fc, "down": fc}},
+            {"from": [0, 0, 7.99], "to": [16, 16, 8.01], "shade": False, "light_emission": 15,
+             "faces": {"north": fw, "south": fw}},
+            {"from": [7.99, 0, 0], "to": [8.01, 16, 16], "shade": False, "light_emission": 15,
+             "faces": {"east": fw, "west": fw}},
+            {"from": [0, 0, 7.99], "to": [16, 16, 8.01], "shade": False, "light_emission": 15,
+             "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45},
+             "faces": {"north": fw, "south": fw}},
+            {"from": [0, 0, 7.99], "to": [16, 16, 8.01], "shade": False, "light_emission": 15,
+             "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": -45},
+             "faces": {"north": fw, "south": fw}},
+        ],
     }
 
 

@@ -519,12 +519,12 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($ringLabelEntry.Open())
             try { $actionRingLabel = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($actionRingLabel -cnotin @('1', '2', '3')) { throw 'Invalid action ring label version marker.' }
+            if ($actionRingLabel -cnotin @('1', '2', '3', '4')) { throw 'Invalid action ring label version marker.' }
             $ringLabelAssets = @(
                 'assets/astralrecord/font/action_ring_label.json'
                 'assets/astralrecord/textures/font/action_ring_label.png'
             )
-            if ($actionRingLabel -cin @('2', '3')) {
+            if ($actionRingLabel -cin @('2', '3', '4')) {
                 $ringLabelAssets += @(
                     'assets/astralrecord/textures/font/action_ring_label_icons.png'
                     'assets/astralrecord/font/action_ring_vfx.json'
@@ -536,8 +536,8 @@ function Publish-ResourcePacks {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing action ring label asset: $asset" }
             }
-            if ($actionRingLabel -cin @('2', '3')) {
-                if ($actionRingLabel -ceq '3') {
+            if ($actionRingLabel -cin @('2', '3', '4')) {
+                if ($actionRingLabel -cin @('3', '4')) {
                     $vfxFontEntry = $archive.GetEntry('assets/astralrecord/font/action_ring_vfx.json')
                     $vfxFontReader = [IO.StreamReader]::new($vfxFontEntry.Open())
                     try { $vfxFontJson = $vfxFontReader.ReadToEnd() }
@@ -560,13 +560,16 @@ function Publish-ResourcePacks {
                     if (!$shaderSource.Contains('// BEGIN ASTRALRECORD ACTION RING VFX')) {
                         throw "Missing action ring VFX shader block: $shaderAsset"
                     }
-                    if ($actionRingLabel -ceq '3') {
+                    if ($actionRingLabel -cin @('3', '4')) {
                         if (!$shaderSource.Contains('arAlphaDriven')) {
                             throw "Missing v3 continuous confirm VFX logic in shader: $shaderAsset"
                         }
                         if ($shaderAsset -ceq 'quest_hud_97/assets/minecraft/shaders/core/text.vsh' -and !$shaderSource.Contains('minecraft:globals.glsl')) {
                             throw "Missing globals.glsl GameTime include in 26.3 shader: $shaderAsset"
                         }
+                    }
+                    if ($actionRingLabel -ceq '4' -and !$shaderSource.Contains('// BEGIN ASTRALRECORD HUD OPACITY')) {
+                        throw "Missing v4 HUD opacity block in shader: $shaderAsset"
                     }
                 }
             }
@@ -715,7 +718,7 @@ function Publish-ResourcePacks {
             if ($mobCombatCuesEntry.Length -ne 1) { throw 'Invalid mob combat cues version marker.' }
             $reader = [IO.StreamReader]::new($mobCombatCuesEntry.Open())
             try { $mobCombatCues = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($mobCombatCues -cne '2') { throw 'Unsupported mob combat cues version.' }
+            if ($mobCombatCues -cnotin @('2', '3')) { throw 'Unsupported mob combat cues version.' }
             $mobCombatCuesAssets = @('assets/astralrecord/textures/font/mob_overhead_warning.png',
                 'assets/astralrecord/textures/font/mob_overhead_gauge.png',
                 'assets/astralrecord/textures/font/mob_overhead_shield.png',
@@ -723,6 +726,19 @@ function Publish-ResourcePacks {
             foreach ($name in @('mob_telegraph_lane', 'mob_telegraph_lane_fill', 'mob_telegraph_circle', 'mob_telegraph_circle_fill')) {
                 $mobCombatCuesAssets += "assets/astralrecord/items/$name.json", "assets/astralrecord/models/item/$name.json",
                     "assets/astralrecord/textures/item/$name.png"
+            }
+            if ($mobCombatCues -ceq '3') {
+                foreach ($name in @('mob_telegraph_surface', 'mob_telegraph_surface_fill', 'mob_telegraph_ring_border',
+                        'mob_telegraph_wedge', 'mob_telegraph_wedge_fill')) {
+                    $mobCombatCuesAssets += "assets/astralrecord/items/$name.json", "assets/astralrecord/models/item/$name.json",
+                        "assets/astralrecord/textures/item/$name.png"
+                }
+                foreach ($name in @('mob_telegraph_beam', 'mob_telegraph_beam_fill', 'mob_telegraph_sphere', 'mob_telegraph_sphere_fill',
+                        'mob_telegraph_cuboid', 'mob_telegraph_cuboid_fill', 'mob_telegraph_cylinder', 'mob_telegraph_cylinder_fill')) {
+                    $mobCombatCuesAssets += "assets/astralrecord/items/$name.json", "assets/astralrecord/models/item/$name.json"
+                }
+                $mobCombatCuesAssets += 'assets/astralrecord/textures/item/mob_telegraph_box_face.png',
+                    'assets/astralrecord/textures/item/mob_telegraph_box_fill.png'
             }
             foreach ($path in $mobCombatCuesAssets) {
                 $asset = $archive.GetEntry($path)
