@@ -7,7 +7,7 @@ const deploy = (folder: string, command: string, note: string, tool?: ToolId): R
   ({ folder: '60_tool/deploy/' + folder, command, note, tool })
 
 export const placementTypes = 'モブスポナー・NPC・テレポーター・訓練用カカシ・採集スポナー・固定テキスト・記録看板'
-export const migrationGuide = '移行前に設定と DB を退避し、check-operations.sql で差異を確認します。権限・BAN・寄付などの不一致を解消し、停止中に unify-operations.sql を適用します。両 API の Management 接続を共通 DB に向け、Dev の本番 VIP ビュー読取権限を確認します。'
+export const migrationGuide = 'check-operations.sql で権限・BAN・寄付などを照合し、不一致なら停止します。退避後、停止中に unify-operations.sql と builder.sql を順に適用し、建築チケットを取り込みます。両 API の Management 接続と本番 VIP ビューの読取権限を確認します。'
 export const placementGuide = '初回は旧データから採集・固定テキスト・記録看板を取り込み、配置同期を有効にします。Prod の placement_environment は channels、placement_base は本番 API と同じ HTTPS 444 の /api/ に設定します。初回同期後にゲームを起動してください。'
 
 // 運用メモと各ツールの実行入口をまとめ、構成図の詳細と早見表で共用する。
@@ -62,7 +62,7 @@ export const updates = {
     shared: { folder: '60_tool/db', command: 'migrate-game / migrate-history / migrate-management', note: '対象 DB と接続先を確認して個別に移行します。設計書だけの変更では反映不要です。再構築は既存データを削除します。' },
   },
   operations: {
-    label: '共通運営・認証・BAN・寄付・通知・建築チケット', sources: ['00_docs/40_Database設計書/table-definitions/ManagementDB', '60_tool/db/migrate-management'],
+    label: '共通運営・認証・BAN・寄付・通知・建築チケット', sources: ['00_docs/40_Database設計書/table-definitions/ManagementDB', '60_tool/db/migrate-management', '60_tool/db/builder-migration'],
     shared: { folder: '60_tool/db/migrate-management', command: '事前照合と運営 DB 統合', note: migrationGuide },
   },
   world: {
