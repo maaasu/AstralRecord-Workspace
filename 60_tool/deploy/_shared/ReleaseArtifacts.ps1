@@ -91,6 +91,8 @@ function Save-ReleaseCandidate {
     $id = Get-ReleaseHash $file
     $destination = Join-Path $root $id
     $delays = @(80,160,320,640)
+    # DEV-01 では配布直後の JAR が約 5 秒間使用中になる場合がある。
+    if ($Kind -eq 'Minestom') { $delays += @(1000,2000,2000,3000,3000,4000) }
     for ($attempt = 0; ; $attempt++) {
         Assert-ReleasePath $destination
         if ([IO.File]::Exists($destination) -or [IO.Directory]::Exists($destination)) {

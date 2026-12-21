@@ -49,7 +49,7 @@ if ($IsWindows) {
             $probe.waits += $Milliseconds
             $manifestFile = Join-Path $probe.path 'release.json'
             $probe.id = Get-ReleaseHash $manifestFile
-            if ($scenario -eq 'locked') { return }
+            if ($scenario -eq 'locked' -or ($scenario -eq 'jar' -and $probe.waits -lt 5700)) { return }
             if ($probe.handle) { $probe.handle.Dispose() }
             [Environment]::CurrentDirectory = $originalDirectory
             switch ($scenario) {
@@ -63,17 +63,23 @@ if ($IsWindows) {
             }
         }
         $originalDirectory = [Environment]::CurrentDirectory
-        foreach ($scenario in @('denied','busy','locked','changed','manifest','extra','link','collision')) {
-            $probe = @{ path=New-ReleaseStage Filebase; root=Get-ReleaseRoot Filebase; handle=$null; waits=0; id='' }
+        foreach ($scenario in @('denied','busy','jar','locked','changed','manifest','extra','link','collision')) {
+            $kind = if ($scenario -eq 'jar') { 'Minestom' } else { 'Filebase' }
+            $probe = @{ path=New-ReleaseStage $kind; root=Get-ReleaseRoot $kind; handle=$null; waits=0; id='' }
             $probe.item = Join-Path $probe.path 'payload/item.yml'
+            if ($scenario -eq 'jar') {
+                $probe.item = Join-Path $probe.path 'payload/server.jar'
+                Set-Fixture (Join-Path $probe.path 'payload/config/skilltree-definition.json') '{}'
+            }
             Set-Fixture $probe.item 'tested'
             try {
                 if ($scenario -eq 'busy') { [Environment]::CurrentDirectory = $probe.path }
                 else { $probe.handle = [IO.File]::Open($probe.item,'Open','Read','Read') }
-                if ($scenario -in @('denied','busy')) {
-                    $saved = Save-ReleaseCandidate Filebase $probe.path
-                    if ($probe.waits -ne 80 -or $saved -cne $probe.id) { throw '同じ版の再試行に失敗しました。' }
-                    $null = Get-ReleaseRecord Filebase $saved -Verify
+                if ($scenario -in @('denied','busy','jar')) {
+                    $saved = Save-ReleaseCandidate $kind $probe.path
+                    $expectedWait = if ($scenario -eq 'jar') { 6200 } else { 80 }
+                    if ($probe.waits -ne $expectedWait -or $saved -cne $probe.id) { throw '同じ版の再試行に失敗しました。' }
+                    $null = Get-ReleaseRecord $kind $saved -Verify
                 } elseif ($scenario -eq 'locked') {
                     try { $null = Save-ReleaseCandidate Filebase $probe.path; throw '恒久ロックを拒否しませんでした。' }
                     catch {
