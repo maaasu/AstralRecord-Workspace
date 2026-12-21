@@ -4,7 +4,9 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Literal
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.server.core.GameCommands;
+import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -33,17 +35,30 @@ public final class StellaSeedCommands {
 
     private final StellaSeedWorlds worlds;
     private final StellaSeedPortals portals;
+    private final PlayerSessions sessions;
+    private final MessageCatalog messages;
     private final AdminCommandAccess access;
 
-    private StellaSeedCommands(StellaSeedWorlds worlds, StellaSeedPortals portals, AdminCommandAccess access) {
+    private StellaSeedCommands(
+            StellaSeedWorlds worlds, StellaSeedPortals portals, PlayerSessions sessions,
+            MessageCatalog messages, AdminCommandAccess access) {
         this.worlds = Objects.requireNonNull(worlds);
         this.portals = Objects.requireNonNull(portals);
+        this.sessions = Objects.requireNonNull(sessions);
+        this.messages = Objects.requireNonNull(messages);
         this.access = Objects.requireNonNull(access);
     }
 
-    public static void register(StellaSeedWorlds worlds, StellaSeedPortals portals, AdminCommandAccess access) {
-        var commands = new StellaSeedCommands(worlds, portals, access);
+    public static void register(
+            StellaSeedWorlds worlds, StellaSeedPortals portals, PlayerSessions sessions,
+            MessageCatalog messages, AdminCommandAccess access) {
+        var commands = new StellaSeedCommands(worlds, portals, sessions, messages, access);
         MinecraftServer.getCommandManager().register(commands.buildCommand());
+    }
+
+    private void sendSystem(CommandSender sender, Component body) {
+        String language = sender instanceof Player player ? sessions.language(player) : "ja";
+        sender.sendMessage(messages.withSystemPrefix(language, body));
     }
 
     private Command buildCommand() {
@@ -66,7 +81,7 @@ public final class StellaSeedCommands {
                 return;
             }
             if (!(sender instanceof Player actor)) {
-                sender.sendMessage(Component.text("コンソールからは /stellaseed tp を実行できません。", NamedTextColor.RED));
+                sendSystem(sender, Component.text("コンソールからは /stellaseed tp を実行できません。", NamedTextColor.RED));
                 return;
             }
             access.runBuilder(actor, session -> executeTeleport(actor, "@s"));
@@ -79,7 +94,7 @@ public final class StellaSeedCommands {
                 return;
             }
             if (!(sender instanceof Player actor)) {
-                sender.sendMessage(Component.text("コンソールからは /stellaseed tp を実行できません。", NamedTextColor.RED));
+                sendSystem(sender, Component.text("コンソールからは /stellaseed tp を実行できません。", NamedTextColor.RED));
                 return;
             }
             access.runBuilder(actor, session -> executeTeleport(actor, "@s"));
@@ -90,7 +105,7 @@ public final class StellaSeedCommands {
                 return;
             }
             if (!(sender instanceof Player actor)) {
-                sender.sendMessage(Component.text("コンソールからは /stellaseed tp を実行できません。", NamedTextColor.RED));
+                sendSystem(sender, Component.text("コンソールからは /stellaseed tp を実行できません。", NamedTextColor.RED));
                 return;
             }
             String rawTarget = context.get(tpTarget);
@@ -128,15 +143,15 @@ public final class StellaSeedCommands {
     private void executeTeleport(Player actor, String rawTarget) {
         ResolvedOwner target = resolveOwner(actor, rawTarget);
         if (target == null) {
-            actor.sendMessage(Component.text("指定されたプレイヤーまたは UUID が見つかりません: " + rawTarget,
+            sendSystem(actor, Component.text("指定されたプレイヤーまたは UUID が見つかりません: " + rawTarget,
                     NamedTextColor.RED));
             return;
         }
         if (worlds.enterAdmin(actor, target.userId(), target.displayName())) {
-            actor.sendMessage(Component.text("✦ " + target.displayName() + " のステラシード領域へ移動します。",
+            sendSystem(actor, Component.text(target.displayName() + " のステラシード領域へ移動します。",
                     NamedTextColor.AQUA));
         } else {
-            actor.sendMessage(Component.text("現在ステラシードへの移動準備中またはクールダウン中です。少し待ってからもう一度お試しください。",
+            sendSystem(actor, Component.text("現在ステラシードへの移動準備中またはクールダウン中です。少し待ってからもう一度お試しください。",
                     NamedTextColor.YELLOW));
         }
     }
@@ -144,22 +159,22 @@ public final class StellaSeedCommands {
     private void executeDelete(CommandSender sender, String rawTarget) {
         ResolvedOwner target = resolveOwner(sender, rawTarget);
         if (target == null) {
-            sender.sendMessage(Component.text("指定されたプレイヤーまたは UUID が見つかりません: " + rawTarget,
+            sendSystem(sender, Component.text("指定されたプレイヤーまたは UUID が見つかりません: " + rawTarget,
                     NamedTextColor.RED));
             return;
         }
         boolean closedGate = portals.closeOwnerGate(target.userId());
         StellaSeedWorlds.DeleteResult result = worlds.deleteWorld(target.userId());
         if (!result.existed() && !closedGate) {
-            sender.sendMessage(Component.text("✦ " + target.displayName() + " のステラシードデータは見つかりませんでした。",
+            sendSystem(sender, Component.text(target.displayName() + " のステラシードデータは見つかりませんでした。",
                     NamedTextColor.YELLOW));
             return;
         }
         String evacuatedNote = result.evacuatedPlayers() > 0
                 ? "（滞在中の " + result.evacuatedPlayers() + " 名を拠点へ退避）"
                 : "";
-        sender.sendMessage(Component.text(
-                "✦ " + target.displayName() + " のステラシードデータを削除しました" + evacuatedNote + "。",
+        sendSystem(sender, Component.text(
+                target.displayName() + " のステラシードデータを削除しました" + evacuatedNote + "。",
                 NamedTextColor.GREEN));
     }
 
@@ -259,7 +274,7 @@ public final class StellaSeedCommands {
         }
     }
 
-    private static void sendUsage(CommandSender sender) {
-        sender.sendMessage(Component.text("使用方法: " + USAGE, NamedTextColor.GRAY));
+    private void sendUsage(CommandSender sender) {
+        sendSystem(sender, Component.text("使用方法: " + USAGE, NamedTextColor.GRAY));
     }
 }
