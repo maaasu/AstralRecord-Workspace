@@ -1,11 +1,13 @@
 import { defineBoss } from "@astralrecord/api";
 import { cmd, param, vec } from "@astralrecord/kit";
+import { areaDamageFromState, areaFromState, prepareAreaAttack } from "../shared/attack-preview.ts";
 
 /**
  * 完全 TypeScript ボスロジックのリファレンス実装。
  * - ボスバー、タイトル通知、フェーズ移行 (HP 50% 以下でフェーズ 2)
- * - フェーズ 1: ターゲット追尾スラム (circle telegraph) & 直線レーザー (box telegraph)
- * - フェーズ 2: ドーナツリング衝撃波 (ring telegraph) + 扇状弾幕 + 一時アリーナ障壁 (自動復元)
+ * - 範囲攻撃はすべて `prepareAreaAttack` で当たり判定とシェーダー当たり判定表示を一体生成する
+ * - フェーズ 1: ターゲット追尾スラム (circle) & 扇状星弾幕
+ * - フェーズ 2: ドーナツリング衝撃波 (ring) + 扇状弾幕 + 一時アリーナ障壁 (自動復元)
  */
 export default defineBoss({
     id: "ts_astral_sentinel",
@@ -67,46 +69,49 @@ export default defineBoss({
         const interval = ctx.phase >= 2 ? 38 : 50;
         const nextPattern = (pattern + 1) % 3;
 
-        // パターン 0: 標的地点への星落スラム
+        // パターン 0: 標的地点への星落スラム（円形当たり判定＋シェーダー予告）
         if (pattern === 0) {
             const origin = ctx.target.position;
             const radius = ctx.phase >= 2 ? 4.8 : 3.8;
             return {
-                state: { nextActionTick: ctx.tick + interval, pattern: nextPattern, slamOrigin: origin, slamRadius: radius },
+                state: { nextActionTick: ctx.tick + interval, pattern: nextPattern },
                 commands: [
                     cmd.lookAt({ targetId: ctx.target.id }),
-                    cmd.telegraph({
-                        shape: "circle",
-                        origin,
-                        radius,
-                        durationTicks: 20,
-                        rgb: ctx.phase >= 2 ? [255, 60, 140] : [130, 190, 255],
-                    }),
                     cmd.sound("minecraft:block.beacon.activate", origin, 0.9, 1.3),
-                    cmd.timer("astral_slam", 20, {
-                        state: { nextActionTick: ctx.tick + interval, pattern: nextPattern, slamOrigin: origin, slamRadius: radius },
+                    ...prepareAreaAttack({
+                        timerId: "astral_slam",
+                        area: { shape: "circle", origin, radius, height: 3.0 },
+                        warningTicks: 20,
+                        damage: {
+                            attack: "MAGIC",
+                            ratio: ctx.phase >= 2 ? 1.8 : 1.3,
+                            element: "LIGHT",
+                            knockback: 0.7,
+                        },
+                        preview: { rgb: ctx.phase >= 2 ? [255, 60, 140] : [130, 190, 255] },
                     }),
                 ],
             };
         }
 
-        // パターン 1: フェーズ 2 はドーナツ衝撃波、フェーズ 1 は前方レーザー
+        // パターン 1: フェーズ 2 はドーナツ衝撃波（リング当たり判定＋シェーダー予告）
         if (pattern === 1 && ctx.phase >= 2) {
             const origin = ctx.self.position;
             return {
-                state: { nextActionTick: ctx.tick + interval, pattern: nextPattern, ringOrigin: origin },
+                state: { nextActionTick: ctx.tick + interval, pattern: nextPattern },
                 commands: [
-                    cmd.telegraph({
-                        shape: "ring",
-                        origin,
-                        innerRadius: 3.0,
-                        radius: 8.5,
-                        durationTicks: 22,
-                        rgb: [255, 90, 220],
-                    }),
                     cmd.actionBar("内側が安全地帯だ！", { radius: 40 }),
-                    cmd.timer("astral_ring", 22, {
-                        state: { nextActionTick: ctx.tick + interval, pattern: nextPattern, ringOrigin: origin },
+                    ...prepareAreaAttack({
+                        timerId: "astral_ring",
+                        area: { shape: "ring", origin, innerRadius: 3.0, outerRadius: 8.5, height: 3.0 },
+                        warningTicks: 22,
+                        damage: {
+                            attack: "MAGIC",
+                            ratio: 1.75,
+                            element: "DARK",
+                            knockback: 0.65,
+                        },
+                        preview: { rgb: [255, 90, 220] },
                     }),
                 ],
             };
@@ -145,30 +150,28 @@ export default defineBoss({
             };
         }
         if (ctx.timerId === "astral_slam") {
-            const origin = (ctx.state.slamOrigin as { x: number; y: number; z: number } | undefined) ?? ctx.self.position;
-            const radius = param.num(ctx.state, "slamRadius", 4.0);
+            const area = areaFromState(ctx);
+            const origin = area?.origin ?? ctx.self.position;
+            const radius = area?.shape === "circle" ? area.radius : 4.0;
             return {
                 commands: [
                     cmd.ringFx(origin, radius, "end_rod", 32),
                     cmd.sound("minecraft:entity.generic.explode", origin, 1.0, 0.9),
-                    cmd.damageSphere(origin, radius, "MAGIC", ctx.phase >= 2 ? 1.8 : 1.3, {
-                        element: "LIGHT",
-                        knockback: 0.7,
-                    }),
+                    ...areaDamageFromState(ctx),
                 ],
             };
         }
         if (ctx.timerId === "astral_ring") {
-            const origin = (ctx.state.ringOrigin as { x: number; y: number; z: number } | undefined) ?? ctx.self.position;
+            const area = areaFromState(ctx);
+            const origin = area?.origin ?? ctx.self.position;
+            const outerRadius = area?.shape === "ring" ? area.outerRadius : 8.5;
+            const innerRadius = area?.shape === "ring" ? area.innerRadius : 3.0;
             return {
                 commands: [
-                    cmd.ringFx(origin, 8.5, "soul_fire_flame", 44),
-                    cmd.ringFx(origin, 3.0, "end_rod", 20),
+                    cmd.ringFx(origin, outerRadius, "soul_fire_flame", 44),
+                    cmd.ringFx(origin, innerRadius, "end_rod", 20),
                     cmd.sound("minecraft:entity.warden.sonic_boom", origin, 0.9, 1.1),
-                    cmd.damageRing(origin, 3.0, 8.5, "MAGIC", 1.75, {
-                        element: "DARK",
-                        knockback: 0.65,
-                    }),
+                    ...areaDamageFromState(ctx),
                 ],
             };
         }

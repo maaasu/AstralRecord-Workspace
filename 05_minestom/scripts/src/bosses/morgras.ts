@@ -1,6 +1,8 @@
 import { defineBoss } from "@astralrecord/api";
 import type { DisplayKeyframe, EntitySnapshot, ScriptCommand, Vec3 } from "@astralrecord/api";
 import { cmd, param, vec, vfx } from "@astralrecord/kit";
+import { areaDamageFromState, prepareAreaAttack } from "../shared/attack-preview.ts";
+import type { AttackAreaSpec } from "../shared/attack-preview.ts";
 
 /**
  * モス・トゥームの地下遺跡ボス「苔骸の墓守 モルグラス」(morgras) のリメイク版戦闘 AI。
@@ -12,14 +14,15 @@ import { cmd, param, vec, vfx } from "@astralrecord/kit";
  *    - 被弾時は 4 tick の赤いフラッシュテクスチャを重ねる。
  *    - 統合版閲覧者には元エンティティと分かりやすいパーティクル予告を維持する。
  *
- * 2. 回避可能な攻撃範囲への調整（ボス部屋 15×15〜21×21 基準）
- *    - 通常近接: 射程 2.2m・32 tick 間隔（10 tick の振り上げ予兆付きで不意打ちを防止）
- *    - 苔腕の叩きつけ (moss_slam): 前方 70°・半径 3.0m 扇形 / 予告 34t（旧 90°・3.5m / 30t）
- *    - 這い根の地割れ (root_lane): 長さ 9.5m・幅 1.5m 直線 / 予告 34t（旧 14m・2.4m / 25t）
- *    - 苔胞子だまり (spore_pool): 標的足元 半径 1.8m 円 / 予告 34t（旧 2.0m / 30t）
- *    - 墓守の棘輪 (briar_ring): 内径 2.5m〜外径 4.8m 帯 / 予告 40t（旧 2.8m〜7.0m / 30t）
- *    - 苔むす地鳴り (moss_quake, P2): 周囲 半径 3.4m 円 / 予告 44t（旧 4.5m / 40t）
- *    - 墓守の安息陣 (spore_ritual, HP30% 1回限定): 3 波の安全床避難ギミック（半径 2.6m の苔石上は無傷）
+ * 2. 回避可能な攻撃範囲とシェーダー当たり判定表示の一元化（ボス部屋 15×15〜21×21 基準）
+ *    - すべての攻撃技で `prepareAreaAttack` を使い、当たり判定の定義と同一形状の床テレグラフ（充填＋シェーダー発光警告）を一体生成する。
+ *    - 通常近接: 射程 2.2m・32 tick 間隔（10 tick の振り上げ予兆＋扇形テレグラフ付き）
+ *    - 苔腕の叩きつけ (moss_slam): 前方 70°・半径 3.0m 扇形 / 予告 34t
+ *    - 這い根の地割れ (root_lane): 長さ 9.5m・幅 1.5m 直線 / 予告 34t
+ *    - 苔胞子だまり (spore_pool): 標的足元 半径 1.8m 円 / 予告 34t
+ *    - 墓守の棘輪 (briar_ring): 内径 2.5m〜外径 4.8m 帯 / 予告 40t
+ *    - 苔むす地鳴り (moss_quake, P2): 周囲 半径 3.4m 円 / 予告 44t
+ *    - 墓守の安息陣 (spore_ritual, HP30% 1回限定): 3 波の安全床避難ギミック（ボス位置は安全地帯にならない）
  *
  * 3. リソースパック演出の全面活用（Java 版専用 3D モデル + コアシェーダー VFX）
  *    - warning_ring / warning_spore / warning_vine / impact_spikes / impact_spores（各 4 フレーム）
@@ -44,9 +47,16 @@ const BODY_MODEL = "astralrecord:midgard_moss_zombie";
 const RITUAL_TOTAL_WAVES = 3;
 const RITUAL_WAVE_WARNING_TICKS = 56; // 2.8 秒: 部屋端からでも安全床へ間に合う猶予
 const RITUAL_SAFE_RADIUS = 2.6; // 安全床の半径（5 タイル十字 + 外周の余裕）
-const RITUAL_MAX_DANGER_RADIUS = 11.5; // 部屋外へは飛ばさない最大判定半径
+const RITUAL_MAX_DANGER_RADIUS = 18.0; // 最大 21×21 部屋の対角隅まで覆い、安全床外への逃避抜け穴を防ぐ半径
+const RITUAL_MIN_DIST_FROM_BOSS = RITUAL_SAFE_RADIUS + 1.2; // ボス位置が安全地帯に入らない最小離隔 (3.8m)
+const RITUAL_RING_OFFSET = 4.2; // 部屋中央から安全床候補を並べる半径（最小 15×15 部屋でも壁から余裕あり）
+const RITUAL_MAX_FROM_SPAWN = 4.4; // 最小 15×15 部屋でも安全床（半径 2.6m）が壁へめり込まない最大距離
 
 // 各技の調整済み寸法・予告時間定数
+const MELEE_WARNING_TICKS = 10; // 通常近接の振り上げ猶予
+const MELEE_CONE_RADIUS = 2.5;
+const MELEE_CONE_ANGLE = 75;
+
 const SLAM_RADIUS = 3.0;
 const SLAM_ANGLE = 70;
 const SLAM_WARNING_TICKS = 34;
@@ -72,6 +82,8 @@ export default defineBoss({
         return {
             phase: 1,
             state: {
+                // ボス部屋中央の基準位置と床高さ（安息陣の安全床を部屋内へ収める基準）
+                spawnOrigin: ctx.self.position,
                 // 次にスキルを発動できる最短 tick（開幕直後は 34 tick 猶予を置く）
                 nextSkillTick: ctx.tick + 34,
                 // 次に通常近接攻撃できる tick
@@ -137,11 +149,14 @@ export default defineBoss({
 
         // HP 30% 以下で一度だけ「墓守の安息陣」を開始する（無敵化して 3 波の回避フェーズへ）
         if (!ritualDone && !ritualActive && ctx.healthRatio <= 0.30) {
-            const safeCenter = ctx.self.position;
+            const spawnOrigin = (ctx.state.spawnOrigin as Vec3 | undefined) ?? ctx.self.position;
+            // ボスの現在位置を除外し、部屋内の別地点へ安全床を配置する
+            const safeCenter = pickRefugeCenter(1, spawnOrigin, ctx.self.position, null, ctx.nearbyPlayers);
             return {
                 phase: 3,
                 state: {
                     ...ctx.state,
+                    spawnOrigin,
                     ritualActive: true,
                     ritualWave: 1,
                     ritualSafeCenter: safeCenter,
@@ -150,7 +165,7 @@ export default defineBoss({
                     nextSkillTick: ctx.tick + RITUAL_WAVE_WARNING_TICKS * RITUAL_TOTAL_WAVES + 80,
                 },
                 commands: [
-                    // 安息陣へ強制移行する際、直前に予約していた通常攻撃やスキル着弾をキャンセルする
+                    // 安息陣へ強制移行する際、直前に予約していた通常攻撃やスキル着弾・予告をキャンセルする
                     cmd.cancelTimer("melee_hit"),
                     cmd.cancelTimer("moss_slam"),
                     cmd.cancelTimer("root_lane"),
@@ -166,9 +181,7 @@ export default defineBoss({
                     cmd.sound("minecraft:block.soul_soil.break", safeCenter, 1.1, 0.7),
                     cmd.sound("minecraft:block.lantern.place", safeCenter, 1.0, 0.65),
                     ...refugeSanctuaryCommands(safeCenter, RITUAL_WAVE_WARNING_TICKS),
-                    cmd.timer("ritual_impact", RITUAL_WAVE_WARNING_TICKS, {
-                        state: { safeCenter, wave: 1 },
-                    }),
+                    ...prepareRitualWave(safeCenter, 1, spawnOrigin),
                 ],
             };
         }
@@ -258,11 +271,19 @@ export default defineBoss({
             }
         }
 
-        // 通常近接攻撃（射程 2.2m・32 tick 間隔）: 10 tick の振り上げ予兆＋振り下ろしモーションを必ず伴う
+        // 通常近接攻撃（射程 2.2m・32 tick 間隔）: 10 tick の振り上げ予兆＋扇形シェーダー予告付き
         const meleeRange = param.num(ctx.params, "meleeRange", 2.2);
         const meleeInterval = param.int(ctx.params, "meleeIntervalTicks", 32);
         if (visible && dist <= meleeRange && ctx.tick >= nextMeleeTick) {
             const facing = vec.toward(ctx.self.position, target.position, true);
+            const meleeArea: AttackAreaSpec = {
+                shape: "cone",
+                origin: ctx.self.position,
+                direction: facing,
+                radius: MELEE_CONE_RADIUS,
+                angle: MELEE_CONE_ANGLE,
+                height: 1.5,
+            };
             return {
                 state: {
                     ...ctx.state,
@@ -271,10 +292,19 @@ export default defineBoss({
                 },
                 commands: [
                     cmd.lookAt({ position: vec.addY(target.position, 1.0) }),
-                    cmd.entityPose("raise", 10),
+                    cmd.entityPose("raise", MELEE_WARNING_TICKS),
                     cmd.sound("minecraft:entity.zombie.ambient", ctx.self.position, 0.8, 0.65),
-                    cmd.timer("melee_hit", 10, {
-                        state: { origin: ctx.self.position, direction: facing },
+                    ...prepareAreaAttack({
+                        timerId: "melee_hit",
+                        area: meleeArea,
+                        warningTicks: MELEE_WARNING_TICKS,
+                        damage: {
+                            attack: "MELEE",
+                            ratio: 0.95,
+                            knockback: 0.22,
+                            hitParticle: "crit",
+                            hitSound: "minecraft:entity.player.hurt",
+                        },
                     }),
                 ],
             };
@@ -291,7 +321,7 @@ export default defineBoss({
         const origin = (ctx.state.origin as Vec3 | undefined) ?? ctx.self.position;
         const direction = vec.normalize((ctx.state.direction as Vec3 | undefined) ?? ctx.self.direction);
 
-        // 通常近接攻撃の着弾（振り下ろし姿勢に切り替え、狭めの前方扇形判定で回避を許可）
+        // 通常近接攻撃の着弾（振り下ろし姿勢に切り替え、予告と同じ前方扇形判定でダメージ）
         if (ctx.timerId === "melee_hit") {
             return {
                 commands: [
@@ -308,12 +338,7 @@ export default defineBoss({
                         particle: "composter",
                         viewers: "all",
                     }),
-                    cmd.damageCone(origin, direction, 2.5, 75, "MELEE", 0.95, {
-                        height: 1.5,
-                        knockback: 0.22,
-                        hitParticle: "crit",
-                        hitSound: "minecraft:entity.player.hurt",
-                    }),
+                    ...areaDamageFromState(ctx),
                 ],
             };
         }
@@ -348,11 +373,7 @@ export default defineBoss({
                         particle: "composter",
                         viewers: "all",
                     }),
-                    cmd.damageCone(origin, direction, SLAM_RADIUS, SLAM_ANGLE, "MELEE", 0.75, {
-                        height: 1.5,
-                        knockback: 0.30,
-                        hitParticle: "crit",
-                    }),
+                    ...areaDamageFromState(ctx),
                 ],
             };
         }
@@ -395,10 +416,7 @@ export default defineBoss({
                             }),
                         ];
                     }),
-                    cmd.damageBox(origin, direction, LANE_LENGTH, LANE_WIDTH, "MELEE", 0.55, {
-                        height: 1.5,
-                        hitParticle: "crit",
-                    }),
+                    ...areaDamageFromState(ctx),
                 ],
             };
         }
@@ -451,15 +469,7 @@ export default defineBoss({
                         speed: 0.05,
                         viewers: "all",
                     }),
-                    cmd.damageArea({
-                        shape: "radius",
-                        origin,
-                        radius: SPORE_RADIUS,
-                        height: 1.5,
-                        attack: "MAGIC",
-                        ratio: 0.55,
-                        hitParticle: "spore_blossom_air",
-                    }),
+                    ...areaDamageFromState(ctx),
                     cmd.conditionArea(origin, SPORE_RADIUS, "POISON", 36, {
                         power: 0.6,
                         chance: 100,
@@ -503,10 +513,7 @@ export default defineBoss({
                         particle: "spore_blossom_air",
                         viewers: "all",
                     }),
-                    cmd.damageRing(origin, RING_INNER, RING_OUTER, "MELEE", 0.60, {
-                        height: 1.5,
-                        hitParticle: "crit",
-                    }),
+                    ...areaDamageFromState(ctx),
                 ],
             };
         }
@@ -553,33 +560,22 @@ export default defineBoss({
                         speed: 0.08,
                         viewers: "all",
                     }),
-                    cmd.damageArea({
-                        shape: "radius",
-                        origin,
-                        radius: QUAKE_RADIUS,
-                        height: 1.5,
-                        attack: "MELEE",
-                        ratio: 0.85,
-                        knockback: 0.45,
-                        hitParticle: "crit",
-                    }),
+                    ...areaDamageFromState(ctx),
                 ],
             };
         }
 
         // 6. 墓守の安息陣（HP 30%）: 着弾判定 → 護り壁の展開 → 次波 or 終了
         if (ctx.timerId === "ritual_impact") {
-            const safeCenter = (ctx.state.safeCenter as Vec3 | undefined) ?? ctx.self.position;
+            const safeCenter = (ctx.state.safeCenter as Vec3 | undefined) ?? origin;
+            const spawnOrigin = (ctx.state.spawnOrigin as Vec3 | undefined) ?? ctx.self.position;
             const wave = param.int(ctx.state, "wave", 1);
             const impactCmds: ScriptCommand[] = [
                 cmd.sound("minecraft:block.rooted_dirt.break", safeCenter, 1.25, 0.6),
                 cmd.sound("minecraft:block.moss.break", safeCenter, 1.2, 0.55),
                 ...refugeImpactCommands(safeCenter),
-                // 安全床（半径 2.6m）の外側〜11.5m に胞子ダメージ（安全床の上は完全無傷）
-                cmd.damageRing(safeCenter, RITUAL_SAFE_RADIUS, RITUAL_MAX_DANGER_RADIUS, "MAGIC", 0.65, {
-                    height: 2.2,
-                    hitParticle: "spore_blossom_air",
-                }),
+                // 安全床（半径 2.6m）の外側〜18.0m に胞子ダメージ（予告リングと完全一致）
+                ...areaDamageFromState(ctx),
             ];
 
             if (wave >= RITUAL_TOTAL_WAVES) {
@@ -592,20 +588,22 @@ export default defineBoss({
             }
 
             const nextWave = wave + 1;
-            const nextSafe = pickNextRefugeCenter(wave, ctx.self.position, safeCenter, ctx.nearbyPlayers);
+            const nextSafe = pickRefugeCenter(nextWave, spawnOrigin, ctx.self.position, safeCenter, ctx.nearbyPlayers);
             return {
                 commands: [
                     ...impactCmds,
                     cmd.timer("ritual_next", 12, {
-                        state: { safeCenter: nextSafe, wave: nextWave },
+                        state: { safeCenter: nextSafe, wave: nextWave, spawnOrigin },
                     }),
                 ],
             };
         }
 
         if (ctx.timerId === "ritual_next") {
-            const safeCenter = (ctx.state.safeCenter as Vec3 | undefined) ?? ctx.self.position;
+            const spawnOrigin = (ctx.state.spawnOrigin as Vec3 | undefined) ?? ctx.self.position;
             const wave = param.int(ctx.state, "wave", 2);
+            const safeCenter = (ctx.state.safeCenter as Vec3 | undefined)
+                ?? pickRefugeCenter(wave, spawnOrigin, ctx.self.position, null, ctx.nearbyPlayers);
             return {
                 commands: [
                     cmd.entityPose("roar", RITUAL_WAVE_WARNING_TICKS),
@@ -613,9 +611,7 @@ export default defineBoss({
                     cmd.sound("minecraft:block.soul_soil.break", safeCenter, 1.0, 0.7),
                     cmd.sound("minecraft:block.lantern.place", safeCenter, 0.9, 0.65),
                     ...refugeSanctuaryCommands(safeCenter, RITUAL_WAVE_WARNING_TICKS),
-                    cmd.timer("ritual_impact", RITUAL_WAVE_WARNING_TICKS, {
-                        state: { safeCenter, wave },
-                    }),
+                    ...prepareRitualWave(safeCenter, wave, spawnOrigin),
                 ],
             };
         }
@@ -656,8 +652,30 @@ interface SkillStartPlan {
     readonly commands: ScriptCommand[];
 }
 
+/** 安息陣 1 波分の危険帯（安全床の外側〜18.0m）の予告表示と着弾判定を一体生成する。 */
+function prepareRitualWave(safeCenter: Vec3, wave: number, spawnOrigin: Vec3): ScriptCommand[] {
+    const dangerArea: AttackAreaSpec = {
+        shape: "ring",
+        origin: safeCenter,
+        innerRadius: RITUAL_SAFE_RADIUS,
+        outerRadius: RITUAL_MAX_DANGER_RADIUS,
+        height: 2.2,
+    };
+    return prepareAreaAttack({
+        timerId: "ritual_impact",
+        area: dangerArea,
+        warningTicks: RITUAL_WAVE_WARNING_TICKS,
+        damage: {
+            attack: "MAGIC",
+            ratio: 0.65,
+            hitParticle: "spore_blossom_air",
+        },
+        state: { safeCenter, wave, spawnOrigin },
+    });
+}
+
 /**
- * 技ごとの発動条件を確認し、関節ポーズ・3D 予告モデル・パーティクル予告・着弾タイマーを組み立てる。
+ * 技ごとの発動条件を確認し、関節ポーズ・3D 予告モデル・当たり判定＋シェーダー予告・着弾タイマーを組み立てる。
  */
 function tryStartSkill(
     skill: SkillKey,
@@ -681,6 +699,14 @@ function tryStartSkill(
             vec.forwardFrom(selfPos, vec.rotateY(facing, SLAM_ANGLE / 6), SLAM_RADIUS, true),
             rightEnd,
         ];
+        const slamArea: AttackAreaSpec = {
+            shape: "cone",
+            origin: selfPos,
+            direction: facing,
+            radius: SLAM_RADIUS,
+            angle: SLAM_ANGLE,
+            height: 1.5,
+        };
         return {
             warningTicks: SLAM_WARNING_TICKS,
             cooldownTicks: 135,
@@ -694,17 +720,18 @@ function tryStartSkill(
                 vineStrip(arcPoints[0], arcPoints[1], 0.5, 0.9, SLAM_WARNING_TICKS),
                 vineStrip(arcPoints[1], arcPoints[2], 0.5, 0.9, SLAM_WARNING_TICKS),
                 vineStrip(arcPoints[2], arcPoints[3], 0.5, 0.9, SLAM_WARNING_TICKS),
-                cmd.telegraph({
-                    shape: "cone",
-                    origin: selfPos,
-                    direction: facing,
-                    radius: SLAM_RADIUS,
-                    angle: SLAM_ANGLE,
-                    durationTicks: SLAM_WARNING_TICKS,
-                    particle: "dust",
-                    rgb: [90, 190, 75],
+                ...prepareAreaAttack({
+                    timerId: "moss_slam",
+                    area: slamArea,
+                    warningTicks: SLAM_WARNING_TICKS,
+                    damage: {
+                        attack: "MELEE",
+                        ratio: 0.75,
+                        knockback: 0.30,
+                        hitParticle: "crit",
+                    },
+                    preview: { rgb: [90, 190, 75] },
                 }),
-                cmd.timer("moss_slam", SLAM_WARNING_TICKS, { state: { origin: selfPos, direction: facing } }),
             ],
         };
     }
@@ -712,6 +739,14 @@ function tryStartSkill(
     if (skill === "root_lane") {
         if (!visible || dist > LANE_LENGTH + 1.0 || dist < 1.2) return null;
         const laneEnd = vec.forwardFrom(selfPos, facing, LANE_LENGTH, true);
+        const laneArea: AttackAreaSpec = {
+            shape: "box",
+            origin: selfPos,
+            direction: facing,
+            length: LANE_LENGTH,
+            width: LANE_WIDTH,
+            height: 1.5,
+        };
         return {
             warningTicks: LANE_WARNING_TICKS,
             cooldownTicks: 125,
@@ -721,23 +756,29 @@ function tryStartSkill(
                 cmd.sound("minecraft:block.rooted_dirt.break", selfPos, 1.1, 0.65),
                 // 直線判定（長さ 9.5m × 幅 1.5m）にぴったり合わせた這い根の予告帯
                 vineStrip(selfPos, laneEnd, LANE_WIDTH, 1.0, LANE_WARNING_TICKS),
-                cmd.telegraph({
-                    shape: "box",
-                    origin: selfPos,
-                    direction: facing,
-                    length: LANE_LENGTH,
-                    width: LANE_WIDTH,
-                    durationTicks: LANE_WARNING_TICKS,
-                    particle: "dust",
-                    rgb: [105, 175, 70],
+                ...prepareAreaAttack({
+                    timerId: "root_lane",
+                    area: laneArea,
+                    warningTicks: LANE_WARNING_TICKS,
+                    damage: {
+                        attack: "MELEE",
+                        ratio: 0.55,
+                        hitParticle: "crit",
+                    },
+                    preview: { rgb: [105, 175, 70] },
                 }),
-                cmd.timer("root_lane", LANE_WARNING_TICKS, { state: { origin: selfPos, direction: facing } }),
             ],
         };
     }
 
     if (skill === "spore_pool") {
         if (!visible || dist < 3.2 || dist > 12.0) return null;
+        const sporeArea: AttackAreaSpec = {
+            shape: "circle",
+            origin: targetPos,
+            radius: SPORE_RADIUS,
+            height: 1.5,
+        };
         return {
             warningTicks: SPORE_WARNING_TICKS,
             cooldownTicks: 180,
@@ -754,21 +795,30 @@ function tryStartSkill(
                     durationTicks: SPORE_WARNING_TICKS,
                     impact: false,
                 }),
-                cmd.telegraph({
-                    shape: "circle",
-                    origin: targetPos,
-                    radius: SPORE_RADIUS,
-                    durationTicks: SPORE_WARNING_TICKS,
-                    particle: "dust",
-                    rgb: [150, 220, 95],
+                ...prepareAreaAttack({
+                    timerId: "spore_pool",
+                    area: sporeArea,
+                    warningTicks: SPORE_WARNING_TICKS,
+                    damage: {
+                        attack: "MAGIC",
+                        ratio: 0.55,
+                        hitParticle: "spore_blossom_air",
+                    },
+                    preview: { rgb: [150, 220, 95] },
                 }),
-                cmd.timer("spore_pool", SPORE_WARNING_TICKS, { state: { origin: targetPos } }),
             ],
         };
     }
 
     if (skill === "briar_ring") {
         if (!visible || dist < 2.2 || dist > 6.5) return null;
+        const ringArea: AttackAreaSpec = {
+            shape: "ring",
+            origin: selfPos,
+            innerRadius: RING_INNER,
+            outerRadius: RING_OUTER,
+            height: 1.5,
+        };
         return {
             warningTicks: RING_WARNING_TICKS,
             cooldownTicks: 150,
@@ -792,22 +842,29 @@ function tryStartSkill(
                     particle: "spore_blossom_air",
                     viewers: "all",
                 }),
-                cmd.telegraph({
-                    shape: "ring",
-                    origin: selfPos,
-                    innerRadius: RING_INNER,
-                    radius: RING_OUTER,
-                    durationTicks: RING_WARNING_TICKS,
-                    particle: "dust",
-                    rgb: [185, 225, 75],
+                ...prepareAreaAttack({
+                    timerId: "briar_ring",
+                    area: ringArea,
+                    warningTicks: RING_WARNING_TICKS,
+                    damage: {
+                        attack: "MELEE",
+                        ratio: 0.60,
+                        hitParticle: "crit",
+                    },
+                    preview: { rgb: [185, 225, 75] },
                 }),
-                cmd.timer("briar_ring", RING_WARNING_TICKS, { state: { origin: selfPos } }),
             ],
         };
     }
 
     if (skill === "moss_quake") {
         if (phase < 2 || dist > 4.0) return null;
+        const quakeArea: AttackAreaSpec = {
+            shape: "circle",
+            origin: selfPos,
+            radius: QUAKE_RADIUS,
+            height: 1.5,
+        };
         return {
             warningTicks: QUAKE_WARNING_TICKS,
             cooldownTicks: 260,
@@ -822,15 +879,18 @@ function tryStartSkill(
                     durationTicks: QUAKE_WARNING_TICKS,
                     impact: false,
                 }),
-                cmd.telegraph({
-                    shape: "circle",
-                    origin: selfPos,
-                    radius: QUAKE_RADIUS,
-                    durationTicks: QUAKE_WARNING_TICKS,
-                    particle: "dust",
-                    rgb: [220, 175, 55],
+                ...prepareAreaAttack({
+                    timerId: "moss_quake",
+                    area: quakeArea,
+                    warningTicks: QUAKE_WARNING_TICKS,
+                    damage: {
+                        attack: "MELEE",
+                        ratio: 0.85,
+                        knockback: 0.45,
+                        hitParticle: "crit",
+                    },
+                    preview: { rgb: [220, 175, 55] },
                 }),
-                cmd.timer("moss_quake", QUAKE_WARNING_TICKS, { state: { origin: selfPos } }),
             ],
         };
     }
@@ -917,28 +977,77 @@ function coneSpikePoints(origin: Vec3, direction: Vec3, radius: number, angleDeg
     return pts;
 }
 
-/** 安息陣の次波の安全床中心を選ぶ（部屋内の実足場を保証するためボス座標または生存プレイヤー座標から選択）。 */
-function pickNextRefugeCenter(
-    completedWave: number,
+/**
+ * 安息陣の安全床中心を選ぶ。
+ * - ボス現在位置から必ず `RITUAL_MIN_DIST_FROM_BOSS` (3.8m) 以上離し、ボスの足元が安全地帯にならないことを保証する。
+ * - ボス部屋中央（`spawnOrigin`）周辺の実足場から選び、前波から移動しつつ 2.8 秒で十分到達できる地点を優先する。
+ */
+function pickRefugeCenter(
+    wave: number,
+    spawnOrigin: Vec3,
     bossPos: Vec3,
-    prevSafe: Vec3,
+    prevSafe: Vec3 | null,
     nearbyPlayers: readonly EntitySnapshot[],
 ): Vec3 {
-    // 奇数波終了後は前波から最も離れたプレイヤー（9m 以内）を安全床にして移動を促す
-    if (completedWave % 2 === 1) {
-        let farthest: EntitySnapshot | null = null;
-        let maxDist = 2.0;
-        for (const player of nearbyPlayers) {
-            const fromBoss = vec.horizontalDistance(player.position, bossPos);
-            const fromPrev = vec.horizontalDistance(player.position, prevSafe);
-            if (fromBoss <= 9.0 && fromPrev > maxDist) {
-                maxDist = fromPrev;
-                farthest = player;
-            }
+    const floorY = spawnOrigin.y;
+    const onFloor = (p: Vec3): Vec3 => ({ x: p.x, y: floorY, z: p.z });
+
+    // ボス部屋内（最小 15×15 でも壁から余裕のある範囲）の候補点を集める
+    const candidates: Vec3[] = [
+        onFloor(spawnOrigin),
+        ...vec.ringPoints(onFloor(spawnOrigin), RITUAL_RING_OFFSET, 8, (wave - 1) * 45),
+    ];
+    for (const player of nearbyPlayers) {
+        if (vec.horizontalDistance(player.position, spawnOrigin) <= RITUAL_MAX_FROM_SPAWN) {
+            candidates.push(onFloor(player.position));
         }
-        if (farthest) return farthest.position;
     }
-    return bossPos;
+
+    // ボスの位置が安全床内に入らない候補だけを残す
+    const awayFromBoss = candidates.filter(
+        point => vec.horizontalDistance(point, bossPos) >= RITUAL_MIN_DIST_FROM_BOSS,
+    );
+
+    if (awayFromBoss.length === 0) {
+        // 極端に部屋外へ誘導された場合でもボス位置は避け、部屋中央側へオフセットした地点へ逃がす
+        const dir = vec.horizontalDistance(bossPos, spawnOrigin) > 0.2
+            ? vec.toward(bossPos, spawnOrigin, true)
+            : vec.rotateY({ x: 1, y: 0, z: 0 }, wave * 120);
+        return onFloor(vec.forwardFrom(bossPos, dir, RITUAL_RING_OFFSET, true));
+    }
+
+    // 第 2 波以降は前波と同じ位置を避け、移動ギミックとして成立させる
+    const pool = prevSafe
+        ? awayFromBoss.filter(point => vec.horizontalDistance(point, prevSafe) >= 3.5)
+        : awayFromBoss;
+    const finalists = pool.length > 0 ? pool : awayFromBoss;
+
+    let best = finalists[0];
+    let bestScore = -Infinity;
+    for (const point of finalists) {
+        const fromBoss = vec.horizontalDistance(point, bossPos);
+        const fromPrev = prevSafe ? vec.horizontalDistance(point, prevSafe) : 4.5;
+        let nearestPlayerDist = 5.0;
+        if (nearbyPlayers.length > 0) {
+            nearestPlayerDist = Math.min(
+                ...nearbyPlayers.map(player => vec.horizontalDistance(point, player.position)),
+            );
+        }
+        // ボスから十分離れ、前波からも離れ、かつ 2.8 秒の猶予で確実に走り込める距離 (3.0m〜7.5m) を高評価にする
+        const bossScore = Math.min(fromBoss, 6.5) * 1.1;
+        const moveScore = Math.min(fromPrev, 7.0) * 1.4;
+        const reachScore = nearestPlayerDist > 8.5
+            ? -(nearestPlayerDist - 8.5) * 3.0
+            : nearestPlayerDist < 2.2
+                ? -(2.2 - nearestPlayerDist) * 1.2
+                : 2.0;
+        const score = bossScore + moveScore + reachScore;
+        if (score > bestScore) {
+            bestScore = score;
+            best = point;
+        }
+    }
+    return best;
 }
 
 /**
@@ -1030,7 +1139,7 @@ function refugeImpactCommands(center: Vec3): ScriptCommand[] {
                 { atTick: 1, durationTicks: 10, position: vec.addY(center, 0.9), scale: 2.6 },
             ],
         }),
-        vfx.shaderRing(vec.addY(center, 0.14), vfx.PALETTE.JADE, RITUAL_SAFE_RADIUS * 2.0, RITUAL_MAX_DANGER_RADIUS * 1.1, 10),
+        vfx.shaderRing(vec.addY(center, 0.14), vfx.PALETTE.JADE, RITUAL_SAFE_RADIUS * 2.0, 12.5, 10),
         ...sporePoints.map(pos =>
             animatedEffect({
                 itemModel: "astralrecord:midgard_moss_zombie_impact_spores",

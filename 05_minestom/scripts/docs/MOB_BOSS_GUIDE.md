@@ -25,4 +25,5 @@
 
 ## 制約・自動クリーンアップ
 - 個体単位の `phase`（初期値 1）と `state` はフック戻り値で更新する。
+- 範囲攻撃の当たり判定は `src/shared/attack-preview.ts` の `prepareAreaAttack` / `areaDamageFromState` で定義し、同形状の床テレグラフ（シェーダー発光警告付き）と着弾判定を一元生成する。
 - 死亡・デスポーン時、タイマー・弾丸・ゾーン・テレグラフ・表示エンティティ・ボスバー・`setArenaBlock` 変更ブロックはすべて自動破棄・復元される。

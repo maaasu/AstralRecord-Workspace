@@ -71,7 +71,6 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private static final int MAX_ARENA_BLOCKS = 256;
     private static final PerfSection PERF_PROJECTILE = Perf.section("mob.script.projectile");
     private static final PerfSection PERF_ZONE = Perf.section("mob.script.zone");
-    private static final PerfSection PERF_TELEGRAPH = Perf.section("mob.script.telegraph");
     private static final PerfSection PERF_ARENA_BLOCK = Perf.section("mob.script.arena_block");
     private static final PerfSection PERF_TIMER = Perf.section("mob.script.timer");
 
@@ -179,9 +178,12 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private void tickScript(long tick) {
         if (closed.get() || mob.isDead() || mob.isRemoved() || mob.getInstance() == null) return;
         if (leap != null) tickLeap(tick);
-        // 行動不能時は予告中の攻撃だけを取り消し、進行や演出のタイマーは残す。
-        String attackTimer = mob.scriptTelegraphTimer();
-        if (attackTimer != null && SkillConditions.movementBlocked(mob)) cancelTimer(attackTimer);
+        // 行動不能時は予告中の攻撃だけを取り消し、進行や演出のタイマーは残す（無敵フェーズ中は維持）。
+        if (!immuneFlag.get() && attackBlocked()) {
+            for (String attackTimer : mob.scriptTelegraphTimers()) {
+                cancelTimer(attackTimer);
+            }
+        }
         if (!started) {
             started = true;
             arenaWorld = mob.getInstance();
@@ -202,10 +204,17 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 dispatchHook("onHealthChanged", () -> buildContext(tick, null, null, null, previous, null));
             }
         }
-        if (tick >= nextThinkTick && !SkillConditions.stunned(mob) && inFlight.compareAndSet(false, true)) {
+        if (tick >= nextThinkTick && !attackBlocked() && inFlight.compareAndSet(false, true)) {
             nextThinkTick = tick + THINK_INTERVAL_TICKS;
             dispatchHook("onThink", () -> buildContext(tick, null, null, null, null, null), true);
         }
+    }
+
+    /** Mob は移動阻害全般、Boss は STUN 中のみ行動・攻撃予告を停止し、onThink とキャンセル条件を一致させる。 */
+    private boolean attackBlocked() {
+        return kind == ScriptRegistry.Kind.BOSS
+                ? SkillConditions.stunned(mob)
+                : SkillConditions.movementBlocked(mob);
     }
 
     public void notifyDamaged(double amount, UUID attackerId) {
@@ -1108,32 +1117,16 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         Vec direction = ScriptCommandCodec.normalizeOrDefault(
                 ScriptCommandCodec.jsonToVec(cmd.get("direction"), mob.getPosition().direction()),
                 new Vec(0, 0, 1));
-        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.5), 0.3, 32.0);
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.5), 0.3, 48.0);
         double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, radius - 0.1);
-        double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", 8.0), 0.5, 48.0);
-        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 2.5), 0.4, 24.0);
+        double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", 8.0), 0.5, 64.0);
+        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 2.5), 0.4, 32.0);
         double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
         int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 2, 200);
         Particle particle = ScriptCommandCodec.resolveParticle(cmd, "particle", "flame");
-        if (kind == ScriptRegistry.Kind.MOB && ("circle".equals(shape) || "box".equals(shape) || "line".equals(shape))) {
-            mob.showScriptTelegraph(shape, origin, direction, radius, width, length, durationTicks, particle,
-                    ScriptCommandCodec.string(cmd, "timerId", ""));
-            return;
-        }
-
-        int interval = 4;
-        int[] remaining = { Math.max(1, durationTicks / interval) };
-        Task[] taskRef = new Task[1];
-        taskRef[0] = world.scheduler().scheduleTask(PERF_TELEGRAPH.wrapSupplier(() -> {
-            if (closed.get() || mob.isDead() || mob.getInstance() != world || remaining[0]-- <= 0) {
-                if (taskRef[0] != null) tasks.remove(taskRef[0]);
-                return TaskSchedule.stop();
-            }
-            ScriptCommandCodec.renderTelegraph(world, shape, origin, direction,
-                    radius, innerRadius, length, width, angle, particle);
-            return TaskSchedule.tick(interval);
-        }), TaskSchedule.nextTick());
-        tasks.add(taskRef[0]);
+        // Mob・Boss 共通で全 5 形状を床枠・充填・シェーダー発光警告付きの MobTelegraph で描画する。
+        mob.showScriptTelegraph(shape, origin, direction, radius, innerRadius, width, length, angle,
+                durationTicks, particle, ScriptCommandCodec.string(cmd, "timerId", ""));
     }
 
     private void handleSound(Instance world, JsonObject cmd) {
