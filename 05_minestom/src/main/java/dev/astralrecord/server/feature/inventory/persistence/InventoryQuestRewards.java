@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.inventory.persistence;
 import static dev.astralrecord.server.feature.inventory.persistence.InventoryStore.*;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
 import dev.astralrecord.server.feature.quest.service.QuestCatalog;
 import dev.astralrecord.server.feature.challenge.ChallengeLoot;
 import dev.astralrecord.server.feature.quest.service.QuestRewardProgress;
@@ -126,11 +127,17 @@ public final class InventoryQuestRewards {
             throw new RewardUnavailable("reward_pending");
 
         boolean currency = category.equals("currency");
-        String type = currency ? "CURRENCY" : "BAG";
-        Container container = InventoryItemGrant.container(view, type);
+        if (currency) {
+            Container container = InventoryItemGrant.container(view, "CURRENCY");
+            if (!container.enabled()) throw new RewardUnavailable("reward_pending");
+            return addCurrency(view, container, new ArrayList<>(container.rows()), item, category, amount, operation);
+        }
+        if ("orb".equals(category)) {
+            var stored = StorageService.storeAcquiredOrb(view, item, amount, operation);
+            if (stored != view) return stored;
+        }
+        Container container = InventoryItemGrant.container(view, "BAG");
         if (!container.enabled()) throw new RewardUnavailable("reward_pending");
-        if (currency) return addCurrency(view, container, new ArrayList<>(container.rows()), item, category, amount,
-                operation);
 
         var placed = InventoryItemGrant.addToBag(view, definition, item, category, amount, operation);
         if (placed.amount() != amount) throw new RewardUnavailable("reward_no_space");

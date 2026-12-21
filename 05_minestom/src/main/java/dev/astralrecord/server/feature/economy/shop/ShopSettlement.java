@@ -8,6 +8,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Container;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
+import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -30,7 +31,6 @@ public final class ShopSettlement {
     private static final Comparator<Entry> CONSUMPTION = Comparator
             .comparing(Entry::slot, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(Entry::id);
-    private static final String REMOTE_TOKEN = "99a00010";
 
     public record Requirement(String itemId, long required, long owned) {}
     public record Quote(long amount, long gold, long ownedGold, List<Requirement> costs,
@@ -71,7 +71,7 @@ public final class ShopSettlement {
 
         var paid = spendStacks(plan.afterEquipment(), plan.spent());
         if (quote.gold() != 0) paid = GoldCurrency.change(paid, -quote.gold(), operation);
-        return give(paid, product, item, quote.amount(), plan.equipment());
+        return give(paid, product, item, quote.amount(), plan.equipment(), operation);
     }
 
     private static Plan plan(View view, ShopCatalog.Product product, JsonObject item, int quantity)
@@ -86,8 +86,7 @@ public final class ShopSettlement {
             return new Plan(new Quote(amount, gold, ownedGold, List.of(), false, false), view, Map.of(), equipment);
         }
 
-        boolean remote = rows(view, "CURRENCY").stream().anyMatch(row -> ordinary(row)
-                && REMOTE_TOKEN.equalsIgnoreCase(row.itemId()) && row.quantity() > 0);
+        boolean remote = StorageService.hasStorageRemoteAccessToken(view);
         var spent = new HashMap<UUID, Long>();
         var spentEquipment = new HashMap<UUID, Long>();
         var individualIds = new HashSet<UUID>();
@@ -187,6 +186,10 @@ public final class ShopSettlement {
 
     private static boolean fits(View view, ShopCatalog.Product product, JsonObject item, long amount, boolean equipment) {
         boolean currency = "currency".equals(product.category());
+        if (!currency && !equipment && "orb".equalsIgnoreCase(product.category())
+                && StorageService.canStoreAcquiredOrb(view, product.itemId(), amount)) {
+            return true;
+        }
         String type = currency ? "CURRENCY" : "BAG";
         var holder = view.container(type);
         if (holder != null && !holder.enabled()) return false;
@@ -210,9 +213,13 @@ public final class ShopSettlement {
         return amount <= (long) (view.unlockedBagSlots() - reserved.size()) * stack;
     }
 
-    private static View give(View view, ShopCatalog.Product product, JsonObject item, long amount, boolean equipment)
-            throws IOException {
+    private static View give(View view, ShopCatalog.Product product, JsonObject item, long amount, boolean equipment,
+                             UUID operation) throws IOException {
         boolean currency = "currency".equals(product.category());
+        if (!currency && !equipment && "orb".equalsIgnoreCase(product.category())) {
+            var stored = StorageService.storeAcquiredOrb(view, product.itemId(), amount, operation);
+            if (stored != view) return stored;
+        }
         String type = currency ? "CURRENCY" : "BAG";
         var holder = view.container(type);
         if (!fits(view, product, item, amount, equipment)) throw new Rejected("P_5935");

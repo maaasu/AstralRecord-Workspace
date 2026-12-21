@@ -15,6 +15,7 @@ import dev.astralrecord.server.feature.combat.dummy.TrainingDummies;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.inventory.item.PotionRecovery;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.player.DodgeChargeHud;
 import dev.astralrecord.server.feature.player.DodgeEffects;
@@ -49,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
@@ -158,6 +160,39 @@ public final class SkillActions {
         private MasterData.Snapshot definitionMasters;
         private SkillLoadout definitionLoadout;
         private final Map<String, PreparedSkill> prepared = new HashMap<>();
+        private SkillLoadout tokenSyncedLoadout;
+        private InventoryStore.View tokenSyncedView;
+        private CharacterState tokenSyncedCharacter;
+
+        public synchronized SkillLoadout replaceLoadout(SkillLoadout next) {
+            loadout = next;
+            tokenSyncedLoadout = null;
+            tokenSyncedView = null;
+            tokenSyncedCharacter = null;
+            return next == null ? null : syncedLoadout();
+        }
+
+        public synchronized SkillLoadout syncedLoadout() {
+            SkillLoadout current = loadout;
+            if (current == null) return null;
+            CharacterState character = connection.character;
+            InventoryStore.View view = connection.inventory.view();
+            if (character == null || !account.equals(character.accountId())) return current;
+            if (view != null && !account.equals(view.accountId())) view = null;
+            if (current == tokenSyncedLoadout && view == tokenSyncedView && character == tokenSyncedCharacter) {
+                return current;
+            }
+            SkillLoadout updated = current.withTokenState(character, view);
+            if (updated != current) {
+                loadout = updated;
+                bindingActivity.incrementAndGet();
+                current = updated;
+            }
+            tokenSyncedLoadout = current;
+            tokenSyncedView = view;
+            tokenSyncedCharacter = character;
+            return current;
+        }
 
         public Runtime(Player player, Session connection, UUID account, SkillCasting casting) {
             this.player = player;
@@ -451,7 +486,7 @@ public final class SkillActions {
             Player player, Runtime state, LivingEntity attacker, double damageAmount, boolean fatal) {
         var dynamic = effects.dynamicScripts();
         if (dynamic == null || !AttackActions.canFight(player)) return ScriptSkillExecutor.BeforeDamagedOutcome.PASS;
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return ScriptSkillExecutor.BeforeDamagedOutcome.PASS;
         var build = build(player, state);
         var passives = activePassives(state, build);
@@ -799,12 +834,12 @@ public final class SkillActions {
     }
 
     private void applyConfirmedSkillState(Player player, Runtime state, SkillLoadout loadout, Set<String> confirmedTree) {
-        state.loadout = loadout;
+        SkillLoadout synced = state.replaceLoadout(loadout);
         state.treeSkills = confirmedTree == null ? Set.of() : confirmedTree;
         state.bindingActivity.incrementAndGet();
         var telemetryListener = this.telemetry;
         if (telemetryListener != null && state.connection.character != null) {
-            telemetryListener.onBuildSnapshot(player, state.connection.character, loadout, state.treeSkills);
+            telemetryListener.onBuildSnapshot(player, state.connection.character, synced, state.treeSkills);
         }
     }
 
@@ -867,7 +902,7 @@ public final class SkillActions {
                                        String castImplementationId, String castWeaponTag) {
         var dynamic = effects.dynamicScripts();
         if (dynamic == null || !AttackActions.canFight(player)) return;
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return;
         var build = build(player, state);
         var passives = activePassives(state, build);
@@ -898,7 +933,7 @@ public final class SkillActions {
                                      double amount, boolean perfectDodge) {
         var dynamic = effects.dynamicScripts();
         if (dynamic == null || !AttackActions.canFight(player)) return;
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return;
         var build = build(player, state);
         var passives = activePassives(state, build);
@@ -927,7 +962,7 @@ public final class SkillActions {
 
     private List<PreparedSkill> activePassives(Runtime state, Build build) {
         if (state.connection.inventory.skillPending()) return List.of();
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return List.of();
         var result = new ArrayList<PreparedSkill>();
         var seen = new HashSet<String>();
@@ -967,7 +1002,7 @@ public final class SkillActions {
     private ActionRing.Context ringContext(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading || !AttackActions.canFight(player) || player.getOpenInventory() != null) return null;
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return null;
         var build = build(player, state);
         var weapon = weapon(player, build);
@@ -1023,7 +1058,7 @@ public final class SkillActions {
     public Component resourcePackRingCooldown(Player player, int dodgeLayout) {
         var state = current(player);
         if (state == null || state.connection.reloading) return Component.empty();
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return Component.empty();
         var build = build(player, state);
         boolean weaponAvailable = !weapon(player, build).isAir()
@@ -1053,7 +1088,7 @@ public final class SkillActions {
         var state = current(player);
         if (state == null || state.connection.reloading || !PlayerSettings.enabled(player, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY)
                 || !ServerResourcePack.isApplied(player) || BedrockInventoryBridge.isBedrock(player)) return List.of();
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return List.of();
         var build = build(player, state);
         boolean canCast = canPreviewEquippedSkill(player, state.connection.inventory.skillPending(),
@@ -1225,7 +1260,7 @@ public final class SkillActions {
         if (disks.attack(player)) return true;
         var state = current(player);
         if (state == null || state.connection.reloading || !AttackActions.canFight(player) || player.getOpenInventory() != null) return false;
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null) return false;
         if (!loadout.selectedPreset().unlocked()) return true;
         String binding = loadout.selectedPreset().leftClick();
@@ -1241,13 +1276,13 @@ public final class SkillActions {
 
     public SkillLoadout loadout(Player player) {
         var state = current(player);
-        return state == null ? null : state.loadout;
+        return state == null ? null : state.syncedLoadout();
     }
 
     public boolean castFromDisk(Player player, int activeSlot, int weaponSlot, BooleanSupplier diskHeld,
                          Consumer<SkillCasting.Result> completion) {
         var state = current(player);
-        var loadout = state == null ? null : state.loadout;
+        var loadout = state == null ? null : state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked() || activeSlot < 0
                 || activeSlot >= loadout.activeSlotCount() || weaponSlot < 0 || weaponSlot >= 9) return false;
         String binding = loadout.selectedPreset().active().get(activeSlot);
@@ -1262,7 +1297,7 @@ public final class SkillActions {
         Runtime state = current(player);
         if (state == null || !AttackActions.canFight(player) || player.getOpenInventory() != null) return false;
         if (state.connection.inventory.skillPending()) return deny(player, state, "request_pending");
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return false;
         long characterGeneration = state.connection.characterGeneration;
         Build build = state.build(state.connection.character, weaponSlot, masters.snapshot());
@@ -1350,7 +1385,7 @@ public final class SkillActions {
     }
 
     private boolean stillPermitted(Player player, Runtime state, String binding, int weaponSlot, ItemStack weapon) {
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         var skill = loadout == null ? null : loadout.learned(binding);
         var build = state.build(state.connection.character, weaponSlot, masters.snapshot());
         var definition = definition(build.masters(), skill == null ? null : skill.id());
@@ -1438,6 +1473,7 @@ public final class SkillActions {
                 interrupt(player);
                 return;
             }
+            state.syncedLoadout();
             Build build = build(player, state);
             SkillBuffs.setAttributeBase(player, build.stats().values());
             var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
@@ -1459,7 +1495,8 @@ public final class SkillActions {
         long activity = state.activity.get();
         BooleanSupplier active = () -> current(player) == state && state.activity.get() == activity
                 && AttackActions.canFight(player) && player.getInstance() == world;
-        var passives = (state.loadout != null && state.loadout.selectedPreset().unlocked())
+        var loadout = state.syncedLoadout();
+        var passives = (loadout != null && loadout.selectedPreset().unlocked())
                 ? activePassives(state, build) : List.<PreparedSkill>of();
         Set<String> currentTickIds = new HashSet<>();
         long now = player.getAliveTicks();
@@ -1528,7 +1565,7 @@ public final class SkillActions {
 
     private PreparedSkill passive(Runtime state, Build build, String id) {
         if (state.connection.inventory.skillPending()) return null;
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked() || !permitted(state, build, id)) return null;
         var definition = definition(build.masters(), id);
         if (definition == null || !definition.passive() || build.character().level() < definition.requiredLevel()
@@ -1591,7 +1628,7 @@ public final class SkillActions {
                 api.messages().sendSystem(player, session.language, "inventory_loading");
             return;
         }
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null) {
             reload(player, state);
             deny(player, state, "skill_loading");
@@ -1609,7 +1646,7 @@ public final class SkillActions {
                 api.messages().sendSystem(player, session.language, "inventory_loading");
             return;
         }
-        var loadout = state.loadout;
+        var loadout = state.syncedLoadout();
         if (loadout == null) {
             reload(player, state);
             deny(player, state, "skill_loading");
@@ -1622,13 +1659,13 @@ public final class SkillActions {
         var build = build(player, state);
         var allowed = new HashSet<>(build.stats().permissions());
         allowed.addAll(state.treeSkills);
-        var ownedItems = new HashMap<String, Long>();
+        var ownedItems = new TreeMap<String, Long>(String.CASE_INSENSITIVE_ORDER);
         var invView = state.connection.inventory.view();
         if (invView != null && invView.accountId().equals(state.account)) {
-            for (var entry : invView.entries()) {
-                if (entry.quantity() > 0 && ("BAG".equals(entry.container()) || "HOTBAR".equals(entry.container()))) {
-                    ownedItems.merge(entry.itemId(), (long) entry.quantity(), Long::sum);
-                }
+            accumulateSkillMaterials(ownedItems, invView.entries());
+            if (StorageService.hasStorageRemoteAccessToken(invView)) {
+                var storage = invView.container("STORAGE");
+                if (storage != null && storage.enabled()) accumulateSkillMaterials(ownedItems, storage.rows());
             }
         }
         return new SkillMenus(player, loadout, build.masters(), allowed, skillDisplayDenial(state, build),
@@ -1638,6 +1675,15 @@ public final class SkillActions {
                 () -> inventory.menus.openMain(player), state.menuView, ownedItems,
                 state.connection.guiPackReady, skillIconsReady(player),
                 skillTooltips(player), api.messages(), state.connection.language);
+    }
+
+    private static void accumulateSkillMaterials(Map<String, Long> totals, List<InventoryStore.Entry> entries) {
+        for (var entry : entries) {
+            if (entry.quantity() <= 0 || entry.itemId() == null || entry.instanceId() != null
+                    || (entry.instanceType() != null && !entry.instanceType().isBlank())) continue;
+            totals.merge(entry.itemId(), entry.quantity(),
+                    (left, right) -> right > Long.MAX_VALUE - left ? Long.MAX_VALUE : left + right);
+        }
     }
 
     private void showMenu(Player player, InventoryActions inventory, Runtime state, SkillLoadout loadout) {
@@ -1668,7 +1714,12 @@ public final class SkillActions {
 
     private void forgetSkill(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
                              CharacterState.Skill target, boolean paidForget, BooleanSupplier reachable) {
-        if (current(player) != state || state.loadout != expected || target == null || target.learnedId() == null) return;
+        if (current(player) != state || target == null || target.learnedId() == null) return;
+        var live = state.syncedLoadout();
+        if (live != expected) {
+            if (live != null) showForgetMenu(player, inventory, state, live, reachable, false);
+            return;
+        }
         if (!reachable.getAsBoolean()) {
             player.closeInventory();
             return;
@@ -1761,16 +1812,26 @@ public final class SkillActions {
 
     private void materials(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
                            Consumer<List<InventoryStore.Entry>> show) {
-        if (current(player) != state || state.loadout != expected || state.connection.inventory.skillPending()) return;
+        if (current(player) != state || state.connection.inventory.skillPending()) return;
+        var live = state.syncedLoadout();
+        if (live != expected) {
+            if (live != null) showMenu(player, inventory, state, live);
+            return;
+        }
         var page = new OpenPage(player);
         inventory.readLocal(player, view -> {
-            if (current(player) == state && state.loadout == expected && page.stillOpen(player)) show.accept(view.entries());
+            if (current(player) == state && state.syncedLoadout() == expected && page.stillOpen(player)) show.accept(view.entries());
         }, failure -> deny(player, state, "skill_loading"));
     }
 
     private void edit(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
                       SkillLoadout proposal, SkillMenus.Mutation mutation) {
-        if (current(player) != state || state.loadout != expected || proposal == expected) return;
+        if (current(player) != state || proposal == expected) return;
+        var live = state.syncedLoadout();
+        if (live != expected) {
+            if (live != null) showMenu(player, inventory, state, live);
+            return;
+        }
         if (!state.busy.compareAndSet(false, true)) {
             deny(player, state, "request_pending");
             return;
@@ -1877,24 +1938,24 @@ public final class SkillActions {
             if (players.get(player) != state || state.connection.character == null
                     || !state.account.equals(state.connection.character.accountId())) return;
             var previous = state.loadout;
-            state.loadout = saved;
+            SkillLoadout synced = state.replaceLoadout(saved);
             state.bindingActivity.incrementAndGet();
             if (current(player) != state) return;
-            if (saved != null && previous != null) recordChanges(player, previous, saved);
+            if (synced != null && previous != null) recordChanges(player, previous, synced);
             var telemetryListener = this.telemetry;
-            if (telemetryListener != null && saved != null && state.connection.character != null) {
-                telemetryListener.onBuildSnapshot(player, state.connection.character, saved, state.treeSkills);
+            if (telemetryListener != null && synced != null && state.connection.character != null) {
+                telemetryListener.onBuildSnapshot(player, state.connection.character, synced, state.treeSkills);
             }
             if (retryMessage) deny(player, state, "skill_save_failed");
             if (page.stillOpen(player)) {
-                if (saved == null) {
+                if (synced == null) {
                     player.closeInventory();
                 } else if (target instanceof RefreshTarget.Details details) {
-                    showSkillDetails(player, inventory, state, saved, details.skillId(), details.learnedId());
+                    showSkillDetails(player, inventory, state, synced, details.skillId(), details.learnedId());
                 } else if (target instanceof RefreshTarget.Forget forget) {
-                    showForgetMenu(player, inventory, state, saved, forget.reachable(), false);
+                    showForgetMenu(player, inventory, state, synced, forget.reachable(), false);
                 } else {
-                    showMenu(player, inventory, state, saved);
+                    showMenu(player, inventory, state, synced);
                 }
             }
         });
