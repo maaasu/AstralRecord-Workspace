@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   isRunning,
+  stalePlanReason,
   toolJobApi,
   type DirectToolSettings,
   type MaintenanceDistributionOptions,
@@ -153,6 +154,7 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
   const [maintenanceCatalog, setMaintenanceCatalog] = useState<MaintenanceDistributionOptions>()
   const [maintenanceSelection, setMaintenanceSelection] = useState<MaintenanceDistributionSelection | null>(null)
   const [plan, setPlan] = useState<ToolPlan>()
+  const [planNotice, setPlanNotice] = useState('')
   const previewRequest = useRef(0)
   const [checked, setChecked] = useState<string[]>([])
   const [reviewed, setReviewed] = useState(false)
@@ -178,9 +180,15 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
     return () => clearTimeout(timeout)
   }, [plan, requiresReview])
 
+  useLayoutEffect(() => {
+    // タブが非表示になった後に届く計画は、元のタブを再表示しても採用しない。
+    return () => { previewRequest.current++ }
+  }, [visible])
   const clearPlan = useCallback(() => {
     previewRequest.current++
     setPlan(undefined)
+    setPlanNotice('')
+    setError('')
     setChecked([])
     setReviewed(false)
   }, [])
@@ -188,12 +196,10 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
     directRequestId.current = undefined
     setSettings(next)
     clearPlan()
-    setError('')
   }
   const updateMaintenanceSelection = useCallback((next: MaintenanceDistributionSelection | null) => {
     setMaintenanceSelection(next)
     clearPlan()
-    setError('')
   }, [clearPlan])
   const applyMaintenanceSavedOptions = useCallback((saved: MaintenanceSavedOptions) => {
     setSettings(current => {
@@ -206,7 +212,6 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
       }
     })
     clearPlan()
-    setError('')
   }, [clearPlan])
   const catalog = useReleaseCatalog(visible && (maintenance || id === '05'))
   const [choices, setChoices] = useState<Partial<Record<ReleaseKind, string>>>({})
@@ -244,18 +249,25 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
     }
     return settings
   })()
+  const fetchPlan = async (settings: ToolPlanSettings, generation: number, reason?: string) => {
+    setPending('plan')
+    try {
+      const current = await toolJobApi.plan(settings)
+      if (generation !== previewRequest.current) return
+      setPlan(current)
+      if (reason !== undefined) setPlanNotice(reason + ' 最新の計画を取得しました。内容を再確認してください。')
+    } catch (failure) {
+      if (generation !== previewRequest.current) return
+      setError(reason === undefined ? toolError(failure)
+        : reason + ' 最新の計画を取得できませんでした。' + toolError(failure))
+    }
+  }
   const requestPlan = async () => {
     if (disabled || missingDistribution || !request || inFlight.current) return
     inFlight.current = true
     clearPlan()
-    const generation = previewRequest.current
-    setPending('plan')
-    setError('')
     try {
-      const current = await toolJobApi.plan(request)
-      if (generation === previewRequest.current) setPlan(current)
-    } catch (reason) {
-      setError(toolError(reason))
+      await fetchPlan(request, previewRequest.current)
     } finally {
       inFlight.current = false
       setPending(undefined)
@@ -268,8 +280,8 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
     if (!canStart || !request || inFlight.current) return
     inFlight.current = true
     setPending('start')
-    setError('')
     clearPlan()
+    const generation = previewRequest.current
     try {
       if (requiresReview) {
         if (plan) onStarted(await toolJobApi.start(plan.id, checked))
@@ -281,7 +293,12 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
         onStarted(run)
       }
     } catch (reason) {
-      setError(toolError(reason))
+      const stale = requiresReview && plan ? stalePlanReason(reason) : undefined
+      if (stale !== undefined) {
+        if (generation === previewRequest.current) await fetchPlan(request, generation, stale)
+        return
+      }
+      if (generation === previewRequest.current) setError(toolError(reason))
       onRefresh()
     } finally {
       inFlight.current = false
@@ -318,6 +335,7 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
         {steps}
       </section>}
     </div>
+    {planNotice && <p className="tool-note warning" role="status">{planNotice}</p>}
     {plan && <ToolPlanDetails plan={plan} />}
     {hasUnsavedSource && id === '03' && <p className="tool-note warning">未保存のマスタ編集があります。実行には保存済みのファイルを使用します。</p>}
     {otherRuns.length > 0 && <ul className="tool-note tool-active-runs" aria-label="ほかの実行中の処理">
@@ -350,6 +368,11 @@ function ToolOperation({ id, release, onManage, ready, hasUnsavedSource, latestR
       </div>
     </div>
     {maintenance && <details className="tool-panel tool-disclosure"><summary>処理の流れ</summary>{steps}</details>}
-    {visible && displayedRun && <ToolRunDetails key={displayedRun.id} run={displayedRun} onRefresh={onRefresh} onOpenHistory={() => onOpenHistory(displayedRun.id)} />}
+    {visible && displayedRun && (!activeRun && (pending || plan || error)
+      ? <div className="tool-panel tool-actions">
+          <span>前回の実行結果　{displayToolDate(displayedRun.startedAtUtc)}　<RunStatus status={displayedRun.status} /></span>
+          <button type="button" className="text-button" onClick={() => onOpenHistory(displayedRun.id)}>実行履歴を見る</button>
+        </div>
+      : <ToolRunDetails key={displayedRun.id} run={displayedRun} onRefresh={onRefresh} onOpenHistory={() => onOpenHistory(displayedRun.id)} />)}
   </>
 }

@@ -20,7 +20,7 @@ public static class ToolJobEndpoints
             }
             catch (ToolJobException error)
             {
-                return Results.Problem(statusCode: error.StatusCode, detail: error.Message);
+                return Problem(error);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException
                 or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
@@ -71,6 +71,10 @@ public static class ToolJobEndpoints
         }).AllowMobileOperations();
         return endpoints;
     }
+
+    internal static IResult Problem(ToolJobException error) =>
+        Results.Problem(statusCode: error.StatusCode, detail: error.Message,
+            extensions: error.Code is null ? null : new Dictionary<string, object?> { ["code"] = error.Code });
 
     private static Action? GetLaunchAuthorization(HttpContext context)
     {

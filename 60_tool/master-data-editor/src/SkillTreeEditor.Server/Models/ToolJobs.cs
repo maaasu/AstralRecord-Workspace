@@ -99,4 +99,5 @@ internal sealed record ToolJobPlanDetails(
     string[] Summary,
     ToolJobPath[] Paths,
     ToolJobConfirmation[] Confirmations,
-    string Fingerprint);
+    string Fingerprint,
+    Dictionary<string, string>? InputDigests = null);

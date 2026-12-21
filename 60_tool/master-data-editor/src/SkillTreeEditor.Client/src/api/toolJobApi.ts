@@ -1,4 +1,4 @@
-import { request } from './editorApi'
+import { ApiError, request } from './editorApi'
 
 export type ToolId = 'minestom' | '02' | '03' | 'api-resourcepack-dev' | '05' | '06' | '09' | '12' | '16'
 export type ToolJobId = ToolId | 'world-map'
@@ -107,6 +107,14 @@ export interface ToolLogLine {
 }
 
 export const isRunning = (run: ToolRun) => run.status === 'starting' || run.status === 'running' || run.status === 'waitingForInput'
+
+// 実行開始前にサーバーが計画だけを失効させた場合に限り、再取得できる。
+export function stalePlanReason(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.status !== 409) return
+  const payload = error.payload
+  if (!payload || typeof payload !== 'object' || !('code' in payload) || payload.code !== 'tool_plan_stale') return
+  return 'detail' in payload && typeof payload.detail === 'string' && payload.detail.trim() ? payload.detail : error.message
+}
 
 const base = '/api/tool-jobs'
 const runUrl = (id: string) => `${base}/runs/${encodeURIComponent(id)}`

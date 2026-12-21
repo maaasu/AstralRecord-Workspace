@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Configuration;
+using SkillTreeEditor.Server.Endpoints;
 using SkillTreeEditor.Server.Models;
 using SkillTreeEditor.Server.Options;
 using SkillTreeEditor.Server.Services;
@@ -241,6 +243,73 @@ public sealed class ToolJobServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("配布スクリプト（ReleaseArtifacts.ps1）", true)]
+    [InlineData("配布スクリプト（Control.Gate.psm1）", true)]
+    [InlineData("実行オプション", true)]
+    [InlineData("設定ファイル", true)]
+    [InlineData("計画内容", true)]
+    [InlineData("配布スクリプト（../private.ps1）", false)]
+    [InlineData("配布スクリプト（folder\\other.ps1）", false)]
+    [InlineData("配布スクリプト（bad.ps1）\ncredential", false)]
+    [InlineData("配布スクリプト（aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ps1）", false)]
+    [InlineData("設定ファイル（local.json）", false)]
+    public void PlanDetailsOnlyReportSafeChangedLabels(string key, bool safe)
+    {
+        var digest = new string('F', 64);
+        var before = new Dictionary<string, string> { [key] = digest };
+        var after = new Dictionary<string, string>();
+        var expected = (safe ? key : "実行計画または設定") + "が変わったため、実行しませんでした。";
+        Assert.Equal(expected, ToolJobService.DescribePlanChange(before, after));
+        Assert.Equal(expected, ToolJobService.DescribePlanChange(after, before));
+        Assert.Equal("実行計画または設定が変わったため、実行しませんでした。", ToolJobService.DescribePlanChange(before, before));
+    }
+
+    [Fact]
+    public async Task WebPlanRecheckDoesNotLaunchOrExposeWorkerDigests()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("editor-tool-stale-");
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            var token = deadline.Token;
+            WriteBootstrap(root);
+            var service = CreateService(root);
+            var request = new ToolJobPlanRequest("06", WebMode: "Deploy");
+            var config = Path.Combine(root.FullName, "fixture.json");
+            const string script = "配布スクリプト（ReleaseArtifacts.ps1）";
+            void SetConfig(char digit, bool blocked = false) => File.WriteAllText(config, JsonSerializer.Serialize(new
+            {
+                blocked, inputDigests = new Dictionary<string, string> { [script] = new string(digit, 64) }
+            }));
+            SetConfig('A');
+            var plan = await service.CreatePlanAsync(request, token);
+            Assert.DoesNotContain("inputDigests", JsonSerializer.Serialize(plan), StringComparison.OrdinalIgnoreCase);
+            SetConfig('B');
+            var changed = await Assert.ThrowsAsync<ToolJobException>(() =>
+                service.StartAsync(new(plan.Id, ["build"]), token));
+            var problem = Assert.IsType<ProblemHttpResult>(ToolJobEndpoints.Problem(changed)).ProblemDetails;
+            Assert.Equal(409, problem.Status);
+            Assert.Equal("tool_plan_stale", problem.Extensions["code"]);
+            Assert.Equal(script + "が変わったため、実行しませんでした。", problem.Detail);
+            Assert.DoesNotContain(new string('B', 64), JsonSerializer.Serialize(problem));
+            var next = await service.CreatePlanAsync(request, token);
+            SetConfig('C', blocked: true);
+            var blocked = await Assert.ThrowsAsync<ToolJobException>(() =>
+                service.StartAsync(new(next.Id, ["build"]), token));
+            Assert.Equal("tool_plan_stale", blocked.Code);
+            Assert.Contains("実行条件", blocked.Message);
+            Assert.DoesNotContain("Fixture", blocked.Message);
+            var disabled = await service.CreatePlanAsync(request, token);
+            var disabledError = await Assert.ThrowsAsync<ToolJobException>(() =>
+                service.StartAsync(new(disabled.Id, ["build"]), token));
+            Assert.Equal("tool_plan_stale", disabledError.Code);
+            Assert.Empty(service.GetRuns());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Fact]
     public async Task StartingRequiresCurrentPlanAndPreventsConcurrentOrRepeatExecution()
     {
@@ -262,10 +331,13 @@ public sealed class ToolJobServiceTests
             var unconfirmed = await Assert.ThrowsAsync<ToolJobException>(() => service.StartAsync(
                 new ToolJobStartRequest(stale.Id, []), cancellation));
             Assert.Equal(409, unconfirmed.StatusCode);
+            Assert.Null(unconfirmed.Code);
+            Assert.False(Assert.IsType<ProblemHttpResult>(ToolJobEndpoints.Problem(unconfirmed)).ProblemDetails.Extensions.ContainsKey("code"));
             File.WriteAllText(config, "{\"changed\":true}");
             var changed = await Record.ExceptionAsync(() => service.StartAsync(
                 new ToolJobStartRequest(stale.Id, ["build"]), cancellation));
-            Assert.Contains("変わりました", changed?.Message);
+            Assert.Equal("tool_plan_stale", Assert.IsType<ToolJobException>(changed).Code);
+            Assert.Contains("実行計画または設定が変わった", changed.Message);
 
             var selected = await service.CreatePlanAsync(options, cancellation);
             var competingPlan = await service.CreatePlanAsync(options, cancellation);
@@ -274,14 +346,16 @@ public sealed class ToolJobServiceTests
             Assert.Equal(startedRun.Id, service.GetCapabilities().ActiveRunId);
             var competing = await Record.ExceptionAsync(() => service.StartAsync(
                 new ToolJobStartRequest(competingPlan.Id, ["build"]), cancellation));
-            Assert.Contains("実行中", competing?.Message);
+            Assert.Null(Assert.IsType<ToolJobException>(competing).Code);
+            Assert.Contains("実行中", competing.Message);
 
             File.WriteAllText(gate, "");
             while (service.GetRun(startedRun.Id).Status != "succeeded")
                 await Task.Delay(100, cancellation);
             var repeated = await Record.ExceptionAsync(() => service.StartAsync(
                 new ToolJobStartRequest(selected.Id, ["build"]), cancellation));
-            Assert.Contains("計画を作り直してください", repeated?.Message);
+            Assert.Equal("tool_plan_stale", Assert.IsType<ToolJobException>(repeated).Code);
+            Assert.Contains("失効", repeated.Message);
             Assert.Single(service.GetRuns());
         }
         finally
@@ -392,6 +466,7 @@ public sealed class ToolJobServiceTests
             File.WriteAllText(config, "{\"blocked\":true}");
             var blocked = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(request, token));
             Assert.Equal(409, blocked.StatusCode);
+            Assert.Null(blocked.Code);
             Assert.Contains("Fixture deployment is blocked.", blocked.Message);
             Assert.Empty(service.GetRuns());
 
@@ -522,9 +597,11 @@ public sealed class ToolJobServiceTests
                     $summary = @($request.spawnerPlanningDataDirectory)
                     if (!$settings.skipRestartConfirmation) { $confirmations = @(@{id='restartDev';label='Restart Dev'}) }
                 }
-                Save-Json (Join-Path $Job 'plan.json') @{ canRun=!$settings.blocked; workspaceMismatch=$true;
+                $plan = @{ canRun=!$settings.blocked; workspaceMismatch=$true;
                     warnings=$warnings; summary=$summary; paths=@(); confirmations=$confirmations;
                     fingerprint=(Get-FileHash -LiteralPath $configPath).Hash }
+                if ($settings.inputDigests) { $plan.inputDigests = $settings.inputDigests }
+                Save-Json (Join-Path $Job 'plan.json') $plan
                 exit 0
             }
             for ($i = 0; $i -lt 200 -and !(Test-Path -LiteralPath (Join-Path $Workspace 'finish')); $i++) {
