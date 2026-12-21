@@ -1,9 +1,9 @@
 package dev.astralrecord.server.feature.quest.record;
 
 import com.google.gson.JsonObject;
-import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayDataFile;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayPlacements;
+import dev.astralrecord.server.infrastructure.api.ApiFailureReporter;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.time.Instant;
@@ -68,8 +68,11 @@ public final class ServerRecords implements AutoCloseable {
     record Snapshot(Instant generatedAt, Map<Type, List<Entry>> rankings) {}
     private record View(Snapshot snapshot, boolean failed) {}
 
+    private static final System.Logger LOG = System.getLogger(ServerRecords.class.getName());
     private static final DateTimeFormatter UPDATED_AT = DateTimeFormatter.ofPattern("MM/dd HH:mm:ss")
             .withZone(ZoneId.of("Asia/Tokyo"));
+    private final ApiFailureReporter failureLog =
+            new ApiFailureReporter(LOG, "サーバーランキングの更新", "ServerRecords#refresh");
     private final DisplayPlacements placements;
     private final RecordsReader reader;
     private final MessageCatalog messages;
@@ -118,7 +121,11 @@ public final class ServerRecords implements AutoCloseable {
     private synchronized void publish(Snapshot next, Throwable failure) {
         if (closed) return;
         pending = false;
-        if (next == null && !view.failed()) ServerExceptions.report("ServerRecords#refresh", failure);
+        if (next == null) {
+            failureLog.recordFailure(failure);
+        } else {
+            failureLog.recordSuccess();
+        }
         view = next == null ? new View(view.snapshot(), true) : new View(next, false);
         placements.showLoaded();
         placements.refreshText();

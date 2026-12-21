@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.social.channelboost;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.infrastructure.api.ApiFailureReporter;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -44,6 +45,8 @@ public final class ChannelBoosts implements AutoCloseable {
     private final Consumer<List<Activation>> announce;
     private final ScheduledExecutorService poller = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().name("astral-channel-boosts").daemon(true).factory());
+    private final ApiFailureReporter failureLog =
+            new ApiFailureReporter(LOG, "チャンネルブーストの更新", "ChannelBoosts#poll");
     private volatile Snapshot state = new Snapshot(-1, Map.of());
     private long deliveredCursor = -1;
 
@@ -107,9 +110,11 @@ public final class ChannelBoosts implements AutoCloseable {
             // 起動前の発動を再通知せず、以降はイベントの最終行まで進める。
             if (deliveredCursor < 0) {
                 deliveredCursor = snapshot.cursor();
+                failureLog.recordSuccess();
                 return;
             }
             if (snapshot.cursor() <= deliveredCursor) {
+                failureLog.recordSuccess();
                 return;
             }
             JsonObject page = api.channelBoostEvents(deliveredCursor);
@@ -120,9 +125,11 @@ public final class ChannelBoosts implements AutoCloseable {
                 // 対象外の旧履歴も再取得しない。
                 deliveredCursor = events.getLast().cursor();
             }
+            failureLog.recordSuccess();
         } catch (IOException | RuntimeException unavailable) {
-            if (!poller.isShutdown())
-                LOG.log(System.Logger.Level.WARNING, "チャンネルブーストの更新結果を取得できませんでした。", unavailable);
+            if (!poller.isShutdown()) {
+                failureLog.recordFailure(unavailable);
+            }
         }
     }
 

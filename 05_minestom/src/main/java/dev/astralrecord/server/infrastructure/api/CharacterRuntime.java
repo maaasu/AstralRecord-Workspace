@@ -12,6 +12,7 @@ import java.security.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 
@@ -56,11 +57,12 @@ final class CharacterRuntime {
     private final BiConsumer<UUID,String> saveState;
     private final Map<UUID,Lease> leases = new ConcurrentHashMap<>();
     private final ScheduledExecutorService timer;
+    private final ApiFailureReporter heartbeatFailureLog;
     private volatile Server server = Server.NEW;
     private volatile long deadline;
     private boolean registrationFailed;
     private long lastRegistrationWarning;
-    private boolean heartbeatFailureReported;
+    private final AtomicBoolean lostReported = new AtomicBoolean();
     private volatile boolean webServerBoostProcessorReady;
     private volatile String webServerBoostCanonicalServerId;
     private volatile boolean webServerBoostMismatchWarned;
@@ -82,6 +84,8 @@ final class CharacterRuntime {
         this.clock = clock;
         this.saveState = saveState;
         this.timer = timer;
+        this.heartbeatFailureLog = new ApiFailureReporter(
+                LOGGER, "Devの保存権限の更新", "CharacterRuntime#heartbeat", clock, TimeUnit.MINUTES.toNanos(5));
         var settings = JsonParser.parseString(Files.readString(config.resolve("skilltree-runtime.json"))).getAsJsonObject();
         generation = settings.get("generation").getAsString();
         key = settings.get("runtime_key").getAsString();
@@ -507,7 +511,15 @@ final class CharacterRuntime {
         } catch (IOException | RuntimeException failure) {
             long now = clock.getAsLong();
             if (!registrationFailed || now - lastRegistrationWarning >= TimeUnit.MINUTES.toNanos(1)) {
-                LOGGER.log(System.Logger.Level.WARNING,"共有APIにDevの保存セッションを登録できませんでした。参加の受付を止め、10秒後に再試行します。", failure);
+                var externalReason = ApiFailureReporter.describeExternalFailure(failure);
+                if (externalReason.isPresent()) {
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "共有APIにDevの保存セッションを登録できませんでした（" + externalReason.get()
+                                    + "）。参加の受付を止め、10秒後に再試行します。");
+                } else {
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "共有APIにDevの保存セッションを登録できませんでした。参加の受付を止め、10秒後に再試行します。", failure);
+                }
                 lastRegistrationWarning = now;
             }
             registrationFailed = true;
@@ -525,16 +537,28 @@ final class CharacterRuntime {
     }
 
     private void runScheduledHeartbeat() {
+        if (server == Server.CLOSED || (server == Server.LOST && lostReported.get())) return;
         ApiConnectionStatus.forServer().run(() -> {
             try {
                 heartbeat();
-                heartbeatFailureReported = false;
+                heartbeatFailureLog.recordSuccess();
             } catch (Exception failure) {
-                if (!heartbeatFailureReported) {
-                    heartbeatFailureReported = true;
-                    LOGGER.log(System.Logger.Level.WARNING,"Devの保存権限の更新に失敗しました。", failure);
-                } else {
-                    LOGGER.log(System.Logger.Level.WARNING,"Devの保存権限の更新に失敗しました。");
+                if (server == Server.LOST) {
+                    if (lostReported.compareAndSet(false, true)) {
+                        String reason = ApiFailureReporter.describeExternalFailure(failure).orElseGet(() -> {
+                            String msg = failure.getMessage();
+                            return msg == null || msg.isBlank() ? failure.getClass().getSimpleName() : msg;
+                        });
+                        LOGGER.log(System.Logger.Level.WARNING,
+                                "Devの保存権限が失効しました（" + reason + "）。復旧するにはサーバーの再起動が必要です。");
+                        if (failure instanceof RuntimeException) {
+                            ServerExceptions.report("CharacterRuntime#heartbeat", failure);
+                        }
+                    }
+                    return;
+                }
+                if (server != Server.CLOSED) {
+                    heartbeatFailureLog.recordFailure(failure);
                 }
             }
         });

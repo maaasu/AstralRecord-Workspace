@@ -265,10 +265,14 @@ public final class AstralApi {
                 if (rejected != null) return rejected;
             }
             if ((mode == RejectionMode.SNAPSHOT || mode == RejectionMode.RETRYABLE_READ) && retryableStatus(result.status()))
-                throw new IOException("APIがHTTP " + result.status() + "を返しました");
+                throw new ApiServerException(result.status(), "APIがHTTP " + result.status() + "を返しました");
             if (result.status() >= 400 && result.status() < 500) throw new RequestRejected(result.status());
-            if (result.status() != 200 && !(allowCreated && result.status() == 201))
+            if (result.status() != 200 && !(allowCreated && result.status() == 201)) {
+                if (ApiServerException.isServerOrTransientStatus(result.status())) {
+                    throw new ApiServerException(result.status(), "APIがHTTP " + result.status() + "を返しました");
+                }
                 throw new IOException("APIがHTTP " + result.status() + "を返しました");
+            }
             return JsonParser.parseString(result.body());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -479,8 +483,12 @@ public final class AstralApi {
             var reply = transport.send(request);
             if (reply.status() >= 400 && reply.status() < 500 && !retryableStatus(reply.status()))
                 throw new CommerceRejected(reply.status(), commerceCode(reply.body()));
-            if (reply.status() != 200 && reply.status() != 201)
+            if (reply.status() != 200 && reply.status() != 201) {
+                if (ApiServerException.isServerOrTransientStatus(reply.status())) {
+                    throw new ApiServerException(reply.status(), "決済APIがHTTP " + reply.status() + "を返しました");
+                }
                 throw new IOException("決済APIがHTTP " + reply.status() + "を返しました");
+            }
             return JsonParser.parseString(reply.body());
         } catch (CommerceRejected rejected) {
             throw rejected;
