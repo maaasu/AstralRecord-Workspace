@@ -1,5 +1,10 @@
 -- ManagementDB の建築チケット。既存行を消さず、テーブル未作成時のみ導入する。
 -- 管理スクリプトは API 停止中に実行し、SQLite からの転送は別工程とする。
+SET XACT_ABORT ON;
+IF DB_NAME() <> N'ManagementDB' OR NOT EXISTS (
+    SELECT 1 FROM dbo.schema_migration WHERE migration_id = N'20261221_unify_operations')
+    THROW 51317, 'Use the unified ManagementDB for build tickets.', 1;
+BEGIN TRANSACTION;
 
 IF OBJECT_ID(N'dbo.build_tickets', N'U') IS NULL
 BEGIN
@@ -170,3 +175,4 @@ CREATE TABLE dbo.builder_world_teleport_requests (
     created_at_utc bigint NOT NULL
 );
 END;
+COMMIT;
