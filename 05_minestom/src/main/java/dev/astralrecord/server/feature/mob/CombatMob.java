@@ -674,11 +674,16 @@ public final class CombatMob extends EntityCreature {
         combatCues = cues;
     }
 
-    /** TS の円・帯も通常攻撃と同じ描画と寿命管理を使う。 */
-    public void showScriptTelegraph(String shape, Vec origin, Vec direction, double radius, double width,
-                                     double length, int duration, Particle particle, String timerId) {
-        var area = "circle".equals(shape) ? MobTelegraph.Area.circle(origin, radius)
-                : MobTelegraph.Area.lane(origin, direction, width, length);
+    /** TS の全 5 形状（circle / box / line / cone / ring）も通常攻撃と同じ描画・シェーダー警告・寿命管理を使う。 */
+    public void showScriptTelegraph(String shape, Vec origin, Vec direction, double radius, double innerRadius,
+                                     double width, double length, double angle, int duration,
+                                     Particle particle, String timerId) {
+        var area = switch (shape) {
+            case "circle" -> MobTelegraph.Area.circle(origin, radius);
+            case "cone" -> MobTelegraph.Area.cone(origin, direction, radius, angle);
+            case "ring" -> MobTelegraph.Area.ring(origin, innerRadius, radius);
+            default -> MobTelegraph.Area.lane(origin, direction, width, length);
+        };
         telegraph.start(area, getAliveTicks(), duration, particle, timerId);
     }
 
@@ -686,8 +691,8 @@ public final class CombatMob extends EntityCreature {
         telegraph.cancel(timerId);
     }
 
-    public String scriptTelegraphTimer() {
-        return telegraph.timerId();
+    public List<String> scriptTelegraphTimers() {
+        return telegraph.activeTimerIds();
     }
 
     public void showHealthInBossBar() {
