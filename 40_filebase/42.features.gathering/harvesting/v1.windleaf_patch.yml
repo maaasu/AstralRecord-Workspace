@@ -2,7 +2,7 @@ schemaVersion: 1
 id: windleaf_patch
 type: GATHERING
 category: HARVESTING
-name: "&aウィンドリーフの茂み"
+name: "&aウィンドリーフ"
 level: 1
 maxHealth: 4
 displayBlock: FERN

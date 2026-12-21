@@ -5,7 +5,7 @@ schemaVersion: 1
 id: nox_moonpetal_patch
 type: GATHERING
 category: HARVESTING
-name: "&eムーンペタルの群生"
+name: "&eムーンペタル"
 level: 1
 maxHealth: 8
 displayBlock: LILY_OF_THE_VALLEY

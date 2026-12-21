@@ -5,7 +5,7 @@ schemaVersion: 1
 id: box_cave_coal_vein
 type: GATHERING
 category: MINING
-name: "&8石炭の鉱脈"
+name: "&8石炭鉱石"
 level: 1
 maxHealth: 28
 displayBlock: COAL_ORE

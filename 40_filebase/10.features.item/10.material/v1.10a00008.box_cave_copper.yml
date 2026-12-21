@@ -11,7 +11,7 @@ rarity: COMMON
 maxStack: 64
 saleValue: 5
 lore:
-  - "&7洞窟の銅の鉱脈から採れる銅鉱石の塊。"
+  - "&7洞窟で採掘できる銅の塊。"
   - "&7金属加工の基礎素材として使われる。"
 unTradeable: false
 unSellable: false

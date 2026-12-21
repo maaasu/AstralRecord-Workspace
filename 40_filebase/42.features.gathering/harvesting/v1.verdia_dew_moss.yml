@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_dew_moss
 type: GATHERING
 category: HARVESTING
-name: "&fデューモスの群生"
+name: "&fデューモス"
 level: 1
 maxHealth: 10
 displayBlock: MOSS_BLOCK

@@ -5,7 +5,7 @@ schemaVersion: 1
 id: nox_starrygrass_patch
 type: GATHERING
 category: HARVESTING
-name: "&aスターグラスの茂み"
+name: "&aスターグラス"
 level: 1
 maxHealth: 2
 displayBlock: FERN

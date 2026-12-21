@@ -18,7 +18,7 @@ schemaVersion: 1
 id: copper_ore_vein
 type: GATHERING
 category: MINING
-name: "&6銅鉱脈"
+name: "&6銅鉱石"
 maxHealth: 60
 displayBlock: COPPER_ORE
 displayScale:

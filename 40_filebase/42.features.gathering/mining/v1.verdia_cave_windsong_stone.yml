@@ -5,7 +5,7 @@ schemaVersion: 1
 id: verdia_cave_windsong_stone
 type: GATHERING
 category: MINING
-name: "&7ウィンドストーンの岩場"
+name: "&7ウィンドストーン"
 level: 2
 maxHealth: 22
 displayBlock: ANDESITE

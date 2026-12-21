@@ -18,7 +18,7 @@ schemaVersion: 1
 id: herb_bush
 type: GATHERING
 category: HARVESTING
-name: "&a薬草の茂み"
+name: "&aハーブ"
 maxHealth: 40
 displayBlock: AZALEA_LEAVES
 displayScale:
