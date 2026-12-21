@@ -12,8 +12,15 @@
     <astralrecord.graaljs.scope>runtime</astralrecord.graaljs.scope>
     <graal.version>25.0.4</graal.version>
   </properties>
+  <repositories>
+    <repository>
+      <id>codemc-public</id>
+      <url>https://repo.codemc.io/repository/maven-public/</url>
+    </repository>
+  </repositories>
   <dependencies>
     <dependency><groupId>net.minestom</groupId><artifactId>minestom</artifactId><version>2026.12.07b-26.3</version></dependency>
+    <dependency><groupId>com.dfsek.terra</groupId><artifactId>minestom</artifactId><version>7.0.0-BETA+fd3d1ce83</version></dependency>
     <dependency><groupId>at.yawk.lz4</groupId><artifactId>lz4-java</artifactId><version>1.15.0</version></dependency>
     <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.15.0</version></dependency>
     <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>2.5</version></dependency>

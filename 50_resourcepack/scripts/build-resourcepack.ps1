@@ -30,7 +30,7 @@ function Add-PackEntries {
     foreach ($name in $Names) {
         $bytes = [System.IO.File]::ReadAllBytes((Join-Path $BasePath $name))
         if ($name.EndsWith('.json') -or $name.EndsWith('.mcmeta') -or $name.EndsWith('.txt') -or
-            $name.EndsWith('.material') -or $name.EndsWith('.vsh')) {
+            $name.EndsWith('.material') -or $name.EndsWith('.vsh') -or $name.EndsWith('.glsl')) {
             # Keep tracked text assets identical across LF and CRLF checkouts.
             $bytes = $utf8.GetBytes($utf8.GetString($bytes).Replace("`r`n", "`n"))
         }
@@ -117,6 +117,7 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/font/quest_hud_pixel_text.json'
     'assets/astralrecord/textures/font/quest_hud_pixel_text.png'
     'assets/minecraft/shaders/core/rendertype_text.vsh'
+    'assets/minecraft/shaders/include/fog.glsl'
     'assets/minecraft/textures/gui/container/inventory.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar_selection.png'
@@ -139,6 +140,11 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/item/world/dungeon_return_portal.png'
     'assets/astralrecord/textures/item/world/dungeon_return_portal_animation.png'
     'assets/astralrecord/textures/item/world/dungeon_return_portal_animation.png.mcmeta'
+    'assets/astralrecord/items/stella_seed_portal.json'
+    'assets/astralrecord/models/world/stella_seed_portal.json'
+    'assets/astralrecord/textures/item/world/stella_seed_portal.png'
+    'assets/astralrecord/textures/item/world/stella_seed_portal_animation.png'
+    'assets/astralrecord/textures/item/world/stella_seed_portal_animation.png.mcmeta'
     'assets/astralrecord/items/skill_astral_edge_slash.json'
     'assets/astralrecord/items/skill_astral_edge_slash_trail.json'
     'assets/astralrecord/items/skill_astral_edge_thrust.json'
@@ -464,6 +470,7 @@ Add-PackEntries $java $versionsRoot @(
     'fishing-rod-tip-version.txt'
     'reception-display-version.txt'
     'dungeon-return-portal-version.txt'
+    'stella-seed-portal-version.txt'
     'hotbar-empty-slot-version.txt'
     'skill-cast-hud-version.txt'
     'mob-overhead-version.txt'
@@ -597,6 +604,11 @@ $bedrock = Read-PackEntries $bedrockRoot @(
     'models/entity/dungeon_return_portal.geo.json'
     'render_controllers/dungeon_return_portal.render_controllers.json'
     'textures/entity/world/dungeon_return_portal.png'
+    'entity/stella_seed_portal.entity.json'
+    'animations/stella_seed_portal.animation.json'
+    'models/entity/stella_seed_portal.geo.json'
+    'render_controllers/stella_seed_portal.render_controllers.json'
+    'textures/entity/world/stella_seed_portal.png'
     'textures/entity/combat_result.png'
     'textures/entity/combat_reward_plaque/normal.png'
     'textures/entity/combat_reward_plaque/rare.png'
@@ -892,6 +904,16 @@ $dungeonReturnPortalAnimationFrames = foreach ($frame in 0..31) {
     'textures/entity/world/dungeon_return_portal_animation/portal_{0:D2}.png' -f $frame
 }
 Add-PackEntries $bedrock $bedrockRoot $dungeonReturnPortalAnimationFrames
+
+$stellaSeedPortalVersionMarker = 'stella-seed-portal-version.txt'
+if ($utf8.GetString($java[$stellaSeedPortalVersionMarker]) -cne '1') {
+    throw 'Invalid stella seed portal version marker in resource pack.'
+}
+$bedrock.Add($stellaSeedPortalVersionMarker, $java[$stellaSeedPortalVersionMarker])
+$stellaSeedPortalAnimationFrames = foreach ($frame in 0..31) {
+    'textures/entity/world/stella_seed_portal_animation/portal_{0:D2}.png' -f $frame
+}
+Add-PackEntries $bedrock $bedrockRoot $stellaSeedPortalAnimationFrames
 
 $skillIcons = Get-ActionRingIcons
 Add-ItemModelEntries $java $bedrock $skillIcons
