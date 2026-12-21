@@ -1,67 +1,41 @@
-# MasterDataDB設計
+# MasterDataDB 設計
 
-## 1. 目的
+## 1. 目的と責務境界
 
-`MasterDataDB` は、`50_filebase` の YAML マスタを SQL Server 上に正規化して保持し、API が常時参照するための DB である。  
-現行の「API 起動時に全 YAML を読み、全件メモリキャッシュする」構成をやめ、API/プラグイン双方が必要なデータを必要な単位で取得できる状態にする。
-
-## 2. 背景
-
-現状の問題:
-
-- API が item / buff / class / loot / recipe などの静的データを起動時に全ロードする。
-- プラグイン側も API から全 item を取得してローカルキャッシュする。
-- マスタ量が増えるほど起動時間、メモリ使用量、再ロード時の影響範囲が増える。
-- filebase YAML の正本性と API 配信用データの責務が曖昧になっている。
-
-移行後の責務:
+`MasterDataDB` は、`40_filebase` の YAML / JSON マスタを検証・正規化して SQL Server に保持し、AstralRecord API から配信するための専用 DB です（本番・開発で DB を分離）。
 
 | 層 | 責務 |
 |:--|:--|
-| `50_filebase` | YAML authoring source。人が編集・レビューする正本 |
-| Seeder | YAML を検証・正規化し、MasterDataDB へ upsert する |
-| `MasterDataDB` | API 配信用の静的マスタデータを保持する |
-| API | MasterDataDB から必要なマスタを取得し、DTO として返す |
-| プラグイン | API から必要なマスタだけを取得し、用途別にキャッシュする |
+| `40_filebase` | 人が編集・レビューするマスタデータの正本（定義一覧は [config.yml](../../../40_filebase/config.yml)） |
+| Seeder（API） | `40_filebase` を検証・正規化し、差分を `MasterDataDB` へ upsert・参照整合性を検証する（[MasterDataSeeder.cs](../../../20_api/AstralRecordApi/AstralRecordApi/Services/MasterDataSeeder.cs)） |
+| `MasterDataDB` | 検索キーと正規化済み JSON ペイロード、参照関係、投入実行履歴を保持する |
+| API / 利用側 | `MasterDataDB` から必要単位でマスタを配信し、ゲームサーバー・Web が利用する（エンドポイント・キャッシュ・認可は [AstralRecord API](../../../20_api/AstralRecordApi/README.md) を参照） |
 
-## 3. DB 境界
+- 動的データ（所持品・キャラクター進行・装備個体など）は `AstralRecord` DB に置き、`MasterDataDB` へ含めない。
 
-| DB | 含めるデータ | 含めないデータ |
-|:--|:--|:--|
-| `AstralRecord` | user/account/inventory/equipment_instance など、プレイヤー単位で変化するデータ | item/class/skill/buff/loot/recipe などの静的マスタ |
-| `MasterDataDB` | filebase から生成された静的マスタ、参照関係、投入履歴 | プレイヤー所持数、装備個体値、ログイン状態などの動的データ |
+## 2. テーブル構成と正本 DDL
 
-## 4. 採用方針
+DDL の正本は [table-definitions/MasterDataDB/init.sql](../table-definitions/MasterDataDB/init.sql) です。
 
-MasterDataDB は「完全正規化テーブル群」ではなく、検索キーだけを薄く正規化し、本体は JSON ペイロードで保持する。
+| テーブル | 主キー | 役割 | 定義 |
+|:--|:--|:--|:--|
+| `dbo.master_data_source` | `source_id` | `40_filebase/config.yml` の source 定義 | [dbo.master_data_source.md](../table-definitions/MasterDataDB/dbo.master_data_source.md) |
+| `dbo.master_data_entry` | `entry_id` | マスタ本体 JSON（`payload_json`）と検索キー | [dbo.master_data_entry.md](../table-definitions/MasterDataDB/dbo.master_data_entry.md) |
+| `dbo.master_data_reference` | `reference_id` | マスタ間の `ref:` 参照関係と逆引き | [dbo.master_data_reference.md](../table-definitions/MasterDataDB/dbo.master_data_reference.md) |
+| `dbo.master_data_seed_run` | `seed_run_id` | 起動時・Seeder API 実行の監査履歴 | [dbo.master_data_seed_run.md](../table-definitions/MasterDataDB/dbo.master_data_seed_run.md) |
 
-理由:
+## 3. スキーマ方針（薄正規化 + JSON ペイロード）
 
-- item/equipment/recipe/loot の構造差が大きく、全フィールドを RDB 正規化すると変更コストが高い。
-- API レスポンス DTO は YAML 構造と近く、JSON ペイロードからの変換が自然。
-- API の主なアクセスは `master_type + master_id`、カテゴリ一覧、参照整合性検証で足りる。
+item・equipment・mob・recipe・loot 等の構造差が大きいため、検索・一意性・参照検証に必要な列だけを RDB 化し、マスタ本体は `payload_json` で保持します。
 
-## 5. 主要テーブル
+- **一意性**: 有効レコード（`is_deleted = 0`）は `master_type + master_id` および `source_file_path` で一意。`category` / `type` は検索補助であり一意キーに含めない。
+- **論理削除と Tombstone**: `40_filebase` から削除された定義は物理削除せず `is_deleted = 1` とし、補償処理等での過去参照を保持する。
+- **主要列の複製**: `schemaVersion` → `schema_version`、`id` → `master_id`、`category` → `category`、`type` → `type`、`name` → `display_name`、`ref:` 参照 → `dbo.master_data_reference` へ正規化する。
+- **`master_type` と `source`**: `40_filebase/config.yml` の `database` / `referenceResolver` に従う（`item`, `enchant`, `set_effect`, `class`, `skill`, `mob`, `mob_spawner`, `gathering`, `gathering_spawner`, `fishing_fish`, `fishing_area`, `fishing_rules`, `world`, `dungeon`, `mail`, `guide`, `shop`, `pet`, `buff`, `loot.pool`, `loot.table`, `recipe`）。
 
-| テーブル | 役割 | 詳細 |
-|:--|:--|:--|
-| `dbo.master_data_source` | filebase の source 定義 | `00_docs/40_Database設計書/table-definitions/MasterDataDB/dbo.master_data_source/master_data_source.md` |
-| `dbo.master_data_entry` | マスタ本体 JSON と検索キー | `00_docs/40_Database設計書/table-definitions/MasterDataDB/dbo.master_data_entry/master_data_entry.md` |
-| `dbo.master_data_reference` | `ref:` 参照関係 | `00_docs/40_Database設計書/table-definitions/MasterDataDB/dbo.master_data_reference/master_data_reference.md` |
-| `dbo.master_data_seed_run` | Seeder 実行履歴 | `00_docs/40_Database設計書/table-definitions/MasterDataDB/dbo.master_data_seed_run/master_data_seed_run.md` |
+## 4. 同期・検証の基本フロー
 
-## 6. キャッシュ方針
-
-| 実行主体 | 方針 |
-|:--|:--|
-| API | 全件常駐キャッシュを持たない。必要に応じて `master_type + master_id` 単位の短時間キャッシュを持つ |
-| プラグイン | 起動時全 item ロードを廃止し、表示・使用・生成に必要な ID だけ取得する |
-| Seeder | 実行中だけ YAML を読み、DB upsert 後は永続キャッシュを持たない |
-
-## 7. 未決事項
-
-| 項目 | 状態 | 判断待ち内容 |
-|:--|:--|:--|
-| 物理 DB 名 | 決定 | 本設計では `MasterDataDB` とする |
-| Seeder API の認可 | 未決 | 管理者 API キーのみ許可するか、内部ネットワーク限定にするか |
-| キャッシュ TTL | 未決 | API/プラグインの TTL 既定値 |
+1. `master_data_seed_run` に `RUNNING` を記録し、`40_filebase/config.yml` に基づき対象 source のファイルを列挙する。
+2. 各ファイルを検証・正規化し、`source_file_hash` に差分がある entry のみ `master_data_entry` を upsert し、`master_data_reference` を入れ替える。
+3. 削除済みファイルを論理削除（`is_deleted = 1`）し、必須参照（`is_required = 1`）の未解決を検証する（組み込み通貨 `item:99a00008` および互換 ID `item:astrald` は Filebase 未登録でも解決済み扱い）。
+4. 全検証成功時に `SUCCEEDED`、失敗時（構文エラー・必須参照未解決・DB 障害）は `FAILED` として記録する。手動再投入とリロード運用は [master-data-reload](../../../60_tool/deploy/master-data-reload/README.md) を参照。
