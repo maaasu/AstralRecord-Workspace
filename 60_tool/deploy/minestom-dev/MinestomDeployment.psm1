@@ -191,15 +191,15 @@ function Build-MinestomScripts {
     if (!(Test-Path -LiteralPath $buildScript -PathType Leaf)) {
         throw "TypeScript ビルドスクリプトが見つかりません ($buildScript)。"
     }
-    $nodeCmd = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
+    $nodeCmd = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (!$nodeCmd) {
         throw 'Node.js (node) が見つかりません。TypeScript スキルバンドルのビルドに必要です。'
     }
     $esbuildDir = Join-Path $scriptsDir 'node_modules\esbuild'
     $tsDir = Join-Path $scriptsDir 'node_modules\typescript'
     if (!(Test-Path -LiteralPath $esbuildDir -PathType Container) -or !(Test-Path -LiteralPath $tsDir -PathType Container)) {
-        $npmCmd = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue
-        if (!$npmCmd) { $npmCmd = Get-Command npm -CommandType Application -ErrorAction SilentlyContinue }
+        $npmCmd = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (!$npmCmd) { $npmCmd = Get-Command npm -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 }
         if (!$npmCmd) {
             throw "node_modules が未インストールですが npm が見つかりません ($scriptsDir)。"
         }

@@ -4,7 +4,9 @@ Dev で一度ビルドし、動作を確認した版を Prod へ配布します�
 
 配布計画時と停止直前に、配置先 appsettings.json の ConnectionStrings を確認します。Dev は AstralRecord_Dev / MasterDataDB_Dev / HistoryDB_Dev、Prod は各 DB の接尾辞なし、Management は両環境とも同じ SQL インスタンスの ManagementDB を明示します。旧 ManagementDB_Dev を指定したままでは配布できません。
 
-管理データと役割の差分を確認・統合し、管理 DB の利用者が必要な表にアクセスできることを確認してから接続先を変更してください。接続先名の検査だけでは実際の DB 権限までは保証できません。
+エディタの計画で「Management」が共通 ManagementDB を指していないと表示された場合は、接続先だけを変更せず、[運営 DB の事前照合と統合](../../db/migrate-management/README.md)に従います。旧 API と新 API の混在を避け、運営データの移行と必要な権限を確認後に両環境を切り替え、計画を再取得します。
+
+「形式不正」なら該当項目の SQL Server と DB 名の指定漏れ・重複を、「SQL Server が異なります」なら 4 項目のインスタンス名を照合してください。診断には期待する DB 名を表示します。実際の設定値・接続文字列・解析例外は出力しません。計画の成功だけでは実際の DB 権限や移行完了は保証されません。
 
 ```powershell
 .\60_tool\deploy\api-resourcepack\deploy-dev.bat
