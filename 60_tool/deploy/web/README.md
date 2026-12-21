@@ -1,6 +1,6 @@
 # 06 Web ビルド・配布
 
-`06-deploy-web.bat` は、呼び出した作業ツリーの `30_web/AstralRecordWeb` を Release ビルドし、設定された Web サイトへ配置します。マスタデータエディタの「ビルド・反映」からも同じツールを実行できます。
+`60_tool\deploy\web\deploy.bat` は、呼び出した作業ツリーの `30_web/AstralRecordWeb` を Release ビルドし、設定された Web サイトへ配置します。マスタデータエディタの「ビルド・反映」からも同じツールを実行できます。
 
 | 操作 | コマンド |
 |---|---|
@@ -8,7 +8,7 @@
 | ビルドのみ | `60_tool\deploy\web\deploy.bat -BuildOnly` |
 | ビルドと配布 | `60_tool\deploy\web\deploy.bat` |
 
-設定は `-ConfigPath`、`01-deploy-debug/deploy-debug.local.json`、旧 `deploy-debug/deploy-debug.local.json`、`01-deploy-debug/deploy-debug.config.json` の順で選びます。`web.projectPath` と `web.buildOutputPath` が `C:\AstralRecord-Workspace` 配下の既定パスを指す場合、呼び出した作業ツリーのパスに読み替えます。Windows の PowerShell 7 と .NET SDK 10 を使います。ビルドのみなら `web.enabled=false` でも実行できます。
+設定は `-ConfigPath`、`deploy/_shared/deploy-debug.local.json`、`deploy/_shared/deploy-debug.config.json` の順で選びます。`web.projectPath` と `web.buildOutputPath` が `C:\AstralRecord-Workspace` 配下の既定パスを指す場合、呼び出した作業ツリーのパスに読み替えます。Windows の PowerShell 7 と .NET SDK 10 を使います。ビルドのみなら `web.enabled=false` でも実行できます。
 
 配布には `web.enabled=true` と、`AstralRecordApi` を設定した配置先の `appsettings.json` が必要です。配置先は IIS のサイトルートを指定してください。認証など ManagementDB の移行や API の更新を伴う変更は、Web を切り替える前に対応する既存手順を実行します。[Web ログイン変更時の配置](../../db/migrate-management/README.md#webログイン変更時の配置)
 

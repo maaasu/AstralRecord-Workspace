@@ -2,12 +2,12 @@
 
 Control管理を有効にしたPCでは、[既存ツールgate](../../dev/control-gate/README.md)の`controlGate`を使用する設定に追加し、事前にControl CLIへ対話ログインしてください。17のPreview/Commitと直接PowerShell実行はEnvironmentと対象Serverを予約し、RunnerでRunningを確認します。途中失敗では予約を保持し、同じRunDirectoryと要求IDで再開します。
 
-`../17-player-patch-migration.bat` は、大きな仕様変更や復旧時に運用者が明示して使う入口です。既存 Paper 環境の `paper-deploy-debug.bat`、03、16 は配置とパッチ公開を行い、プレイヤーはログイン時に更新されます。17はファイル配置・サーバー停止起動・パッチ公開を行いません。PowerShell 7が必要です。
+`60_tool\db\player-migration\run.bat` は、大きな仕様変更や復旧時に運用者が明示して使う入口です。通常の `03`（マスタ反映）や `16`（メンテナンス配布）は配置とパッチ公開を行い、プレイヤーはログイン時に更新されます。`17` はファイル配置・サーバー停止起動・パッチ公開を行いません。PowerShell 7が必要です。
 
 ## 実行手順
 
 1. `player-patch-migration.example.json` を `player-patch-migration.local.json` にコピーし、接続先、認証、対象サーバーと対象範囲を設定して `enabled=true` にする。
-2. 対象の既存環境へ同じ設定を配置し、`paper-deploy-debug.bat` または 16 でパッチを公開する。
+2. 対象環境へ同じ設定を配置し、`03`（マスタ反映）または `16`（メンテナンス配布）でパッチを公開する。
 3. プレイヤーをログアウトさせて保存完了を待ち、入場制限を維持する。対象サーバー自体は起動したままにする。
 4. 下記のPreviewで確認し、同じ設定・実行記録先のCommitで反映する。
 
@@ -48,7 +48,7 @@ $run = Join-Path $PWD '60_tool/db/player-migration/runs/player-patch-20260930'
 ## スキルツリー安全編集の初回導入
 
 1. DBをバックアップし、[ゲームDB migration](../../db/migrate-game/README.md)で安全編集とログイン時移行の登録済みスキーマを適用します。
-2. APIに、Pluginのruntimeキー・共通APIキーと異なる `SkillTreeRuntime:MigrationKey` を設定し、API、Plugin、Webの順に導入します。各PluginのサーバーIDは一意にし、runtimeキーをAPIと揃えます。
+2. APIに、ゲームサーバーのruntimeキー・共通APIキーと異なる `SkillTreeRuntime:MigrationKey` を設定し、API、ゲームサーバー、Webの順に導入します。各ゲームサーバーのサーバーIDは一意にし、runtimeキーをAPIと揃えます。
 3. マスタを公開したら、各サーバーのready、boot、公開リビジョン、実ロード世代を確認します。通常の配備・再読込はパッチ定義の公開まで行います。保持のみの一括更新は、このガイドのPreviewとCommitを使います。
 4. 世代未設定の非空データやノード除去・消費元補完には、[SkillTreeEditorController](../../../20_api/AstralRecordApi/AstralRecordApi/Controllers/SkillTreeEditorController.cs) の管理移行入口を確認します。対象をオフラインにして保存完了を確認し、同じ操作ID・状態版・移行条件でプレビューから確定へ進めます。
 

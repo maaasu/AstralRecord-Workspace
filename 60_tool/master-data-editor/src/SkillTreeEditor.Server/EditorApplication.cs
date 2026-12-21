@@ -65,7 +65,6 @@ public static class EditorApplication
         builder.Services.AddSingleton<FilebaseRepository>();
         builder.Services.AddSingleton<SchemaCatalog>();
         builder.Services.AddSingleton<ValidationService>();
-        builder.Services.AddSingleton<PluginConfigService>();
         builder.Services.AddSingleton<SkillMasterCatalog>();
         builder.Services.AddSingleton<MasterTagCatalog>();
         builder.Services.AddSingleton<WorkspaceMutationGate>();

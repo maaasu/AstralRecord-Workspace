@@ -25,7 +25,6 @@ import type {
   JsonObject,
   LoadedSchema,
   NodeMaster,
-  PluginSkillTreeSettings,
   SchemaSummary,
   SkillMasterSummary,
   StoredDocument,
@@ -54,7 +53,6 @@ type WorkspacePane = 'nodes' | 'canvas' | 'details'
 const NODE_SIZE_STORAGE_KEY = 'astralrecord.skilltree-editor.node-size'
 const MIN_NODE_SIZE = 32
 const MAX_NODE_SIZE = 140
-const SettingsDialog = lazy(() => import('./SettingsDialog').then((module) => ({ default: module.SettingsDialog })))
 const NodeEditor = lazy(() => import('./NodeEditor').then((module) => ({ default: module.NodeEditor })))
 
 function initialNodeSize(): number {
@@ -76,10 +74,6 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
   const [nodeSchemas, setNodeSchemas] = useState<LoadedSchema[]>([])
   const [classMasters, setClassMasters] = useState<ClassMasterSummary[]>([])
   const [skillMasters, setSkillMasters] = useState<SkillMasterSummary[]>([])
-  const [settings, setSettings] = useState<PluginSkillTreeSettings>({
-    worldName: 'world', structureId: '', centerX: 0, centerY: 0, centerZ: 0,
-  })
-  const [settingsRevision, setSettingsRevision] = useState('')
   const [metadata, setMetadata] = useState<EditorMetadata | null>(null)
   const [selectedStructureId, setSelectedStructureId] = useState('')
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
@@ -90,11 +84,9 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
   const [simulationClassId, setSimulationClassId] = useState('adventurer')
   const [simulationPlayerLevel, setSimulationPlayerLevel] = useState(1)
   const [nodeEditor, setNodeEditor] = useState<EditorTarget | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [nodeDirty, setNodeDirty] = useState(false)
   const [placementNode, setPlacementNode] = useState<NodeMaster | null>(null)
   const [placementDirty, setPlacementDirty] = useState(false)
-  const [settingsDirty, setSettingsDirty] = useState(false)
   const [inspectorDirty, setInspectorDirty] = useState(false)
   const [inspectorInputValid, setInspectorInputValid] = useState(true)
   const [report, setReport] = useState<ValidationReport | null>(null)
@@ -127,7 +119,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
   // 構造が変わったときだけ比較する。選択などの再描画のたびに全体を文字列化しない。
   const structureChanged = useMemo(() => JSON.stringify(currentStructure) !== savedSnapshot, [currentStructure, savedSnapshot])
   const dirty = Boolean(selectedStructureId) && structureChanged
-  const anyDirty = dirty || nodeDirty || settingsDirty || inspectorDirty || placementDirty
+  const anyDirty = dirty || nodeDirty || inspectorDirty || placementDirty
   useEffect(() => { onDirtyChange(anyDirty) }, [anyDirty, onDirtyChange])
   const placedIds = useMemo(() => new Set(currentStructure.nodes.map((node) => node.nodeId)), [currentStructure.nodes])
   const nodeMasters = useMemo(() => new Map(nodes.map(node => [node.nodeId, node])), [nodes])
@@ -178,11 +170,10 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
     setLoading(true)
     setError('')
     try {
-      const [loadedNodes, loadedStructures, loadedSchemas, loadedSettings, loadedMetadata, loadedClasses, loadedSkills] = await Promise.all([
+      const [loadedNodes, loadedStructures, loadedSchemas, loadedMetadata, loadedClasses, loadedSkills] = await Promise.all([
         editorApi.listNodes(reload),
         editorApi.listStructures(reload),
         editorApi.listSchemas(),
-        editorApi.getSettings(),
         isAndroidEditor() ? null : editorApi.metadata(),
         editorApi.listClasses(),
         editorApi.listSkills(),
@@ -190,8 +181,6 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
       setNodeDocuments(loadedNodes)
       setStructureDocuments(loadedStructures)
       setSchemas(loadedSchemas)
-      setSettings(loadedSettings.content)
-      setSettingsRevision(loadedSettings.revision)
       setMetadata(loadedMetadata)
       setClassMasters(loadedClasses)
       setSkillMasters(loadedSkills)
@@ -203,9 +192,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
         .map(async (summary) => ({ summary, content: await editorApi.getSchema(summary.fileName) })))
       setNodeSchemas(loadedNodeSchemas)
 
-      const preferredId = loadedStructures.some((document) => document.content.structureId === loadedSettings.content.structureId)
-        ? loadedSettings.content.structureId
-        : loadedStructures[0]?.content.structureId ?? ''
+      const preferredId = loadedStructures[0]?.content.structureId ?? ''
       const preferred = loadedStructures.find((document) => document.content.structureId === preferredId)?.content
       setSelectedStructureId(preferredId)
       if (preferred) {
@@ -236,7 +223,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
       if (!active || saving || !inspectorInputValid) return
       if (isDocked && !workspaceElement.current?.contains(panelDocument.activeElement)) return
       const target = event.target as HTMLElement | null
-      if (target?.matches('input, textarea, select') || nodeEditor || settingsOpen || placementNode) return
+      if (target?.matches('input, textarea, select') || nodeEditor || placementNode) return
       if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === 'z') {
         event.preventDefault()
         if (inspectorDirty && !panelWindow.confirm('インスペクターの未保存の入力を破棄して履歴を操作しますか？')) return
@@ -253,7 +240,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
     }
     panelWindow.addEventListener('keydown', keyboard)
     return () => panelWindow.removeEventListener('keydown', keyboard)
-  }, [active, history, nodeEditor, settingsOpen, placementNode, saving, inspectorDirty, inspectorInputValid, isDocked, panelDocument, panelWindow])
+  }, [active, history, nodeEditor, placementNode, saving, inspectorDirty, inspectorInputValid, isDocked, panelDocument, panelWindow])
 
   const selectNode = useCallback((nodeId: string | null) => {
     if (nodeId === selectedNodeId) return true
@@ -503,21 +490,6 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
     setNotice('Minecraftアイコンを再読み込みします。取得できない場合は外部サービスへの接続を確認してください。')
   }
 
-  const savePluginSettings = async (draft: PluginSkillTreeSettings) => {
-    setSaving(true)
-    try {
-      const saved = await editorApi.saveSettings(draft, settingsRevision)
-      setSettings(saved.content)
-      setSettingsRevision(saved.revision)
-      setSettingsOpen(false)
-      setNotice('旧 Paper 版のスキルツリー表示設定を保存しました。')
-    } catch (reason) {
-      showError(reason)
-    } finally {
-      setSaving(false)
-    }
-  }
-
   if (loading) {
     return <main className="loading-screen"><div className="loader" /><h1>スキルツリーエディタ</h1><p>ワークスペースを読み込んでいます…</p></main>
   }
@@ -573,12 +545,10 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
           <span className="skilltree-structure-summary">{currentStructure.nodes.length} ノード · {currentStructure.edges.length} 接続</span>
           <div className="skilltree-utility-actions">
           <button className="button subtle" onClick={autoLayout} disabled={saving || !inspectorInputValid || !selectedStructureId || currentStructure.nodes.length === 0}>補助自動配置</button>
-          <button className="button subtle" onClick={() => setSettingsOpen(true)}>旧 Paper 表示設定</button>
           <button className="button subtle" onClick={retryIcons} title="取得に失敗したMinecraftアイコンを再読み込み">アイコン再読込</button>
           <button className="button subtle" disabled={saving} onClick={() => {
             if (anyDirty && !window.confirm('未保存の編集を破棄して再読み込みしますか？')) return
             setNodeEditor(null)
-            setSettingsOpen(false)
             setSelectedNodeId(null)
             setFocusRequest(null)
             void load(true)
@@ -776,19 +746,6 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
           onDelete={nodeEditor.isNew ? undefined : deleteNode}
           onCancel={() => setNodeEditor(null)}
           suggestionsByPath={nodeFieldSuggestions}
-        />
-        </Suspense>
-      )}
-      {settingsOpen && (
-        <Suspense fallback={<div role="status">表示設定を読み込んでいます…</div>}>
-        <SettingsDialog
-          settings={settings}
-          structures={structures}
-          saving={saving}
-          errorMessage={error}
-          onDirtyChange={setSettingsDirty}
-          onSave={savePluginSettings}
-          onCancel={() => setSettingsOpen(false)}
         />
         </Suspense>
       )}

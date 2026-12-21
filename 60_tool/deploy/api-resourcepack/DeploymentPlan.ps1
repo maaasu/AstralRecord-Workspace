@@ -62,7 +62,6 @@ function Get-ApiResourcePackDeploymentPlan {
             $PSCommandPath
             (Join-Path $toolRoot 'invoke-powershell7.ps1')
             (Join-Path $toolRoot 'deploy/_shared/deploy-debug.ps1')
-            (Join-Path $toolRoot 'deploy/_shared/PluginTestSelection.ps1')
             (Join-Path $toolRoot 'dev/control-gate/Control.Gate.psm1')
             (Join-Path $toolRoot 'dev/control-gate/Control.DevLifecycle.ps1')
             (Join-Path $resourcePackRoot 'scripts/build-resourcepack.ps1')

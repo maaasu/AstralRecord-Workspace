@@ -76,14 +76,6 @@ export interface ValidationReport {
   issues: ValidationIssue[]
 }
 
-export interface PluginSkillTreeSettings {
-  worldName: string
-  structureId: string
-  centerX: number
-  centerY: number
-  centerZ: number
-}
-
 export interface ClassMasterSummary {
   id: string
   name: string
@@ -113,7 +105,6 @@ export interface EditorMetadata {
   skillsPath: string
   statusCatalogPath: string
   tagCatalogPath: string
-  pluginConfigPath: string
   backupPath: string
   minecraftIconCachePath: string
 }

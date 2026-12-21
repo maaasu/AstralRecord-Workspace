@@ -23,7 +23,7 @@ public sealed class MasterDataTests : IDisposable
         _workspace = new WorkspacePaths(_root);
         _paths = new(_workspace);
         var backups = new BackupService(_workspace);
-        var skillTreeValidation = new ValidationService(_workspace, new SchemaCatalog(_workspace), new PluginConfigService(_workspace, backups), new MasterTagCatalog(_workspace));
+        var skillTreeValidation = new ValidationService(_workspace, new SchemaCatalog(_workspace), new MasterTagCatalog(_workspace));
         _catalog = new(_paths);
         _validation = new(_paths, _codec, _catalog, skillTreeValidation);
         _service = new(_paths, _workspace, _codec, _validation, new WorkspaceMutationGate(_workspace), backups);
@@ -1037,17 +1037,6 @@ public sealed class MasterDataTests : IDisposable
         var created = await _service.CreateAsync(new("20.features.class", "schemaVersion: 1\nid: custom\nname: Custom\norder: 2.7\n", AutoName: true), CancellationToken.None);
         Assert.Equal("20.features.class/v1.27.custom.yml", created.Path);
         await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateAsync(new("20.features.class", "schemaVersion: 1\nid: invalid\norder: 1.25\n", AutoName: true), CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task StructureDeletionDetectsPluginConfigurationReference()
-    {
-        Write("35.features.skilltree/structures/main.json", "{\"structureId\":\"main\"}");
-        var pluginConfig = Path.Combine(_root, "10_plugin", "AstralRecord", "src", "main", "resources", "config.yml");
-        Directory.CreateDirectory(Path.GetDirectoryName(pluginConfig)!);
-        File.WriteAllText(pluginConfig, "skilltree:\n  structureId: main\n");
-        var references = await _service.ReferencesAsync("35.features.skilltree/structures/main.json", CancellationToken.None);
-        Assert.Contains(references, reference => reference.Pointer == "/skilltree/structureId");
     }
 
     [Fact]

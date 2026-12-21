@@ -10,7 +10,7 @@
 
 `-Plan` では配布先、設定、ソースを表示します。05 の配布後に [01 番](../../deploy/minestom-dev/README.md) を実行すると、Dev のビルド・配置・再起動に進みます。共有マスターも変更した回は [03 番](../../deploy/master-data-reload/README.md) の手順で Filebase 同期と seed を行います。
 
-設定は [旧 Paper 更新と共用](../../deploy/minestom-dev/Paper.md) です。明示の `-ConfigPath`、`01-deploy-debug/deploy-debug.local.json`、旧配置の `deploy-debug/deploy-debug.local.json`、`01-deploy-debug/deploy-debug.config.json` の順に選びます。Control 管理下では既存の API ディレクトリと Environment を予約します。API のビルド出力先と配布先には旧 Paper 更新・10 と共通のロックを取ります。
+設定は `deploy/_shared/` と共用です。明示の `-ConfigPath`、`deploy/_shared/deploy-debug.local.json`、`deploy/_shared/deploy-debug.config.json` の順に選びます。Control 管理下では既存の API ディレクトリと Environment を予約します。
 
 配布前に設定済みのゲーム・History・Management DB の migration と対象スキーマを検査します。各 migration 設定の `sourceApiAppsettingsPath` は、API 配布先の `appsettings.json` を指す必要があります。相対パスは各 migration 設定ファイルを基準に解決します。接続文字列は同ファイルから取得します。対象の接続文字列を migration 設定へ直接入力した場合は配布前に停止します。配置工程は `app_offline.htm` を使うため、APP-01 の API を共用する接続は短時間影響を受けます。
 

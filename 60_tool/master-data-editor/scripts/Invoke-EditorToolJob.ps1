@@ -425,22 +425,21 @@ function Get-RequiredJobPlan($Options) {
                 elseif (Test-Path -LiteralPath $localConfig -PathType Leaf) { $localConfig }
                 else { $baseConfig }
             $settingsFiles += @($devLocalConfig, $localConfig, $baseConfig)
-            $testScript = Join-Path $toolRoot 'deploy/_shared/PluginTestSelection.ps1'
-            $scriptFiles += @($testScript,
+            $devRunRootScript = Join-Path $toolRoot 'deploy/_shared/DevRunRoot.ps1'
+            $scriptFiles += @($devRunRootScript,
                 (Join-Path $toolRoot 'deploy/_shared/deploy-debug.ps1'))
-            . $testScript
             $config = Read-JobJson $configPath
             Add-JobConfigSecrets $config
             $modeName = Get-ControlGateMode $config
             if (!$config['devWorkflow']) { throw 'Dev 更新の設定に devWorkflow がありません。' }
             $migration = ConvertTo-SkillTreeRuntimeConfig $config.devWorkflow.migration
-            $masterOnly = $Options['toolId'] -ceq '03'
+            $masterOnly = $true
             $running = $Options['serverAlreadyRunning'] -eq $true
-            $gateOptions = @{Configuration=$config;RuntimeServerIds=$migration.ServerIds;MasterDataOnly=$masterOnly;ServerAlreadyRunning=$running}
+            $gateOptions = @{Configuration=$config;RuntimeServerIds=$migration.ServerIds;MasterDataOnly=$true;ServerAlreadyRunning=$running}
             $serverList = @(Get-DeploymentGateRuntimeServerIds @gateOptions)
-            $pluginServerRoot = Get-BukkitServerRoot $config.plugin.deployPath
-            $minestomDevMasterReload = $masterOnly -and $serverList.Count -eq 1 -and $serverList[0] -ceq 'Dev' -and
-                (Test-Path -LiteralPath (Join-Path $pluginServerRoot 'Start-Minestom.ps1') -PathType Leaf)
+            $devServerRoot = Resolve-DevServerRoot -Configuration $config
+            $minestomDevMasterReload = $serverList.Count -eq 1 -and $serverList[0] -ceq 'Dev' -and
+                (Test-Path -LiteralPath (Join-Path $devServerRoot 'Start-Minestom.ps1') -PathType Leaf)
             if ($minestomDevMasterReload) {
                 $scriptFiles += (Join-Path $toolRoot 'deploy/minestom-dev/MinestomDeployment.psm1')
             }
@@ -451,18 +450,12 @@ function Get-RequiredJobPlan($Options) {
                     [bool](Get-ControlDevLifecycleConfiguration -Configuration $config -RuntimeServerIds $migration.ServerIds -ServerAlreadyRunning:$running)
                 }
             if ($minestomDevMasterReload -and !$running -and $modeName -ceq 'Managed' -and
-                ($env:COMPUTERNAME -ine 'DEV-01' -or [IO.Path]::GetFullPath($pluginServerRoot).TrimEnd('\') -ine 'C:\server\AstralRecord-Dev\10_Dev')) {
+                ($env:COMPUTERNAME -ine 'DEV-01' -or [IO.Path]::GetFullPath($devServerRoot).TrimEnd('\') -ine 'C:\server\AstralRecord-Dev\10_Dev')) {
                 $canRun = $false
                 $warnings.Add('Minestom Dev の自動停止・起動を伴うマスタ反映は DEV-01 上の C:\server\AstralRecord-Dev\10_Dev で実行してください（別 PC から実行する場合は「Dev を稼働したまま反映」を選択してください）。')
             }
-            if ($masterOnly) { $invoke.MasterDataOnly = $true }
+            $invoke.MasterDataOnly = $true
             if ($running) { $invoke.ServerAlreadyRunning = $true }
-            if (!$masterOnly -and $Options['pluginTestMode'] -and ($config.plugin.enabled -or $Options['pluginTestMode'] -cne 'All')) {
-                $invoke.TestMode = $Options['pluginTestMode']
-                if ($Options['pluginTests']) { $invoke.Tests = $Options['pluginTests'] }
-            }
-            $testOptions = @{TestMode=$invoke['TestMode'];Tests=$invoke['Tests'];TestsSpecified=$invoke.ContainsKey('Tests');NoPlugin=($masterOnly -or !$config.plugin.enabled)}
-            $pluginTests = Resolve-PluginTestSelection @testOptions
             if ($config.fileDatabase.enabled) {
                 $filebaseSource = Get-MaintenanceAbsolutePath $config.fileDatabase.sourcePath
                 if (!(Test-Path -LiteralPath $filebaseSource -PathType Container)) {
@@ -478,62 +471,7 @@ function Get-RequiredJobPlan($Options) {
                     $confirmations.Add(@{id='workspaceMismatch';label='エディタの保存先と Filebase の同期元が異なることを確認し、表示されている同期元で実行する。'})
                 }
             }
-            if (!$masterOnly) {
-                foreach ($name in @('plugin','api','web')) {
-                    $component = $config[$name]
-                    if (!$component.enabled) { continue }
-                    $project = Get-MaintenanceAbsolutePath $component.projectPath
-                    $projectFile = if ($name -ceq 'plugin') { Join-Path $project 'pom.xml' } else { $project }
-                    if (!(Test-Path -LiteralPath $projectFile -PathType Leaf)) {
-                        $canRun = $false
-                        $warnings.Add("ビルド元のプロジェクトが見つかりません: $projectFile")
-                    }
-                    $settingsFiles += $projectFile
-                    $output = Get-MaintenanceAbsolutePath $component.buildOutputPath
-                    $destination = Get-MaintenanceAbsolutePath $component.deployPath
-                    if ($name -ceq 'plugin') {
-                        $relativeOutput = [IO.Path]::GetRelativePath($project, $output)
-                        if ($relativeOutput -eq '.' -or $relativeOutput -match '^\.\.(?:[\\/]|$)' -or [IO.Path]::IsPathRooted($relativeOutput)) {
-                            $canRun = $false
-                            $warnings.Add('Plugin のビルド出力先をプロジェクト配下に設定してください。')
-                        } else {
-                            $buildDirectory = Join-Path ([IO.Path]::GetTempPath()) 'ar-plugin-build-<実行ID>'
-                            $output = Join-Path $buildDirectory $relativeOutput
-                        }
-                        if (!(Test-Path -LiteralPath (Join-Path $project 'src') -PathType Container)) {
-                            $canRun = $false
-                            $warnings.Add("Plugin の src ディレクトリが見つかりません: $project")
-                        }
-                        $fileName = if ($component['deployFileName']) { $component.deployFileName } else { 'AstralRecord.jar' }
-                        $destination = Join-Path $destination $fileName
-                        $summary.Add("Plugin テスト: $($pluginTests.Mode)$(if ($pluginTests.Tests) { ' / ' + $pluginTests.Tests })")
-                    }
-                    $paths.Add(@{label="$name ビルド";source=$project;destination=$output})
-                    $source = if ($name -ceq 'plugin' -and $component['artifactPattern']) {
-                        Join-Path $output $component.artifactPattern
-                    } else { $output }
-                    $paths.Add(@{label="$name 配置";source=$source;destination=$destination})
-                    if ($name -cin @('api','web')) { $secureJson += Join-Path $component.deployPath 'appsettings.json' }
-                }
-                if ($config['iis'] -and $config.iis.enabled -and ($config.api.enabled -or $config.web.enabled)) {
-                    $summary.Add("IIS の停止・再起動を行うホスト: $($config.iis.host)")
-                    $confirmations.Add(@{id='iis';label='表示されているホストの IIS 停止・再起動を確認した。'})
-                }
-                if ($config.api.enabled) {
-                    if ($config.api['tokenFileName']) { $tokenPath = Join-Path $config.api.deployPath $config.api.tokenFileName }
-                    foreach ($name in @('databaseMigrations','historyDatabaseMigrations','managementDatabaseMigrations')) {
-                        if (!$config[$name] -or !$config[$name]['enabled']) { continue }
-                        $configFile = Get-MaintenanceAbsolutePath $config[$name].configPath
-                        $settingsFiles += $configFile
-                        $secureJson += $configFile
-                        $summary.Add("$name : $configFile")
-                    }
-                }
-            }
-            $gatePaths = @($paths | Where-Object { $_.label -in @('Filebase 同期','plugin 配置','api 配置','web 配置') } |
-                ForEach-Object {
-                    if ($_.label -ceq 'plugin 配置') { [IO.Path]::GetDirectoryName($_.destination) } else { $_.destination }
-                })
+            $gatePaths = @($paths | Where-Object { $_.label -ceq 'Filebase 同期' } | ForEach-Object { $_.destination })
             if ($filebaseSource) { $gatePaths += $filebaseSource }
             $runRoot = $config.devWorkflow['runRoot']
             $summary.Add($(if ($minestomDevMasterReload -and $running) { '稼働中の Minestom Dev のまま Filebase 同期と Dev API シードを実行します（30秒以内に自動再読込、即時反映は /masterdata reload）。' }
@@ -563,8 +501,7 @@ function Get-RequiredJobPlan($Options) {
         $runRoot = if ($Options['toolId'] -ceq '16') {
             Resolve-MaintenanceWorkflowRunRoot -ToolRoot $toolRoot -ConfigPath $configPath -ConfiguredRunRoot $runRoot
         } else {
-            Resolve-DevRunRoot -ToolRoot $toolRoot -ConfigPath $configPath -ConfiguredRunRoot $runRoot `
-                -Mode $(if ($Options['toolId'] -ceq '03') { 'MasterDataOnly' } else { 'Full' })
+            Resolve-DevRunRoot -ToolRoot $toolRoot -ConfigPath $configPath -ConfiguredRunRoot $runRoot -Mode 'MasterDataOnly'
         }
         $summary.Add("既存フローの実行記録: $runRoot")
         $activePath = Join-Path $runRoot 'active-run.json'
@@ -780,7 +717,7 @@ try {
     $deploymentConfigLock = $null
     try {
         if ($plan.ConfigPath) { $configLock = [IO.File]::Open($plan.ConfigPath, 'Open', 'Read', 'Read') }
-        if ($isWorldMap) { $deploymentConfigLock = [IO.File]::Open($plan.DeploymentConfigPath, 'Open', 'Read', 'Read') }
+        if ($isWorldMap -and $plan.DeploymentConfigPath) { $deploymentConfigLock = [IO.File]::Open($plan.DeploymentConfigPath, 'Open', 'Read', 'Read') }
         $current = if ($isWorldMap) { Get-DevWorldMapRefreshPlan $workspace $request }
             else { Get-RequiredJobPlan $request.options }
         if (!$current.Details.canRun -or $current.Details.fingerprint -cne $request.fingerprint) {

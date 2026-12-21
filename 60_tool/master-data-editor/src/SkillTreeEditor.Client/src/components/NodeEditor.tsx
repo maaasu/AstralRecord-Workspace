@@ -118,7 +118,7 @@ export function NodeEditor({ node, schemas, isNew, saving, errorMessage, onDirty
             <span className="eyebrow">ノードマスター</span>
             <h2>{title}</h2>
             <p className="muted">nodeId: {isNew ? '保存時に自動採番（1000以上）' : String(draft.nodeId)}</p>
-            <p className="muted">iconは入力中にPaper {MINECRAFT_MATERIAL_VERSION}のMaterial候補を表示します。</p>
+            <p className="muted">iconは入力中にMinecraft {MINECRAFT_MATERIAL_VERSION}のMaterial候補を表示します。</p>
           </div>
           <button className="icon-button" onClick={requestClose} aria-label="閉じる" disabled={saving}>×</button>
         </header>

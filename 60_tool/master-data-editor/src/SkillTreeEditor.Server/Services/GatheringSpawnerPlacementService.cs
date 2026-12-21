@@ -53,7 +53,7 @@ public sealed class GatheringSpawnerPlacementService(IOptions<EditorOptions> opt
         try
         {
             var path = Path.GetFullPath(configuredPath, workspace.WorkspaceRoot);
-            // The plugin periodically rewrites this file. Allow its writer to open it during a read.
+            // The Minestom server periodically rewrites this file. Allow its writer to open it during a read.
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
             var size = stream.Length;

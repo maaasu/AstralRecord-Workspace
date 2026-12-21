@@ -36,13 +36,6 @@ public sealed class ValidationReport
     public void Merge(IEnumerable<ValidationIssue> issues) => Issues.AddRange(issues);
 }
 
-public sealed record PluginSkillTreeSettings(
-    string WorldName,
-    string StructureId,
-    int CenterX,
-    int CenterY,
-    int CenterZ);
-
 public sealed record ClassMasterSummary(
     string Id,
     string Name,
@@ -69,6 +62,5 @@ public sealed record EditorMetadata(
     string SkillsPath,
     string StatusCatalogPath,
     string TagCatalogPath,
-    string PluginConfigPath,
     string BackupPath,
     string MinecraftIconCachePath);

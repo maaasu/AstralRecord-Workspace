@@ -23,14 +23,6 @@ public sealed class WorkspacePaths
         Structures = Path.Combine(SkillTreeRoot, "structures");
         Schemas = Path.Combine(SkillTreeRoot, "schemas");
         NodeIdSequence = Path.Combine(SkillTreeRoot, "node-id-sequence.json");
-        PluginConfig = Path.Combine(
-            WorkspaceRoot,
-            "10_plugin",
-            "AstralRecord",
-            "src",
-            "main",
-            "resources",
-            "config.yml");
         Backups = Path.Combine(WorkspaceRoot, "60_tool", "master-data-editor", ".backups");
         MinecraftIconCache = Path.Combine(WorkspaceRoot, "60_tool", "master-data-editor", ".cache", "minecraft-icons");
         WorkspaceMutationLock = Path.Combine(Backups, ".locks", "workspace-mutation.lock");
@@ -47,7 +39,6 @@ public sealed class WorkspacePaths
     public string Structures { get; }
     public string Schemas { get; }
     public string NodeIdSequence { get; }
-    public string PluginConfig { get; }
     public string Backups { get; }
     public string MinecraftIconCache { get; }
     public string WorkspaceMutationLock { get; }
@@ -62,7 +53,6 @@ public sealed class WorkspacePaths
         Skills,
         StatusCatalog,
         TagCatalog,
-        PluginConfig,
         Backups,
         MinecraftIconCache);
 
