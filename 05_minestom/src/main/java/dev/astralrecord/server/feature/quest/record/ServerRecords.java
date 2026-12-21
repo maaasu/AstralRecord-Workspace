@@ -1,7 +1,6 @@
 package dev.astralrecord.server.feature.quest.record;
 
 import com.google.gson.JsonObject;
-import dev.astralrecord.server.feature.world.textdisplay.DisplayDataFile;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayPlacements;
 import dev.astralrecord.server.infrastructure.api.ApiFailureReporter;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -86,13 +85,13 @@ public final class ServerRecords implements AutoCloseable {
     private boolean closed;
 
     public ServerRecords(
-            Function<String, Instance> resolveInstance, DisplayDataFile file, RecordsReader reader,
+            Function<String, Instance> resolveInstance, RecordsReader reader,
             MessageCatalog messages, int interval, int limit) throws IOException {
         this.reader = reader;
         this.messages = messages.withPackagedJapaneseFallback();
         this.interval = interval;
         this.limit = limit;
-        this.placements = new DisplayPlacements(resolveInstance, file, true, value -> Type.parse(value) != null,
+        this.placements = new DisplayPlacements(resolveInstance, true, value -> Type.parse(value) != null,
                 placement -> render(Type.parse(placement.value())));
     }
 

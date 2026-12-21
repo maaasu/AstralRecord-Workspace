@@ -20,12 +20,14 @@ public sealed class WorldPlacementRepository(IConfiguration configuration) : IWo
     }
 
     public Task<WorldPlacementSnapshot?> ReplaceDevAsync(WorldPlacementReplaceRequest request, CancellationToken cancellationToken)
-        => MutateDevAsync(request.ExpectedRevision, _ => request.Placements.ToArray(), cancellationToken);
+        => MutateDevAsync(request.ExpectedRevision, previous => WorldPlacementValidation.MergeSnapshot(previous, request), cancellationToken);
 
     public Task<WorldPlacementSnapshot?> UpsertDevAsync(WorldPlacementUpsertRequest request, CancellationToken cancellationToken)
         => MutateDevAsync(request.ExpectedRevision, placements =>
         {
             var index = Array.FindIndex(placements, x => x.PlacementId == request.Placement.PlacementId);
+            if (index >= 0 && placements[index].Kind != request.Placement.Kind)
+                throw new ArgumentException("別種の配置 ID と衝突しています。");
             if (index >= 0) placements[index] = request.Placement;
             else placements = [.. placements, request.Placement];
             return placements;
@@ -53,6 +55,7 @@ public sealed class WorldPlacementRepository(IConfiguration configuration) : IWo
         var target = await ReadAsync(connection, transaction, channelTable, true, cancellationToken);
         if (source.Revision.ToString() != request.ExpectedDevRevision || target.Revision.ToString() != request.ExpectedChannelRevision)
             return null;
+        WorldPlacementValidation.Validate(Deserialize(source.PlacementsJson));
         await WriteAsync(connection, transaction, channelTable, target.Revision + 1, source.PlacementsJson, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new WorldPlacementSnapshot(1, (target.Revision + 1).ToString(), Deserialize(source.PlacementsJson));

@@ -15,6 +15,24 @@ public sealed class WorldPlacementsControllerTests
         1, 64, 2, 0, 0, true, null);
 
     [Fact]
+    public void DisplayAndGatheringAreValidatedAndPreservedForLegacyReplace()
+    {
+        var record = Valid with { PlacementId = "board", Kind = "server_record", TemplateId = null,
+            Display = new("boss_defeats-1", "boss_defeats") };
+        var text = record with { PlacementId = "sign", Kind = "text_display", Display = new("sign-1", "案内\n入口") };
+        var farm = Valid with { PlacementId = "flowers", Kind = "gathering_spawner", TemplateId = "flower" };
+        WorldPlacement[] all = [Valid, record, text, farm];
+        WorldPlacementValidation.Validate(all);
+        Assert.Equal(all, WorldPlacementValidation.MergeSnapshot(all, new("1", [Valid])));
+        Assert.Single(WorldPlacementValidation.MergeSnapshot(all, new("1", [Valid], true)));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.MergeSnapshot(all, new("1", [Valid with { PlacementId = "board" }])));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([farm, farm with { PlacementId = "other" }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([record with { Display = new("id", "invalid") }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([farm with { X = 0.5 }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([text, text with { PlacementId = "other" }]));
+    }
+
+    [Fact]
     public void ValidationRejectsDuplicateIdsAndNonFiniteCoordinates()
     {
         Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([Valid, Valid]));

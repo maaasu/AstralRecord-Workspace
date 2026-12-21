@@ -7,15 +7,13 @@ import dev.astralrecord.server.feature.quest.record.RecordVisits;
 import dev.astralrecord.server.feature.quest.record.ServerRecords;
 import dev.astralrecord.server.feature.quest.record.ServerRecords.RecordsReader;
 import dev.astralrecord.server.feature.quest.record.ServerRecords.Type;
-import dev.astralrecord.server.feature.world.textdisplay.DisplayDataFile;
+import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayLocation;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayPlacements;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -53,6 +51,7 @@ public final class DisplayCommands implements AutoCloseable {
     private static final List<String> RANKINGS = Arrays.stream(Type.values()).map(Type::id).toList();
 
     private final Worlds worlds;
+    private PlacementCommands editor;
     private final PlayerSessions sessions;
     private final AdminCommandAccess admin;
     private final MessageCatalog messages;
@@ -66,28 +65,27 @@ public final class DisplayCommands implements AutoCloseable {
     private volatile boolean closed;
 
     public static DisplayCommands register(
-            Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess admin, RecordsReader reader) throws IOException {
-        return new DisplayCommands(root, worlds, api, sessions, admin, reader);
+            JsonObject snapshot, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess admin, RecordsReader reader) throws IOException {
+        return new DisplayCommands(snapshot, worlds, api, sessions, admin, reader);
     }
 
-    private DisplayCommands(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess admin, RecordsReader reader)
+    private DisplayCommands(JsonObject snapshot, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess admin, RecordsReader reader)
             throws IOException {
         this.worlds = worlds;
         this.sessions = sessions;
         this.admin = admin;
         var localMessages = api.messages();
         messages = localMessages.withPackagedJapaneseFallback();
-        text = new DisplayPlacements(this::resolveInstance, new DisplayDataFile(root, null, "text_displays.yml"),
+        text = new DisplayPlacements(this::resolveInstance,
                 false, value -> true, DisplayPlacements::displayText);
-        records = new ServerRecords(this::resolveInstance, new DisplayDataFile(root, null, "server_records.yml"),
+        records = new ServerRecords(this::resolveInstance,
                 reader, localMessages, 30, 10);
         visits = new RecordVisits(worlds, player -> {
             var session = sessions.get(player);
             if (session != null) sessions.scheduleSettingsSave(session, api,
                     () -> sessions.onTick(player, session, () -> send(player, "P_7805")));
         });
-        load(text, "固定テキスト表示");
-        load(records.placements(), "サーバーレコードの表示");
+        prepareReload(snapshot).run();
         textCommand = command("textdisplay", false);
         recordCommand = command("serverrecord", true);
         MinecraftServer.getCommandManager().register(textCommand, recordCommand);
@@ -110,26 +108,36 @@ public final class DisplayCommands implements AutoCloseable {
         }
     }
 
-    private static void load(DisplayPlacements placements, String name) {
-        try {
-            placements.reload();
-            var report = placements.diagnostics();
-            var logger = System.getLogger(DisplayCommands.class.getName());
-            if (report.origin() == DisplayDataFile.Origin.MISSING) {
-                logger.log(System.Logger.Level.INFO,
-                        name + "の配置ファイルがありません。data/ を確認してください。");
-            } else {
-                logger.log(System.Logger.Level.INFO, "{0}の配置を{1}件読み込みました。取込元: {2}",
-                        name, report.placements(),
-                        report.origin() == DisplayDataFile.Origin.PAPER_IMPORT ? "旧Paper" : "Dev");
-            }
-            if (!report.unresolvedWorlds().isEmpty()) {
-                logger.log(System.Logger.Level.WARNING, "{0}の配置先ワールドが未読込です（ワールド名と件数）: {1}",
-                        name, report.unresolvedWorlds());
-            }
-        } catch (IOException invalid) {
-            System.err.println(name + "を復元できませんでした。 " + invalid.getMessage());
-        }
+    public void bind(PlacementCommands commands) { editor = commands; }
+
+    public Runnable prepareReload(JsonObject snapshot) throws IOException {
+        var applyText = text.prepareReload(snapshot);
+        var applyRecords = records.placements().prepareReload(snapshot);
+        return () -> {
+            applyText.run();
+            applyRecords.run();
+        };
+    }
+
+    private void saveDisplay(Player player, DisplayPlacements placements, String requested, String prefix,
+                             DisplayLocation location, String value, java.util.function.Consumer<String> completed)
+            throws IOException {
+        var name = placements.newName(requested, prefix);
+        var point = location.position();
+        var row = editor.createRow(placements.kind(), placements.placementId(name), location.world(),
+                point.x(), point.y(), point.z(), point.yaw(), point.pitch());
+        var display = new JsonObject();
+        display.addProperty("id", name);
+        display.addProperty("value", value);
+        row.add("display", display);
+        editor.save(player, row, () -> completed.accept(name));
+    }
+
+    private void removeDisplay(Player player, DisplayPlacements placements, String name, String label,
+                               String removed, String missing) {
+        String id = placements.placementId(name);
+        if (id == null) send(player, missing, Component.text(label));
+        else editor.remove(player, id, () -> send(player, removed, Component.text(label)));
     }
 
     private Command command(String name, boolean ranking) {
@@ -250,10 +258,10 @@ public final class DisplayCommands implements AutoCloseable {
                 if (location == null) return;
                 String value = String.join(" ", Arrays.asList(args).subList(id == null ? 0 : 1, args.length))
                         .replace("\\n", "\n");
-                var placed = text.place(id, "textdisplay", location, value);
                 Pos pos = location.position();
-                send(player, "P_5770", ChatActions.copyable(placed.id(), messages, language(player)),
-                        Component.text(location.world()), coordinate(pos.x()), coordinate(pos.y()), coordinate(pos.z()));
+                saveDisplay(player, text, id, "textdisplay", location, value, name ->
+                        send(player, "P_5770", ChatActions.copyable(name, messages, language(player)),
+                                Component.text(location.world()), coordinate(pos.x()), coordinate(pos.y()), coordinate(pos.z())));
             }
             case "remove" -> {
                 if (args.length == 0) {
@@ -264,7 +272,7 @@ public final class DisplayCommands implements AutoCloseable {
                 String id = args.length == 1 ? target : text.list().stream()
                         .filter(placement -> target.equals(DisplayPlacements.removalTarget(placement)))
                         .map(DisplayPlacements.Placement::id).findFirst().orElse(target);
-                send(player, text.remove(id) ? "P_5771" : "P_5775", Component.text(target));
+                removeDisplay(player, text, id, target, "P_5771", "P_5775");
             }
             case "list" -> {
                 if (args.length != 0) {
@@ -278,7 +286,7 @@ public final class DisplayCommands implements AutoCloseable {
                                 .map(DisplayPlacements::displayText).toList()));
             }
             case "reload" -> {
-                if (args.length == 0) send(player, "P_5773", Component.text(text.reload()));
+                if (args.length == 0) editor.reload(player, () -> send(player, "P_5773", Component.text(text.list().size())));
                 else usage(player, "text_display_usage");
             }
             default -> usage(player, "text_display_usage");
@@ -303,7 +311,7 @@ public final class DisplayCommands implements AutoCloseable {
             }
             case "remove" -> {
                 if (args.length == 1) {
-                    send(player, placements.remove(args[0]) ? "P_7802" : "P_7803", Component.text(args[0]));
+                    removeDisplay(player, placements, args[0], args[0], "P_7802", "P_7803");
                 } else usage(player, "server_record_usage");
             }
             case "list" -> {
@@ -336,10 +344,11 @@ public final class DisplayCommands implements AutoCloseable {
         }
         var location = location(player);
         if (location == null) return;
-        var placement = placements.place(id, type.id(), location, type.id());
-        send(player, "P_7801", messages.component(language(player), type.label()),
-                ChatActions.copyable(placement.id(), messages, language(player)));
-        records.refresh();
+        saveDisplay(player, placements, id, type.id(), location, type.id(), name -> {
+            send(player, "P_7801", messages.component(language(player), type.label()),
+                    ChatActions.copyable(name, messages, language(player)));
+            records.refresh();
+        });
     }
 
     private void travel(Player player, boolean back) {

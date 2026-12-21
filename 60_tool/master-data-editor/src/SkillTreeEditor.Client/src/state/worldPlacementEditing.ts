@@ -41,7 +41,7 @@ export function applyPlacementDrafts(placements: WorldPlacement[], drafts: Place
     return next
   })
 }
-const placementFields: Record<Exclude<keyof WorldPlacement, 'waystone' | 'dummy'>, true> = {
+const placementFields: Record<Exclude<keyof WorldPlacement, 'waystone' | 'dummy' | 'display'>, true> = {
   placementId: true, kind: true, worldId: true, worldName: true, templateId: true,
   x: true, y: true, z: true, yaw: true, pitch: true, enabled: true,
 }
@@ -59,6 +59,7 @@ export function samePlacement(a: WorldPlacement, b: WorldPlacement): boolean {
   const aDummy = a.dummy ?? null
   const bDummy = b.dummy ?? null
   return placementKeys.every(key => a[key] === b[key])
+    && a.display?.id === b.display?.id && a.display?.value === b.display?.value
     && (a.waystone === b.waystone
       || !!a.waystone && !!b.waystone && waystoneKeys.every(key => a.waystone![key] === b.waystone![key]))
     && (aDummy === bDummy

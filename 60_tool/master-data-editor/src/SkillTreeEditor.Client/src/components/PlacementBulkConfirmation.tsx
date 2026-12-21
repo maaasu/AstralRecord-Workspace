@@ -1,7 +1,7 @@
 import { usePanelDocument, usePanelVisibility } from '../docking/dockPanel'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { WorldPlacement } from '../api/worldPlacementApi'
+import { placementKindLabels, type WorldPlacement } from '../api/worldPlacementApi'
 import type { PlacementCatalog } from './WorldPlacementEditor'
 import { MinecraftText } from './MinecraftText'
 import { Modal } from './Modal'
@@ -38,13 +38,13 @@ export function PlacementBulkConfirmation({ action, items, matchingIds, catalog,
         ? item.waystone?.name || item.waystone?.id || '道標'
         : item.kind === 'dummy'
           ? item.dummy?.id || '訓練用カカシ'
-          : master?.name ?? item.templateId ?? 'マスター未選択'
+          : item.display?.id ?? master?.name ?? item.templateId ?? 'マスター未選択'
       const levels = item.kind === 'spawner' ? catalog.spawners.find(candidate => candidate.id === item.templateId)?.levels ?? [] : []
       return <article className="wp-bulk-target" key={item.placementId} aria-label={`対象 ${item.placementId}`}>
         <h3><MinecraftText value={name} /></h3>
-        <p>{item.kind === 'spawner' ? `出現レベル: ${levels.length ? levels.join(' / ') : '未設定'}` : item.kind === 'npc' ? 'NPC' : item.kind === 'dummy' ? '訓練用カカシ' : '道標'} · {matchingIds.has(item.placementId) ? '現在の表示条件内' : '表示条件外'}</p>
+        <p>{item.kind === 'spawner' ? `出現レベル: ${levels.length ? levels.join(' / ') : '未設定'}` : placementKindLabels[item.kind]} · {matchingIds.has(item.placementId) ? '現在の表示条件内' : '表示条件外'}</p>
         <p>X {item.x} / Y {item.y} / Z {item.z} · ワールド: {item.worldName} ({item.worldId})</p>
-        <p>配置ID: <code>{item.placementId}</code> · マスターID: <code>{item.templateId ?? item.waystone?.id ?? item.dummy?.id ?? 'なし'}</code></p>
+        <p>配置ID: <code>{item.placementId}</code> · マスターID: <code>{item.templateId ?? item.waystone?.id ?? item.dummy?.id ?? item.display?.id ?? 'なし'}</code></p>
         <p>有効状態: {item.enabled ? '有効' : '無効'} → {action === 'delete' ? '削除対象' : action === 'enable' ? '有効' : '無効'}</p>
       </article>
     })}</div>

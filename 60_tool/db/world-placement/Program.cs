@@ -2,6 +2,21 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 
+if (args.Length >= 3 && args[2] == "--import")
+{
+    try { return await PlacementFileImport.RunAsync(args); }
+    catch (PlacementFileImport.ImportError error)
+    {
+        Console.Error.WriteLine($"配置移行を中止しました。{error.Message}");
+    }
+    catch (Exception error)
+    {
+        // SQL や YAML の例外本文には接続先・ファイル内容を含むことがある。
+        Console.Error.WriteLine($"配置移行に失敗しました（{error.GetType().Name}）。入力ファイルと接続設定を確認し、現在の revision を再取得してください。");
+    }
+    return 1;
+}
+
 // Explicit bootstrap only. The API never creates or resets placement databases.
 if (args.Length != 6 || args[0] != "--settings" || args[2] != "--environment" || args[4] != "--schema")
 {

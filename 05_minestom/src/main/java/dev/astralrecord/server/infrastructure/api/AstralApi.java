@@ -105,12 +105,12 @@ public final class AstralApi {
         api = endpoint(settings.get("api_base").getAsString());
         placements = endpoint(settings.get("placement_base").getAsString());
         apiKey = settings.get("api_key").getAsString();
-        serverId = validatedSetting(settings, "server_id", "dev", "[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
+        serverId = validatedSetting(settings, "server_id", "", "[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
         if (serverId.equalsIgnoreCase("Dev2") && !serverId.equals("Dev2")) {
             throw new IOException("server_id の Dev2 は大文字小文字を区別します");
         }
-        channelName = validatedSetting(settings, "channel_name", "dev", "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
-        placementEnvironment = validatedSetting(settings, "placement_environment", "dev", "dev|channels");
+        channelName = validatedSetting(settings, "channel_name", serverId, "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
+        placementEnvironment = placementEnvironment(settings, serverId);
         JsonElement placementKey = settings.get("placement_write_key");
         placementWriteKey = placementKey == null || placementKey.isJsonNull() ? "" : placementKey.getAsString();
         JsonElement devKeyElement = settings.get("builder_dev_key");
@@ -145,6 +145,22 @@ public final class AstralApi {
             }
         };
     }
+
+    static String placementEnvironment(JsonObject settings, String serverId) throws IOException {
+        if (serverId.isBlank()) throw new IOException("config/api.json に server_id を明示してください");
+        boolean dev = developmentServer(serverId);
+        String environment = validatedSetting(settings, "placement_environment", dev ? "dev" : "", "dev|channels");
+        if (!environment.equals(dev ? "dev" : "channels")) {
+            throw new IOException("server_id と placement_environment が一致しません。Dev は dev、本番は channels を指定してください");
+        }
+        return environment;
+    }
+
+    private static boolean developmentServer(String id) {
+        return "dev".equalsIgnoreCase(id) || "Dev2".equals(id);
+    }
+
+    public boolean developmentServer() { return developmentServer(serverId); }
 
     public String serverId() { return serverId; }
     public URI apiBaseUri() { return api; }
@@ -2480,7 +2496,7 @@ public final class AstralApi {
         return deleteWorldPlacement(revision, id);
     }
 
-    private JsonObject saveWorldPlacement(String revision, JsonObject placement) throws IOException {
+    public JsonObject saveWorldPlacement(String revision, JsonObject placement) throws IOException {
         String id = placement.get("placementId").getAsString();
         var body = new JsonObject();
         body.addProperty("expectedRevision", revision);
@@ -2494,7 +2510,7 @@ public final class AstralApi {
         });
     }
 
-    private JsonObject deleteWorldPlacement(String revision, String id) throws IOException {
+    public JsonObject deleteWorldPlacement(String revision, String id) throws IOException {
         String query = "?expectedRevision=" + URLEncoder.encode(revision, StandardCharsets.UTF_8);
         var request = placementWriteRequest(placementPath(id) + query).DELETE().build();
         return confirmPlacementWrite(request, Long.parseLong(revision),

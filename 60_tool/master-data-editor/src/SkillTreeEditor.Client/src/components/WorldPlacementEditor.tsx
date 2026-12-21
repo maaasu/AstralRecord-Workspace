@@ -1,6 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { ResizeHandle, usePanelSize } from './ResizeHandle'
-import { worldPlacementApi, type PlacementKind, type PlacementSnapshot, type WorldPlacement } from '../api/worldPlacementApi'
+import { placementKindLabels, worldPlacementApi, type PlacementKind, type PlacementSnapshot, type WorldPlacement } from '../api/worldPlacementApi'
 import { cellAtWorld, type PlanningSnapshot } from '../data/spawnerPlanning'
 import { MinecraftText } from './MinecraftText'
 import { spawnerMasterNumbers } from '../data/spawnerMapStyle'
@@ -42,7 +42,6 @@ interface PlacementDisplayInfo { name: string; region: string; levels: number[];
 interface BulkIntent { action: PlacementBulkAction; items: WorldPlacement[]; ids: ReadonlySet<string>; matchingIds: ReadonlySet<string>; catalog: PlacementCatalog; context: object }
 const emptySelection: ReadonlySet<string> = new Set()
 const pageSize = 50
-const placementKindLabels: Record<PlacementKind, string> = { spawner: 'スポナー', npc: 'NPC', waystone: '道標', dummy: '訓練用カカシ' }
 const emptyCatalog: PlacementCatalog = { spawners: [], npcs: [], worlds: [] }
 const readCatalog = async (): Promise<PlacementCatalog> => {
   const response = await fetch('/api/world-placements/catalog'), payload = await response.json()
@@ -200,7 +199,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
         ? item.waystone?.name || item.waystone?.id || '道標'
         : item.kind === 'dummy'
           ? item.dummy?.id || '訓練用カカシ'
-          : master?.name ?? item.templateId ?? 'マスター未選択'
+          : item.display ? item.display.id + ' · ' + item.display.value : master?.name ?? item.templateId ?? 'マスター未選択'
       const index = cellAtWorld(snapshot.manifest.bounds, grid, item.x, item.z)
       const regionId = index === undefined ? '' : snapshot.cells[index].regionId
       const region = regionNames.get(regionId) ?? '解析範囲外'
@@ -410,13 +409,15 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
     if (invalidDraftId) { setError('入力途中の数値があります。該当する配置で数値を修正してください。'); selectPlacement(invalidDraftId); return }
     const pending = applyPlacementDrafts(working, drafts)
     const invalid = pending.find(item => !item.worldId || ![item.x, item.y, item.z, item.yaw, item.pitch].every(Number.isFinite)
-      || (item.kind !== 'waystone' && item.kind !== 'dummy' && !item.templateId)
+      || (['npc', 'spawner', 'gathering_spawner'].includes(item.kind) && !item.templateId)
+      || (item.kind === 'gathering_spawner' && ![item.x, item.y, item.z].every(Number.isSafeInteger))
+      || (['text_display', 'server_record'].includes(item.kind) && !item.display?.id)
       || (item.kind === 'waystone' && (!item.waystone?.id.trim() || !item.waystone.name.trim()))
       || (item.kind === 'dummy' && !item.dummy?.id.trim()))
     if (invalid) { setError(`保存できない配置があります（${invalid.placementId}）。マスター、道標 ID・名前、座標を確認してください。`); selectPlacement(invalid.placementId); return }
     if (hasDrafts) setWorking(pending)
     busyRef.current = true; setBusy(true); setError('')
-    try { const value = await worldPlacementApi.save(base.revision, pending); setBase(value); resetWorking(value.placements); setNotice('Dev 配置を保存しました。ゲーム内への反映には /worldplacements reload が必要です。共有チャンネルには反映されていません。') }
+    try { const value = await worldPlacementApi.save(base.revision, pending); setBase(value); resetWorking(value.placements); setNotice('Dev 配置を保存しました。ゲーム内への反映には /worldplacements reload が必要です。本番の channels への同期は別操作です。') }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }
     finally { busyRef.current = false; setBusy(false) }
   }
@@ -507,7 +508,9 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
     <div className="wp-inspector-controls" ref={inspector}>
     {selected && <section className="wp-selected-panel" aria-label="選択中の配置"><h3 aria-label={`${placementKindLabels[selected.kind]}の配置を編集`}><button className="wp-panel-toggle" type="button" aria-expanded={formOpen} aria-controls={formId} onClick={() => setFormOpen(open => !open)}>選択中: {clean(display.get(selected.placementId)?.name ?? selected.placementId)} · {placementKindLabels[selected.kind]}{selectedDraftState && ` · ${selectedDraftState}`}</button></h3>
     <div id={formId} hidden={!formOpen}>{formOpen && <div className="wp-form">{selectedOutsideFilter && <p className="wp-filter-note">選択中の配置は絞り込み条件外です。地図にはこの1件を表示しています。</p>}
-      {selected.kind !== 'waystone' && selected.kind !== 'dummy' && <label>マスター<select value={selected.templateId ?? ''} disabled={busy} onChange={event => update({ templateId: event.target.value || null })}><option value="">選択してください</option>{options.map(item => <option key={item.id} value={item.id}>{clean(item.name)} ({item.id})</option>)}</select></label>}
+      {selected.display && <p>{placementKindLabels[selected.kind]}　{selected.display.id}　{selected.display.value}</p>}
+      {selected.kind === 'gathering_spawner' && <p>採集マスター　{selected.templateId}（座標は整数）</p>}
+      {(selected.kind === 'spawner' || selected.kind === 'npc') && <label>マスター<select value={selected.templateId ?? ''} disabled={busy} onChange={event => update({ templateId: event.target.value || null })}><option value="">選択してください</option>{options.map(item => <option key={item.id} value={item.id}>{clean(item.name)} ({item.id})</option>)}</select></label>}
       <div className="wp-coordinates wp-position">
         {renderCoordinate(selected, 'x', 'X')}
         {renderCoordinate(selected, 'y', 'Y（高さ）')}
@@ -537,7 +540,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
           {renderCoordinate(selected, 'pitch', 'Pitch（上下の向き）')}
         </div>
         <code>{selected.placementId}</code>
-        <div className="wp-actions"><button className="button" onClick={duplicate} disabled={busy || hasDrafts}>複製</button><button className="button" onClick={() => bulkAction('delete', new Set([selected.placementId]))} disabled={bulkLocked}>この配置を削除</button></div>
+        <div className="wp-actions"><button className="button" onClick={duplicate} disabled={busy || hasDrafts || !!selected.display}>複製</button><button className="button" onClick={() => bulkAction('delete', new Set([selected.placementId]))} disabled={bulkLocked}>この配置を削除</button></div>
       </details>
     </div>}</div></section>}
     <div className="wp-search"><label>検索<input ref={searchInput} aria-label="保存済み配置を検索" aria-describedby={searchHelpId} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
@@ -553,7 +556,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
         <button className="wp-panel-toggle" type="button" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => setFiltersOpen(open => !open)}>詳細条件・並び順{activeFilterDetails.length > 0 && `（${activeFilterDetails.length} 件）`}{activeFilterDetails.length > 0 && <span className="wp-panel-summary">{activeFilterDetails.join(' · ')}</span>}</button>
         {(query || activeFilterDetails.length > 0) && <button className="button" type="button" onClick={() => { clearSearchConditions(); searchInput.current?.focus() }}>検索条件をすべて解除</button>}
       </div>
-    <div id={filterId} hidden={!filtersOpen}>{filtersOpen && <><div className="wp-filters"><label>種類<select value={filterKind} onChange={event => setFilterKind(event.target.value)}><option value="">すべて</option><option value="spawner">スポナー</option><option value="npc">NPC</option><option value="waystone">道標</option></select></label><label>有効状態<select value={filterEnabled} onChange={event => setFilterEnabled(event.target.value)}><option value="">すべて</option><option value="true">有効</option><option value="false">無効</option></select></label><label>地域<select value={filterRegion} onChange={event => setFilterRegion(event.target.value)}><option value="">すべて</option>{[...new Set(snapshot.regions.map(region => region.name))].map(name => <option key={name} value={name}>{name}</option>)}</select></label><label>スポナーマスター<select value={filterTemplate} onChange={event => setFilterTemplate(event.target.value)}><option value="">すべて</option>{catalog.spawners.map(item => <option key={item.id} value={item.id}>{clean(item.name)} ({item.id})</option>)}</select></label><label>出現レベル下限<input aria-label="出現レベル下限" type="number" min="1" value={minimumLevel} onChange={event => setMinimumLevel(event.target.value)} /></label><label>出現レベル上限<input aria-label="出現レベル上限" type="number" min="1" value={maximumLevel} onChange={event => setMaximumLevel(event.target.value)} /></label></div><div className="wp-list-options"><label>一覧の並び順<select aria-label="一覧の並び順" value={listingSort} onChange={event => setListingSort(event.target.value as PlacementListingSort)}><option value="default">標準（保存済み順）</option><option value="distance">開始地点に近い順</option><option value="level-asc">出現レベルが低い順</option><option value="level-desc">出現レベルが高い順</option><option value="name">日本語名順</option></select></label></div>
+    <div id={filterId} hidden={!filtersOpen}>{filtersOpen && <><div className="wp-filters"><label>種類<select value={filterKind} onChange={event => setFilterKind(event.target.value)}><option value="">すべて</option>{Object.entries(placementKindLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><label>有効状態<select value={filterEnabled} onChange={event => setFilterEnabled(event.target.value)}><option value="">すべて</option><option value="true">有効</option><option value="false">無効</option></select></label><label>地域<select value={filterRegion} onChange={event => setFilterRegion(event.target.value)}><option value="">すべて</option>{[...new Set(snapshot.regions.map(region => region.name))].map(name => <option key={name} value={name}>{name}</option>)}</select></label><label>スポナーマスター<select value={filterTemplate} onChange={event => setFilterTemplate(event.target.value)}><option value="">すべて</option>{catalog.spawners.map(item => <option key={item.id} value={item.id}>{clean(item.name)} ({item.id})</option>)}</select></label><label>出現レベル下限<input aria-label="出現レベル下限" type="number" min="1" value={minimumLevel} onChange={event => setMinimumLevel(event.target.value)} /></label><label>出現レベル上限<input aria-label="出現レベル上限" type="number" min="1" value={maximumLevel} onChange={event => setMaximumLevel(event.target.value)} /></label></div><div className="wp-list-options"><label>一覧の並び順<select aria-label="一覧の並び順" value={listingSort} onChange={event => setListingSort(event.target.value as PlacementListingSort)}><option value="default">標準（保存済み順）</option><option value="distance">開始地点に近い順</option><option value="level-asc">出現レベルが低い順</option><option value="level-desc">出現レベルが高い順</option><option value="name">日本語名順</option></select></label></div>
         {listingSort === 'distance' && <p className="wp-sort-note">開始地点からの水平直線距離です。道路に沿った距離ではありません。</p>}
         <details className="wp-disclosure wp-search-help"><summary>検索・キーボードの操作方法</summary><p className="wp-filter-note">空白で区切ると、すべての語を含む配置を検索します。例: オオカミ 草原。検索欄で↓・Enterを押すと現在のページの先頭へ移動します。一覧では↑↓でページをまたいで移動、Home・Endで先頭・末尾、Enter・Spaceで配置を選択、Escapeで検索へ戻ります。</p></details>
       </>}</div>

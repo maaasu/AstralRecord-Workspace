@@ -88,6 +88,10 @@ final class GatheringCommands {
     }
 
     private void reload(Player player, boolean spawnersOnly) {
+        gatherings.refresh(player, () -> reloadDefinitions(player, spawnersOnly));
+    }
+
+    private void reloadDefinitions(Player player, boolean spawnersOnly) {
         try {
             Gatherings.Counts counts = gatherings.reload(spawnersOnly);
             if (spawnersOnly) gatherings.tell(player, "P_5724", Component.text(counts.spawners()));

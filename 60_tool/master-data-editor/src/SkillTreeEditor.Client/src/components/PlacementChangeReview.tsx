@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { WorldPlacement } from '../api/worldPlacementApi'
+import { placementKindLabels, type WorldPlacement } from '../api/worldPlacementApi'
 import type { PlacementChange, PlacementChangeKind } from '../state/worldPlacementEditing'
 import type { PlacementCatalog } from './WorldPlacementEditor'
 import { MinecraftText } from './MinecraftText'
@@ -11,12 +11,15 @@ type MasterNames = { spawner: Map<string, string>; npc: Map<string, string> }
 function name(item: WorldPlacement, names: MasterNames) {
   return item.kind === 'waystone' ? item.waystone?.name || item.waystone?.id || '道標'
     : item.kind === 'dummy' ? item.dummy?.id || '訓練用カカシ'
+    : item.kind === 'text_display' || item.kind === 'server_record' ? item.display?.id ?? placementKindLabels[item.kind]
+    : item.kind === 'gathering_spawner' ? item.templateId ?? placementKindLabels[item.kind]
     : names[item.kind].get(item.templateId ?? '') ?? item.templateId ?? 'マスター未選択'
 }
 function values(item: WorldPlacement): Record<string, string> {
-  return { '種類': { spawner: 'スポナー', npc: 'NPC', waystone: '道標', dummy: '訓練用カカシ' }[item.kind], 'ワールドID': item.worldId, 'ワールド名': item.worldName,
+  return { '種類': placementKindLabels[item.kind], 'ワールドID': item.worldId, 'ワールド名': item.worldName,
     'マスターID': item.templateId ?? 'なし', X: String(item.x), Y: String(item.y), Z: String(item.z), '向き（Yaw）': String(item.yaw), '傾き（Pitch）': String(item.pitch), '有効': item.enabled ? '有効' : '無効',
     ...(item.waystone ? { '道標ID': item.waystone.id, '表示名': item.waystone.name, '解放条件': item.waystone.lockEnabled ? '使用' : '不使用', '解放費用': String(item.waystone.unlockGold), 'アイコン': item.waystone.icon ?? 'なし', '作成日時': item.waystone.createdAt ?? 'なし', '作成者': item.waystone.createdBy } : {}),
+    ...(item.display ? { '表示 ID': item.display.id, '内容': item.display.value } : {}),
     ...(item.dummy ? { 'カカシID': item.dummy.id, '防御力': String(item.dummy.defense), '魔法防御': String(item.dummy.magicDefense), 'シールド': item.dummy.shieldEnabled ? '有効' : '無効', 'シールド最大値': String(item.dummy.shieldMax), '回復間隔': String(item.dummy.recoveryIntervalTicks) } : {}) }
 }
 export function PlacementChangeReview({ changes, catalog, locked, hasDrafts, onLocate, onRevert }: {

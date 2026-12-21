@@ -7,7 +7,8 @@ namespace SkillTreeEditor.Server.Services;
 
 public sealed class WorldPlacementProxyService(HttpClient client, IOptions<EditorOptions> options)
 {
-    public async Task<IResult> ForwardAsync(HttpContext context, bool write, CancellationToken token, string? placementId = null)
+    public async Task<IResult> ForwardAsync(HttpContext context, bool write, CancellationToken token, string? placementId = null,
+        Func<JsonElement, IResult>? readSnapshot = null)
     {
         if (placementId is not null && (placementId.Length is 0 or > 128 || placementId is "." or ".."
             || placementId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-' or '.' or ':'))))
@@ -40,6 +41,18 @@ public sealed class WorldPlacementProxyService(HttpClient client, IOptions<Edito
                 request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             }
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            if (!write && readSnapshot is not null && response.IsSuccessStatusCode)
+            {
+                try
+                {
+                    using var snapshot = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token), cancellationToken: token);
+                    return readSnapshot(snapshot.RootElement);
+                }
+                catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+                {
+                    return InvalidSnapshot();
+                }
+            }
             return await ForwardResponseAsync(response, token);
         }
         catch (HttpRequestException)

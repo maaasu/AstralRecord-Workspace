@@ -498,7 +498,7 @@ public final class DevServer {
                 event -> {
                     if (!event.isCancelled()) telemetry.recordCommand(event.getPlayer(), event.getCommand());
                 });
-        var gatherings = new Gatherings(root.resolve("data"), () -> {
+        var gatherings = new Gatherings(bootstrap.getAsJsonObject("placementSnapshot"), () -> {
             var snapshot = masters.snapshot();
             return new Gatherings.Source(snapshot.gathering(), snapshot.gatheringSpawners());
         }, instance -> {
@@ -561,8 +561,8 @@ public final class DevServer {
                                 LocationSidebar.clockAvailable(player, bedrockLocationClock::ready),
                                 fallbackHudProfile(player, packFeatures)),
                         hudBuffs(player)), bedrockQuestPanel, this::challengeHudRows);
-        var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
-        var temporaryWorlds = new TemporaryWorlds(worlds, !api.placementsReadOnly());
+        var displays = DisplayCommands.register(bootstrap.getAsJsonObject("placementSnapshot"), worlds, api, sessions, adminAccess, api::serverRecords);
+        var temporaryWorlds = new TemporaryWorlds(worlds, api.developmentServer());
         temporaryWorlds.loadAllFromDisk();
         if (temporaryWorlds.isEnabled()) {
             MinecraftServer.getSchedulerManager().buildShutdownTask(temporaryWorlds::saveAll);
@@ -573,7 +573,8 @@ public final class DevServer {
         BuildCommands.register(root, worlds, worldAdministration, temporaryWorlds, api, sessions, adminAccess);
         worlds.setTravelGuard(displays::allowTravel);
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
-                layout -> preparePlacements(npcManagement, dummies, layout));
+                layout -> preparePlacements(npcManagement, dummies, gatherings, displays, layout));
+        displays.bind(placements);
         AttackActions.HitListener hits = (player, target, applied, finalDamage, critical, defeated) -> {
             var serverForResult = this;
             var challenge = serverForResult.challenges;
@@ -755,7 +756,7 @@ public final class DevServer {
                 });
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         GameEvents.skillForget(worlds, masters, skills, inventories);
-        gatherings.register(adminAccess::runWorld);
+        gatherings.register(adminAccess::runWorld, placements);
         var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
         GameEvents.combatDynamic(attacks, fishing::get);
         startGameplaySubsystems = () -> {
@@ -928,7 +929,8 @@ public final class DevServer {
         logStartupTime("ゲーム機能とコマンドの初期化が完了しました", gameplayStartedAt);
     }
 
-    private Runnable preparePlacements(NpcManagement npcManagement, TrainingDummies dummies, JsonObject layout) throws IOException {
+    private Runnable preparePlacements(NpcManagement npcManagement, TrainingDummies dummies,
+                                       Gatherings gatherings, DisplayCommands displays, JsonObject layout) throws IOException {
         var npcs = layout.getAsJsonArray("npcs");
         var snapshot = layout.getAsJsonObject("placementSnapshot");
         long revision = snapshot.get("revision").getAsLong();
@@ -936,12 +938,16 @@ public final class DevServer {
         var applySpawnerPlacements = mobs.preparePlacementReload(snapshot);
         var publishNpcMetadata = npcManagement.prepareMetadata(layout);
         var applyDummies = dummies.prepareReload(snapshot);
+        var applyGatherings = gatherings.prepareReload(snapshot);
+        var applyDisplays = displays.prepareReload(snapshot);
         return () -> {
             mobs.checkPlacementRevision(revision);
             worlds.replaceNpcs(revision, npcs);
             applySpawnerPlacements.run();
             publishNpcMetadata.run();
             applyDummies.run();
+            applyGatherings.run();
+            applyDisplays.run();
         };
     }
 
@@ -999,8 +1005,10 @@ public final class DevServer {
             System.err.println("Devの保存セッションの初期化に失敗しました。設定を確認してください。参加は受け付けません。");
         }
         sessions.startPlayTime();
-        market.startWebPurchasePolling();
-        startWebServerBoostPurchases();
+        if (!api.developmentServer()) {
+            market.startWebPurchasePolling();
+            startWebServerBoostPurchases();
+        }
         challenges.start();
         masterUpdates.execute(ServerExceptions.guarded(
                 "DevServer#refreshReminderDefinitions", guide::refreshReminderDefinitions));

@@ -4,9 +4,9 @@
 
 ## 主な機能
 
-- **配置編集**: Dev API の保存済みスポナー・NPC・道標を地図または一覧から選択・編集・一括操作し、差分確認のうえ保存。
+- **配置編集**: Dev 配置 API のモブ・採集スポナー、NPC、道標、カカシ、固定テキスト、記録看板を地図または一覧から選択・編集・一括操作し、差分確認のうえ保存。
 - **ボス・ダンジョン受付**: 地図未取り込みでも座標・高さを直接編集可能（保存先はダンジョン `entry` / ボス `challenge.entryLocation`）。
-- **採集スポナー重ね表示**: `appsettings.local.json` の `GatheringSpawnerLocationsPath`（Minestom Dev は `C:/server/AstralRecord-Dev/10_Dev/data/gathering_spawners.yml`）から読み取って表示。
+- **採集スポナー重ね表示**は Dev 配置 API から取得した有効な座標だけを表示します。旧 YAML の参照先設定は不要です。保存後はゲーム内で `/worldplacements reload` を実行します。
 - **重複・未カバー表示 / 出現範囲**: 16m 区画ベースで水平円のカバー状況（橙: 0件 / 緑: 1件 / 紫: 2件以上）を確認可能。
 - **テレポーター一覧**: 地図の取り込み状況にかかわらず、保存済み道標を一覧検索・編集。
 - **AI 配置案**: `60_tool/dev/spawner-planner/` で生成した提案を比較し、JSON 書き出し可能（自動適用はしない）。
