@@ -78,6 +78,16 @@ public final class EconomySettlement {
     }
 
     public <T> void query(Player player, Query<T> work, Consumer<T> success, Consumer<Exception> failure) {
+        query(player, false, work, success, failure);
+    }
+
+    /** ローカルの未保存所持品変更を同期してから外部 API を照会する（マーケット拡張トークン等の反映用）。 */
+    public <T> void queryAfterFlush(Player player, Query<T> work, Consumer<T> success, Consumer<Exception> failure) {
+        query(player, true, work, success, failure);
+    }
+
+    private <T> void query(Player player, boolean flushFirst, Query<T> work, Consumer<T> success,
+                           Consumer<Exception> failure) {
         Session session = sessions.get(player);
         if (!ready(player, session)) {
             failure.accept(new IOException("プレイ中のキャラクターを確認できません"));
@@ -90,6 +100,14 @@ public final class EconomySettlement {
                 return;
             }
             try {
+                if (flushFirst && session.inventory.dirty() && !session.inventoryOperationPending()
+                        && !session.inventory.blocked()) {
+                    try {
+                        inventories.flushLocal(session);
+                    } catch (IOException | RuntimeException flushFailure) {
+                        ServerExceptions.report("EconomySettlement#queryAfterFlush", flushFailure);
+                    }
+                }
                 T result = work.get();
                 sessions.onTick(player, session, () -> {
                     if (sameCharacter(player, session, account)) success.accept(result);

@@ -24,8 +24,9 @@ import java.util.UUID;
 public final class StorageService {
     private static final int PAGE_SIZE = 45;
     private static final int BASE_PAGES = 5;
-    private static final String EXPANSION_TOKEN = "99a00009";
-    private static final String ORB_REMOTE_ACCESS_TOKEN = "99a00023";
+    public static final String EXPANSION_TOKEN = "99a00009";
+    public static final String STORAGE_REMOTE_ACCESS_TOKEN = "99a00010";
+    public static final String ORB_REMOTE_ACCESS_TOKEN = "99a00023";
     private static final String ACQUIRED_AT = "acquiredAt";
     private static final Comparator<Entry> CONSUMPTION_ORDER = Comparator
             .comparing(Entry::kind)
@@ -150,7 +151,7 @@ public final class StorageService {
     private static int storagePages(InventoryStore.View inventory) {
         long pages = BASE_PAGES;
         for (var token : entries(inventory, Kind.CURRENCY)) {
-            if (token.stack() && EXPANSION_TOKEN.equalsIgnoreCase(token.itemId()))
+            if (token.stack() && token.quantity() > 0 && EXPANSION_TOKEN.equalsIgnoreCase(token.itemId()))
                 pages = Math.min(Integer.MAX_VALUE, pages + Math.min(Integer.MAX_VALUE, token.quantity()));
         }
         return (int) pages;
@@ -160,24 +161,51 @@ public final class StorageService {
         return (int) Math.min(Integer.MAX_VALUE, (long) pages * PAGE_SIZE);
     }
 
+    /** CURRENCY にストレージ遠隔アクセストークンを1個以上所持しているか返す。 */
+    public static boolean hasStorageRemoteAccessToken(InventoryStore.View inventory) {
+        return hasCurrencyToken(inventory, STORAGE_REMOTE_ACCESS_TOKEN);
+    }
+
+    /** CURRENCY にオーブ遠隔アクセストークンを1個以上所持しているか返す。 */
+    public static boolean hasOrbRemoteAccessToken(InventoryStore.View inventory) {
+        return hasCurrencyToken(inventory, ORB_REMOTE_ACCESS_TOKEN);
+    }
+
+    private static boolean hasCurrencyToken(InventoryStore.View inventory, String itemId) {
+        return inventory != null && entries(inventory, Kind.CURRENCY).stream()
+                .anyMatch(row -> row.stack() && row.quantity() > 0 && itemId.equalsIgnoreCase(row.itemId()));
+    }
+
+    /** 遠隔トークンで新規獲得オーブを全量収納できるか調べる。状態は変更しない。 */
+    public static boolean canStoreAcquiredOrb(InventoryStore.View inventory, String itemId, long amount) {
+        if (inventory == null || itemId == null || itemId.isBlank() || amount <= 0) return false;
+        var parent = inventory.container(Kind.STORAGE.name());
+        if (parent != null && !parent.enabled() || !hasOrbRemoteAccessToken(inventory)) return false;
+        var rows = entries(inventory, Kind.STORAGE);
+        var existing = rows.stream().filter(row -> row.stack() && itemId.equalsIgnoreCase(row.itemId())
+                && "orb".equalsIgnoreCase(row.category())).findFirst().orElse(null);
+        if (existing != null) return amount <= Long.MAX_VALUE - existing.quantity();
+        return rows.size() < entryLimit(storagePages(inventory));
+    }
+
     /** 遠隔トークンで新規獲得オーブを全量収納する。収納できない場合は元の状態を返す。 */
     public static InventoryStore.View storeAcquiredOrb(InventoryStore.View inventory, String itemId, int amount)
             throws IOException {
-        var parent = inventory.container(Kind.STORAGE.name());
-        if (amount <= 0 || parent != null && !parent.enabled()
-                || entries(inventory, Kind.CURRENCY).stream().noneMatch(row -> row.stack()
-                        && ORB_REMOTE_ACCESS_TOKEN.equalsIgnoreCase(row.itemId()) && row.quantity() > 0))
-            return inventory;
-        var snapshot = new StorageSnapshot(inventory, UUID.randomUUID());
+        return storeAcquiredOrb(inventory, itemId, (long) amount, UUID.randomUUID());
+    }
+
+    /** 遠隔トークンで新規獲得オーブを全量収納する。収納できない場合は元の状態を返す。 */
+    public static InventoryStore.View storeAcquiredOrb(InventoryStore.View inventory, String itemId, long amount,
+                                                       UUID operation) throws IOException {
+        if (!canStoreAcquiredOrb(inventory, itemId, amount)) return inventory;
+        var snapshot = new StorageSnapshot(inventory, operation == null ? UUID.randomUUID() : operation);
         var storage = snapshot.edit(Kind.STORAGE);
         var rows = storage.rows();
         var existing = rows.stream().filter(row -> row.stack() && itemId.equalsIgnoreCase(row.itemId())
                 && "orb".equalsIgnoreCase(row.category())).findFirst().orElse(null);
         if (existing != null) {
-            if (amount > Long.MAX_VALUE - existing.quantity()) return inventory;
             storage.put(existing.withQuantity(existing.quantity() + amount));
         } else {
-            if (rows.size() >= entryLimit(storagePages(inventory))) return inventory;
             int slot = nextStorageSlot(rows);
             var row = new Entry(snapshot.newRowId(Kind.STORAGE, slot), Kind.STORAGE, slot, itemId, "orb",
                     null, null, amount, null, Instant.now().toString(), null);

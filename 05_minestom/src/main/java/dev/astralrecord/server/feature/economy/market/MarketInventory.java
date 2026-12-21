@@ -75,7 +75,7 @@ public final class MarketInventory {
         var item = definitions.item(listing.itemId());
         if (quantity < 1 || quantity > Integer.MAX_VALUE || item == null) return false;
         if (purchase && "orb".equalsIgnoreCase(listing.category()) && listing.instance() == null
-                && OrbPayments.hasRemoteToken(view) && canStoreOrb(view, definitions, listing.itemId()))
+                && StorageService.canStoreAcquiredOrb(view, listing.itemId(), quantity))
             return true;
 
         var bag = view.container("BAG");
@@ -92,15 +92,6 @@ public final class MarketInventory {
             }
         }
         return free >= quantity;
-    }
-
-    private static boolean canStoreOrb(View view, MasterData.Snapshot definitions, String itemId) {
-        var storage = view.container("STORAGE");
-        if (storage == null) return true; // 共有APIは遠隔トークンを持つプレイヤーの初回収納欄を作成する。
-        if (!storage.enabled()) return false;
-        if (storage.rows().stream().anyMatch(row -> row.instanceId() == null && row.instanceType() == null
-                && itemId.equalsIgnoreCase(row.itemId()))) return true;
-        return storage.rows().size() < StorageService.view(view, definitions).entryLimit();
     }
 
     private static boolean eligible(View view, Entry row, JsonObject definition, Set<UUID> equipped) {

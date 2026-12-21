@@ -136,7 +136,7 @@ public final class ProgressionBuild {
         for (var preset : before.presets()) {
             if (preset.index() == current.index()) {
                 presets.add(new SkillLoadout.Preset(preset.index(), active, SkillLoadout.NORMAL_ATTACK,
-                        passive, preset.unlocked(), preset.version()));
+                        passive, preset.unlocked(), preset.persistedUnlocked(), preset.version()));
             } else {
                 presets.add(clearRemovedBindings(preset, removedIds));
             }
@@ -153,7 +153,8 @@ public final class ProgressionBuild {
         String leftClick = preset.leftClick() != null
                 && removedIds.contains(preset.leftClick().toLowerCase(Locale.ROOT))
                 ? SkillLoadout.NORMAL_ATTACK : preset.leftClick();
-        return new SkillLoadout.Preset(preset.index(), active, leftClick, passive, preset.unlocked(), preset.version());
+        return new SkillLoadout.Preset(preset.index(), active, leftClick, passive,
+                preset.unlocked(), preset.persistedUnlocked(), preset.version());
     }
 
     private static List<String> clearRemovedSlots(List<String> slots, Set<String> removedIds) {

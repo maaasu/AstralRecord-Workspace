@@ -5,6 +5,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Container;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
+import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -53,8 +54,7 @@ public final class OrbPayments {
     }
 
     public static boolean hasRemoteToken(View view) {
-        return GoldCurrency.rows(view).stream().anyMatch(row -> isNormal(row) && row.quantity() > 0
-                && OrbRules.REMOTE_TOKEN.equalsIgnoreCase(row.itemId()));
+        return StorageService.hasOrbRemoteAccessToken(view);
     }
 
     public static long gold(View view) {

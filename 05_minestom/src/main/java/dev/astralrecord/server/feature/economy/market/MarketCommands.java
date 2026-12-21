@@ -139,10 +139,12 @@ public final class MarketCommands {
         if (!open(context, loading)) return;
         economy.read(context.player(), view -> {
             if (!shown(context, loading)) return;
-            economy.query(context.player(), () -> market.listings(context.account(), own, page), result -> {
+            economy.queryAfterFlush(context.player(), () -> market.listings(context.account(), own, page), result -> {
                 if (!shown(context, loading)) return;
+                var latest = context.session().inventory.view();
+                var currentView = latest != null && context.account().equals(latest.accountId()) ? latest : view;
                 if (page > 1 && result.listings().isEmpty()) browse(context, own, 1);
-                else renderListings(context, view, own, page, result);
+                else renderListings(context, currentView, own, page, result);
             }, failure -> closeOnFailure(context, loading, failure));
         }, failure -> closeOnFailure(context, loading, failure));
     }

@@ -4,6 +4,7 @@ import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
 import dev.astralrecord.server.feature.quest.service.QuestRewardProgress;
 import dev.astralrecord.server.feature.player.status.CharacterCombat;
 import dev.astralrecord.server.feature.player.status.CharacterHealth;
@@ -816,12 +817,18 @@ public final class InventoryStore {
         return view.withState(containers, loadouts, discardedEquipment, discardedPets);
     }
 
-    /** 現在のかばん・ホットバーから習得素材の変更だけを計画する。 */
+    /** 現在のかばん・ホットバー（遠隔アクセストークン所持時はストレージも含む）から習得素材の変更を計画する。 */
     public static View skillPayment(View view, UUID player, UUID account, Map<String, Long> requirements)
             throws IOException {
         requireSkillInventory(view, player, account);
-        var materials = view.entries().stream().filter(InventoryStore::normalSkillMaterial)
-                .sorted(Comparator.comparing(Entry::container)
+        boolean includeStorage = StorageService.hasStorageRemoteAccessToken(view);
+        var sourceRows = new ArrayList<>(view.entries());
+        if (includeStorage) {
+            var storage = view.container("STORAGE");
+            if (storage != null && storage.enabled()) sourceRows.addAll(storage.rows());
+        }
+        var materials = sourceRows.stream().filter(InventoryStore::normalSkillMaterial)
+                .sorted(Comparator.comparingInt((Entry row) -> skillMaterialContainerOrder(row.container()))
                         .thenComparing(Entry::slot, Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(Entry::id)).toList();
         var payment = new HashMap<UUID, Long>();
@@ -837,7 +844,16 @@ public final class InventoryStore {
             }
             if (remaining != 0) throw new InvalidMove("スキルの素材が不足しています");
         }
-        return spendSkillMaterials(view, payment);
+        return spendSkillMaterials(view, payment, includeStorage);
+    }
+
+    private static int skillMaterialContainerOrder(String container) {
+        return switch (container) {
+            case "BAG" -> 0;
+            case "HOTBAR" -> 1;
+            case "STORAGE" -> 2;
+            default -> 3;
+        };
     }
 
     /** シジル操作は画面で選択した行を使い、取り外したシジルをかばんに返す。 */
@@ -851,7 +867,7 @@ public final class InventoryStore {
             payment.put(row.id(), 1L);
         }
         if (!payment.keySet().equals(materials)) throw new InvalidMove("シジル操作の素材が見つかりません");
-        var changed = spendSkillMaterials(view, payment);
+        var changed = spendSkillMaterials(view, payment, false);
         return returnedItem == null ? changed : returnSigil(changed, returnedItem, operation);
     }
 
@@ -983,9 +999,10 @@ public final class InventoryStore {
                 && row.instanceId() == null && (row.instanceType() == null || row.instanceType().isBlank());
     }
 
-    private static View spendSkillMaterials(View view, Map<UUID, Long> payment) throws IOException {
+    private static View spendSkillMaterials(View view, Map<UUID, Long> payment, boolean includeStorage) throws IOException {
         var changed = new HashMap<String, Container>();
-        for (var type : List.of("BAG", "HOTBAR")) {
+        var containers = includeStorage ? List.of("BAG", "HOTBAR", "STORAGE") : List.of("BAG", "HOTBAR");
+        for (var type : containers) {
             var holder = view.container(type);
             if (holder == null || !holder.enabled()) continue;
             var rows = new ArrayList<Entry>();

@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.skill;
 
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import net.minestom.server.entity.Player;
 import java.util.ArrayList;
@@ -13,6 +14,12 @@ import java.util.UUID;
 public record SkillLoadout(UUID accountId, List<CharacterState.Skill> skills, List<Preset> presets,
                            int selectedPresetIndex, long revision, int activeSlotCount, int passiveSlotCount) {
     public static final String NORMAL_ATTACK = "__weapon_normal_attack__";
+    public static final String PRESET_UNLOCK_TOKEN = "99a00018";
+    public static final String PASSIVE_SLOT_UNLOCK_TOKEN = "99a00019";
+    public static final String ACTIVE_SLOT_UNLOCK_TOKEN = "99a00020";
+    public static final int DEFAULT_UNLOCKED_PRESETS = 3;
+    public static final int DEFAULT_ACTIVE_SLOTS = 9;
+    public static final int DEFAULT_PASSIVE_SLOTS = 5;
     public static final int RING_SLOTS = 8;
     public static final int ACTIVE_SLOTS = 12;
     public static final int PASSIVE_SLOTS = 12;
@@ -21,7 +28,12 @@ public record SkillLoadout(UUID accountId, List<CharacterState.Skill> skills, Li
     public enum Slot { ACTIVE, LEFT_CLICK, PASSIVE }
 
     public record Preset(int index, List<String> active, String leftClick, List<String> passive,
-                         boolean unlocked, int version) {
+                         boolean unlocked, boolean persistedUnlocked, int version) {
+        public Preset(int index, List<String> active, String leftClick, List<String> passive,
+                      boolean unlocked, int version) {
+            this(index, active, leftClick, passive, unlocked, unlocked, version);
+        }
+
         public Preset {
             active = paddedSlots(active, ACTIVE_SLOTS);
             leftClick = normalize(leftClick);
@@ -33,12 +45,17 @@ public record SkillLoadout(UUID accountId, List<CharacterState.Skill> skills, Li
 
         private Preset bind(Slot slot, int index, String binding) {
             return switch (slot) {
-                case LEFT_CLICK -> new Preset(this.index, active, binding, passive, unlocked, version);
+                case LEFT_CLICK -> new Preset(this.index, active, binding, passive, unlocked, persistedUnlocked, version);
                 case ACTIVE -> new Preset(this.index, replaceSlot(active, index, binding), leftClick,
-                        passive, unlocked, version);
+                        passive, unlocked, persistedUnlocked, version);
                 case PASSIVE -> new Preset(this.index, active, leftClick, replaceSlot(passive, index, binding),
-                        unlocked, version);
+                        unlocked, persistedUnlocked, version);
             };
+        }
+
+        private Preset withUnlocked(boolean effectiveUnlocked) {
+            return unlocked == effectiveUnlocked ? this
+                    : new Preset(index, active, leftClick, passive, effectiveUnlocked, persistedUnlocked, version);
         }
     }
 
@@ -78,6 +95,62 @@ public record SkillLoadout(UUID accountId, List<CharacterState.Skill> skills, Li
 
     public int usablePassiveSlots(Player player) {
         return SkillBuffs.slots(player, "PASSIVE_SKILL_SLOTS", passiveSlotCount, PASSIVE_SLOTS);
+    }
+
+    /** 最新のトークン所持数・クラス基礎枠から解放状態を同期し、変化がない場合は自身を返す。 */
+    public SkillLoadout withTokenState(CharacterState character, InventoryStore.View view) {
+        if (character == null || !accountId.equals(character.accountId())) return this;
+        InventoryStore.View matchingView = view != null && accountId.equals(view.accountId()) ? view : null;
+        int remainingUnlocks = currencyTokens(character, matchingView, PRESET_UNLOCK_TOKEN,
+                PRESET_COUNT - DEFAULT_UNLOCKED_PRESETS);
+        var updatedPresets = new ArrayList<Preset>(presets.size());
+        boolean presetChanged = false;
+        for (var preset : presets) {
+            boolean unlocked = preset.index() <= DEFAULT_UNLOCKED_PRESETS || preset.persistedUnlocked();
+            if (!unlocked && remainingUnlocks > 0) {
+                unlocked = true;
+                remainingUnlocks--;
+            }
+            var adjusted = preset.withUnlocked(unlocked);
+            presetChanged |= adjusted != preset;
+            updatedPresets.add(adjusted);
+        }
+        int nextActiveSlots = DEFAULT_ACTIVE_SLOTS + currencyTokens(character, matchingView, ACTIVE_SLOT_UNLOCK_TOKEN,
+                ACTIVE_SLOTS - DEFAULT_ACTIVE_SLOTS);
+        int passiveBase = DEFAULT_PASSIVE_SLOTS + (int) Math.clamp(
+                character.classBonuses().getOrDefault("PASSIVE_SKILL_SLOTS", 0d),
+                0, PASSIVE_SLOTS - DEFAULT_PASSIVE_SLOTS);
+        int nextPassiveSlots = passiveBase + currencyTokens(character, matchingView, PASSIVE_SLOT_UNLOCK_TOKEN,
+                PASSIVE_SLOTS - passiveBase);
+        if (!presetChanged && nextActiveSlots == activeSlotCount && nextPassiveSlots == passiveSlotCount) return this;
+        return new SkillLoadout(accountId, skills, updatedPresets, selectedPresetIndex, revision,
+                nextActiveSlots, nextPassiveSlots);
+    }
+
+    private static int currencyTokens(CharacterState character, InventoryStore.View view, String itemId, int limit) {
+        if (limit <= 0) return 0;
+        int count = 0;
+        if (view != null) {
+            var currency = view.container("CURRENCY");
+            if (currency == null || !currency.enabled()) return 0;
+            for (var row : currency.rows()) {
+                if (row.quantity() > 0 && row.instanceId() == null
+                        && (row.instanceType() == null || row.instanceType().isBlank())
+                        && itemId.equalsIgnoreCase(row.itemId())) {
+                    count += (int) Math.min(limit - count, row.quantity());
+                    if (count >= limit) return limit;
+                }
+            }
+            return count;
+        }
+        for (var entry : character.entries()) {
+            if ("CURRENCY".equals(entry.inventory()) && entry.instanceId() == null
+                    && itemId.equalsIgnoreCase(entry.itemId()) && entry.quantity() > 0) {
+                count += (int) Math.min(limit - count, entry.quantity());
+                if (count >= limit) return limit;
+            }
+        }
+        return count;
     }
 
     public SkillLoadout bind(int presetIndex, Slot slot, int index, String binding) {

@@ -5,6 +5,7 @@ import static dev.astralrecord.server.feature.inventory.persistence.InventorySto
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.inventory.orb.OrbPayments;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.NexusScriptureGrant;
 import dev.astralrecord.server.infrastructure.master.MasterData;
@@ -1244,6 +1245,7 @@ public final class InventoryMenus {
                                 "total",
                                 rows)));
         lore.add(text(msg(s, "orb_hint")));
+        if (OrbPayments.hasRemoteToken(s.data.view())) lore.add(text(msg(s, "P_5994")));
         return InventoryMenusPaperArt.icon(
                 "inventory", item(Material.CHEST, msg(s, "bag_info")).withLore(lore));
     }

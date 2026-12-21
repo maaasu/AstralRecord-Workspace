@@ -990,7 +990,6 @@ public final class AstralApi {
             for (var element : response) ordered.add(element.getAsJsonObject());
             ordered.sort(Comparator.comparingInt(row -> row.get("presetIndex").getAsInt()));
 
-            int unlocks = tokens(character, "99a00018", SkillLoadout.PRESET_COUNT - 3);
             var presets = new ArrayList<SkillLoadout.Preset>();
             int selected = 0;
             for (var row : ordered) {
@@ -1002,22 +1001,17 @@ public final class AstralApi {
                     if (selected != 0) throw new IOException("選択中のスキルプリセットが重複しています");
                     selected = index;
                 }
-                boolean unlocked = index <= 3 || row.get("isUnlocked").getAsBoolean();
-                if (!unlocked && unlocks > 0) {
-                    unlocked = true;
-                    unlocks--;
-                }
+                boolean persistedUnlocked = index <= SkillLoadout.DEFAULT_UNLOCKED_PRESETS
+                        || row.get("isUnlocked").getAsBoolean();
                 String leftClick = row.has("leftClickSkillId") ? slot(row.get("leftClickSkillId"))
                         : SkillLoadout.NORMAL_ATTACK;
                 presets.add(new SkillLoadout.Preset(index, slots(row.getAsJsonArray("activeSkillSlots")), leftClick,
-                        slots(row.getAsJsonArray("passiveSkillSlots")), unlocked, row.get("version").getAsInt()));
+                        slots(row.getAsJsonArray("passiveSkillSlots")), persistedUnlocked, persistedUnlocked,
+                        row.get("version").getAsInt()));
             }
-            int activeSlots = 9 + tokens(character, "99a00020", SkillLoadout.ACTIVE_SLOTS - 9);
-            int passiveBase = 5 + (int) Math.clamp(character.classBonuses().getOrDefault("PASSIVE_SKILL_SLOTS", 0d),
-                    0, SkillLoadout.PASSIVE_SLOTS - 5);
-            int passiveSlots = passiveBase + tokens(character, "99a00019", SkillLoadout.PASSIVE_SLOTS - passiveBase);
             return new SkillLoadout(accountId, skills, presets, selected == 0 ? 1 : selected, 0,
-                    activeSlots, passiveSlots);
+                    SkillLoadout.DEFAULT_ACTIVE_SLOTS, SkillLoadout.DEFAULT_PASSIVE_SLOTS)
+                    .withTokenState(character, null);
         } catch (RuntimeException invalid) {
             throw new IOException("スキルの読込データが不正です", invalid);
         }
@@ -1027,16 +1021,6 @@ public final class AstralApi {
         var request = HttpRequest.newBuilder(api.resolve(path)).header("X-Api-Key", apiKey)
                 .timeout(Duration.ofSeconds(20)).GET().build();
         return send(request, allowMissing, false, RejectionMode.RETRYABLE_READ);
-    }
-
-    private static int tokens(CharacterState character, String itemId, int limit) {
-        int count = 0;
-        for (var entry : character.entries()) {
-            if ("CURRENCY".equals(entry.inventory()) && itemId.equals(entry.itemId()) && entry.quantity() > 0) {
-                count += (int) Math.min(limit - count, entry.quantity());
-            }
-        }
-        return count;
     }
 
     private static List<String> slots(JsonArray values) {
@@ -1112,7 +1096,7 @@ public final class AstralApi {
                     throw new IOException("スキルプリセット保存結果の行版が一致しません");
                 }
                 confirmed.set(index - 1, new SkillLoadout.Preset(index, before.active(), before.leftClick(),
-                        before.passive(), before.unlocked(), version));
+                        before.passive(), before.unlocked(), before.persistedUnlocked(), version));
             }
             return new SkillLoadout(proposed.accountId(), proposed.skills(), confirmed, proposed.selectedPresetIndex(),
                     proposed.revision(), proposed.activeSlotCount(), proposed.passiveSlotCount());

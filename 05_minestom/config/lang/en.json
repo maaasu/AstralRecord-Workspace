@@ -565,6 +565,7 @@
   "P_5991": "&eClick to withdraw to inventory",
   "P_5992": "&cNot enough space in your main inventory to withdraw.",
   "P_5993": "&cYou do not have an Orb Remote Access Token.",
+  "P_5994": "&eYou can also access orbs in storage from the orb list.",
   "P_5995": "&aWithdrew {0} orb(s).",
   "P_5996": "&7Left: 1 / Right: Half / Shift+Left: 1 Stack / Shift+Right: All",
   "P_5997": "&eYou can add Blackstone Orbs on the Enhance Orb equipment screen.",

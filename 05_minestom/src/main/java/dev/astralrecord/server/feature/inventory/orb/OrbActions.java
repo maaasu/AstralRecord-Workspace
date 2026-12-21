@@ -257,6 +257,7 @@ public final class OrbActions {
             var moved = StorageService.transfer(shown, UUID.randomUUID(), StorageService.Kind.STORAGE,
                     entry.storageEntry(), amount);
             var updated = inventory.mutateLocal(player, view, current -> moved.inventory());
+            inventory.requestSave(player);
             GuiSound.SELECT.play(player);
             send(player, session, "P_5995", moved.moved());
             showOwned(player, session, updated, definitions, true, currentPage);
