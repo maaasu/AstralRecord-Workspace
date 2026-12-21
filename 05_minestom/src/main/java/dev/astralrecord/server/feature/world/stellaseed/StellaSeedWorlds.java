@@ -10,7 +10,6 @@ import com.dfsek.terra.api.world.chunk.generation.ProtoChunk;
 import com.dfsek.terra.api.world.chunk.generation.ProtoWorld;
 import com.dfsek.terra.api.world.chunk.generation.stage.GenerationStage;
 import com.dfsek.terra.api.world.info.WorldProperties;
-import com.dfsek.terra.minestom.block.MinestomBlockState;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import dev.astralrecord.server.ServerExceptions;
@@ -142,14 +141,18 @@ public final class StellaSeedWorlds implements AutoCloseable {
         registerGlobalListeners();
     }
 
+    private UserWorld worldOf(Instance instance) {
+        return instance == null ? null : byInstance.get(instance);
+    }
+
     /** ステラシードの個人インスタンスかどうかを返す。 */
     public boolean isStellaSeed(Instance instance) {
-        return instance != null && byInstance.containsKey(instance);
+        return worldOf(instance) != null;
     }
 
     /** HUD の位置表示向けにステラシードの地名を返す。 */
     public Worlds.HudLocation hudLocation(Instance instance) {
-        UserWorld world = instance == null ? null : byInstance.get(instance);
+        UserWorld world = worldOf(instance);
         if (world == null) return null;
         return new Worlds.HudLocation("ステラシード", world.ownerName + " の開拓領域", null);
     }
@@ -162,7 +165,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
     /** 左クリックで帰還ゲートに触れた場合の処理。 */
     public boolean handleLeftClick(Player player, Entity target) {
         if (!isReturnPortalInteraction(target)) return false;
-        UserWorld world = byInstance.get(player.getInstance());
+        UserWorld world = worldOf(player.getInstance());
         ReturnPortal portal = world == null ? null : world.returnPortal;
         if (portal == null || !portal.matchesInteraction(target)) return false;
         returnToBase(world, player);
@@ -260,7 +263,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         events.addListener(PlayerEntityInteractEvent.class, event -> {
             if (event.getHand() != net.minestom.server.entity.PlayerHand.MAIN) return;
             Player player = event.getPlayer();
-            UserWorld world = byInstance.get(player.getInstance());
+            UserWorld world = worldOf(player.getInstance());
             ReturnPortal portal = world == null ? null : world.returnPortal;
             if (portal != null && portal.matchesInteraction(event.getTarget())) {
                 returnToBase(world, player);
@@ -268,33 +271,30 @@ public final class StellaSeedWorlds implements AutoCloseable {
         });
         events.addListener(PlayerDeathEvent.class, event -> {
             Player player = event.getPlayer();
-            UserWorld world = byInstance.get(player.getInstance());
+            UserWorld world = worldOf(player.getInstance());
             if (world == null) return;
             bedrockFakeWalls.remove(player.getUuid());
             ReturnPortal portal = world.returnPortal;
             if (portal != null) portal.hide(player, true);
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                if (!player.isOnline() || !byInstance.containsKey(player.getInstance())) return;
+                if (!player.isOnline() || !isStellaSeed(player.getInstance())) return;
                 if (player.isDead()) {
-                    player.setRespawnPoint(world.spawn);
+                    if (world.spawn != null) player.setRespawnPoint(world.spawn);
+                    // player.respawn() が PlayerRespawnEvent を発火し、そこから拠点帰還を行う。
                     player.respawn();
-                }
-                if (player.isOnline() && !player.isDead() && byInstance.containsKey(player.getInstance())) {
-                    var travel = worlds.travel(player, Worlds.FIRST_WORLD);
-                    ServerExceptions.observe("StellaSeedWorlds#deathReturn", travel);
                 }
             });
         });
         events.addListener(PlayerRespawnEvent.class, event -> {
             Player player = event.getPlayer();
-            UserWorld world = byInstance.get(player.getInstance());
+            UserWorld world = worldOf(player.getInstance());
             if (world == null) return;
             if (world.spawn != null) event.setRespawnPosition(world.spawn);
             bedrockFakeWalls.remove(player.getUuid());
             ReturnPortal portal = world.returnPortal;
             if (portal != null) portal.hide(player, true);
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                if (player.isOnline() && !player.isDead() && byInstance.containsKey(player.getInstance())) {
+                if (player.isOnline() && !player.isDead() && isStellaSeed(player.getInstance())) {
                     var travel = worlds.travel(player, Worlds.FIRST_WORLD);
                     ServerExceptions.observe("StellaSeedWorlds#respawnReturn", travel);
                 }
@@ -411,8 +411,9 @@ public final class StellaSeedWorlds implements AutoCloseable {
         world.returnPortal = new ReturnPortal(world, returnOrigin);
         attachInstanceListeners(world);
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            if (!closed && !world.disposed && world.returnPortal != null) {
-                world.returnPortal.mountInteraction();
+            ReturnPortal portal = world.returnPortal;
+            if (!closed && !world.disposed && portal != null) {
+                portal.mountInteraction();
             }
         });
     }
@@ -562,8 +563,9 @@ public final class StellaSeedWorlds implements AutoCloseable {
                     continue;
                 }
                 world.lastOccupiedNanos = now;
-                if (world.returnPortal != null) {
-                    world.returnPortal.tick(players);
+                ReturnPortal portal = world.returnPortal;
+                if (portal != null) {
+                    portal.tick(players);
                 }
                 for (Player player : players) {
                     if (!player.isOnline() || player.isRemoved() || player.isDead()) continue;
@@ -663,17 +665,23 @@ public final class StellaSeedWorlds implements AutoCloseable {
     }
 
     private void disposeWorld(UserWorld world) {
-        if (world.disposed) return;
-        world.disposed = true;
-        byOwner.remove(world.ownerUserId, world);
-        if (world.returnPortal != null) {
-            world.returnPortal.destroyAll();
+        ReturnPortal portal;
+        InstanceContainer instance;
+        synchronized (world) {
+            if (world.disposed) return;
+            world.disposed = true;
+            portal = world.returnPortal;
             world.returnPortal = null;
+            instance = world.instance;
         }
-        if (world.instance != null) {
-            byInstance.remove(world.instance, world);
+        byOwner.remove(world.ownerUserId, world);
+        if (portal != null) {
+            portal.destroyAll();
+        }
+        if (instance != null) {
+            byInstance.remove(instance, world);
             try {
-                MinecraftServer.getInstanceManager().unregisterInstance(world.instance);
+                MinecraftServer.getInstanceManager().unregisterInstance(instance);
             } catch (RuntimeException failure) {
                 ServerExceptions.report("StellaSeedWorlds#disposeWorld:" + world.ownerUserId, failure);
             }
@@ -689,7 +697,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         volatile long lastOccupiedNanos = System.nanoTime();
         InstanceContainer instance;
         Pos spawn;
-        ReturnPortal returnPortal;
+        volatile ReturnPortal returnPortal;
 
         UserWorld(UUID ownerUserId, String ownerName) {
             this.ownerUserId = ownerUserId;
@@ -797,6 +805,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         }
 
         synchronized void mountInteraction() {
+            if (closed || world.disposed) return;
             var entity = new Entity(EntityType.INTERACTION);
             entity.setNoGravity(true);
             entity.setHasPhysics(false);
@@ -945,7 +954,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         @Override
         public BlockState getBlock(int x, int y, int z) {
             if (x == 0 && z == 0 && y >= MIN_Y && y < MAX_Y) {
-                return new MinestomBlockState(column[y - MIN_Y]);
+                return StellaSeedTerraPlatform.wrapBlock(column[y - MIN_Y]);
             }
             return platform.getWorldHandle().air();
         }
@@ -1007,16 +1016,18 @@ public final class StellaSeedWorlds implements AutoCloseable {
             var setter = unit.modifier();
             int baseX = cx << 4;
             int baseZ = cz << 4;
-            for (int x = 0; x < 16; x++) {
-                int wx = baseX + x;
-                if (Math.abs(wx) > WALL_COORDINATE) continue;
-                for (int z = 0; z < 16; z++) {
-                    int wz = baseZ + z;
-                    if (Math.abs(wz) > WALL_COORDINATE) continue;
-                    for (int y = Math.max(MIN_Y, minY); y < Math.min(MAX_Y, maxY); y++) {
-                        Block block = blocks[index(x, y, z)];
-                        if (block != null && !block.air()) {
-                            setter.setBlock(wx, y, wz, block);
+            synchronized (blocks) {
+                for (int x = 0; x < 16; x++) {
+                    int wx = baseX + x;
+                    if (Math.abs(wx) > WALL_COORDINATE) continue;
+                    for (int z = 0; z < 16; z++) {
+                        int wz = baseZ + z;
+                        if (Math.abs(wz) > WALL_COORDINATE) continue;
+                        for (int y = Math.max(MIN_Y, minY); y < Math.min(MAX_Y, maxY); y++) {
+                            Block block = blocks[index(x, y, z)];
+                            if (block != null && !block.air()) {
+                                setter.setBlock(wx, y, wz, block);
+                            }
                         }
                     }
                 }
@@ -1052,7 +1063,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
                         return platform.getWorldHandle().air();
                     }
                     Block b = blocks[index(x, y, z)];
-                    return b == null ? platform.getWorldHandle().air() : new MinestomBlockState(b);
+                    return b == null ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapBlock(b);
                 }
 
                 @Override public Object getHandle() { return blocks; }
@@ -1079,7 +1090,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
             synchronized (blocks) {
                 b = blocks[index(worldX & 15, worldY, worldZ & 15)];
             }
-            return b == null ? platform.getWorldHandle().air() : new MinestomBlockState(b);
+            return b == null ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapBlock(b);
         }
 
         private final class BoundedProtoWorld implements ProtoWorld {
