@@ -15,4 +15,4 @@
 
 Java 25 と Maven を使い、作業ルートから `mvn -f 05_minestom/pom.xml clean verify` を実行します。共通処理と保存・通信・セッションなどの契約は、対象の変更に応じて隔離したデータで確認します。
 
-JAR・辞書・起動スクリプトまで含む検証には `.\60_tool\deploy\minestom-dev\deploy-dev.bat -BuildOnly` を使います。実行出力で警告と `05_minestom/target/server.jar` を確認します。依存がそろった環境では `-Offline` を併用できます。稼働中のサーバーでの配布と接続確認は、明示された環境と依頼範囲で行います。[01番の操作手順](../../../../60_tool/deploy/minestom-dev/README.md) · [ツールチェーンと配布](../../../../60_tool/deploy/minestom-dev/README.md)
+JAR・辞書・起動スクリプトまで含む検証には `.\60_tool\deploy\minestom-dev\deploy-dev.bat -BuildOnly` を使います。実行出力で警告と `05_minestom/target/server.jar` を確認します。依存がそろった環境では `-Offline` を併用できます。稼働中のサーバーでの配布と接続確認は、明示された環境と依頼範囲で行います。[Minestom Dev のビルド・配布手順](../../../../60_tool/deploy/minestom-dev/README.md)

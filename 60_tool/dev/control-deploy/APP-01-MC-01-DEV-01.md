@@ -42,4 +42,4 @@
 - 共有パスは配布用途のみに使用し、Control の管理ディレクトリ（`localResources`）には各 PC 内のローカル絶対パスを登録します（バックアップ専用 root のみ UNC 許可）。
 - Control のバックアップ対象は対象サーバーのファイル（ServerFiles）のみで、APP-01 の SQL Server や公開 Web は含みません。
 - Minestom Dev のビルド・配布・運転手順は [minestom-dev README](../../deploy/minestom-dev/README.md) と [Minestom README](../../../05_minestom/README.md) を参照してください。
-- DEV-01 からの管理者 SSH 実行手順は [AstralRecordControl README](../../../30_web/AstralRecordControl/README.md#ローカル-pc-への管理者-ssh-リモート実行セットアップ手順) を参照してください。
+- DEV-01 からの管理者 SSH 実行手順は [SSH セットアップ手順](SSH-SETUP.md) を参照してください。

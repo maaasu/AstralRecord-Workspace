@@ -21,7 +21,7 @@ SemVer ベースの方式を使う。
 ## 必須コンテキスト
 
 1. `AGENTS.md` を読む。
-2. `PLUGIN_GUIDE.md` を読む。
+2. `10_plugin/AstralRecord/LEGACY_GUIDE.md` を読む。
 3. `10_plugin\AstralRecord\pom.xml` を読む。
 4. `10_plugin\AstralRecord\src\main\resources\plugin.yml` が引き続き `${project.version}` を使っていることを確認する。
 5. 現在の作業ツリーが最新のローカル `develop` にすでにリベース済みであること、または依頼が単独のリリース/版番号管理作業であることを確認する。

@@ -7,8 +7,8 @@ Minecraftの鉱物・チェーン・護符・時計などを参考に、太い�
 `palette` / `pixels` を編集した後は、`50_resourcepack` で次を実行します。IDを省略すると全編集元を生成します。
 
 ```powershell
-python scripts/generate-pixel-item-assets.py nox_charm
-python scripts/generate-pixel-item-assets.py --check
+python scripts/generators/generate-pixel-item-assets.py nox_charm
+python scripts/generators/generate-pixel-item-assets.py --check
 ```
 
 2Dアイテムの生成先は `assets/astralrecord/textures/item/custom/<id>.png` と `bedrock/textures/items/<id>.png` です。同じバイト列を両版へ保存し、編集元の `png_sha256` を更新します。`native_pixels` を含む編集元で元グリッドを変更した場合は、その補助情報も編集内容に揃えてください。

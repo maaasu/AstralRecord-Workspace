@@ -1,7 +1,7 @@
 # AstralRecordControl 導入・更新手順
 
 AstralRecordControl（Web / Agent / Runner / CLI）のビルド・初回導入・更新ツールです（.NET 10 SDK / PowerShell 7 / Windows x64）。
-実機 3 台のパス・ポート構成は [APP-01 / MC-01 / DEV-01 配置メモ](APP-01-MC-01-DEV-01.md) を参照してください。
+実機 3 台のパス・ポート構成は [APP-01 / MC-01 / DEV-01 配置メモ](APP-01-MC-01-DEV-01.md)、DEV-01 からの管理者 SSH 実行手順は [SSH セットアップ手順](SSH-SETUP.md) を参照してください。
 
 ## ファイル構成
 
@@ -89,4 +89,4 @@ DEV-01 の Minestom Dev を管理画面から起動・停止・ログ閲覧す�
 
 - **バイナリ**: `%ProgramFiles%\AstralRecordControl\<Component>\<releaseId>`（サービスアカウント `NT SERVICE\AstralRecordControl.<Component>` に読取・実行のみ付与）
 - **永続データ**: `%ProgramData%\AstralRecordControl\<Component>`（SQLite・`config.json`・資格情報・更新前退避）
-- **機能フラグ（既定 `false`）**: プロセス運転（Web `Control:EnableProcessControl` / Runner `enableProcessControl`）、ファイル・バックアップ（Web `Control:EnableFileControl` / Agent・Runner `enableFileControl`）、定期再起動（Web `Control:EnableSchedules` / Agent `enableSchedules`）。バックアップ先のみ UNC（`"backupOnly": true`）を許可します。
+- **機能フラグ（既定 `false`）**: 各フェーズ（P0〜P3）の機能有効化フラグ一覧は [AstralRecordControl README](../../../30_web/AstralRecordControl/README.md#主な機能p0p3と有効化ゲート) を参照してください。バックアップ先のみ UNC（`"backupOnly": true`）を許可します。

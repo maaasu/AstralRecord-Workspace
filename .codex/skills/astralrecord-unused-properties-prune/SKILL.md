@@ -17,7 +17,7 @@ description: '移行元の旧 Paper 版で `player.properties` と `logger.prope
 
 ## 手順
 
-1. `AGENTS.md` と `PLUGIN_GUIDE.md` を読む。
+1. `AGENTS.md` と `10_plugin/AstralRecord/LEGACY_GUIDE.md` を読む。
 2. 作業ルートから次のスクリプトを実行して未使用候補を取得する。
 
 ```powershell
