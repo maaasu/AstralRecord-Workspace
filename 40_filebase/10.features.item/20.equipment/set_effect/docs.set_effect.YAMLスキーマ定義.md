@@ -1,43 +1,29 @@
 # EQUIPMENT SET EFFECT（装備セット効果）YAML スキーマ定義
 
-指定した数の同セット装備を装着したときに発動するセット効果を定義します。
-Equipment 側の `setId` でこのファイルの `id` を参照することで、セット効果を装備と紐付けます。
+指定数の同セット装備を装着したときに発動するステータス補正（スキル付与なし）を定義します。Equipment 側の `equipment.setId` から本ファイルの `id` を参照します。設計方針は [Set Effect 設計](../../../docs/feature/19-set_effect.md) を参照してください。
 
-> **StatusType について**: `stats`フィールドに使用できるIDは、共有カタログ`40_filebase/75.shared.status/v1.status_types.yml`を参照してください。
+> **参照カタログ**: `stats[].status` は共有カタログ [`v1.status_types.yml`](../../../75.shared.status/v1.status_types.yml) のステータス ID を使用します。
 
 ## スキーマ定義
 
-| キー                        | 型            | 必須 | デフォルト | 説明                                                                        |
-|:--------------------------|:-------------|:--:|:------|:--------------------------------------------------------------------------|
-| `schemaVersion`           | Integer      | ○  | -     | API Seederが全マスタに要求するスキーマ版。現在は `1`。 |
-| `id`                      | String       | ○  | -     | セット効果ID。Equipment の `setId` から参照される（架空例: `example_guardian_set`）。カテゴリ関係なく同ID禁止。 |
-| `name`                    | String       | ○  | -     | セット名称。ゲーム内UIに表示される（例: `"&6鉄の戦士セット"`）。                                     |
-| `pieces[]`                | List         | ○  | -     | セット装着数ごとの効果定義リスト。`count` の昇順で定義することを推奨。                                   |
-| `pieces[].count`          | Integer      | ○  | -     | この効果が発動するために必要な同セット装備の装着数（例: `2` / `4`）。同一セット内で一意である必要がある。                |
-| `pieces[].stats[]`        | List         | ×  | -     | この装着数で発動するステータス補正のリスト。                                                    |
-| `pieces[].stats[].status` | String       | ×  | -     | 対象ステータス（`StatusType`）。例: `DEFENSE` / `MAX_HEALTH`。                        |
-| `pieces[].stats[].type`   | String       | ×  | -     | 補正方式（`FLAT` / `SCALAR`）。`FLAT` は加算、`SCALAR` は乗算係数。                        |
-| `pieces[].stats[].value`  | String       | ×  | -     | 補正値。固定値または範囲（例: `10` / `5~15`）。`SCALAR` の場合は `0.10 = +10%`。               |
+| キー | 型 | 必須 | デフォルト | 説明 |
+|:---|:---|:--:|:---|:---|
+| `schemaVersion` | Integer | ○ | - | スキーマバージョン（現在は `1`） |
+| `id` | String | ○ | - | セット効果 ID（全カテゴリ横断で一意） |
+| `name` | String | ○ | - | セット名称（UI 表示用、色コード可） |
+| `pieces[]` | List | ○ | - | 装着数ごとの効果定義リスト（`count` 昇順を推奨） |
+| `pieces[].count` | Integer | ○ | - | 発動に必要な同セット装備の装着数（同一セット内で一意） |
+| `pieces[].stats[]` | List | × | - | 発動するステータス補正のリスト |
+| `pieces[].stats[].status` | String | × | - | 対象ステータス ID（`StatusType`） |
+| `pieces[].stats[].type` | String | × | - | 補正方式（`FLAT`: 定数加算 / `SCALAR`: 乗算係数） |
+| `pieces[].stats[].value` | String | × | - | 補正値（固定値または `5~15` 範囲。`SCALAR` は `0.10` = `+10%`） |
 
-### pieces[].stats[].type
-- `FLAT` : 定数加算
-- `SCALAR`: 乗算（ベース値に対して）
+## 発動・参照ルール
 
-### セット効果の発動ルール
+- 同一 `setId` の装着数を集計し、条件を満たす `pieces[].count` の効果をすべて累積適用します。条件を下回ると即時無効になります。
+- Equipment 側では `equipment.setId: <id>` を直接指定します。他マスタからの参照は `set:` prefix（aliases: `st`）を使用します。
 
-- プレイヤーが同じ `setId` を持つ装備を同時に装着している数がカウントされます。
-- `pieces[].count` の条件を満たす効果がすべて累積して適用されます（例: 2セット効果と4セット効果の両方の条件を満たす場合、両方が同時に有効になる）。
-- 装着数が減り条件を下回った場合は、その効果は即時無効になります。
-
-Equipment 側からセット効果を参照する場合は `setId` に ID を直接文字列で指定します。
-
-- 架空例: `setId: example_guardian_set`
-
-## YAML 例
-
-以下のセット効果 ID は書式説明用の架空例です。セット効果はステータス補正だけを定義し、スキル付与は行いません。
-
-### 例1: 2段階のセット効果を持つ架空のガーディアンセット
+## 最小記述例
 
 ```yaml
 schemaVersion: 1
@@ -46,84 +32,6 @@ name: "&6ガーディアンセット例"
 pieces:
   - count: 2
     stats:
-      - status: DEFENSE
-        type: FLAT
-        value: 15
-      - status: MAX_HEALTH
-        type: FLAT
-        value: 30
-  - count: 4
-    stats:
-      - status: DEFENSE
-        type: FLAT
-        value: 40
-      - status: MAX_HEALTH
-        type: FLAT
-        value: 80
-      - status: HP_REGEN
-        type: FLAT
-        value: 5
-```
-
-### 例2: 3段階セット効果
-
-```yaml
-schemaVersion: 1
-id: example_shadow_set
-name: "&5シャドウセット例"
-pieces:
-  - count: 2
-    stats:
-      - status: CRITICAL_RATE
-        type: FLAT
-        value: 8
-      - status: AGILITY
-        type: FLAT
-        value: 10
-  - count: 3
-    stats:
-      - status: CRITICAL_DAMAGE
-        type: FLAT
-        value: 20
-  - count: 6
-    stats:
-      - status: ATTACK
-        type: SCALAR
-        value: 0.15
-      - status: CRITICAL_RATE
-        type: FLAT
-        value: 12
-```
-
----
-
-### Equipment 側の記述例
-
-同セット装備の `setId` に同じIDを指定することでセットを構成します。以下は新規ファイルを作る場合の架空の記述例であり、既存ファイルへの追記例ではありません。
-
-```yaml
-# v1.example_guardian_helmet.yml（架空の記述例）
-id: example_guardian_helmet
-category: equipment
-# ...共通フィールド省略...
-equipment:
-  slot: HEAD
-  setId: example_guardian_set
-  stats:
-    - status: DEFENSE
-      type: FLAT
-      value: 8
-
----
-# v1.example_guardian_chestplate.yml（架空の記述例）
-id: example_guardian_chestplate
-category: equipment
-# ...共通フィールド省略...
-equipment:
-  slot: CHEST
-  setId: example_guardian_set
-  stats:
-    - status: DEFENSE
-      type: FLAT
-      value: 15
+      - { status: DEFENSE, type: FLAT, value: 15 }
+      - { status: MAX_HEALTH, type: FLAT, value: 30 }
 ```
