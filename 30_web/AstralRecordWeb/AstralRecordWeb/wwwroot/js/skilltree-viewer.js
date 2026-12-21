@@ -39,7 +39,8 @@ function remoteClassSource(viewer) {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 10000);
         try {
-            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal, headers: { Accept: 'application/json' } });
+            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+                headers: { Accept: 'application/json', 'X-Game-Revision': host.dataset.gameRevision || '' } });
             if (!response.ok || response.redirected) throw new Error(String(response.status));
             return await response.json();
         } finally { clearTimeout(timeout); }

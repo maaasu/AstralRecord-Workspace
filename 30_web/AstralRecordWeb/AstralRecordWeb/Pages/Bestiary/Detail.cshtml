@@ -4,6 +4,7 @@
 @{ ViewData["Title"] = Model.Record?.Mob.Name ?? "モブの詳細"; }
 @section Styles { <link rel="stylesheet" href="~/css/bestiary.css" asp-append-version="true" /> }
 <section class="ar-portal ar-bestiary"><div class="container">
+        @if (Model.Game.Available) { <p class="ar-portal-sub">ゲームの参照先　<strong>@Model.Game.Label</strong></p> }
     <a asp-page="Index" asp-route-accountId="@Model.AccountId" asp-route-source="@Model.Source" asp-route-query="@Model.Query"
        asp-route-category="@Model.Category" asp-route-sort="@Model.Sort" asp-route-pageNumber="@Model.PageNumber"
        class="ar-bestiary-back">討伐モブ図鑑へ</a>
@@ -18,7 +19,7 @@
         <header class="ar-portal-heading ar-bestiary-cosmic-heading" data-astral-scene>
             <partial name="_AstralAtmosphere" model='"galaxy"' />
             <div>
-                <p class="ar-portal-eyebrow"><a asp-page="/Players/Detail" asp-route-userUuid="@Model.ViewerUserUuid" asp-route-accountId="@record.AccountId">@record.AccountName</a> の記録</p>
+                <p class="ar-portal-eyebrow">@if (Model.Game.IsDev) { <span>@record.AccountName</span> } else { <a asp-page="/Players/Detail" asp-route-userUuid="@Model.ViewerUserUuid" asp-route-accountId="@record.AccountId">@record.AccountName</a> } の記録</p>
                 <h1 data-bestiary-level-name>@selected.Name</h1>
                 <p class="ar-portal-sub" data-bestiary-level-title hidden="@(string.IsNullOrWhiteSpace(selected.Title) ? "hidden" : null)">@selected.Title</p>
             </div>

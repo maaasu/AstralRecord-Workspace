@@ -10,6 +10,7 @@
 
 <section class="ar-portal ar-bestiary" aria-labelledby="bestiary-title">
     <div class="container">
+        @if (Model.Game.Available) { <p class="ar-portal-sub">ゲームの参照先　<strong>@Model.Game.Label</strong></p> }
         <header class="ar-portal-heading ar-panel-block">
             <div>
                 <h1 id="bestiary-title">討伐モブ図鑑</h1>
@@ -32,7 +33,7 @@
                         <dl class="ar-bestiary-summary">
                             <div>
                                 <dt>表示中のアカウント</dt>
-                                <dd><a asp-page="/Players/Detail" asp-route-userUuid="@Model.ViewerUserUuid" asp-route-accountId="@record.AccountId">@record.AccountName</a></dd>
+                                <dd>@if (Model.Game.IsDev) { <span>@record.AccountName</span> } else { <a asp-page="/Players/Detail" asp-route-userUuid="@Model.ViewerUserUuid" asp-route-accountId="@record.AccountId">@record.AccountName</a> }</dd>
                             </div>
                             <div><dt>発見したモブ</dt><dd>@record.Mobs.Count.ToString("N0") <small>種</small></dd></div>
                             <div><dt>総討伐数</dt><dd>@record.TotalDefeats.ToString("N0") <small>体</small></dd></div>

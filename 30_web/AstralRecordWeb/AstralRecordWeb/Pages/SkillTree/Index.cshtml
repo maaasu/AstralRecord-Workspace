@@ -9,9 +9,14 @@
     ViewData["PlayerHubSkillTreeAccount"] = Model.AccountId;
 }
 <div class="ar-portal ar-skilltree-editor" data-skilltree-editor data-account-id="@Model.AccountId"
+     data-game-revision="@Model.Game.Revision"
      data-tree-start-fullscreen="@(Model.Request.Query["view"] == "fullscreen" ? "true" : "false")">
     <div class="container">
     @Html.AntiForgeryToken()
+    @if (Model.Game.Available)
+    {
+        <p class="ar-portal-sub" data-game-target role="status">スキルの変更先　<strong>@Model.Game.Label</strong></p>
+    }
     @if (Model.ErrorMessage is not null)
     {
         <p class="ar-empty" role="alert">@Model.ErrorMessage</p>

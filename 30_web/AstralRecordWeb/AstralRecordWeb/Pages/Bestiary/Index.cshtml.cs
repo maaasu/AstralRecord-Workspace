@@ -11,8 +11,9 @@ namespace AstralRecordWeb.Pages.Bestiary;
 
 [Authorize]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IndexModel(BestiaryApiClient bestiary) : PageModel
+public sealed class IndexModel(BestiaryApiClient bestiary, GameReference game) : PageModel
 {
+    public GameReference Game => game;
     [BindProperty(SupportsGet = true)] public Guid? AccountId { get; set; }
     [BindProperty(SupportsGet = true), StringLength(100)] public string? Query { get; set; }
     [BindProperty(SupportsGet = true)] public string? Source { get; set; }
@@ -37,7 +38,8 @@ public sealed class IndexModel(BestiaryApiClient bestiary) : PageModel
         if (Source is not (null or "" or "FIELD" or "DUNGEON" or "BOSS_INSTANCE" or "ALL")
             || Category is not (null or "" or "ENEMY" or "BOSS")
             || Sort is not ("recent" or "count" or "name")) return BadRequest();
-        var result = await bestiary.GetListAsync(viewer, AccountId, ct);
+        if (!game.Available) { ErrorMessage = game.Error; return Page(); }
+        var result = await game.Bestiary(bestiary).GetListAsync(viewer, AccountId, ct);
         if (result.Status == HttpStatusCode.NotFound) return NotFound();
         if (!result.Succeeded)
         {
