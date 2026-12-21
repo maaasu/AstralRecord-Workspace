@@ -95,7 +95,8 @@ function Invoke-MaintenanceWorldPlacementSync {
         [string] $RunDirectory,
         [scriptblock] $HttpInvoker,
         [switch] $ReadOnly,
-        [string] $ExpectedDevRevision
+        [System.Collections.IDictionary] $ExpectedPlacement,
+        [string] $WorldReleaseId
     )
 
     $normalized = ConvertTo-MaintenanceWorldPlacementSyncConfig $SyncConfig
@@ -160,9 +161,32 @@ function Invoke-MaintenanceWorldPlacementSync {
         throw 'Failed to read valid dev/channels world placement revisions.'
     }
 
-    if ($ReadOnly) { return $devRevision }
-    if (!$RunDirectory -or !$ExpectedDevRevision -or $devRevision -cne $ExpectedDevRevision) {
-        throw '確認時からワールド配置 DB の revision が変化しました。同期を中止します。'
+    $devHash = [string](Get-SkillTreeMigrationValue $devSnapshot 'contentSha256')
+    $channelHash = [string](Get-SkillTreeMigrationValue $channelSnapshot 'contentSha256')
+    if ($devHash -cnotmatch '\A[a-f0-9]{64}\z' -or $channelHash -cnotmatch '\A[a-f0-9]{64}\z') {
+        throw '配置 API が両環境の内容ハッシュを返しません。API を更新してからワールド版を再作成してください。'
+    }
+    $observed = @{
+        placementApi = $normalized.BaseUrl
+        placementRevision = $devRevision
+        placementSha256 = $devHash
+        placementChannelRevision = $channelRevision
+        placementChannelSha256 = $channelHash
+    }
+    if ($ReadOnly -and $null -eq $ExpectedPlacement) { return $observed }
+    foreach ($key in $observed.Keys) {
+        if (!$ExpectedPlacement -or $observed[$key] -cne $ExpectedPlacement[$key]) {
+            throw 'Dev または本番の配置 API・revision・内容ハッシュが確認時と異なります。差分を確認してワールド版を再作成してください。'
+        }
+    }
+    if ($ReadOnly) { return }
+    if (!$RunDirectory -or $WorldReleaseId -cnotmatch '\A[a-f0-9]{64}\z') { throw '配置同期の実行記録またはワールド版がありません。' }
+    # 最後の照会値を新たな承認値とせず、必ず候補に記録された 4 項目を送信する。
+    $request = [ordered]@{
+        expectedDevRevision = $ExpectedPlacement.placementRevision
+        expectedChannelRevision = $ExpectedPlacement.placementChannelRevision
+        expectedDevSha256 = $ExpectedPlacement.placementSha256
+        expectedChannelSha256 = $ExpectedPlacement.placementChannelSha256
     }
 
     $startedPath = Join-Path $RunDirectory 'world-placement-sync-started.json'
@@ -174,10 +198,7 @@ function Invoke-MaintenanceWorldPlacementSync {
     }) $startedPath
 
     Write-Host "Syncing WorldPlacementDevDB (rev $devRevision) -> WorldPlacementDB (rev $channelRevision)..."
-    $result = & $invoke 'POST' $syncUri $syncHeaders ([ordered]@{
-        expectedDevRevision = $devRevision
-        expectedChannelRevision = $channelRevision
-    })
+    $result = & $invoke 'POST' $syncUri $syncHeaders $request
     $newRevision = [string](Get-SkillTreeMigrationValue $result 'revision')
     if ($newRevision -notmatch '^\d+$') {
         throw 'WorldPlacementDB sync returned an invalid revision.'
@@ -187,6 +208,7 @@ function Invoke-MaintenanceWorldPlacementSync {
         elseif ($placementsRaw -is [System.Collections.ICollection]) { $placementsRaw.Count }
         else { @($placementsRaw).Count }
     $resultRecord = [ordered]@{
+        worldReleaseId = $WorldReleaseId
         completedAtUtc = [DateTime]::UtcNow.ToString('o')
         baseUrl = $normalized.BaseUrl
         expectedDevRevision = $devRevision

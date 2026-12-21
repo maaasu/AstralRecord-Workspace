@@ -1,6 +1,7 @@
 namespace AstralRecordApi.Models;
 
-public sealed record WorldPlacementSnapshot(int SchemaVersion, string Revision, IReadOnlyList<WorldPlacement> Placements);
+public sealed record WorldPlacementSnapshot(int SchemaVersion, string Revision, IReadOnlyList<WorldPlacement> Placements,
+    string? ContentSha256 = null);
 
 public sealed record WorldPlacement(
     string PlacementId, string Kind, string WorldId, string WorldName, string? TemplateId,
@@ -19,4 +20,5 @@ public sealed record WorldPlacementDummy(
 public sealed record WorldPlacementReplaceRequest(string ExpectedRevision, IReadOnlyList<WorldPlacement> Placements,
     bool IncludeDisplayAndGathering = false);
 public sealed record WorldPlacementUpsertRequest(string ExpectedRevision, WorldPlacement Placement);
-public sealed record WorldPlacementSyncRequest(string ExpectedDevRevision, string ExpectedChannelRevision);
+public sealed record WorldPlacementSyncRequest(string ExpectedDevRevision, string ExpectedChannelRevision,
+    string? ExpectedDevSha256 = null, string? ExpectedChannelSha256 = null);

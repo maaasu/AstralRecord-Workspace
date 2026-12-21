@@ -11,7 +11,7 @@ namespace AstralRecordApi.Controllers;
 [Route("api/world-placements")]
 public sealed class WorldPlacementsController(IWorldPlacementRepository repository, IConfiguration configuration) : ControllerBase
 {
-    /// <summary>Returns one environment's complete placement snapshot.</summary>
+    /// <summary>配置一覧、revision、DB に保存した配置 JSON の SHA-256 を返します。</summary>
     [HttpGet("{environment}")]
     public async Task<IActionResult> Get(string environment, CancellationToken cancellationToken)
     {
@@ -73,7 +73,7 @@ public sealed class WorldPlacementsController(IWorldPlacementRepository reposito
         return result is null ? Conflict() : Ok(result);
     }
 
-    /// <summary>Explicitly publishes the current development snapshot to channels.</summary>
+    /// <summary>Dev と channels 両方の revision・SHA-256 が確認時の値と一致するときだけ同期します。</summary>
     [HttpPost("sync")]
     public async Task<IActionResult> Sync([FromBody] WorldPlacementSyncRequest request, CancellationToken cancellationToken)
     {
@@ -82,9 +82,13 @@ public sealed class WorldPlacementsController(IWorldPlacementRepository reposito
         if (!ConnectionEnabled("dev") || !ConnectionEnabled("channels")) return StatusCode(StatusCodes.Status503ServiceUnavailable);
         if (request is null || !RevisionValid(request.ExpectedDevRevision) || !RevisionValid(request.ExpectedChannelRevision))
             return BadRequest();
+        if (!ValidHash(request.ExpectedDevSha256) || !ValidHash(request.ExpectedChannelSha256))
+            return BadRequest("両環境の配置ハッシュが必要です。ワールド版を再作成してください。");
         var result = await repository.SyncAsync(request, cancellationToken);
         return result is null ? Conflict() : Ok(result);
     }
+
+    private static bool ValidHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
     private static bool ValidEnvironment(string value) => value is "dev" or "channels";
     private bool Standalone => configuration.GetValue<bool>("WorldPlacements:Standalone");

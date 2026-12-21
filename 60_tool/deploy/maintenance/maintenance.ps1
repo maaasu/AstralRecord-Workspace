@@ -305,7 +305,7 @@ try {
         }
         if ($hasSync) {
             $sync = ConvertTo-MaintenanceWorldPlacementSyncConfig $selectedConfig['worldPlacementSync']
-            Write-Host "配置 DB の確認版 revision $($selectedConfig.releaseWorld.placementRevision)"
+            Write-Host "配置 DB の確認版 revision Dev $($selectedConfig.releaseWorld.placementRevision) / Prod $($selectedConfig.releaseWorld.placementChannelRevision)"
             Write-Host "[PlacementSync] WorldPlacementDevDB -> WorldPlacementDB ($($sync.BaseUrl)/api/world-placements/sync)"
         }
         Write-Host "Distribution targets: $($plan.Count) file/dir(s), WorldPlacementSync: $hasSync"
@@ -381,7 +381,7 @@ try {
             Assert-ControlGateStep $gateContext 'Deploy'
             Invoke-MaintenanceDeploy $selectedConfig $RunDirectory -AllowEmptyFiles:$hasSync
             if ($hasSync) {
-                $null = Invoke-MaintenanceWorldPlacementSync $selectedConfig['worldPlacementSync'] $RunDirectory -ExpectedDevRevision $selectedConfig.releaseWorld.placementRevision
+                $null = Invoke-MaintenanceWorldPlacementSync $selectedConfig['worldPlacementSync'] $RunDirectory -ExpectedPlacement $selectedConfig.releaseWorld -WorldReleaseId $WorldReleaseId
             }
             Write-Host 'Dev -> Prod distribution complete. Keep admission closed until startup verification and patch publication finish.'
         }

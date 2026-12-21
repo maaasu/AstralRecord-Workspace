@@ -1,4 +1,6 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
@@ -53,12 +55,13 @@ public sealed class WorldPlacementRepository(IConfiguration configuration) : IWo
         var channelTable = $"[{channels.InitialCatalog.Replace("]", "]]", StringComparison.Ordinal)}].[dbo].[world_placement_snapshot]";
         var source = await ReadAsync(connection, transaction, Table, true, cancellationToken);
         var target = await ReadAsync(connection, transaction, channelTable, true, cancellationToken);
-        if (source.Revision.ToString() != request.ExpectedDevRevision || target.Revision.ToString() != request.ExpectedChannelRevision)
+        // 両行を同じトランザクションでロックし、同じ revision の DB 復元・差し替えも拒否する。
+        if (!MatchesRelease(source, target, request))
             return null;
         WorldPlacementValidation.Validate(Deserialize(source.PlacementsJson));
         await WriteAsync(connection, transaction, channelTable, target.Revision + 1, source.PlacementsJson, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new WorldPlacementSnapshot(1, (target.Revision + 1).ToString(), Deserialize(source.PlacementsJson));
+        return new WorldPlacementSnapshot(1, (target.Revision + 1).ToString(), Deserialize(source.PlacementsJson), request.ExpectedDevSha256);
     }
 
     private async Task<WorldPlacementSnapshot?> MutateDevAsync(
@@ -73,9 +76,10 @@ public sealed class WorldPlacementRepository(IConfiguration configuration) : IWo
         var placements = change(previous);
         WorldPlacementValidation.Validate(placements);
         WorldPlacementValidation.ValidateStableWaystoneIds(previous, placements);
-        await WriteAsync(connection, transaction, Table, row.Revision + 1, JsonSerializer.Serialize(placements, JsonOptions), cancellationToken);
+        var json = JsonSerializer.Serialize(placements, JsonOptions);
+        await WriteAsync(connection, transaction, Table, row.Revision + 1, json, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new WorldPlacementSnapshot(1, (row.Revision + 1).ToString(), placements);
+        return new WorldPlacementSnapshot(1, (row.Revision + 1).ToString(), placements, ContentHash(json));
     }
 
     private static async Task<WorldPlacementSnapshotEntity> ReadAsync(
@@ -106,7 +110,17 @@ public sealed class WorldPlacementRepository(IConfiguration configuration) : IWo
     }
 
     private static WorldPlacementSnapshot Snapshot(WorldPlacementSnapshotEntity row)
-        => new(1, row.Revision.ToString(), Deserialize(row.PlacementsJson));
+        => new(1, row.Revision.ToString(), Deserialize(row.PlacementsJson), ContentHash(row.PlacementsJson));
+
+    // 再シリアライズすると未認識フィールドや精度の差が消えるため、DB が保持する原文を照合する。
+    internal static string ContentHash(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+
+    internal static bool MatchesRelease(WorldPlacementSnapshotEntity dev, WorldPlacementSnapshotEntity channels,
+        WorldPlacementSyncRequest request) =>
+        dev.Revision.ToString() == request.ExpectedDevRevision
+        && channels.Revision.ToString() == request.ExpectedChannelRevision
+        && ContentHash(dev.PlacementsJson) == request.ExpectedDevSha256
+        && ContentHash(channels.PlacementsJson) == request.ExpectedChannelSha256;
 
     private static WorldPlacement[] Deserialize(string json)
         => JsonSerializer.Deserialize<WorldPlacement[]>(json, JsonOptions) ?? [];

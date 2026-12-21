@@ -24,7 +24,7 @@ function Check-Rejected([scriptblock]$Action,[string]$Message) {
 foreach ($path in @('deploy/_shared/ReleaseArtifacts.ps1','deploy/web/WebDeployment.ps1','deploy/_shared/deploy-debug.ps1','deploy/_shared/DevRunRoot.ps1',
     'deploy/api-resourcepack/Deploy-ApiResourcePack.ps1','deploy/api-resourcepack/DeploymentPlan.ps1','deploy/api-resourcepack/Release.ps1',
     'deploy/maintenance/Distribution.ps1','deploy/maintenance/Diagnostics.ps1','deploy/maintenance/DeploymentSelection.ps1',
-    'deploy/maintenance/WorldPlacementSync.ps1','deploy/maintenance/SkillTreeMigration.ps1','deploy/minestom-dev/Deploy-MinestomProd.ps1')) {
+    'deploy/maintenance/WorldPlacementSync.ps1','deploy/maintenance/WorkflowRunRoot.ps1','deploy/maintenance/SkillTreeMigration.ps1','deploy/minestom-dev/Deploy-MinestomProd.ps1')) {
     Set-Fixture (Join-Path $tool $path) ([IO.File]::ReadAllText((Join-Path $source $path)))
 }
 Set-Fixture (Join-Path $tool 'dev/control-gate/Control.Gate.psm1') "function Get-ControlGateMode { 'Legacy' }"
@@ -226,14 +226,38 @@ Set-Fixture $sync.apiSettingsPath '{"ApiKey":{"Key":"fixture"},"WorldPlacements"
 $transport = {
     param($method,$uri,$headers,$body)
     if ($method -eq 'POST') {
-        if ($body.expectedDevRevision -ne '12' -or $body.expectedChannelRevision -ne '5') { throw '誤った revision' }
+        if ($body.expectedDevRevision -ne '12' -or $body.expectedChannelRevision -ne '5' -or
+            $body.expectedDevSha256 -cne ('a'*64) -or $body.expectedChannelSha256 -cne ('b'*64)) { throw '確認した版が送信されていません。' }
         return @{revision=6;placements=@()}
     }
-    if ($uri.EndsWith('/dev')) { return @{revision=12} }
-    return @{revision=5}
+    if ($uri.EndsWith('/dev')) { return @{revision=12;contentSha256='a'*64} }
+    return @{revision=5;contentSha256='b'*64}
 }
-Check-Rejected { Invoke-MaintenanceWorldPlacementSync $sync $worldRun $transport -ExpectedDevRevision 11 } 'revision'
-$null = Invoke-MaintenanceWorldPlacementSync $sync $worldRun $transport -ExpectedDevRevision 12
+$captured = Invoke-MaintenanceWorldPlacementSync $sync $worldRun $transport -ReadOnly
+Assert-WorldPlacementEvidence $captured -Required
+foreach ($key in @('placementRevision','placementChannelRevision','placementSha256','placementChannelSha256')) {
+    $old = $captured.Clone()
+    $old[$key] = if ($key.EndsWith('Revision')) { '1' } else { 'c'*64 }
+    Check-Rejected { Invoke-MaintenanceWorldPlacementSync $sync $worldRun $transport -ExpectedPlacement $old } '再作成'
+    Check-Rejected { Invoke-MaintenanceWorldPlacementSync $sync $worldRun $transport -ExpectedPlacement $old -ReadOnly } '再作成'
+}
+Check-Rejected { Invoke-MaintenanceWorldPlacementSync $sync $worldRun { @{revision=12} } -ReadOnly } '配置 API'
+$legacyStage = New-ReleaseStage World
+Set-Fixture (Join-Path $legacyStage 'payload/world.json') '{"placementRevision":"12","worlds":{}}'
+$legacyWorld = Save-ReleaseCandidate World $legacyStage
+Check-Rejected { Confirm-ReleaseCandidate World $legacyWorld } '再作成'
+. (Join-Path $tool 'deploy/maintenance/WorkflowRunRoot.ps1')
+$runName = 'run-20260101T010000Z-' + ('a'*32)
+$pendingRoot = Join-Path $testRoot 'pending'
+$pendingRun = Join-Path $pendingRoot $runName
+$null = [IO.Directory]::CreateDirectory($pendingRun)
+Write-MaintenanceJson @{status='Running';relativeRunDirectory=$runName} (Join-Path $pendingRoot 'active-run.json')
+$null = Invoke-MaintenanceWorldPlacementSync $sync $pendingRun $transport -ExpectedPlacement $captured -WorldReleaseId $wid
+$pendingConfig = @{workflow=@{runRoot=$pendingRoot};releaseWorld=$captured}
+$after = Get-PendingPlacementEvidence $pendingConfig $wid
+if ($after.placementChannelRevision -cne '6' -or $after.placementChannelSha256 -cne $captured.placementSha256 -or
+    $captured.placementChannelRevision -cne '5') { throw '再開時の本番配置照合値が正しくありません。' }
+Check-Rejected { Get-PendingPlacementEvidence $pendingConfig ('c'*64) } '中断した配置同期'
 
 $site = Join-Path $testRoot 'web'
 $output = Join-Path $testRoot 'web-build'
