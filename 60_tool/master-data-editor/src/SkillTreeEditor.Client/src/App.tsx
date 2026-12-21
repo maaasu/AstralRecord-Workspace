@@ -21,6 +21,7 @@ const TelemetryWorkspace = lazy(() => import('./components/telemetry/TelemetryWo
 const SkillTreeWorkspace = lazy(() => import('./components/SkillTreeWorkspace').then((module) => ({ default: module.SkillTreeWorkspace })))
 const SpawnerPlanningWorkspace = lazy(() => import('./components/SpawnerPlanningWorkspace').then((module) => ({ default: module.SpawnerPlanningWorkspace })))
 const GameFlowWorkspace = lazy(() => import('./components/GameFlowWorkspace').then((module) => ({ default: module.GameFlowWorkspace })))
+const ProjectTopology = lazy(() => import('./components/ProjectTopology'))
 const ProgressionDesignWorkspace = lazy(() => import('./components/ProgressionDesignWorkspace').then((module) => ({ default: module.ProgressionDesignWorkspace })))
 const GitWorkspace = lazy(() => import('./components/GitWorkspace').then(module => ({ default: module.GitWorkspace })))
 
@@ -186,6 +187,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
     analytics: analyticsDirty,
     telemetry: false,
     flow: flowDirty,
+    topology: false,
     spawner: placementDirty,
     git: false,
   }
@@ -277,6 +279,9 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
     </>}
     {visited.has('design') && showPage('design', <Suspense fallback={<div className="loading-screen">装備設計を読み込んでいます…</div>}><ProgressionDesignWorkspace active={isVisible('design')} onDirtyChange={setDesignDirty} onOpenMaster={openMaster} /></Suspense>)}
     {visited.has('flow') && showPage('flow', <Suspense fallback={<div className="loading-screen">ゲーム進行フローを読み込んでいます…</div>}><GameFlowWorkspace active={isVisible('flow')} onDirtyChange={setFlowDirty} onOpenMaster={openMaster} /></Suspense>)}
+    {visited.has('topology') && showPage('topology', <Suspense fallback={<div className="loading-screen">プロジェクト構成を読み込んでいます…</div>}>
+      <ProjectTopology active={isVisible('topology')} desktop={desktop} onTool={operationsAllowed ? selectPage : undefined} />
+    </Suspense>)}
     {visited.has('skilltree') && showPage('skilltree', <Suspense fallback={<div className="loading-screen">スキルツリーを読み込んでいます…</div>}><SkillTreeWorkspace active={isVisible('skilltree')} onDirtyChange={setTreeDirty} /></Suspense>)}
     {visited.has('analytics') && showPage('analytics', <Suspense fallback={<div className="loading-screen">比較データを読み込んでいます…</div>}><MasterAnalytics onDirtyChange={android ? setAnalyticsDirty : undefined} /></Suspense>)}
     {!android && visited.has('telemetry') && showPage('telemetry', <Suspense fallback={<div className="loading-screen">プレイ統計を読み込んでいます…</div>}><TelemetryWorkspace active={isVisible('telemetry')} onOpenMaster={openMaster} /></Suspense>)}

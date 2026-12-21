@@ -11,6 +11,7 @@ export const editorPages = [
   { id: 'analytics', label: '比較・成長グラフ', icon: 'M3 3v18h18 M6 15l5-6 4 3 5-8' },
   { id: 'telemetry', label: 'プレイ統計・履歴', icon: 'M4 19h16 M7 16V9 M12 16V5 M17 16v-4' },
   { id: 'flow', label: 'ゲーム進行フロー', icon: 'M2 4h6v5H2z M16 4h6v5h-6z M9 15h6v5H9z M8 6.5h8 M19 9v3.5h-7V15' },
+  { id: 'topology', label: 'プロジェクト構成', icon: 'M5 3h14v6H5z M5 15h14v6H5z M12 9v6 M8 6h.1 M8 18h.1 M15 6h1 M15 18h1' },
   { id: 'spawner', label: 'ワールド配置・編集', icon: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16' },
   { id: 'git', label: 'Git 管理', icon: 'M6 8v8m12-8c0 4-3 4-6 4H6 M6 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M6 16a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M18 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z' },
 ] as const
@@ -18,7 +19,7 @@ export const editorPages = [
 export type EditorPage = (typeof editorPages)[number]['id']
 export const editorPageGroups: { label: string; pages: readonly EditorPage[] }[] = [
   { label: 'データ・配置編集', pages: ['master', 'skilltree', 'spawner'] },
-  { label: '設計・分析', pages: ['design', 'flow', 'analytics', 'telemetry'] },
+  { label: '設計・分析', pages: ['design', 'flow', 'topology', 'analytics', 'telemetry'] },
   { label: 'バージョン管理', pages: ['git'] },
 ]
 export const editorPageDescriptions: Record<EditorPage, string> = {
@@ -29,6 +30,7 @@ export const editorPageDescriptions: Record<EditorPage, string> = {
   analytics: '保存済みマスターの性能比較・レベル成長を確認',
   telemetry: 'サーバーの実測プレイ統計・スキルDPS・未使用スキル・Discord風チャット検索・攻略履歴を確認',
   flow: 'ダンジョン・ショップ・アイテムなどの参照を矢印でつなぎ、職業別の進行をフロー図で設計',
+  topology: 'Dev・Prod の接続図、フォルダ別の反映手順、実機の接続状況を確認',
   git: 'ファイルの差分確認、コミット、ブランチ履歴の表示',
 }
 export type Page = EditorPage | ToolPage
@@ -48,6 +50,7 @@ export const dockPanels: Record<DockPanelId, string> = {
   analytics: '比較・成長グラフ',
   telemetry: 'プレイ統計・履歴',
   flow: 'ゲーム進行フロー',
+  topology: 'プロジェクト構成',
   spawner: 'ワールド配置・編集',
   git: 'Git 管理',
   minestom: toolSpecs.minestom.label,

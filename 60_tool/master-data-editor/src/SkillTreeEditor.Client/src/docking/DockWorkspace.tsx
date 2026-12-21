@@ -16,7 +16,11 @@ const panelConstraints = { minimumWidth: 128, minimumHeight: 92 }
 const defaultWidths: Partial<Record<DockPanelId, number>> = { navigation: 184, 'master-folders': 196, 'master-files': 310 }
 const messages = { closeTab: (title: string) => `${title}パネルを閉じる`, closeTabPlain: () => 'パネルを閉じる' }
 
-export type DesktopBridge = { postMessage: (message: unknown) => void }
+export type DesktopBridge = {
+  postMessage: (message: unknown) => void
+  addEventListener?: (type: 'message', listener: (event: MessageEvent) => void) => void
+  removeEventListener?: (type: 'message', listener: (event: MessageEvent) => void) => void
+}
 declare global {
   interface Window {
     astralEditorReturnPopout?: (child?: Window) => void
