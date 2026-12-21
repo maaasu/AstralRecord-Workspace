@@ -1,94 +1,26 @@
-# DB Reset Except Release Notes Tool
+# ゲーム DB リセットと旧リリースノートの復旧
 
-`11-db-reset-except-release-notes.bat` は、Release Note の公開・通知状態だけを保持し、`AstralRecord`、`MasterDataDB`、`HistoryDB` を最新の `init.sql` から再作成するDB操作入口です。
+`reset.bat` は本番の `AstralRecord`、`MasterDataDB`、`HistoryDB` を削除し、最新の各 `init.sql` で再作成します。通常は ManagementDB のリリースノート、通知状態、Web ログインコード、寄付累計に変更を加えません。管理 DB と配置 DB は初期化対象外です。
 
-## 再作成対象と保持対象
+## 通常のリセット
 
-- `AstralRecord`: `dbo.release_note` と `dbo.release_notification_outbox` を保持し、その他のデータとスキーマを再作成する
-- `MasterDataDB`: データとスキーマを再作成する
-- `HistoryDB`: データとスキーマを再作成する
+1. [事前確認と特典再配布の承認条件](../rebuild/README.md)に従い、アプリを停止して完全バックアップを確保します。承認条件は両ツールで共通です。`--yes` は対話確認を省略するだけです。
+2. `db-reset-except-release-notes.config.json` または同じフォルダの `db-reset-except-release-notes.local.json` で接続先と API／Web の配置先を確認します。`--config <パス>` で変更できます。実行する接続には、対象と同じ SQL Server 上の `ManagementDB` の移行記録と寄付状態を確認する読み取り権限も必要です。
+3. `60_tool\db\reset-keep-notes\reset.bat` を実行し、表示された対象を確認して `RESET` と入力します。特典消失と再配布を明示承認した場合だけ `--allow-benefit-reset` を追加します。
+4. ツールはセッションロックと実行 ID を含む `app_offline.htm` を使います。既存の停止マーカーは引き継ぎません。処理完了時は自分のマーカーだけを外します。防衛戦テーブルと `dbo.network_vip` を含むスキーマを作成し、旧運営テーブルから過去の報酬や通知をコピーしません。
+5. `MasterDataDB` は空で作成されます。本番 API の起動時投入または本番への確認済みマスタ配布で復旧してください。Dev のマスタ反映は本番へ反映されません。共通管理接続から VIP ビューの SELECT が可能なことを確認し、ゲームサーバーを再開します。
 
-再作成には次の3ファイルを使います。ツールのビルド出力へコピーされた同じファイルが実行時の入力です。
+## 失敗時の復旧
 
-- `00_docs/40_Database設計書/table-definitions/AstralRecord/init.sql`
-- `00_docs/40_Database設計書/table-definitions/MasterDataDB/init.sql`
-- `00_docs/40_Database設計書/table-definitions/HistoryDB/init.sql`
+失敗時はサーバー停止を維持し、停止マーカーと表示された実行 ID を保存します。DB に変更が及んだ場合、不完全なゲーム DB は隔離されます。ゲームデータそのものを保全するには、退避した完全バックアップを使用してください。
 
-`AstralRecord` を削除する前に、保持対象の2表へ排他ロックを取り、同一の `SERIALIZABLE` トランザクション内で同じSQL Server上の一時退避DBへコピーします。3DBの再作成後、`release_note`、`release_notification_outbox` の順で復元し、両表の件数が退避時と一致した場合だけ一時退避DBを削除します。保持列の型は原則として一致を必須とします。`datetime2` の精度拡張は許可し、旧スキーマで `datetime2(7)` だった保持対象8日時列は、現行スキーマの `datetime2(3)` へ明示変換して復元します。精度縮小ではSQL Serverの規則により最も近いミリ秒へ丸められ、秒の境界を繰り上がる場合があります。
+- 退避 DB がない実行を同じ ID で再実行する場合は、表示された `--resume-operation <実行ID>` を指定します。3 DB を再作成するため、特典再配布の承認も必要に応じて再指定します。
+- **統合前に失敗した場合のみ**、`reset.bat --restore-backup AstralRecord_ReleaseNotesBackup_<表示された識別子>` を使用します。旧退避 DB と停止マーカーの実行 ID を照合し、旧ゲーム DB のリリースノートと通知表を `LegacyRelease.sql` で再作成します。復元は同一トランザクションで件数と列型を検査し、復元が成功した場合に限り一時退避 DB を削除します。旧日時列の精度はミリ秒へ丸めます。
+- 旧版復旧は元の日時・実行 ID を持つ退避 DB と、同じ ID の停止マーカーが全配置先に残っている場合だけ行います。不足したマーカーを新たに作って復旧することはできません。**復旧成功後も停止を維持します。** 退避 DB が残る間は統合できません。移行前に Prod と Dev の公開履歴・配信記録を照合し、Dev にしかない記事や通知、配送状態の違いを解消します。過去の通知を再投入しないでください。
+- 初回統合の停止前に、Prod の管理者本人が追加 UUID に依存せず管理画面へログインできることを確認します。`AR-OPS-001` の場合は Prod の `dbo.player.web_admin` が1人以上で、`network_settings` の `authorityUsers` と一致するように照合します。運営データ統合と件数照合が済んだ後、運用担当者が復旧実行 ID を確認した停止マーカーだけを解除します。再開時にも管理者のログインと管理画面の表示を確認してください。
 
-再作成した `AstralRecord` は、復元と一時退避DBの削除が終わるまでツール自身の接続で `SINGLE_USER` に保持します。処理が途中で失敗した場合は `AstralRecord` を `OFFLINE` にして不完全なDBへの接続を防ぎ、一時退避DBの名前と退避件数、復旧コマンドを標準エラーへ表示します。
+## 統合前に参加条件が異なる場合
 
-本番実行ではSQL Serverのセッションロックで同じDBに対するリセットを直列化し、設定したAPI/Webルートへ実行ID付きの `app_offline.htm` を配置します。通常実行は既存マーカーが1つでもあると停止します。`--restore-backup` は退避DB名に記録された実行IDと全マーカーが完全一致する場合だけ、失敗した処理の隔離を引き継ぎます。完了時も同じ実行IDのマーカーだけを削除します。
+`AR-OPS-003` では、両環境の `network_settings.channels` をサーバー ID ごとに確認します。ゲーム用の `dev` チャンネルが両方に必要です。参加可能な役職は `allowedRoles` の集合で比較し、順序は問いません。空配列は全員拒否です。未指定の場合は旧 `whitelistEnabled`、次に各チャンネルの `donorOnly`、最後に全役職許可の順で判断します。
 
-## 実行
-
-通常は確認入力が必要です。
-
-```bat
-C:\AstralRecord-Workspace\60_tool\db\reset-keep-notes\reset.bat
-```
-
-表示された内容を確認し、`RESET` と入力してください。
-
-確認を省略する場合は `--yes` を付けます。
-
-```bat
-C:\AstralRecord-Workspace\60_tool\db\reset-keep-notes\reset.bat --yes
-```
-
-別の設定ファイルを使う場合は `--config` を指定できます。
-
-```powershell
-dotnet run --project C:\AstralRecord-Workspace\60_tool\11-db-reset-except-release-notes\DbResetExceptReleaseNotesTool.csproj -- --config E:\path\to\db-reset-except-release-notes.config.json --yes
-```
-
-途中失敗時は、エラーに表示された一時退避DBを指定して再作成と復元を再実行します。
-
-```bat
-C:\AstralRecord-Workspace\60_tool\db\reset-keep-notes\reset.bat --yes --restore-backup AstralRecord_ReleaseNotesBackup_<表示された識別子>
-```
-
-未完了の一時退避DBが残っている場合、通常モードは新しい退避を開始せず、`--restore-backup` の指定を求めて停止します。
-
-保持対象表が存在せず一時退避DBを作らない処理で途中失敗した場合は、表示された実行IDを指定して隔離を引き継ぎます。`--resume-operation` は、設定した全API/Webルートに同じ実行IDの保守マーカーが既に残っている場合だけ実行できます。
-
-```bat
-C:\AstralRecord-Workspace\60_tool\db\reset-keep-notes\reset.bat --yes --resume-operation <表示された実行ID>
-```
-
-## 接続設定
-
-既定の設定ファイルは `db-reset-except-release-notes.config.json` です。各接続文字列は次の優先順位で解決します。
-
-1. 専用設定ファイルの `connectionStrings.*`
-2. `sourceApiAppsettingsPath` で指定したAPI `appsettings.json` の `ConnectionStrings:*`
-
-接続文字列の実値はコミットせず、サーバー側設定またはユーザー専用の設定ファイルで指定してください。ツールのサマリーには接続文字列を表示しません。
-
-対象DB名が `AstralRecord`、`MasterDataDB`、`HistoryDB` 以外の場合は、誤接続防止のため実行を拒否します。最初のDBを変更する前に、3接続すべての `master` へ接続できることと、3つの `init.sql` が対象DBを作成することを検査します。
-
-## 注意事項
-
-- 各DBの再作成では `SINGLE_USER WITH ROLLBACK IMMEDIATE` を使い、既存DBを削除してから `init.sql` を `GO` 単位で実行します。ツールはAPI/Webを `app_offline.htm` で停止し、再作成中の `AstralRecord` も隔離します。Minecraft Pluginが保持するプレイヤー状態の再送を避けるため、Minecraftサーバーは実行前に停止してください。
-- これは破壊的操作です。Release Note 2表以外の既存データは保持しません。
-- 3DBの再作成は単一トランザクションではありません。途中失敗時は一部のDBだけが再作成済みとなることがあります。原因を直した後、表示された `--restore-backup` 付きコマンドを実行してください。
-- 復元に失敗した場合は、表示された一時退避DBを削除しないでください。保持データの復旧元です。復旧モードが成功すると自動で削除されます。
-- `--yes` は確認とBAT終了時の `pause` を省略します。接続、対象DB名、入力SQL、復元件数の検査は省略しません。
-
-## 再作成後の復旧
-
-`MasterDataDB` は空で作成されます。API起動時のSeeder、またはAPI起動後に次のコマンドを実行してfilebaseから再投入してください。
-
-```bat
-C:\AstralRecord-Workspace\60_tool\deploy\master-data-reload\reload.bat
-```
-
-Plugin側でMasterDataをキャッシュしている場合は、既存のMasterData再読込手順を実行してください。
-
-## 統合テスト
-
-次のテストは、設定されたSQL Serverにランダムな `_Integration_<識別子>` 付きの3DBだけを作成します。実行排他、保守マーカーの所有権、最新 `init.sql` の実行、旧 `datetime2(7)` を含むRelease Noteの退避・現行精度への復元、一般データの消去、取消receipt列、途中失敗時の `OFFLINE` 隔離、`--restore-backup` による復旧を確認し、最後にテストDBと一時マーカーを削除します。
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File C:\AstralRecord-Workspace\60_tool\11-db-reset-except-release-notes\tests\db-reset-except-release-notes.integration.ps1
-```
+差分があれば、各チャンネルの現状と統合後に許可する役職を運用責任者が照合・承認してから、旧環境側の設定を同じ内容に揃えます。通常プレイヤーや VIP の許可も含め、意図しない開放がないことを確認してください。承認だけで検査を省略せず、停止中に `check-operations.sql` を再確認し、差異が0件になってから統合してください。

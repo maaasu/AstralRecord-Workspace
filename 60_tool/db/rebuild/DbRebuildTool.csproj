@@ -18,6 +18,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\..\00_docs\40_Database設計書\table-definitions\AstralRecord\init.sql"
+          Link="schemas\AstralRecord\init.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Update="db-rebuild.config.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

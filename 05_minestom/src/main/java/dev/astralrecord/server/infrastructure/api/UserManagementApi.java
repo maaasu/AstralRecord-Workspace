@@ -1,7 +1,6 @@
 package dev.astralrecord.server.infrastructure.api;
 
 import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.io.IOException;
@@ -117,33 +116,9 @@ public final class UserManagementApi {
         return updateUser(id, SYSTEM_USER, body);
     }
 
-    public User setPermission(UUID id, int permission, UUID actor) throws IOException {
-        var body = new JsonObject();
-        body.addProperty("permission", permission);
-        User updated = updateUser(id, actor, body);
-        if (updated != null && updated.permission() != permission) throw invalidResponse();
-        return updated;
-    }
-
-    public User setLegacyBan(UUID id, LocalDateTime expiry, UUID actor) throws IOException {
-        var body = new JsonObject();
-        body.addProperty("banIndefinite", expiry == null);
-        if (expiry != null) body.addProperty("banDate", expiry.format(LEGACY_TIME));
-        else body.add("banDate", JsonNull.INSTANCE);
-        try {
-            User updated = updateUser(id, actor, body);
-            if (updated != null && !matchesLegacyBan(updated, expiry)) throw invalidResponse();
-            return updated;
-        } catch (IOException uncertain) {
-            return confirmBan(uncertain, () -> {
-                User saved = findUser(id);
-                return saved != null && matchesLegacyBan(saved, expiry) && saved.bannedAt(LocalDateTime.now())
-                        ? saved : null;
-            });
-        }
-    }
-
     public NetworkBan setNetworkBan(UUID id, Instant expiry, UUID actor, String moderationKey) throws IOException {
+        if ("dev".equalsIgnoreCase(api.serverId()) || "Dev2".equals(api.serverId()))
+            throw new IOException("Dev から BAN を変更できません。Web 管理画面のネットワーク設定を使用してください。");
         if (moderationKey.isBlank()) throw new IOException("ネットワーク BAN の専用キーが設定されていません。");
         String path = "network/bans/" + id;
         JsonElement current = get(path, true);
@@ -169,10 +144,6 @@ public final class UserManagementApi {
                 return matchesNetworkBan(confirmed, before.revision(), expiry) ? confirmed : null;
             });
         }
-    }
-
-    private static boolean matchesLegacyBan(User user, LocalDateTime expiry) {
-        return user.banIndefinite() == (expiry == null) && Objects.equals(user.banDate(), expiry);
     }
 
     private static boolean matchesNetworkBan(NetworkBan ban, int beforeRevision, Instant expiry) {

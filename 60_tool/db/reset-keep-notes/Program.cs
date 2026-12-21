@@ -28,7 +28,8 @@ static async Task<int> RunAsync(string[] args)
             options.IntegrationTestSuffix,
             options.IntegrationApplicationRoots);
         astralRecordTarget = settings.AstralRecord;
-        var schemas = LoadSchemaScripts(settings.Targets);
+        var legacyRestore = !string.IsNullOrWhiteSpace(options.RestoreBackupDatabaseName);
+        var schemas = LoadSchemaScripts(settings.Targets, legacyRestore);
 
         if (options.FailAfterAstralRecordRebuild && string.IsNullOrWhiteSpace(options.IntegrationTestSuffix))
             throw new InvalidOperationException("Failure injection is available only with --integration-test-suffix.");
@@ -53,35 +54,24 @@ static async Task<int> RunAsync(string[] args)
             settings.AstralRecord,
             maintenanceOperationId,
             options.IsMaintenanceResume,
-            options.IsMarkerOnlyResume,
             settings.CommandTimeoutSeconds,
             CancellationToken.None);
         await ValidateConnectivityAsync(settings, CancellationToken.None);
-        if (string.IsNullOrWhiteSpace(options.RestoreBackupDatabaseName))
+        if (string.IsNullOrWhiteSpace(options.IntegrationTestSuffix))
+            await OperationsReset.CheckAsync(settings.AstralRecord.ConnectionString, legacyRestore,
+                options.AllowBenefitReset, options.IsMaintenanceResume);
+        if (!legacyRestore)
         {
             await EnsureNoPendingBackupsAsync(
                 settings.AstralRecord,
                 settings.CommandTimeoutSeconds,
                 CancellationToken.None);
-            if (string.IsNullOrWhiteSpace(options.ResumeOperationId))
-            {
-                backup = await BackupReleaseNotesAsync(
-                    settings.AstralRecord,
-                    maintenanceOperationId,
-                    settings.CommandTimeoutSeconds,
-                    CancellationToken.None);
-            }
-            else
-            {
-                Console.WriteLine(
-                    "Resuming a failed rebuild that had no release note backup; the partial databases will be rebuilt again.");
-            }
         }
         else
         {
             backup = await LoadExistingBackupAsync(
                 settings.AstralRecord,
-                options.RestoreBackupDatabaseName,
+                options.RestoreBackupDatabaseName!,
                 settings.CommandTimeoutSeconds,
                 CancellationToken.None);
         }
@@ -110,6 +100,10 @@ static async Task<int> RunAsync(string[] args)
                 backup,
                 settings.CommandTimeoutSeconds,
                 CancellationToken.None);
+            if (applicationOfflineGuard is null)
+                throw new InvalidOperationException("旧退避 DB の復旧には停止マーカーが必要です。");
+            await MaintenanceFiles.FinishAsync(applicationOfflineGuard.Paths,
+                applicationOfflineGuard.ExpectedContent, retain: true, CancellationToken.None);
             await DropDatabaseIfExistsAsync(
                 settings.AstralRecord.ConnectionString,
                 backup.DatabaseName,
@@ -128,7 +122,14 @@ static async Task<int> RunAsync(string[] args)
 
         await DisposeConnectionAsync(astralRecordIsolation);
         astralRecordIsolation = null;
-        await ExitApplicationOfflineAsync(applicationOfflineGuard, CancellationToken.None);
+        if (legacyRestore)
+        {
+            Console.WriteLine($"旧退避 DB の復元が完了しました。運営データの統合が完了するまで API と Web の停止を維持します。実行 ID {maintenanceOperationId}");
+        }
+        else
+        {
+            await ExitApplicationOfflineAsync(applicationOfflineGuard, CancellationToken.None);
+        }
         if (applicationOfflineGuard is not null)
             await applicationOfflineGuard.DisposeAsync();
         applicationOfflineGuard = null;
@@ -339,7 +340,7 @@ static void ValidateIntegrationTestSuffix(string? integrationTestSuffix)
     }
 }
 
-static IReadOnlyList<DatabaseSchema> LoadSchemaScripts(IReadOnlyList<DatabaseTarget> targets)
+static IReadOnlyList<DatabaseSchema> LoadSchemaScripts(IReadOnlyList<DatabaseTarget> targets, bool legacyRestore)
 {
     var schemaRoot = Path.Combine(AppContext.BaseDirectory, "schemas");
     var schemas = new List<DatabaseSchema>(targets.Count);
@@ -355,6 +356,9 @@ static IReadOnlyList<DatabaseSchema> LoadSchemaScripts(IReadOnlyList<DatabaseTar
             throw new InvalidOperationException($"Initialization script is empty: {scriptPath}");
 
         ValidateSchemaScript(target.BaseDatabaseName, script, scriptPath);
+        if (target.BaseDatabaseName == "AstralRecord")
+            script = OperationsReset.GameSchema(script, legacyRestore
+                ? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "LegacyRelease.sql")) : null);
         if (!string.Equals(target.BaseDatabaseName, target.ExpectedDatabaseName, StringComparison.Ordinal))
         {
             script = script.Replace(
@@ -385,11 +389,12 @@ static async Task<ApplicationOfflineGuard?> EnterApplicationOfflineAsync(
     ApplicationOfflineSettings settings,
     DatabaseTarget target,
     string operationId,
-    bool allowExistingOwnedMarkers,
-    bool requireExistingOwnedMarkers,
+    bool resume,
     int commandTimeoutSeconds,
     CancellationToken cancellationToken)
 {
+    if (settings.Roots.Count == 0 && resume)
+        throw new InvalidOperationException("復旧時は元の API と Web の停止マーカーが必要です。");
     if (settings.Roots.Count == 0)
         return null;
 
@@ -422,24 +427,11 @@ static async Task<ApplicationOfflineGuard?> EnterApplicationOfflineAsync(
         var hasAdoptedMarkers = false;
         foreach (var path in paths)
         {
-            if (File.Exists(path))
+            var existing = File.Exists(path) ? await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken) : null;
+            if (!MaintenanceFiles.ShouldCreate(resume, expectedContent, existing))
             {
-                var existingContent = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
-                if (!allowExistingOwnedMarkers
-                    || !string.Equals(existingContent, expectedContent, StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException(
-                        $"Application is already offline for another operation: {path}");
-                }
-
                 hasAdoptedMarkers = true;
                 continue;
-            }
-
-            if (requireExistingOwnedMarkers)
-            {
-                throw new InvalidOperationException(
-                    $"The failed-operation marker required by --resume-operation was not found: {path}");
             }
 
             await CreateOwnedMarkerAsync(path, expectedContent, cancellationToken);
@@ -554,19 +546,7 @@ static async Task ExitApplicationOfflineAsync(
     if (guard is null)
         return;
 
-    foreach (var path in guard.Paths)
-    {
-        if (!File.Exists(path))
-            throw new IOException($"Application offline marker disappeared: {path}");
-
-        var content = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
-        if (!string.Equals(content, guard.ExpectedContent, StringComparison.Ordinal))
-            throw new IOException($"Refusing to remove an application offline marker owned by another operation: {path}");
-    }
-
-    foreach (var path in guard.Paths)
-        File.Delete(path);
-
+    await MaintenanceFiles.FinishAsync(guard.Paths, guard.ExpectedContent, retain: false, cancellationToken);
     Console.WriteLine("API/Web application offline markers were removed.");
 }
 
@@ -654,12 +634,7 @@ static async Task<ReleaseNoteBackup> LoadExistingBackupAsync(
     CancellationToken cancellationToken)
 {
     var backupPrefix = GetBackupDatabasePrefix(target.ExpectedDatabaseName);
-    if (!backupDatabaseName.StartsWith(backupPrefix, StringComparison.Ordinal)
-        || backupDatabaseName.Length > 128)
-    {
-        throw new InvalidOperationException(
-            $"Recovery database name must start with {backupPrefix}.");
-    }
+    MaintenanceFiles.ValidateBackupName(backupPrefix, backupDatabaseName);
 
     await using var connection = CreateMasterConnection(target.ConnectionString);
     await connection.OpenAsync(cancellationToken);
@@ -688,146 +663,6 @@ static async Task<ReleaseNoteBackup> LoadExistingBackupAsync(
     return new ReleaseNoteBackup(backupDatabaseName, releaseNoteCount, outboxCount);
 }
 
-static async Task<ReleaseNoteBackup?> BackupReleaseNotesAsync(
-    DatabaseTarget target,
-    string operationId,
-    int commandTimeoutSeconds,
-    CancellationToken cancellationToken)
-{
-    await using var connection = CreateMasterConnection(target.ConnectionString);
-    await connection.OpenAsync(cancellationToken);
-
-    var tableState = await GetReleaseTableStateAsync(
-        connection,
-        target.ExpectedDatabaseName,
-        commandTimeoutSeconds,
-        cancellationToken);
-    if (!tableState.DatabaseExists)
-    {
-        Console.WriteLine("AstralRecord does not exist; there is no release note data to preserve.");
-        return null;
-    }
-
-    if (!tableState.ReleaseNoteExists && !tableState.OutboxExists)
-    {
-        Console.WriteLine("Release note tables do not exist; there is no release note data to preserve.");
-        return null;
-    }
-
-    if (!tableState.ReleaseNoteExists || !tableState.OutboxExists)
-        throw new InvalidOperationException("Release note tables are incomplete; refusing to rebuild without a complete backup.");
-
-    var backupDatabaseName = CreateBackupDatabaseName(target.ExpectedDatabaseName, operationId);
-    var quotedBackupDatabaseName = QuoteIdentifier(backupDatabaseName);
-    var quotedSourceDatabaseName = QuoteIdentifier(target.ExpectedDatabaseName);
-
-    try
-    {
-        await ExecuteNonQueryAsync(
-            connection,
-            $"CREATE DATABASE {quotedBackupDatabaseName};",
-            commandTimeoutSeconds,
-            cancellationToken);
-
-        long releaseNoteCount;
-        long outboxCount;
-        await using (var transaction = (SqlTransaction)await connection.BeginTransactionAsync(
-                         IsolationLevel.Serializable,
-                         cancellationToken))
-        {
-            try
-            {
-                var acquireSourceLocksSql = $"""
-                    SELECT COUNT_BIG(*)
-                    FROM {quotedSourceDatabaseName}.[dbo].[release_note] WITH (TABLOCKX, HOLDLOCK);
-
-                    SELECT COUNT_BIG(*)
-                    FROM {quotedSourceDatabaseName}.[dbo].[release_notification_outbox] WITH (TABLOCKX, HOLDLOCK);
-                    """;
-                await ExecuteNonQueryAsync(
-                    connection,
-                    acquireSourceLocksSql,
-                    commandTimeoutSeconds,
-                    cancellationToken,
-                    transaction);
-
-                var backupSql = $"""
-                    SELECT *
-                    INTO {quotedBackupDatabaseName}.[dbo].[release_note]
-                    FROM {quotedSourceDatabaseName}.[dbo].[release_note] WITH (TABLOCKX, HOLDLOCK);
-
-                    SELECT *
-                    INTO {quotedBackupDatabaseName}.[dbo].[release_notification_outbox]
-                    FROM {quotedSourceDatabaseName}.[dbo].[release_notification_outbox] WITH (TABLOCKX, HOLDLOCK);
-                    """;
-                await ExecuteNonQueryAsync(
-                    connection,
-                    backupSql,
-                    commandTimeoutSeconds,
-                    cancellationToken,
-                    transaction);
-
-                releaseNoteCount = await CountRowsAsync(
-                    connection,
-                    $"{quotedBackupDatabaseName}.[dbo].[release_note]",
-                    commandTimeoutSeconds,
-                    cancellationToken,
-                    transaction);
-                outboxCount = await CountRowsAsync(
-                    connection,
-                    $"{quotedBackupDatabaseName}.[dbo].[release_notification_outbox]",
-                    commandTimeoutSeconds,
-                    cancellationToken,
-                    transaction);
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                throw;
-            }
-        }
-
-        Console.WriteLine(
-            $"Release note backup created: {backupDatabaseName} (releaseNoteRows={releaseNoteCount}, outboxRows={outboxCount})");
-        return new ReleaseNoteBackup(backupDatabaseName, releaseNoteCount, outboxCount);
-    }
-    catch
-    {
-        await TryDropIncompleteBackupAsync(
-            target.ConnectionString,
-            backupDatabaseName,
-            commandTimeoutSeconds,
-            cancellationToken);
-        throw;
-    }
-}
-
-static async Task<ReleaseTableState> GetReleaseTableStateAsync(
-    SqlConnection connection,
-    string databaseName,
-    int commandTimeoutSeconds,
-    CancellationToken cancellationToken)
-{
-    var quotedDatabaseName = QuoteIdentifier(databaseName);
-    var sql = $"""
-        SELECT
-            CASE WHEN DB_ID(@databaseName) IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END,
-            CASE WHEN OBJECT_ID(N'{quotedDatabaseName}.[dbo].[release_note]', N'U') IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END,
-            CASE WHEN OBJECT_ID(N'{quotedDatabaseName}.[dbo].[release_notification_outbox]', N'U') IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END;
-        """;
-
-    await using var command = connection.CreateCommand();
-    command.CommandText = sql;
-    command.CommandTimeout = commandTimeoutSeconds;
-    command.Parameters.AddWithValue("@databaseName", databaseName);
-    await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-    if (!await reader.ReadAsync(cancellationToken))
-        throw new InvalidOperationException("Release note table check returned no result.");
-
-    return new ReleaseTableState(reader.GetBoolean(0), reader.GetBoolean(1), reader.GetBoolean(2));
-}
-
 static async Task<SqlConnection?> RebuildDatabaseAsync(
     DatabaseSchema schema,
     int commandTimeoutSeconds,
@@ -844,7 +679,7 @@ static async Task<SqlConnection?> RebuildDatabaseAsync(
     try
     {
         await connection.OpenAsync(cancellationToken);
-        foreach (var batch in SplitSqlBatches(schema.Script))
+        foreach (var batch in OperationsReset.Split(schema.Script))
             await ExecuteNonQueryAsync(connection, batch, commandTimeoutSeconds, cancellationToken);
 
         await using var verifyCommand = connection.CreateCommand();
@@ -875,13 +710,6 @@ static async Task<SqlConnection?> RebuildDatabaseAsync(
         await connection.DisposeAsync();
         throw;
     }
-}
-
-static IEnumerable<string> SplitSqlBatches(string script)
-{
-    return Regex
-        .Split(script, @"(?im)^\s*GO\s*(?:--.*)?\s*$")
-        .Where(batch => !string.IsNullOrWhiteSpace(batch));
 }
 
 static async Task RestoreReleaseNotesAsync(
@@ -1288,27 +1116,6 @@ static async Task DropDatabaseIfExistsAsync(
     await command.ExecuteNonQueryAsync(cancellationToken);
 }
 
-static async Task TryDropIncompleteBackupAsync(
-    string connectionString,
-    string databaseName,
-    int commandTimeoutSeconds,
-    CancellationToken cancellationToken)
-{
-    try
-    {
-        await DropDatabaseIfExistsAsync(
-            connectionString,
-            databaseName,
-            commandTimeoutSeconds,
-            cancellationToken);
-    }
-    catch (Exception cleanupException)
-    {
-        Console.Error.WriteLine(
-            $"Incomplete backup database cleanup failed for {databaseName}: {cleanupException.Message}");
-    }
-}
-
 static async Task ExecuteNonQueryAsync(
     SqlConnection connection,
     string sql,
@@ -1331,9 +1138,6 @@ static SqlConnection CreateMasterConnection(string connectionString)
     };
     return new SqlConnection(builder.ConnectionString);
 }
-
-static string CreateBackupDatabaseName(string sourceDatabaseName, string operationId)
-    => $"{GetBackupDatabasePrefix(sourceDatabaseName)}{DateTime.UtcNow:yyyyMMddHHmmss}_{operationId}";
 
 static string GetBackupDatabasePrefix(string sourceDatabaseName)
     => $"{sourceDatabaseName}_ReleaseNotesBackup_";
@@ -1428,12 +1232,9 @@ static void PrintSummary(
     Console.WriteLine($"Config: {configPath}");
     foreach (var schema in schemas)
         Console.WriteLine($"{schema.Target.ExpectedDatabaseName}: {schema.ScriptPath}");
-    Console.WriteLine($"Preserved: {settings.AstralRecord.ExpectedDatabaseName}.dbo.release_note");
-    Console.WriteLine($"Preserved: {settings.AstralRecord.ExpectedDatabaseName}.dbo.release_notification_outbox");
-    Console.WriteLine(
-        string.IsNullOrWhiteSpace(restoreBackupDatabaseName)
-            ? "Mode: create a new backup"
-            : $"Mode: recover from {restoreBackupDatabaseName}");
+    Console.WriteLine(string.IsNullOrWhiteSpace(restoreBackupDatabaseName)
+        ? "管理 DB にあるリリースノート・通知状態・Web ログインコードは変更しません。"
+        : $"統合前の退避 DB を復旧します。 {restoreBackupDatabaseName}");
     foreach (var applicationRoot in settings.ApplicationOffline.Roots)
         Console.WriteLine($"Application offline root: {applicationRoot}");
     Console.WriteLine($"Command timeout: {settings.CommandTimeoutSeconds} seconds");
@@ -1460,12 +1261,10 @@ internal sealed class CliOptions
     public IReadOnlyList<string> IntegrationApplicationRoots { get; init; } = Array.Empty<string>();
     public bool FailAfterAstralRecordRebuild { get; init; }
     public bool Yes { get; init; }
+    public bool AllowBenefitReset { get; init; }
     public bool IsMaintenanceResume
         => !string.IsNullOrWhiteSpace(RestoreBackupDatabaseName)
            || !string.IsNullOrWhiteSpace(ResumeOperationId);
-    public bool IsMarkerOnlyResume
-        => string.IsNullOrWhiteSpace(RestoreBackupDatabaseName)
-           && !string.IsNullOrWhiteSpace(ResumeOperationId);
 
     public static CliOptions Parse(string[] args)
     {
@@ -1476,6 +1275,7 @@ internal sealed class CliOptions
         var integrationApplicationRoots = new List<string>();
         var failAfterAstralRecordRebuild = false;
         var yes = false;
+        var allowBenefitReset = false;
 
         for (var index = 0; index < args.Length; index++)
         {
@@ -1486,6 +1286,10 @@ internal sealed class CliOptions
                         throw new ArgumentException("--config requires a value.");
 
                     configPath = args[++index];
+                    break;
+
+                case "--allow-benefit-reset":
+                    allowBenefitReset = true;
                     break;
 
                 case "--yes":
@@ -1532,6 +1336,7 @@ internal sealed class CliOptions
         return new CliOptions
         {
             ConfigPath = configPath,
+            AllowBenefitReset = allowBenefitReset,
             RestoreBackupDatabaseName = restoreBackupDatabaseName,
             ResumeOperationId = resumeOperationId,
             IntegrationTestSuffix = integrationTestSuffix,
@@ -1692,11 +1497,6 @@ internal sealed record ReleaseNoteBackup(
     long ReleaseNoteCount,
     long OutboxCount);
 
-internal sealed record ReleaseTableState(
-    bool DatabaseExists,
-    bool ReleaseNoteExists,
-    bool OutboxExists);
-
 internal sealed record ColumnDefinition(
     string Name,
     string TypeName,
@@ -1723,6 +1523,39 @@ internal sealed record ColumnDefinition(
 
 internal static class MaintenanceFiles
 {
+    public static async Task FinishAsync(IReadOnlyList<string> paths, string expectedContent,
+        bool retain, CancellationToken cancellationToken)
+    {
+        foreach (var path in paths)
+        {
+            if (!File.Exists(path))
+                throw new IOException($"Application offline marker disappeared: {path}");
+            var content = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
+            if (!string.Equals(content, expectedContent, StringComparison.Ordinal))
+                throw new IOException($"Application offline marker belongs to another operation: {path}");
+        }
+        if (!retain)
+            foreach (var path in paths) File.Delete(path);
+    }
+
+    public static bool ShouldCreate(bool resume, string expectedContent, string? existing)
+    {
+        if (!resume && existing is null) return true;
+        if (resume && string.Equals(existing, expectedContent, StringComparison.Ordinal)) return false;
+        throw new InvalidOperationException(resume
+            ? "元の実行 ID と一致する停止マーカーがありません。API と Web の停止状態と退避 DB を確認してください。"
+            : "既存の停止マーカーを検出しました。処理中または失敗した実行を確認してください。");
+    }
+
+    public static void ValidateBackupName(string prefix, string name)
+    {
+        if (name.Length > 128 || !name.StartsWith(prefix, StringComparison.Ordinal)
+            || !Regex.IsMatch(name[prefix.Length..], @"\A[0-9]{14}_[0-9a-fA-F]{32}\z", RegexOptions.CultureInvariant)
+            || !DateTime.TryParseExact(name.Substring(prefix.Length, 14), "yyyyMMddHHmmss",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+            throw new InvalidOperationException("元の復旧ツールが作成した日時と実行 ID を含む退避 DB 名を指定してください。");
+    }
+
     public static string CreateContent(string operationId)
         => $"""
             <!doctype html>
