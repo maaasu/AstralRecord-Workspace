@@ -5,6 +5,7 @@ namespace AstralRecordApi.Repositories;
 public interface IBuildTicketRepository
 {
     bool IsEnabled { get; }
+    bool IsDevRuntime { get; }
     int PurgeExpired();
     IReadOnlyList<BuildTicketSummary> ListTickets(IReadOnlyDictionary<Guid, string> playerNames);
     BuildTicketDetail? GetTicket(string idOrShortId, IReadOnlyDictionary<Guid, string> playerNames);

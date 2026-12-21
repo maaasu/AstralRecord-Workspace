@@ -238,12 +238,13 @@ public sealed class BuildTicketsController(
         return Ok(new { allowed = isWebAdmin || isBuilder, isWebAdmin, isBuilder });
     }
 
-    /// <summary>開発サーバーからオンライン中のビルダー一覧とロード中ワールド一覧を受け取り、待機中の要求を払い出します。</summary>
+    /// <summary>Dev API 上で実行先 dev のみがオンライン情報を同期し、待機中の要求を受け取れます。</summary>
     [HttpPost("runtime/sync")]
     public IActionResult SyncRuntime([FromBody] BuilderRuntimeSyncRequest request)
     {
         if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
         if (!HasValidDevKey()) return Unauthorized();
+        if (!string.Equals(request.ServerId, "dev", StringComparison.OrdinalIgnoreCase)) return Forbid();
         return Ok(repository.SyncRuntime(request.ServerId, request.OnlineBuilderUuids ?? [], request.LoadedWorlds));
     }
 
@@ -345,6 +346,7 @@ public sealed class BuildTicketsController(
 
     private bool HasValidDevKey()
     {
+        if (!repository.IsDevRuntime) return false;
         var expected = configuration["BuilderSchematics:DevKey"];
         var sharedApiKey = configuration["ApiKey:Key"];
         if (string.IsNullOrWhiteSpace(expected) || string.Equals(expected, sharedApiKey, StringComparison.Ordinal))

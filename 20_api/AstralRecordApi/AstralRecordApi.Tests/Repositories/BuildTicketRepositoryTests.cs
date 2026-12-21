@@ -1,8 +1,11 @@
 using AstralRecordApi.Models;
 using AstralRecordApi.Repositories;
-using Microsoft.AspNetCore.Hosting;
+using AstralRecordApi.Authentication;
+using AstralRecordApi.Controllers;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.FileProviders;
 using Xunit;
 
 namespace AstralRecordApi.Tests.Repositories;
@@ -206,12 +209,71 @@ public sealed class BuildTicketRepositoryTests : IDisposable
         Assert.Equal(1, queuedV1.Revision);
     }
 
-    private BuildTicketRepository CreateRepository()
+    [Fact]
+    public void OnlyDevCanTakeAndCompleteARequestOnce()
     {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["BuilderSchematics:RootPath"] = _tempDir })
-            .Build();
-        return new BuildTicketRepository(config, new StubEnvironment(_tempDir), _clock);
+        var web = CreateRepository(allowRuntime: false);
+        var dev = CreateRepository();
+        var actor = Guid.NewGuid();
+        var names = new Dictionary<Guid, string>();
+        var source = dev.CreateTicket(actor, "建築", "hub", new(0, 1, 0, 2, 3, 2), 4786, ValidGzip, names);
+        var version = web.SubmitCandidate(source.ShortId, BuildTicketSourceType.ArchitectAi, null, null, ValidGzip, names)!;
+        dev.SyncRuntime("Dev", []);
+        var pending = web.RequestApply(source.ShortId, version.LatestRevision, actor, "WEB")!;
+        var id = pending.RequestId!.Value;
+        Assert.Throws<UnauthorizedAccessException>(() => web.SyncRuntime("dev", []));
+        Assert.Throws<ArgumentException>(() => dev.SyncRuntime("prod", []));
+        Assert.Throws<ArgumentException>(() => dev.SyncRuntime("", []));
+        CompleteBuildTicketApplyRequest result = new(true, 128, 2, 0, null);
+        Assert.Null(dev.CompleteApplyRequest(id, result));
+        Assert.Equal(id, Assert.Single(dev.SyncRuntime("dev", []).ApplyCommands).RequestId);
+        Assert.Empty(dev.SyncRuntime("dev", []).ApplyCommands);
+        Assert.Throws<UnauthorizedAccessException>(() => web.CompleteApplyRequest(id, result));
+        Assert.Throws<UnauthorizedAccessException>(() => web.CompleteWorldAction(id, new(true, null, null)));
+        Assert.NotNull(dev.CompleteApplyRequest(id, result));
+        Assert.Null(dev.CompleteApplyRequest(id, result));
+        Assert.Equal("SUCCEEDED", web.GetApplyRequest(id)!.Status);
+    }
+
+    [Fact]
+    public void ProdRejectsRuntimeRequestsEvenWithDevHeaderAndNoImplicitSqliteFallback()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:SqlServer"] = "Server=fixture;Database=AstralRecord",
+            ["BuilderSchematics:DevKey"] = "fixture-dev",
+            ["BuilderSchematics:RootPath"] = _tempDir
+        }).Build();
+        Assert.False(new BuildTicketRepository(config, _clock).IsEnabled);
+        config["ConnectionStrings:Management"] = "Server=fixture;Database=ManagementDB_Dev";
+        Assert.False(new BuildTicketRepository(config, _clock).IsEnabled);
+        config["ConnectionStrings:Management"] = "Server=fixture;Database=ManagementDB";
+        var repo = new BuildTicketRepository(config, _clock);
+        Assert.True(repo.IsEnabled);
+        // 設定の再読込が起きても、Prod の API が Dev 実行先へ切り替わることはない。
+        config["ConnectionStrings:SqlServer"] = "Server=fixture;Database=AstralRecord_Dev";
+        Assert.False(repo.IsDevRuntime);
+        Assert.True(new BuildTicketRepository(config, _clock).IsDevRuntime);
+        var context = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        context.HttpContext.Request.Headers[BuilderSchematicAccessAttribute.DevKeyHeader] = "fixture-dev";
+        var tickets = new BuildTicketsController(repo, null!, null!, null!, null!, config) { ControllerContext = context };
+        var worlds = new BuilderWorldsController(repo, null!, null!, null!, config) { ControllerContext = context };
+        Assert.IsType<UnauthorizedResult>(tickets.SyncRuntime(new("dev", [])));
+        Assert.IsType<UnauthorizedResult>(tickets.CompleteApplyRequest(Guid.NewGuid(), new(true, 0, 0, 0, null)));
+        Assert.IsType<UnauthorizedResult>(worlds.CompleteWorldAction(Guid.NewGuid(), new(true, null, null)));
+        Assert.False(Directory.Exists(_tempDir));
+    }
+
+    private BuildTicketRepository CreateRepository(bool allowRuntime = true)
+    {
+        Directory.CreateDirectory(_tempDir);
+        var builder = new SqliteConnectionStringBuilder { DataSource = Path.Combine(_tempDir, "build-tickets.db"), Pooling = false };
+        using var connection = new SqliteConnection(builder.ConnectionString);
+        connection.Open();
+        using var schema = connection.CreateCommand();
+        schema.CommandText = BuildTicketSqliteFixture.Sql;
+        schema.ExecuteNonQuery();
+        return new BuildTicketRepository(() => new SqliteConnection(builder.ConnectionString), _clock, allowRuntime);
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset start) : TimeProvider
@@ -221,13 +283,4 @@ public sealed class BuildTicketRepositoryTests : IDisposable
         public void Advance(TimeSpan delta) => _now = _now.Add(delta);
     }
 
-    private sealed class StubEnvironment(string contentRoot) : IWebHostEnvironment
-    {
-        public string ApplicationName { get; set; } = "Test";
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-        public string WebRootPath { get; set; } = contentRoot;
-        public string EnvironmentName { get; set; } = "Development";
-        public string ContentRootPath { get; set; } = contentRoot;
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-    }
 }

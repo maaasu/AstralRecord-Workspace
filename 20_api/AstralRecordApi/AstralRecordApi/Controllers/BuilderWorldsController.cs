@@ -207,6 +207,7 @@ public sealed class BuilderWorldsController(
 
     private bool HasValidDevKey()
     {
+        if (!repository.IsDevRuntime) return false;
         var expected = configuration["BuilderSchematics:DevKey"];
         var sharedApiKey = configuration["ApiKey:Key"];
         if (string.IsNullOrWhiteSpace(expected) || string.Equals(expected, sharedApiKey, StringComparison.Ordinal))
