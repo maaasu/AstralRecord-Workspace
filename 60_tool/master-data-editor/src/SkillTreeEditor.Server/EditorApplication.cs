@@ -110,6 +110,7 @@ public static class EditorApplication
             app.MapMasterDataAiEndpoints();
             app.MapTelemetryEndpoints();
             app.MapLiveWebEndpoints();
+            app.MapReleaseNotesEndpoints();
         }
 
         app.UseExceptionHandler(errorApp => errorApp.Run(async context =>

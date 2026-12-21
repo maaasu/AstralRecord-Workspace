@@ -24,6 +24,7 @@ const SkillTreeWorkspace = lazy(() => import('./components/SkillTreeWorkspace').
 const SpawnerPlanningWorkspace = lazy(() => import('./components/SpawnerPlanningWorkspace').then((module) => ({ default: module.SpawnerPlanningWorkspace })))
 const GameFlowWorkspace = lazy(() => import('./components/GameFlowWorkspace').then((module) => ({ default: module.GameFlowWorkspace })))
 const ProjectTopology = lazy(() => import('./components/ProjectTopology'))
+const ReleaseNotes = lazy(() => import('./components/ReleaseNotes').then(module => ({ default: module.ReleaseNotes })))
 const ProgressionDesignWorkspace = lazy(() => import('./components/ProgressionDesignWorkspace').then((module) => ({ default: module.ProgressionDesignWorkspace })))
 const GitWorkspace = lazy(() => import('./components/GitWorkspace').then(module => ({ default: module.GitWorkspace })))
 
@@ -57,7 +58,8 @@ function EditorCommandBar({ desktop, workspaceRoot, branch, page, selectPage, on
           <DockIcon name="sidebar" /><span>編集ナビ</span>
         </button>
         <DockCommandMenu label="パネル" className="editor-command-button editor-command-panel" align="start" groups={[
-          ...editorPageGroups.map(group => ({ label: group.label, commands: group.pages.map(panelCommand) })),
+          ...editorPageGroups.map(group => ({ label: group.label, commands: group.pages
+            .filter(id => id !== 'release-notes' || desktop).map(panelCommand) })),
           { label: 'マスターの一覧・検証', commands: filePanelIds.map(panelCommand) },
           ...toolGroups.map(group => ({ label: group.label, commands: [
             ...group.ids.map(panelCommand), ...(desktop && group.area === 'shared' ? [panelCommand('live-web')] : []),
@@ -127,7 +129,7 @@ function WorkspaceNavigation({ page, dirtyByPage, selectPage, operationsAllowed,
     <nav aria-label="開発ツール">
       {editorPageGroups.filter(group => operationsAllowed || !group.pages.includes('git')).map(group => <div key={group.label} role="group" aria-label={group.label}>
         <span className="workspace-nav-label">{group.label}</span>
-        {group.pages.filter(id => !android || id !== 'telemetry').map(id => {
+        {group.pages.filter(id => id === 'release-notes' ? !android && getDesktopBridge() : !android || id !== 'telemetry').map(id => {
           const item = editorPages.find(item => item.id === id)!
           return <button key={id} type="button" className="workspace-nav-item" title={editorPageDescriptions[id]} aria-label={`${item.label}${dirtyByPage[id] ? ' ●' : ''}`} aria-pressed={page === id} aria-current={page === id ? 'page' : undefined} onClick={() => selectPage(id)}>
             <AppIcon path={item.icon} /><span>{item.label}</span>{dirtyByPage[id] && <b className="workspace-nav-dirty" aria-hidden="true">●</b>}
@@ -183,6 +185,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
   const [placementDirty, setPlacementDirty] = useState(false)
   const [flowDirty, setFlowDirty] = useState(false)
   const [analyticsDirty, setAnalyticsDirty] = useState(false)
+  const [notesDirty, setNotesDirty] = useState(false)
   const [capabilities, setCapabilities] = useState<ToolCapabilities>()
   const [capabilitiesError, setCapabilitiesError] = useState('')
   const [capabilitiesRequest, setCapabilitiesRequest] = useState(0)
@@ -201,8 +204,9 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
     git: false,
     releases: false,
     'live-web': false,
+    'release-notes': notesDirty,
   }
-  const dirty = masterDirty || treeDirty || designDirty || placementDirty || flowDirty || analyticsDirty
+  const dirty = masterDirty || treeDirty || designDirty || placementDirty || flowDirty || analyticsDirty || notesDirty
   useLayoutEffect(() => {
     window.astralEditorHasUnsavedChanges = () => dirty
     return () => { delete window.astralEditorHasUnsavedChanges }
@@ -235,6 +239,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
   }, [operationsAllowed, capabilitiesRequest])
 
   const selectPage = (next: Page) => {
+    if (next === 'release-notes' && !desktop) return
     if (!android) { docking?.show(next); return }
     if (next === 'telemetry') return
     if (!operationsAllowed && isOperationsPage(next)) return
@@ -310,6 +315,10 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
         if (id === 'history') setHistoryRunId(undefined)
         selectPage(id)
       }} />)}
+    {desktop && visited.has('release-notes') && showPage('release-notes',
+      <Suspense fallback={<div className="loading-screen" role="status">リリースノートを読み込んでいます…</div>}>
+        <ReleaseNotes active={isVisible('release-notes')} onDirtyChange={setNotesDirty} onManage={() => selectPage('releases')} />
+      </Suspense>)}
     {operationsAllowed && visited.has('git') && showPage('git',
       <Suspense fallback={<div className="loading-screen" role="status">Git 管理を読み込んでいます…</div>}>
         <GitWorkspace active={isVisible('git')} hasUnsavedChanges={dirty} />
