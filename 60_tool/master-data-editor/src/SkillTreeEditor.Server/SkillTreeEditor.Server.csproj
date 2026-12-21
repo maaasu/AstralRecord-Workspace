@@ -9,11 +9,15 @@
 
   <ItemGroup>
     <PackageReference Include="JsonSchema.Net" Version="9.3.0" />
+    <PackageReference Include="Markdig" Version="0.38.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../../../30_web/AstralRecordWeb/AstralRecordWeb/Services/ReleaseNoteCatalog.cs" Link="Web/ReleaseNoteCatalog.cs" />
+    <Compile Include="../../../../30_web/AstralRecordWeb/AstralRecordWeb/Models/ReleaseNoteModels.cs" Link="Web/ReleaseNoteModels.cs" />
+    <Compile Include="../../../../30_web/AstralRecordWeb/AstralRecordWeb/Options/ReleaseNoteOptions.cs" Link="Web/ReleaseNoteOptions.cs" />
     <EmbeddedResource Include="$(SpaRoot)src/data/minecraft-solid-block-materials.1.21.11.json"
                       LogicalName="MinecraftSolidBlockMaterials" />
   </ItemGroup>

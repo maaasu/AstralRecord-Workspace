@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
 import { toolJobApi } from './api/toolJobApi'
 import { masterDataApi } from './api/masterDataApi'
+import * as editor from './api/editorApi'
 import { DockPanelContent } from './docking/dockPanel'
 
 vi.mock('./components/MasterDataEditor', () => ({ MasterDataEditor: ({ onDirtyChange, openRequest }: { onDirtyChange: (value: boolean) => void; openRequest?: { path: string; requestId: number } }) => <DockPanelContent id="master"><label>マスターの下書き<input onChange={() => onDirtyChange(true)} /></label>{openRequest && <output aria-label="開いたマスター">{openRequest.path} · {openRequest.requestId}</output>}</DockPanelContent> }))
@@ -150,11 +151,30 @@ it('finds the deployment route for a changed file without automatically running 
   expect(screen.queryByText('接続設定の場所を開く')).not.toBeInTheDocument()
 })
 
+it('デスクトップでリリース管理とノートの間を移動しても未保存の本文を保持する', async () => {
+  vi.stubGlobal('chrome', { webview: { postMessage: vi.fn() } })
+  vi.spyOn(toolJobApi, 'releases').mockResolvedValue([])
+  vi.spyOn(toolJobApi, 'capabilities').mockResolvedValue({ enabled: true, reason: null, workspaceRoot: 'C:/fixture', activeRunId: null })
+  const read = vi.spyOn(editor, 'request').mockResolvedValue([])
+  render(<App />)
+  const group = within(await screen.findByRole('group', { name: 'バージョン管理' }))
+  expect(group.getAllByRole('button').map(button => button.textContent)).toEqual(['Git 管理', 'リリース管理', 'リリースノート'])
+  fireEvent.click(group.getByRole('button', { name: 'リリースノート' }))
+  fireEvent.change(await screen.findByLabelText('本文（Markdown）'), { target: { value: '下書きの本文' } })
+  expect(window.astralEditorHasUnsavedChanges?.()).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: /リリース管理を開く/ }))
+  await screen.findByRole('button', { name: 'API・両パック' })
+  fireEvent.click(group.getByRole('button', { name: 'リリースノート ●' }))
+  expect(await screen.findByLabelText('本文（Markdown）')).toHaveValue('下書きの本文')
+  expect(read.mock.calls.filter(([url]) => url.startsWith('/api/release-notes')).map(([url]) => url)).toEqual(['/api/release-notes'])
+})
+
 it('shows the active workspace and retains edited inputs across navigation', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   render(<App />)
   const nav = within(await screen.findByRole('navigation', { name: '開発ツール' }))
   expect(nav.getAllByRole('button')).toHaveLength(10)
+  expect(nav.queryByRole('button', { name: 'リリースノート' })).not.toBeInTheDocument()
   expect(within(nav.getByRole('group', { name: 'データ・配置編集' })).getAllByRole('button').map(button => button.textContent)).toEqual(['マスターデータ', 'スキルツリー', 'ワールド配置・編集'])
   expect(within(nav.getByRole('group', { name: '設計・分析' })).getAllByRole('button').map(button => button.textContent)).toEqual(['装備・入手経路', 'ゲーム進行フロー', 'プロジェクト構成', '比較・成長グラフ', 'プレイ統計・履歴'])
   expect(within(nav.getByRole('group', { name: 'バージョン管理' })).getByRole('button', { name: 'Git 管理' })).toBeVisible()

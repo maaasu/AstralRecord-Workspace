@@ -15,6 +15,7 @@ export const editorPages = [
   { id: 'spawner', label: 'ワールド配置・編集', icon: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16' },
   { id: 'live-web', label: 'Web の参照先設定', icon: 'M3 5h18v14H3z M3 10h18' },
   { id: 'releases', label: 'リリース管理', icon: 'M4 6l8-4 8 4v12l-8 4-8-4z M4 6l8 5 8-5 M12 11v11' },
+  { id: 'release-notes', label: 'リリースノート', icon: 'M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h5' },
   { id: 'git', label: 'Git 管理', icon: 'M6 8v8m12-8c0 4-3 4-6 4H6 M6 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M6 16a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M18 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z' },
 ] as const
 
@@ -22,7 +23,7 @@ export type EditorPage = (typeof editorPages)[number]['id']
 export const editorPageGroups: { label: string; pages: readonly EditorPage[] }[] = [
   { label: 'データ・配置編集', pages: ['master', 'skilltree', 'spawner'] },
   { label: '設計・分析', pages: ['design', 'flow', 'topology', 'analytics', 'telemetry'] },
-  { label: 'バージョン管理', pages: ['git', 'releases'] },
+  { label: 'バージョン管理', pages: ['git', 'releases', 'release-notes'] },
 ]
 export const editorPageDescriptions: Record<EditorPage, string> = {
   master: 'アイテム・モブ・ダンジョンなどのマスター定義を編集',
@@ -35,6 +36,7 @@ export const editorPageDescriptions: Record<EditorPage, string> = {
   topology: 'Dev・Prod の接続図、フォルダ別の反映手順、実機の接続状況を確認',
   'live-web': '共通 Web のプレイデータの参照先を切り替える',
   releases: 'Dev の候補と動作確認を記録し、選択した版を本番の配布画面に引き渡す',
+  'release-notes': 'リリース管理の版を紐付けて、お知らせの下書き・プレビュー・Web 公開を行う',
   git: 'ファイルの差分確認、コミット、ブランチ履歴の表示',
 }
 export type Page = EditorPage | ToolPage
@@ -59,6 +61,7 @@ export const dockPanels: Record<DockPanelId, string> = {
   git: 'Git 管理',
   releases: 'リリース管理',
   'live-web': 'Web の参照先設定',
+  'release-notes': 'リリースノート',
   'api-resourcepack-dev': toolSpecs['api-resourcepack-dev'].label,
   minestom: toolSpecs.minestom.label,
   '02': toolSpecs['02'].label,
