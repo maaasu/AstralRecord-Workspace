@@ -12,6 +12,13 @@
 .pt-system strong { font-size: 20px; color: #f1f4f8; white-space: nowrap; }
 .pt-system small { font-size: 16px; color: var(--text-muted); }
 .pt-graph-host { font: 600 16px/1.25 Consolas, monospace; color: var(--pt-color); white-space: nowrap; }
+.pt-symbol-management {
+  border: 1px solid #83a6cf;
+  background: linear-gradient(115deg, #2e415a, #263241);
+  --pt-color: #b1d4ff;
+}
+.pt-graph-narrow .pt-symbol-management { flex-direction: column; gap: 2px; text-align: center; }
+.pt-graph-narrow .pt-symbol-management .pt-graph-host { font-size: 12px; }
 .pt-symbol-entrance { flex-direction: column; text-align: center; }
 .pt-symbol-entrance > svg { width: 94px; height: 94px; }
 .pt-symbol-entrance strong { font-size: 24px; }

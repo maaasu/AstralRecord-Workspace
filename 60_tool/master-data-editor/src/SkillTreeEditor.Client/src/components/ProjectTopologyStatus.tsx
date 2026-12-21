@@ -3,7 +3,7 @@ import { DockIcon } from '../docking/DockIcon'
 import type { DesktopBridge } from '../docking/DockWorkspace'
 import { services, type Environment, type ServiceId } from './ProjectTopologyData'
 
-type Check = { id: ServiceId; state: 'ok' | 'unknown' | 'failed'; detail: string }
+type Check = { id: ServiceId | 'prodPlacement'; state: 'ok' | 'unknown' | 'failed'; detail: string }
 type Database = {
   id: Environment; key: string; server: string; name: string; user: string
   authentication: string; hasPassword: boolean; source: string
@@ -75,6 +75,38 @@ export function useProjectStatus(desktop: DesktopBridge | undefined, active: boo
   }
 }
 
+function MigrationChecks({ result }: { result?: Result }) {
+  const find = (id: Environment, key: string) => result?.databases.find(db => db.id === id && db.key === key)
+  const dev = find('dev', 'Management')
+  const prod = find('prod', 'Management')
+  const placement = result?.services.find(item => item.id === 'prodPlacement')
+  const expected = [
+    ['dev', 'Management', 'ManagementDB'], ['prod', 'Management', 'ManagementDB'],
+    ['dev', 'SqlServer', 'AstralRecord_Dev'], ['prod', 'SqlServer', 'AstralRecord'],
+    ['dev', 'History', 'HistoryDB_Dev'], ['prod', 'History', 'HistoryDB'],
+    ['dev', 'MasterData', 'MasterDataDB_Dev'], ['prod', 'MasterData', 'MasterDataDB'],
+  ] as const
+  const databases = expected.map(([id, key]) => find(id, key))
+  const mismatch = expected.some(([, , name], i) => databases[i] && databases[i]?.name.toLowerCase() !== name.toLowerCase())
+    || new Set(databases.flatMap(db => db ? [db.server.toLowerCase()] : [])).size > 1
+  const databaseState = mismatch ? 'failed' : databases.every(Boolean) ? 'ok' : 'unknown'
+  const destination = find('prod', 'WorldPlacement')
+  const placementState = placement?.state === 'failed' || destination && destination.name.toLowerCase() !== 'worldplacementdb'
+    || !destination && result?.databases.some(db => db.id === 'prod') ? 'failed'
+    : placement?.state === 'ok' && destination ? 'ok' : 'unknown'
+  const label = { failed: '要移行', unknown: '未確認', ok: '設定一致' }
+  return <section className="pt-migration" aria-label="移行先との照合">
+    <h2>移行先との照合</h2>
+    <p>配置ファイルをもとに移行後の設計と比較します。設定が一致しても、DB の中身や稼働中のプロセスへの反映までは確認できません。</p>
+    <div><strong className={databaseState}>{label[databaseState]}</strong><b>運営 DB と各環境の DB</b>
+      <span>Management 接続　Dev は {dev?.name || '未確認'} ／ Prod は {prod?.name || '未確認'}。両方とも同じ SQL Server の ManagementDB が必要です。</span>
+    </div>
+    <div><strong className={placementState}>{label[placementState]}</strong><b>本番の配置先</b>
+      <span>{placement?.detail ?? 'MC-01 の設定は未確認です。'} Prod API の WorldPlacement 接続は {destination?.name ?? '未確認'} です。移行先は WorldPlacementDB です。</span>
+    </div>
+  </section>
+}
+
 export function ProjectTopologyStatus({ desktop, status, environment, onEnvironment }: {
   desktop?: DesktopBridge; status: ReturnType<typeof useProjectStatus>
   environment: Environment; onEnvironment: (value: Environment) => void
@@ -86,6 +118,7 @@ export function ProjectTopologyStatus({ desktop, status, environment, onEnvironm
       <span role="status">{status.summary}</span>
       {status.refresh && <button type="button" className="button compact" disabled={status.busy} onClick={status.refresh}>再確認</button>}
     </div>
+    <MigrationChecks result={status.result} />
     <div className="pt-monitor">
       <section>
         <h2>サービスの疎通</h2>

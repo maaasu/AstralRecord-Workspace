@@ -84,7 +84,7 @@ function Guide({ actions }: { actions: Actions }) {
     </div>
     <p>ツール名を押すと「ビルド・反映」を開きます。配布は自動実行されません。{!actions.desktop && 'フォルダはデスクトップ版で開けます。'}</p>
     <p className="pt-alert">{filebaseGuide}</p>
-    <p>{releaseGuide}</p>
+    <p>以下は移行後の運用です。適用前に「実機確認」で旧設定が残っていないか確認してください。{releaseGuide}</p>
     <div className="pt-guide-head"><b>変更元</b><b className="pt-dev">{areas.dev}</b><b className="pt-prod">{areas.prod}</b></div>
     {rows.map(update => <div key={update.label} className="pt-row">
       <Source update={update} desktop={actions.desktop} />
@@ -113,7 +113,8 @@ export default function ProjectTopology({ active, ...actions }: Actions & { acti
     </header>
     {view === 'graph' && <>
       <div className="pt-caption"><strong className="pt-dev">{areas.dev}</strong><strong className="pt-prod">{areas.prod}</strong><strong className="pt-shared">共通</strong>
-        <span>マスタは環境別です。点線は Web のゲーム情報を Dev に切り替えたときの経路です。</span>
+        <span>移行後の設計図です。点線は Web のゲーム情報を Dev に切り替えたときの経路です。</span>
+        <button type="button" className="text-button" onClick={() => setView('checks')}>現在の設定を確認 ↗</button>
       </div>
       <div className="pt-body" onKeyDown={e => { if (e.key === 'Escape') select(undefined) }}>
         <ProjectTopologyGraph active={active} selected={selected} onSelect={select} />
@@ -132,6 +133,7 @@ export default function ProjectTopology({ active, ...actions }: Actions & { acti
           <p>{item.role}</p>
           {selected === 'web' && active && actions.onLiveWeb && <WebReference />}
           {selected === 'web' && actions.onLiveWeb && <button type="button" className="button compact" onClick={actions.onLiveWeb}>Web の参照先設定を開く</button>}
+          {selected === 'management' && <button className="button compact" type="button" onClick={() => { setEnvironment('dev'); setView('checks') }}>運営 DB の設定を照合</button>}
           {item.settings && <button className="button compact" type="button" onClick={() => { setEnvironment(item.settings!); setView('checks') }}>DB 接続設定を確認</button>}
           {related.length > 0 && <><h3>接続関係</h3>
             <div className="pt-related">{related.map(id =>

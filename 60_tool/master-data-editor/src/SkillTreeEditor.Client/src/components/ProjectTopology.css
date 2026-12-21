@@ -117,6 +117,12 @@
 
 /* 疎通と接続設定 */
 .pt-check-time { margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); color: var(--text-muted); }
+.pt-migration { border-bottom: 1px solid var(--line); padding: 12px 0 16px; margin-bottom: 12px; }
+.pt-migration > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 6px 0; }
+.pt-migration > div span { color: var(--text-muted); }
+.pt-migration > div strong { color: var(--text-muted); }
+.pt-migration > div strong.ok { color: var(--success); }
+.pt-migration > div strong.failed { color: var(--gold); }
 .pt-monitor { display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); gap: 28px; }
 .pt-machine { margin-top: 12px; }
 .pt-machine h3, .pt-config {

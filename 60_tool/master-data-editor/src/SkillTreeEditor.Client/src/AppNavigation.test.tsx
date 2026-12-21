@@ -126,17 +126,27 @@ it('finds the deployment route for a changed file without automatically running 
   // jsdom は React Flow が矢印ラベルの寸法を取得する getBBox を実装していない。
   Object.defineProperty(SVGElement.prototype, 'getBBox', { configurable: true, value: () => ({ width: 30, height: 15 }) })
   onTestFinished(() => { Reflect.deleteProperty(SVGElement.prototype, 'getBBox') })
-  const postMessage = vi.fn()
-  vi.stubGlobal('chrome', { webview: { postMessage } })
+  const webview = new EventTarget()
+  const postMessage = vi.fn(({ type, requestId }: { type: string; requestId?: string }) => {
+    if (type === 'project-status') webview.dispatchEvent(new MessageEvent('message', { data: {
+      type, requestId, checkedAt: new Date().toISOString(),
+      services: [{ id: 'prodPlacement', state: 'failed', detail: 'placement_environment が未指定です。' }],
+      databases: [{ id: 'dev', key: 'Management', server: 'test', name: 'ManagementDB_Dev', source: 'appsettings.json' }],
+    } }))
+  })
+  vi.stubGlobal('chrome', { webview: Object.assign(webview, { postMessage }) })
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: 'プロジェクト構成' }))
-  fireEvent.click(await screen.findByRole('button', { name: /Dev Filebase/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Dev Filebase/ }, { timeout: 6000 }))
   const detail = () => within(screen.getByRole('complementary', { name: '選択項目の詳細' }))
   expect(detail().getByRole('button', { name: /AstralRecordApiDev/ })).toBeVisible()
   expect(detail().queryByRole('button', { name: /メンテナンス配布/ })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Prod Filebase/ }))
   expect(detail().getByRole('button', { name: /メンテナンス配布/ })).toBeVisible()
   expect(detail().queryByRole('button', { name: /マスタ反映/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /共通運営 ManagementDB/ }))
+  expect(detail().getByRole('button', { name: /AstralRecordApiDev/ })).toBeVisible()
+  expect(detail().getByRole('button', { name: /AstralRecordApi ↗/ })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '反映早見表' }))
   const guide = within(screen.getByRole('region', { name: '反映早見表' }))
   fireEvent.change(guide.getByRole('searchbox'), { target: { value: '40_filebase\\42.features.gathering\\mining\\example.yml' } })
@@ -146,6 +156,8 @@ it('finds the deployment route for a changed file without automatically running 
   fireEvent.click(guide.getByRole('button', { name: '40_filebase' }))
   expect(postMessage).toHaveBeenCalledWith({ type: 'project-folder', path: '40_filebase' })
   fireEvent.click(screen.getByRole('button', { name: '実機確認' }))
+  expect(await screen.findAllByText('要移行')).toHaveLength(2)
+  expect(screen.getByText(/Dev は ManagementDB_Dev/)).toBeVisible()
   fireEvent.change(screen.getByLabelText('接続元の API'), { target: { value: 'placement' } })
   expect(screen.getByText(/DEV-01 上のデスクトップ版/)).toBeVisible()
   expect(screen.queryByText('接続設定の場所を開く')).not.toBeInTheDocument()
