@@ -11,9 +11,9 @@
             0
           ],
           "scale": [
-            "query.property('astralrecord:table_kind') == 0 ? 1 : (query.property('astralrecord:table_compact') == 1 ? 0.59 : 0.96) * (math.mod(query.property('astralrecord:table_direction'), 2) == 1 ? 1.41421356 : 1)",
+            "query.property('astralrecord:table_kind') == 0 ? (2 * query.property('astralrecord:table_radius') + 1) / 3 : (query.property('astralrecord:table_compact') == 1 ? 0.59 : 0.96) * (math.mod(query.property('astralrecord:table_direction'), 2) == 1 ? 1.41421356 : 1)",
             "query.property('astralrecord:table_kind') >= 8 ? 1 : (query.property('astralrecord:table_kind') == 0 ? 1 : (query.property('astralrecord:table_compact') == 1 ? 0.59 : 0.96))",
-            "query.property('astralrecord:table_kind') >= 8 ? 1 : (query.property('astralrecord:table_kind') == 0 ? 1 : (query.property('astralrecord:table_compact') == 1 ? 0.59 : 0.96))"
+            "query.property('astralrecord:table_kind') >= 8 ? 1 : (query.property('astralrecord:table_kind') == 0 ? (2 * query.property('astralrecord:table_radius') + 1) / 3 : (query.property('astralrecord:table_compact') == 1 ? 0.59 : 0.96))"
           ]
         }
       }

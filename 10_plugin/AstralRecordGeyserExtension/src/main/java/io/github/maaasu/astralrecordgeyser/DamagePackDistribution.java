@@ -317,9 +317,10 @@ final class DamagePackDistribution {
         return selection != null && selection.forced() && selection.exactPack() && selection.pack().stellaSeedPortal();
     }
 
-    boolean stellaMapTableReady(GeyserConnection connection) {
+    boolean stellaMapTableReady(GeyserConnection connection, int radius) {
         SessionPack selection = sessions.get(connection);
-        return selection != null && selection.forced() && selection.exactPack() && selection.pack().stellaMapTable();
+        return selection != null && selection.forced() && selection.exactPack()
+            && selection.pack().stellaMapTableVersion() >= (radius > 1 ? 2 : 1);
     }
 
     void disconnect(GeyserConnection connection) {

@@ -43,5 +43,6 @@ public sealed record JavaResourcePack(
     string? StellaSeedPortal = null,
     string? SkillCastHud = null,
     string? OrbRemotePanel = null,
-    string? StatusSheetPanel = null);
+    string? StatusSheetPanel = null,
+    string? StellaMapTable = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

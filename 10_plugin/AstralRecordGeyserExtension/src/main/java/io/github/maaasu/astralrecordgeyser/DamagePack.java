@@ -38,7 +38,7 @@ record DamagePack(
     Set<Integer> heldWeaponModels,
     Set<ItemModel> itemModels, Set<Integer> actionRingSprites, boolean worldDisplay, boolean itemTooltips, boolean skillTooltips,
     String actionRingHudRevision, boolean questHud, boolean receptionDisplay, boolean dungeonReturnPortal,
-    boolean stellaSeedPortal, boolean stellaMapTable, boolean challengeCountdown,
+    boolean stellaSeedPortal, int stellaMapTableVersion, boolean challengeCountdown,
     boolean dungeonClearSound, boolean levelUpSounds, boolean mobOverhead, boolean decimalDamageNumbers
 ) {
     private static final String ROOT = "../resource-packs/";
@@ -172,9 +172,11 @@ record DamagePack(
         "textures/entity/world/stella_map_table.png"
     );
 
-    static boolean hasStellaMapTable(ZipFile zip) throws IOException {
-        return hasVersionOne(zip, "stella-map-table-version.txt")
-            && STELLA_MAP_TABLE_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present);
+    static int readStellaMapTableVersion(ZipFile zip) throws IOException {
+        if (!STELLA_MAP_TABLE_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present)) return 0;
+        String marker = "stella-map-table-version.txt";
+        if (hasVersion(zip, marker, '2')) return 2;
+        return hasVersionOne(zip, marker) ? 1 : 0;
     }
 
     static boolean hasStellaSeedPortalTextures(ZipFile zip) throws IOException {
@@ -301,7 +303,7 @@ record DamagePack(
             boolean receptionDisplay;
             boolean dungeonReturnPortal;
             boolean stellaSeedPortal;
-            boolean stellaMapTable;
+            int stellaMapTableVersion;
             boolean challengeCountdown;
             boolean dungeonClearSound;
             boolean mobOverhead;
@@ -374,7 +376,7 @@ record DamagePack(
                     && hasDungeonReturnPortalTextures(zip);
                 stellaSeedPortal = hasVersionOne(zip, "stella-seed-portal-version.txt")
                     && hasStellaSeedPortalTextures(zip);
-                stellaMapTable = hasStellaMapTable(zip);
+                stellaMapTableVersion = readStellaMapTableVersion(zip);
                 var catalog = ItemModel.read(zip);
                 itemModels = catalog.models();
                 heldWeaponModels = ItemModel.verifiedHeldWeaponModels(zip, catalog);
@@ -390,7 +392,7 @@ record DamagePack(
             return new DamagePack(sha256, file, pack, damageNumbers, actionRing, combatResult, combatRewardPlaqueVersion,
                 weaponAttack, weaponAttackProjectiles, skillEffectsV2, fishingVisuals, gameplaySounds, sunbird, sunbirdMotion, selenea, mossZombie,
                 archmagePhoenix, nyxeron, heldWeaponModels, itemModels, actionRingSprites, worldDisplay, itemTooltips, skillTooltips, actionRingHudRevision,
-                questHud, receptionDisplay, dungeonReturnPortal, stellaSeedPortal, stellaMapTable, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead, damageNumbers && decimalDamageNumbers);
+                questHud, receptionDisplay, dungeonReturnPortal, stellaSeedPortal, stellaMapTableVersion, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead, damageNumbers && decimalDamageNumbers);
         } finally {
             if (!keep) Files.deleteIfExists(file);
         }

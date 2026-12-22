@@ -490,6 +490,7 @@ function Publish-ResourcePacks {
     $statusSheetPanel = $null
     $dungeonReturnPortal = $null
     $stellaSeedPortal = $null
+    $stellaMapTable = $null
     $challengeCountdown = $null
     $challengeEntry = $null
     $challengePanel = $null
@@ -956,6 +957,28 @@ function Publish-ResourcePacks {
             )) {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing Stella Seed portal asset in Java pack: $asset" }
+            }
+        }
+
+        $tableEntry = $archive.GetEntry('stella-map-table-version.txt')
+        if ($null -ne $tableEntry) {
+            if ($tableEntry.Length -ne 1) { throw 'Invalid Stella Map table version marker.' }
+            $reader = [IO.StreamReader]::new($tableEntry.Open())
+            try { $stellaMapTable = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($stellaMapTable -cne '1') { throw 'Unsupported Stella Map table version.' }
+            $assets = @('assets/astralrecord/textures/item/world/stella_map_table.png')
+            $models = @('table', 'hub')
+            foreach ($area in @('plains', 'forest', 'desert', 'snow', 'ruins', 'crystal_cave')) {
+                $models += @($area, "${area}_cleared")
+            }
+            foreach ($model in $models) {
+                $assets += "assets/astralrecord/items/stella_map_$model.json"
+                $assets += "assets/astralrecord/models/world/stella_map_$model.json"
+            }
+            foreach ($asset in $assets) {
+                $entry = $archive.GetEntry($asset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing Stella Map table asset in Java pack: $asset" }
             }
         }
 
@@ -1533,6 +1556,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $stellaSeedPortal) {
         $javaManifest.stellaSeedPortal = $stellaSeedPortal
+    }
+    if ($null -ne $stellaMapTable) {
+        $javaManifest.stellaMapTable = $stellaMapTable
     }
     if ($null -ne $seleneaPresentation) {
         $javaManifest.seleneaPresentation = $seleneaPresentation
