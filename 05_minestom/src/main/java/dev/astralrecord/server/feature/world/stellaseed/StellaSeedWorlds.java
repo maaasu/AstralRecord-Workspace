@@ -1,17 +1,10 @@
 package dev.astralrecord.server.feature.world.stellaseed;
 
-import com.dfsek.terra.api.block.entity.BlockEntity;
-import com.dfsek.terra.api.block.state.BlockState;
 import com.dfsek.terra.api.config.ConfigPack;
-import com.dfsek.terra.api.world.ServerWorld;
 import com.dfsek.terra.api.world.biome.generation.BiomeProvider;
 import com.dfsek.terra.api.world.chunk.generation.ChunkGenerator;
 import com.dfsek.terra.api.world.chunk.generation.ProtoChunk;
-import com.dfsek.terra.api.world.chunk.generation.ProtoWorld;
-import com.dfsek.terra.api.world.chunk.generation.stage.GenerationStage;
 import com.dfsek.terra.api.world.info.WorldProperties;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -50,7 +43,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
@@ -62,7 +54,6 @@ import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.color.Color;
 import net.minestom.server.component.DataComponents;
-import net.minestom.server.coordinate.BlockVec;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -88,12 +79,9 @@ import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
-import net.minestom.server.instance.generator.GenerationUnit;
-import net.minestom.server.instance.generator.Generator;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.ServerPacket;
-import net.minestom.server.network.packet.server.play.BlockChangePacket;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
@@ -128,8 +116,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private static final long RETURN_COOLDOWN_NANOS = 2_000_000_000L;
     private static final double RETURN_STEP_RADIUS_SQUARED = 1.25 * 1.25;
     private static final double RETURN_LEAVE_RADIUS_SQUARED = 2.0 * 2.0;
-    private static final int BEDROCK_WALL_LOCAL_SPAN = 14;
-    private static final int BEDROCK_WALL_HEIGHT = 7;
+    private static final long CHUNK_PRUNE_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(10);
+    private static final int CHUNK_PRUNE_THRESHOLD = 140;
+    private static final int CHUNK_KEEP_RADIUS = 14;
+    private static final int MAX_CHUNKS_PRUNED_PER_PASS = 24;
     // 区画間隔を変更しても保存済みの星標が別の種類に変わらないよう、地形分類のサンプル位置だけは従来どおり。
     private static final int AREA_SAMPLE_STRIDE = 48;
 
@@ -158,6 +148,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final Map<UUID, Object> ownerSaveLocks = new ConcurrentHashMap<>();
     private final Map<UUID, String> persistedOwners = new ConcurrentHashMap<>();
     private final Map<UUID, Long> persistedSeeds = new ConcurrentHashMap<>();
+    private final Map<UUID, int[]> persistedLandOffsets = new ConcurrentHashMap<>();
     private final Map<UUID, Set<SectorCoord>> persistedUnlocked = new ConcurrentHashMap<>();
     private final Map<UUID, Set<SectorCoord>> persistedCleared = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastDeletedSeeds = new ConcurrentHashMap<>();
@@ -167,7 +158,6 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final Set<Entity> gateInteractions = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> boundaryNoticeCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Long> undergroundRescueCooldown = new ConcurrentHashMap<>();
-    private final Map<UUID, Set<BlockVec>> bedrockFakeWalls = new ConcurrentHashMap<>();
     private final Map<UUID, Long> enterCooldown = new ConcurrentHashMap<>();
     private final Object platformLock = new Object();
     private volatile StellaSeedTerraPlatform terraPlatform;
@@ -509,7 +499,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         });
         if (move == null) return false;
         if (player.getOpenInventory() != null) player.closeInventory();
-        ensureSectorLoadedAsync(world, travel).whenComplete((node, failure) ->
+        ensureSectorLoadedAsync(world, travel, true).whenComplete((node, failure) ->
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                     if (closed || world.disposed || !move.permitted() || world.instance != instance) {
                         move.finish(false);
@@ -596,6 +586,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             node.openChallengeGate(selectedTier, gateInteractions, (gate, entrant) ->
                     activeChallenges.enterFromGate(entrant, gate, world.generation,
                             () -> node.entered(gate, entrant, gateInteractions)));
+            world.activeObeliskSectors.add(node.sector);
             player.playSound(Sound.sound(Key.key("minecraft:block.portal.trigger"),
                     Sound.Source.AMBIENT, 0.55f, 1.3f), Sound.Emitter.self());
             sendSystem(player, Component.text(
@@ -654,7 +645,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         return newlyUnlocked.size();
     }
 
-    private CompletableFuture<SectorNode> ensureSectorLoadedAsync(UserWorld world, SectorCoord sector) {
+    private CompletableFuture<SectorNode> ensureSectorLoadedAsync(UserWorld world, SectorCoord sector, boolean urgent) {
         InstanceContainer instance = world.instance;
         if (instance == null || world.disposed) {
             return CompletableFuture.completedFuture(null);
@@ -670,10 +661,11 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             List<CompletableFuture<Chunk>> loads = new ArrayList<>();
             List<Long> affectedChunks = new ArrayList<>();
             CompletableFuture<SectorNode> result = new CompletableFuture<>();
+            if (urgent) StellaTerraGenerator.beginUrgent();
             try {
                 for (int cx = sector.minChunkX() - 1; cx <= sector.maxChunkX() + 1; cx++) {
                     for (int cz = sector.minChunkZ() - 1; cz <= sector.maxChunkZ() + 1; cz++) {
-                        long ck = BoundedTerraGenerator.chunkKey(cx, cz);
+                        long ck = StellaTerraGenerator.chunkKey(cx, cz);
                         boolean wasGenerated = world.generatedChunks.contains(ck);
                         if (!wasGenerated && instance.isChunkLoaded(cx, cz)
                                 && !isChunkOccupied(instance, cx, cz)) {
@@ -687,40 +679,45 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 }
                 CompletableFuture<Void> all = CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new));
                 ServerExceptions.observe("StellaSeedWorlds#loadSector:" + world.ownerUserId + ":" + sector.serialize(), all);
-                all.whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                    try {
-                        if (failure != null || closed || world.disposed || world.instance != instance) {
-                            world.loadRetryAfter.put(sector, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
-                            result.complete(null);
-                            return;
-                        }
-                        syncBarrierWalls(world, Set.of(sector));
-                        ensureObelisksForSectors(world, List.of(sector), true);
-                        // 空チャンクとして既にクライアントへ送信済みの可能性があるため、生成後のチャンクを明示再送する。
-                        if (!affectedChunks.isEmpty()) {
-                            for (Player viewer : instance.getPlayers()) {
-                                if (!viewer.isOnline()) continue;
-                                int vcx = viewer.getPosition().chunkX();
-                                int vcz = viewer.getPosition().chunkZ();
-                                for (long ck : affectedChunks) {
-                                    int cx = (int) (ck >> 32);
-                                    int cz = (int) ck;
-                                    if (Math.abs(cx - vcx) <= 12 && Math.abs(cz - vcz) <= 12) {
-                                        Chunk chunk = instance.getChunk(cx, cz);
-                                        if (chunk != null) viewer.sendChunk(chunk);
+                all.whenComplete((ignored, failure) -> {
+                    if (urgent) StellaTerraGenerator.endUrgent();
+                    MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                        try {
+                            if (failure != null || closed || world.disposed || world.instance != instance) {
+                                world.loadRetryAfter.put(sector, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
+                                result.complete(null);
+                                return;
+                            }
+                            world.barriers.enqueueSync(instance, world.unlockedSectors, world.spawn,
+                                    Set.of(sector), instance.getPlayers());
+                            ensureObelisksForSectors(world, List.of(sector), true);
+                            // 空チャンクとして既にクライアントへ送信済みの可能性があるため、生成後のチャンクを明示再送する。
+                            if (!affectedChunks.isEmpty()) {
+                                for (Player viewer : instance.getPlayers()) {
+                                    if (!viewer.isOnline()) continue;
+                                    int vcx = viewer.getPosition().chunkX();
+                                    int vcz = viewer.getPosition().chunkZ();
+                                    for (long ck : affectedChunks) {
+                                        int cx = (int) (ck >> 32);
+                                        int cz = (int) ck;
+                                        if (Math.abs(cx - vcx) <= 12 && Math.abs(cz - vcz) <= 12) {
+                                            Chunk chunk = instance.getChunk(cx, cz);
+                                            if (chunk != null) viewer.sendChunk(chunk);
+                                        }
                                     }
                                 }
                             }
+                            SectorNode built = world.obelisks.get(sector);
+                            if (built == null) world.loadRetryAfter.put(sector, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
+                            else world.loadRetryAfter.remove(sector);
+                            result.complete(built);
+                        } finally {
+                            world.inFlightLoads.remove(sector);
                         }
-                        SectorNode built = world.obelisks.get(sector);
-                        if (built == null) world.loadRetryAfter.put(sector, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
-                        else world.loadRetryAfter.remove(sector);
-                        result.complete(built);
-                    } finally {
-                        world.inFlightLoads.remove(sector);
-                    }
-                }));
+                    });
+                });
             } catch (RuntimeException syncFailure) {
+                if (urgent) StellaTerraGenerator.endUrgent();
                 world.inFlightLoads.remove(sector);
                 world.loadRetryAfter.put(sector, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
                 ServerExceptions.report("StellaSeedWorlds#loadSectorSync:" + world.ownerUserId + ":" + sector.serialize(), syncFailure);
@@ -916,7 +913,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         for (SectorCoord sector : nearby) {
             for (int cx = sector.minChunkX() - 1; cx <= sector.maxChunkX() + 1; cx++) {
                 for (int cz = sector.minChunkZ() - 1; cz <= sector.maxChunkZ() + 1; cz++) {
-                    long key = BoundedTerraGenerator.chunkKey(cx, cz);
+                    long key = StellaTerraGenerator.chunkKey(cx, cz);
                     if (!world.generatedChunks.contains(key)) {
                         chunksToGenerate.add(key);
                         if (instance.isChunkLoaded(cx, cz) && !isChunkOccupied(instance, cx, cz)) {
@@ -937,7 +934,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         ServerExceptions.observe("StellaSeedWorlds#expandSectors:" + world.ownerUserId, all);
         all.whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             if (closed || world.disposed || world.instance != instance) return;
-            syncBarrierWalls(world, nearby);
+            world.barriers.enqueueSync(instance, world.unlockedSectors, world.spawn, nearby, instance.getPlayers());
             ensureObelisksForSectors(world, nearby, true);
             List<Chunk> refreshedChunks = new ArrayList<>(chunksToGenerate.size());
             for (long key : chunksToGenerate) {
@@ -959,7 +956,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                         "新たに " + newlyUnlocked.size() + " か所の星標が解放されました。",
                         NamedTextColor.GOLD));
                 if (BedrockInventoryBridge.isBedrock(viewer)) {
-                    syncBedrockFakeWall(world, viewer);
+                    world.barriers.syncBedrockFakeWall(instance, world.unlockedSectors,
+                            world.unlockedVersion.get(), viewer, true);
                 }
             }
         }));
@@ -1024,6 +1022,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             if (persistedOwners.remove(ownerUserId) != null) {
                 existed = true;
             }
+            persistedLandOffsets.remove(ownerUserId);
             persistedUnlocked.remove(ownerUserId);
             persistedCleared.remove(ownerUserId);
             ownerSaveLocks.remove(ownerUserId);
@@ -1157,7 +1156,6 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         returnInteractions.clear();
         obeliskInteractions.clear();
         gateInteractions.clear();
-        bedrockFakeWalls.clear();
         boundaryNoticeCooldown.clear();
         undergroundRescueCooldown.clear();
         enterCooldown.clear();
@@ -1181,7 +1179,6 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             UUID id = player.getUuid();
             LoadingSession activeLoading = loadingSessions.get(id);
             if (activeLoading != null) finishLoading(player, activeLoading, false);
-            bedrockFakeWalls.remove(id);
             boundaryNoticeCooldown.remove(id);
             undergroundRescueCooldown.remove(id);
             enterCooldown.remove(id);
@@ -1189,6 +1186,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 world.setDestination(id, null);
                 world.tableHints.remove(id);
                 world.table.forget(player);
+                world.barriers.forgetPlayer(id);
                 viewStore.saveIfDirty(world.ownerUserId);
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
@@ -1207,7 +1205,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             Player player = event.getPlayer();
             UserWorld world = worldOf(player.getInstance());
             if (world == null) return;
-            bedrockFakeWalls.remove(player.getUuid());
+            world.barriers.forgetPlayer(player.getUuid());
             ReturnPortal portal = world.returnPortal;
             if (portal != null) portal.hide(player, true);
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
@@ -1224,7 +1222,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             UserWorld world = worldOf(player.getInstance());
             if (world == null) return;
             if (world.spawn != null) event.setRespawnPosition(world.spawn);
-            bedrockFakeWalls.remove(player.getUuid());
+            world.barriers.forgetPlayer(player.getUuid());
             ReturnPortal portal = world.returnPortal;
             if (portal != null) portal.hide(player, true);
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
@@ -1258,7 +1256,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         return registry.register(STELLA_BIOME_KEY, biome);
     }
 
-    /** 解放済み区画用バイオーム。霧色マーカー (#154B4A) を避け、Java 版の遠景霧を通常距離へ戻す。 */
+    /** 解放済み区画用バイオーム。霧色マーカー (#154B4A) を避け、空色と遠景霧が自然になじむ通常視界へ設定する。 */
     private RegistryKey<Biome> registerStellaSeedOpenBiome() {
         var registry = MinecraftServer.getBiomeRegistry();
         RegistryKey<Biome> existing = registry.getKey(STELLA_OPEN_BIOME_KEY);
@@ -1267,11 +1265,11 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 .precipitation(false)
                 .temperature(0.7f)
                 .downfall(0.4f)
-                .setAttribute(EnvironmentAttribute.FOG_COLOR, new Color(0xA8C8E0))
+                .setAttribute(EnvironmentAttribute.FOG_COLOR, new Color(0x9BC4E2))
                 .setAttribute(EnvironmentAttribute.FOG_START_DISTANCE, 192.0f)
                 .setAttribute(EnvironmentAttribute.FOG_END_DISTANCE, 384.0f)
                 .setAttribute(EnvironmentAttribute.SKY_FOG_END_DISTANCE, 384.0f)
-                .setAttribute(EnvironmentAttribute.SKY_COLOR, new Color(0x1D3B53))
+                .setAttribute(EnvironmentAttribute.SKY_COLOR, new Color(0x5E92C4))
                 .effects(BiomeEffects.builder()
                         .waterColor(new Color(0x287FA8))
                         .grassColor(new Color(0x63B37A))
@@ -1416,12 +1414,16 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
         world.phaseLabel = "地形を準備中...";
         world.progressPercent = 18;
-        int[] landOffset = findDryLandOffset(platform, terraGenerator, biomeProvider, seed);
+        int[] savedOffset = persistedLandOffsets.get(world.ownerUserId);
+        int[] landOffset = savedOffset != null
+                ? savedOffset
+                : findDryLandOffset(platform, terraGenerator, biomeProvider, seed);
         if (isAborted(world)) return;
+        persistedLandOffsets.put(world.ownerUserId, landOffset);
         world.biomeProvider = biomeProvider;
         world.offsetChunkX = landOffset[0];
         world.offsetChunkZ = landOffset[1];
-        BoundedTerraGenerator generator = new BoundedTerraGenerator(
+        StellaTerraGenerator generator = new StellaTerraGenerator(
                 platform, pack, terraGenerator, biomeProvider, seed, landOffset[0], landOffset[1],
                 stellaBiome, stellaOpenBiome, world::isChunkAllowed, world.generatedChunks);
         world.generator = generator;
@@ -1449,18 +1451,23 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         world.totalInitialChunks.set(totalChunks);
         world.phaseLabel = "チャンクを読み込み中...";
         world.progressPercent = 25;
-        List<CompletableFuture<Chunk>> loads = new ArrayList<>(initialChunks.size());
-        for (long key : initialChunks) {
-            int cx = (int) (key >> 32);
-            int cz = (int) key;
-            CompletableFuture<Chunk> load = instance.loadChunk(cx, cz);
-            load.whenComplete((chunk, failure) -> {
-                int done = world.completedChunks.incrementAndGet();
-                world.progressPercent = Math.min(92, 25 + (done * 67 / totalChunks));
-            });
-            loads.add(load);
+        StellaTerraGenerator.beginUrgent();
+        try {
+            List<CompletableFuture<Chunk>> loads = new ArrayList<>(initialChunks.size());
+            for (long key : initialChunks) {
+                int cx = (int) (key >> 32);
+                int cz = (int) key;
+                CompletableFuture<Chunk> load = instance.loadChunk(cx, cz);
+                load.whenComplete((chunk, failure) -> {
+                    int done = world.completedChunks.incrementAndGet();
+                    world.progressPercent = Math.min(92, 25 + (done * 67 / totalChunks));
+                });
+                loads.add(load);
+            }
+            CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new)).join();
+        } finally {
+            StellaTerraGenerator.endUrgent();
         }
-        CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new)).join();
         if (isAborted(world)) return;
 
         world.phaseLabel = "星標と帰還ゲートを準備中...";
@@ -1473,7 +1480,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         world.spawn = new Pos(0.5, hubY, 0.5, 180f, 0f);
 
         // spawn 高さが確定してから、地表帯のみにバリア壁を張る。
-        syncBarrierWalls(world, world.unlockedSectors);
+        world.barriers.syncImmediate(instance, world.unlockedSectors, world.spawn, world.unlockedSectors);
 
         Pos returnOrigin = new Pos(0.5, hubY, -4.5, 0f, 0f);
         ReturnPortal createdPortal = new ReturnPortal(world, returnOrigin);
@@ -1541,7 +1548,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         if (instance == null) return false;
         for (int cx = sector.minChunkX(); cx <= sector.maxChunkX(); cx++) {
             for (int cz = sector.minChunkZ(); cz <= sector.maxChunkZ(); cz++) {
-                if (!world.generatedChunks.contains(BoundedTerraGenerator.chunkKey(cx, cz))
+                if (!world.generatedChunks.contains(StellaTerraGenerator.chunkKey(cx, cz))
                         || !instance.isChunkLoaded(cx, cz)) {
                     return false;
                 }
@@ -1553,9 +1560,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     /** (0, 0) が海や急崖にならないよう、チャンク内 5 点の陸地・平坦度を評価してオフセットを決定的に探索する。 */
     private static int[] findDryLandOffset(
             StellaSeedTerraPlatform platform, ChunkGenerator generator, BiomeProvider biomeProvider, long seed) {
-        WorldProperties props = new SimpleWorldProperties(seed);
-        Block[][] columns = new Block[ProbeProtoChunk.SAMPLE_POINTS.length][MAX_Y - MIN_Y];
-        ProtoChunk probe = new ProbeProtoChunk(platform, columns);
+        WorldProperties props = new StellaTerraGenerator.SimpleWorldProperties(seed);
+        Block[][] columns = new Block[StellaTerraGenerator.ProbeProtoChunk.SAMPLE_POINTS.length][MAX_Y - MIN_Y];
+        ProtoChunk probe = new StellaTerraGenerator.ProbeProtoChunk(platform, columns);
         int[] bestOffset = {0, 0};
         int bestScore = Integer.MAX_VALUE;
         int bestDryCount = 0;
@@ -1692,98 +1699,6 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         }
     }
 
-    /**
-     * 対象セクター（および隣接辺）のロード済み外周だけを差分更新で BARRIER 封鎖する。
-     * 高さ範囲を歩行可能な地表帯に絞ることで、ブロック操作数とメモリ使用量を約 1/6 に削減する。
-     */
-    private static void syncBarrierWalls(UserWorld world, java.util.Collection<SectorCoord> focus) {
-        InstanceContainer instance = world.instance;
-        if (instance == null || focus == null || focus.isEmpty()) return;
-        int minWallY = Math.max(MIN_Y, SEA_LEVEL - 12);
-        int baseSpawnY = world.spawn == null ? SEA_LEVEL + 8 : world.spawn.blockY();
-        int maxWallY = Math.min(MAX_Y, baseSpawnY + 48);
-
-        // 対象セクター自身と隣接セクターの外周列だけを再評価する（全 1,000 区画走査を回避）。
-        Set<SectorCoord> scope = new HashSet<>(focus.size() * 2);
-        for (SectorCoord s : focus) {
-            scope.add(s);
-            for (SectorCoord n : s.cardinalNeighbors()) {
-                if (world.unlockedSectors.contains(n)) scope.add(n);
-            }
-        }
-        Set<Long> desiredColumns = new HashSet<>();
-        Set<Long> touchedColumns = new HashSet<>();
-        for (SectorCoord sector : scope) {
-            if (!instance.isChunkLoaded(sector.centerBlockX() >> 4, sector.centerBlockZ() >> 4)) continue;
-            int minX = sector.minBlockX();
-            int maxX = sector.maxBlockX();
-            int minZ = sector.minBlockZ();
-            int maxZ = sector.maxBlockZ();
-            boolean lockEast = !world.unlockedSectors.contains(new SectorCoord(sector.x() + 1, sector.z()));
-            boolean lockWest = !world.unlockedSectors.contains(new SectorCoord(sector.x() - 1, sector.z()));
-            boolean lockSouth = !world.unlockedSectors.contains(new SectorCoord(sector.x(), sector.z() + 1));
-            boolean lockNorth = !world.unlockedSectors.contains(new SectorCoord(sector.x(), sector.z() - 1));
-            for (int z = minZ - 1; z <= maxZ + 1; z++) {
-                long e = columnKey(maxX + 1, z);
-                touchedColumns.add(e);
-                if (lockEast && !world.isUnlockedBlock(maxX + 1, z)) desiredColumns.add(e);
-                long w = columnKey(minX - 1, z);
-                touchedColumns.add(w);
-                if (lockWest && !world.isUnlockedBlock(minX - 1, z)) desiredColumns.add(w);
-            }
-            for (int x = minX - 1; x <= maxX + 1; x++) {
-                long s = columnKey(x, maxZ + 1);
-                touchedColumns.add(s);
-                if (lockSouth && !world.isUnlockedBlock(x, maxZ + 1)) desiredColumns.add(s);
-                long n = columnKey(x, minZ - 1);
-                touchedColumns.add(n);
-                if (lockNorth && !world.isUnlockedBlock(x, minZ - 1)) desiredColumns.add(n);
-            }
-        }
-
-        // 差分1: 対象範囲内で不要になった境界列だけ BARRIER を解除する（未読込チャンクの列は保持）。
-        for (long colKey : touchedColumns) {
-            if (desiredColumns.contains(colKey) || !world.sealedColumns.contains(colKey)) continue;
-            int x = (int) (colKey >> 32);
-            int z = (int) colKey;
-            Chunk chunk = instance.getChunk(x >> 4, z >> 4);
-            if (chunk == null) continue;
-            world.sealedColumns.remove(colKey);
-            for (int y = minWallY; y < maxWallY; y++) {
-                BlockVec bv = new BlockVec(x, y, z);
-                Block savedNonAir = world.sealedNonAirBlocks.remove(bv);
-                if (instance.getBlock(x, y, z).compare(Block.BARRIER)) {
-                    instance.setBlock(x, y, z, savedNonAir != null ? savedNonAir : Block.AIR);
-                }
-            }
-        }
-
-        // 差分2: 新たに追加された境界列だけ BARRIER を配置する。
-        for (long colKey : desiredColumns) {
-            if (!world.sealedColumns.add(colKey)) continue;
-            int x = (int) (colKey >> 32);
-            int z = (int) colKey;
-            if (!instance.isChunkLoaded(x >> 4, z >> 4)) {
-                world.sealedColumns.remove(colKey);
-                continue;
-            }
-            for (int y = minWallY; y < maxWallY; y++) {
-                Block current = instance.getBlock(x, y, z);
-                if (current.compare(Block.BARRIER)) continue;
-                if (current.air()) {
-                    instance.setBlock(x, y, z, Block.BARRIER);
-                } else if (!current.solid() || current.liquid()) {
-                    world.sealedNonAirBlocks.put(new BlockVec(x, y, z), current);
-                    instance.setBlock(x, y, z, Block.BARRIER);
-                }
-            }
-        }
-    }
-
-    private static long columnKey(int x, int z) {
-        return (((long) x) << 32) | (z & 0xffffffffL);
-    }
-
     private void attachInstanceListeners(UserWorld world, InstanceContainer instance) {
         EventNode<InstanceEvent> node = EventNode.type("stella-seed-" + world.ownerUserId, EventFilter.INSTANCE);
         node.addListener(PlayerMoveEvent.class, event -> onMove(world, event));
@@ -1793,7 +1708,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 world.setDestination(player.getUuid(), null);
                 world.tableHints.remove(player.getUuid());
                 world.table.forget(player);
-                bedrockFakeWalls.remove(player.getUuid());
+                world.barriers.forgetPlayer(player.getUuid());
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
                     portal.forget(player, true);
@@ -1891,7 +1806,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         }
         world.lastOccupiedNanos = System.nanoTime();
         boolean entering = player.getInstance() != instance;
-        if (entering) bedrockFakeWalls.remove(player.getUuid());
+        if (entering) world.barriers.forgetPlayer(player.getUuid());
         ReturnPortal portal = world.returnPortal;
         if (portal != null) {
             portal.markInitiallyInside(player.getUuid());
@@ -1921,7 +1836,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 }
             }
             if (BedrockInventoryBridge.isBedrock(player)) {
-                syncBedrockFakeWall(world, player);
+                world.barriers.syncBedrockFakeWall(instance, world.unlockedSectors,
+                        world.unlockedVersion.get(), player, true);
             }
         });
     }
@@ -1955,9 +1871,15 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             try {
                 var players = instance.getPlayers();
                 if (players.isEmpty()) {
-                    for (SectorNode node : world.obelisks.values()) {
+                    for (SectorCoord activeSec : List.copyOf(world.activeObeliskSectors)) {
+                        SectorNode node = world.obelisks.get(activeSec);
+                        if (node == null) {
+                            world.activeObeliskSectors.remove(activeSec);
+                            continue;
+                        }
                         ChallengeGate gate = node.activeGate;
                         if (gate != null && gate.expired(now)) node.closeIfCurrent(gate.runToken, gateInteractions);
+                        if (!node.hasActiveVisuals()) world.activeObeliskSectors.remove(activeSec);
                     }
                     if (now - world.lastOccupiedNanos >= IDLE_UNLOAD_NANOS) {
                         disposeWorld(world);
@@ -1965,6 +1887,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     continue;
                 }
                 world.lastOccupiedNanos = now;
+                world.barriers.drainBudget(instance, world.spawn);
                 synchronized (world) {
                     if (!world.disposed) world.refreshTable();
                 }
@@ -1972,18 +1895,28 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 if (portal != null) {
                     portal.tick(players);
                 }
-                // プレイヤーに近い星標のみ更新し、遠方の 1,000 エリアを毎 tick 走査しない。
-                for (SectorNode node : world.obelisks.values()) {
-                    boolean nearAny = false;
-                    for (Player p : players) {
-                        if (Math.abs(p.getPosition().x() - node.origin.x()) <= 44
-                                && Math.abs(p.getPosition().z() - node.origin.z()) <= 44) {
-                            nearAny = true;
-                            break;
+                // プレイヤー周辺 3×3 区画と現在表示中／ゲート展開中の星標だけを O(1) で更新する。
+                Set<SectorCoord> tickCandidates = new HashSet<>(world.activeObeliskSectors);
+                for (Player p : players) {
+                    if (!p.isOnline() || p.isRemoved()) continue;
+                    SectorCoord center = SectorCoord.ofBlock(p.getPosition().blockX(), p.getPosition().blockZ());
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            tickCandidates.add(new SectorCoord(center.x() + dx, center.z() + dz));
                         }
                     }
-                    if (nearAny || node.activeGate != null) {
-                        node.tick(players, gateInteractions);
+                }
+                for (SectorCoord candidate : tickCandidates) {
+                    SectorNode node = world.obelisks.get(candidate);
+                    if (node == null) {
+                        world.activeObeliskSectors.remove(candidate);
+                        continue;
+                    }
+                    node.tick(players, gateInteractions);
+                    if (node.hasActiveVisuals()) {
+                        world.activeObeliskSectors.add(candidate);
+                    } else {
+                        world.activeObeliskSectors.remove(candidate);
                     }
                 }
                 for (Player player : players) {
@@ -1994,22 +1927,24 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                         notifyUndergroundRescue(player);
                         continue;
                     }
-                    // 周辺 5×5 区画の未読込セクターを 1 tick あたり 1 区画ずつ裏で先行生成し、MSPT 上昇を抑える。
-                    SectorCoord here = world.location(player.getPosition());
-                    int queued = 0;
-                    for (int dist = 1; dist <= 2 && queued < 1; dist++) {
-                        for (int dx = -dist; dx <= dist && queued < 1; dx++) {
-                            for (int dz = -dist; dz <= dist && queued < 1; dz++) {
-                                if (Math.max(Math.abs(dx), Math.abs(dz)) != dist) continue;
-                                SectorCoord adj = new SectorCoord(here.x() + dx, here.z() + dz);
-                                if (!world.unlockedSectors.contains(adj) || SectorCoord.ORIGIN.equals(adj)
-                                        || world.obelisks.containsKey(adj) || world.inFlightLoads.containsKey(adj)) {
-                                    continue;
-                                }
-                                Long retryAfter = world.loadRetryAfter.get(adj);
-                                if (retryAfter == null || now >= retryAfter) {
-                                    ensureSectorLoadedAsync(world, adj);
-                                    queued++;
+                    // 緊急生成や他ワーカーが塞いでいない時だけ、周辺 5×5 の未読込区画を 1 区画ずつ裏で先行生成する。
+                    if (StellaTerraGenerator.hasSpareCapacityForPreload() && world.inFlightLoads.size() <= 1) {
+                        SectorCoord here = world.location(player.getPosition());
+                        int queued = 0;
+                        for (int dist = 1; dist <= 2 && queued < 1; dist++) {
+                            for (int dx = -dist; dx <= dist && queued < 1; dx++) {
+                                for (int dz = -dist; dz <= dist && queued < 1; dz++) {
+                                    if (Math.max(Math.abs(dx), Math.abs(dz)) != dist) continue;
+                                    SectorCoord adj = new SectorCoord(here.x() + dx, here.z() + dz);
+                                    if (!world.unlockedSectors.contains(adj) || SectorCoord.ORIGIN.equals(adj)
+                                            || world.obelisks.containsKey(adj) || world.inFlightLoads.containsKey(adj)) {
+                                        continue;
+                                    }
+                                    Long retryAfter = world.loadRetryAfter.get(adj);
+                                    if (retryAfter == null || now >= retryAfter) {
+                                        ensureSectorLoadedAsync(world, adj, false);
+                                        queued++;
+                                    }
                                 }
                             }
                         }
@@ -2030,8 +1965,13 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                         }
                     }
                     if (BedrockInventoryBridge.isBedrock(player)) {
-                        syncBedrockFakeWall(world, player);
+                        world.barriers.syncBedrockFakeWall(instance, world.unlockedSectors,
+                                world.unlockedVersion.get(), player, false);
                     }
+                }
+                if (now - world.lastPruneNanos >= CHUNK_PRUNE_INTERVAL_NANOS) {
+                    world.lastPruneNanos = now;
+                    pruneDistantChunks(world, players);
                 }
             } catch (RuntimeException failure) {
                 ServerExceptions.report("StellaSeedWorlds#tick:" + world.ownerUserId, failure);
@@ -2075,96 +2015,67 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     /**
-     * 統合版プレイヤー向けに未解放境界へパケット限定のフェイクブロック障壁を送る。
-     * 実ワールドのブロックは一切書き換えない。
+     * プレイヤーから十分離れた未使用チャンクを定期的にアンロードし、長期滞在時のメモリ肥大を防ぐ。
+     * 原点広場・プレイヤー周辺・挑戦ゲート展開中・読込中セクターのチャンクは保護する。
      */
-    private void syncBedrockFakeWall(UserWorld world, Player player) {
+    private void pruneDistantChunks(UserWorld world, Set<Player> players) {
         InstanceContainer instance = world.instance;
         if (instance == null || world.disposed) return;
-        Pos pos = player.getPosition();
-        int px = pos.blockX();
-        int pz = pos.blockZ();
-        int baseY = Math.max(MIN_Y + 1, pos.blockY() - 1);
-        Set<BlockVec> desired = new HashSet<>();
-        int maxDist = BEDROCK_WALL_LOCAL_SPAN + 4;
+        var loadedChunks = instance.getChunks();
+        if (loadedChunks.size() <= CHUNK_PRUNE_THRESHOLD) return;
 
-        // プレイヤー周辺の限られた区画座標だけを O(1) 判定で走査する。
-        SectorCoord minSec = SectorCoord.ofBlock(px - maxDist, pz - maxDist);
-        SectorCoord maxSec = SectorCoord.ofBlock(px + maxDist, pz + maxDist);
-        for (int sx = minSec.x(); sx <= maxSec.x(); sx++) {
-            for (int sz = minSec.z(); sz <= maxSec.z(); sz++) {
-                SectorCoord sector = new SectorCoord(sx, sz);
-                if (!world.unlockedSectors.contains(sector)) continue;
-                int minX = sector.minBlockX();
-                int maxX = sector.maxBlockX();
-                int minZ = sector.minBlockZ();
-                int maxZ = sector.maxBlockZ();
-            if (!world.unlockedSectors.contains(new SectorCoord(sector.x() + 1, sector.z()))
-                    && Math.abs((maxX + 1) - px) <= maxDist) {
-                collectWallColumn(world, instance, maxX + 1,
-                        Math.max(minZ - 1, pz - BEDROCK_WALL_LOCAL_SPAN),
-                        Math.min(maxZ + 1, pz + BEDROCK_WALL_LOCAL_SPAN), true, baseY, desired);
-            }
-            if (!world.unlockedSectors.contains(new SectorCoord(sector.x() - 1, sector.z()))
-                    && Math.abs((minX - 1) - px) <= maxDist) {
-                collectWallColumn(world, instance, minX - 1,
-                        Math.max(minZ - 1, pz - BEDROCK_WALL_LOCAL_SPAN),
-                        Math.min(maxZ + 1, pz + BEDROCK_WALL_LOCAL_SPAN), true, baseY, desired);
-            }
-            if (!world.unlockedSectors.contains(new SectorCoord(sector.x(), sector.z() + 1))
-                    && Math.abs((maxZ + 1) - pz) <= maxDist) {
-                collectWallColumn(world, instance, maxZ + 1,
-                        Math.max(minX - 1, px - BEDROCK_WALL_LOCAL_SPAN),
-                        Math.min(maxX + 1, px + BEDROCK_WALL_LOCAL_SPAN), false, baseY, desired);
-            }
-            if (!world.unlockedSectors.contains(new SectorCoord(sector.x(), sector.z() - 1))
-                    && Math.abs((minZ - 1) - pz) <= maxDist) {
-                collectWallColumn(world, instance, minZ - 1,
-                        Math.max(minX - 1, px - BEDROCK_WALL_LOCAL_SPAN),
-                        Math.min(maxX + 1, px + BEDROCK_WALL_LOCAL_SPAN), false, baseY, desired);
-            }
-        }
-        }
+        int unloaded = 0;
+        for (Chunk chunk : List.copyOf(loadedChunks)) {
+            if (unloaded >= MAX_CHUNKS_PRUNED_PER_PASS) break;
+            int cx = chunk.getChunkX();
+            int cz = chunk.getChunkZ();
+            // 原点広場・測量卓・帰還ゲート周辺は常に保持する。
+            if (Math.abs(cx) <= 3 && Math.abs(cz) <= 3) continue;
+            if (isNearAnyPlayerChunk(players, cx, cz, CHUNK_KEEP_RADIUS)) continue;
+            if (isProtectedChunk(world, cx, cz)) continue;
 
-        Set<BlockVec> previous = bedrockFakeWalls.computeIfAbsent(player.getUuid(), ignored -> new HashSet<>());
-        List<ServerPacket> packets = new ArrayList<>();
-        for (BlockVec old : previous) {
-            if (!desired.contains(old) && instance.isChunkLoaded(old)) {
-                packets.add(new BlockChangePacket(old, instance.getBlock(old)));
+            SectorCoord owning = SectorCoord.ofBlock((cx << 4) + 8, (cz << 4) + 8);
+            if (!SectorCoord.ORIGIN.equals(owning)) {
+                SectorNode removed = world.obelisks.remove(owning);
+                if (removed != null) {
+                    removed.destroyAll(obeliskInteractions, gateInteractions);
+                }
+                world.activeObeliskSectors.remove(owning);
             }
-        }
-        for (BlockVec next : desired) {
-            if (!previous.contains(next)) {
-                Block fake = ((next.blockX() + next.blockY() + next.blockZ()) & 1) == 0
-                        ? Block.CYAN_STAINED_GLASS
-                        : Block.LIGHT_BLUE_STAINED_GLASS;
-                packets.add(new BlockChangePacket(next, fake));
-            }
-        }
-        previous.clear();
-        previous.addAll(desired);
-        if (!packets.isEmpty()) {
-            player.sendPackets(packets);
+            instance.unloadChunk(chunk);
+            world.generatedChunks.remove(StellaTerraGenerator.chunkKey(cx, cz));
+            world.barriers.onChunkUnloaded(cx, cz);
+            unloaded++;
         }
     }
 
-    private static void collectWallColumn(
-            UserWorld world, Instance instance, int fixedCoord, int start, int end, boolean fixedIsX, int baseY, Set<BlockVec> out) {
-        for (int along = start; along <= end; along++) {
-            int x = fixedIsX ? fixedCoord : along;
-            int z = fixedIsX ? along : fixedCoord;
-            // 凹角などで別セクターとして既に解放済みの列にはフェイク壁をはみ出させない。
-            if (world.isUnlockedBlock(x, z)) continue;
-            if (!instance.isChunkLoaded(x >> 4, z >> 4)) continue;
-            for (int dy = 0; dy < BEDROCK_WALL_HEIGHT; dy++) {
-                int y = baseY + dy;
-                if (y < MIN_Y || y >= MAX_Y) continue;
-                Block current = instance.getBlock(x, y, z);
-                if (current.air() || current.compare(Block.BARRIER)) {
-                    out.add(new BlockVec(x, y, z));
-                }
+    private static boolean isNearAnyPlayerChunk(Set<Player> players, int cx, int cz, int radius) {
+        for (Player p : players) {
+            if (!p.isOnline()) continue;
+            Pos pos = p.getPosition();
+            if (Math.abs(pos.chunkX() - cx) <= radius && Math.abs(pos.chunkZ() - cz) <= radius) {
+                return true;
             }
         }
+        return false;
+    }
+
+    private static boolean isProtectedChunk(UserWorld world, int cx, int cz) {
+        for (SectorCoord loading : world.inFlightLoads.keySet()) {
+            if (cx >= loading.minChunkX() - 1 && cx <= loading.maxChunkX() + 1
+                    && cz >= loading.minChunkZ() - 1 && cz <= loading.maxChunkZ() + 1) {
+                return true;
+            }
+        }
+        for (SectorCoord active : world.activeObeliskSectors) {
+            SectorNode node = world.obelisks.get(active);
+            if (node != null && node.activeGate != null
+                    && cx >= active.minChunkX() - 1 && cx <= active.maxChunkX() + 1
+                    && cz >= active.minChunkZ() - 1 && cz <= active.maxChunkZ() + 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isAborted(UserWorld world) {
@@ -2190,7 +2101,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             node.destroyAll(obeliskInteractions, gateInteractions);
         }
         world.clearTable();
+        world.barriers.clearAll();
         world.obelisks.clear();
+        world.activeObeliskSectors.clear();
         viewStore.flushAndDropOwner(world.ownerUserId);
         if (instance == null) return 0;
         byInstance.remove(instance, world);
@@ -2207,7 +2120,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         for (Player occupant : occupants) {
             if (!occupant.isOnline()) continue;
             evacuatedCount++;
-            bedrockFakeWalls.remove(occupant.getUuid());
+            world.barriers.forgetPlayer(occupant.getUuid());
             sendSystem(occupant, Component.text(
                     "管理操作によりこのステラシード領域が削除されました。拠点へ戻ります。", NamedTextColor.YELLOW));
             // 強制退避は通常移動ガードをバイパスし、完了後にインスタンスを安全に解放する。
@@ -2264,7 +2177,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             node.destroyAll(obeliskInteractions, gateInteractions);
         }
         world.clearTable();
+        world.barriers.clearAll();
         world.obelisks.clear();
+        world.activeObeliskSectors.clear();
         viewStore.flushAndDropOwner(world.ownerUserId);
         if (instance != null) {
             byInstance.remove(instance, world);
@@ -2385,6 +2300,13 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     if (obj.has("seed") && obj.get("seed").isJsonPrimitive()) {
                         persistedSeeds.put(userId, obj.get("seed").getAsLong());
                     }
+                    if (obj.has("offsetChunkX") && obj.get("offsetChunkX").isJsonPrimitive()
+                            && obj.has("offsetChunkZ") && obj.get("offsetChunkZ").isJsonPrimitive()) {
+                        persistedLandOffsets.put(userId, new int[] {
+                                obj.get("offsetChunkX").getAsInt(),
+                                obj.get("offsetChunkZ").getAsInt()
+                        });
+                    }
                     Set<SectorCoord> unlocked = parseSectorArray(obj.get("unlockedSectors"));
                     if (!unlocked.isEmpty()) {
                         persistedUnlocked.put(userId, unlocked);
@@ -2433,6 +2355,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         persistedUnlocked.put(ownerUserId, unlockedCopy);
         persistedCleared.put(ownerUserId, clearedCopy);
         lastDeletedSeeds.remove(ownerUserId);
+        int[] landOffset = persistedLandOffsets.get(ownerUserId);
         long expectedGen = currentGeneration(ownerUserId);
         String updatedAt = Instant.now().toString();
         // ディスク I/O を仮想スレッドへ逃がし、攻略・解放時の tick 停止を防ぐ。
@@ -2446,6 +2369,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     meta.addProperty("ownerUserId", ownerUserId.toString());
                     meta.addProperty("ownerName", ownerName);
                     meta.addProperty("seed", seed);
+                    if (landOffset != null) {
+                        meta.addProperty("offsetChunkX", landOffset[0]);
+                        meta.addProperty("offsetChunkZ", landOffset[1]);
+                    }
                     JsonArray unlockedArr = new JsonArray();
                     for (SectorCoord s : unlockedCopy) unlockedArr.add(s.serialize());
                     meta.add("unlockedSectors", unlockedArr);
@@ -2523,8 +2450,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         private StellaMapViewState.Bounds cachedBounds = StellaMapViewState.Bounds.EMPTY;
         private boolean boundsDirty = true;
         private boolean tableDataDirty = true;
-        final Set<Long> sealedColumns = ConcurrentHashMap.newKeySet();
-        final Map<BlockVec, Block> sealedNonAirBlocks = new ConcurrentHashMap<>();
+        final StellaBarrierController barriers = new StellaBarrierController();
+        final Set<SectorCoord> activeObeliskSectors = ConcurrentHashMap.newKeySet();
+        final AtomicLong unlockedVersion = new AtomicLong();
+        volatile long lastPruneNanos = System.nanoTime();
         final CompletableFuture<Void> readyFuture = new CompletableFuture<>();
         final AtomicInteger completedChunks = new AtomicInteger();
         final AtomicInteger totalInitialChunks = new AtomicInteger();
@@ -2536,7 +2465,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         volatile BiomeProvider biomeProvider;
         volatile int offsetChunkX;
         volatile int offsetChunkZ;
-        volatile BoundedTerraGenerator generator;
+        volatile StellaTerraGenerator generator;
         volatile InstanceContainer instance;
         volatile Pos spawn;
         volatile ReturnPortal returnPortal;
@@ -2643,6 +2572,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             boundsDirty = true;
             sharedMap = null;
             markedMaps.clear();
+            unlockedVersion.incrementAndGet();
         }
 
         synchronized void setDestination(UUID playerId, SectorCoord goal) {
@@ -2702,7 +2632,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 if (Math.abs(sector.x()) > 1 || Math.abs(sector.z()) > 1) continue;
                 for (int cx = sector.minChunkX() - 1; cx <= sector.maxChunkX() + 1; cx++) {
                     for (int cz = sector.minChunkZ() - 1; cz <= sector.maxChunkZ() + 1; cz++) {
-                        result.add(BoundedTerraGenerator.chunkKey(cx, cz));
+                        result.add(StellaTerraGenerator.chunkKey(cx, cz));
                     }
                 }
             }
@@ -2998,301 +2928,4 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     private record Model(List<ServerPacket> spawn, DestroyEntitiesPacket destroy) {}
-
-    private record SimpleWorldProperties(long seed) implements WorldProperties {
-        @Override public long getSeed() { return seed; }
-        @Override public int getMaxHeight() { return MAX_Y; }
-        @Override public int getMinHeight() { return MIN_Y; }
-        @Override public Object getHandle() { return this; }
-    }
-
-    private static final class ProbeProtoChunk implements ProtoChunk {
-        static final int[][] SAMPLE_POINTS = {{8, 8}, {2, 8}, {14, 8}, {8, 2}, {8, 14}};
-        private final StellaSeedTerraPlatform platform;
-        private final Block[][] columns;
-
-        ProbeProtoChunk(StellaSeedTerraPlatform platform, Block[][] columns) {
-            this.platform = platform;
-            this.columns = columns;
-        }
-
-        private static int sampleIndex(int x, int z) {
-            for (int i = 0; i < SAMPLE_POINTS.length; i++) {
-                if (SAMPLE_POINTS[i][0] == x && SAMPLE_POINTS[i][1] == z) return i;
-            }
-            return -1;
-        }
-
-        @Override public int getMaxHeight() { return MAX_Y; }
-
-        @Override
-        public void setBlock(int x, int y, int z, BlockState blockState) {
-            int idx = sampleIndex(x, z);
-            if (idx >= 0 && y >= MIN_Y && y < MAX_Y) {
-                columns[idx][y - MIN_Y] = (Block) blockState.getHandle();
-            }
-        }
-
-        @Override
-        public BlockState getBlock(int x, int y, int z) {
-            int idx = sampleIndex(x, z);
-            if (idx >= 0 && y >= MIN_Y && y < MAX_Y) {
-                return StellaSeedTerraPlatform.wrapBlock(columns[idx][y - MIN_Y]);
-            }
-            return platform.getWorldHandle().air();
-        }
-
-        @Override public Object getHandle() { return this; }
-    }
-
-    /**
-     * Terra を使って解放済みセクター群のチャンクのみを動的生成し、外側は空チャンクとして生成を阻害するジェネレータ。
-     * 植生・木などの GenerationStage も領域境界内へ収める。
-     */
-    private static final class BoundedTerraGenerator implements Generator {
-        // サーバー全体で同時 Terra チャンク生成数を上限固定し、メイン tick スレッドの CPU 枯渇（MSPT スパイク）を防ぐ。
-        private static final int MAX_CONCURRENT_TERRA =
-                Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 4));
-        private static final java.util.concurrent.Semaphore TERRA_PERMITS =
-                new java.util.concurrent.Semaphore(MAX_CONCURRENT_TERRA);
-        private static final int COPY_MIN_Y = Math.max(MIN_Y, SEA_LEVEL - 20);
-        private static final int COPY_MAX_Y = Math.min(MAX_Y, 220);
-        private final StellaSeedTerraPlatform platform;
-        private final ConfigPack pack;
-        private final ChunkGenerator terraGenerator;
-        private final BiomeProvider biomeProvider;
-        private final WorldProperties props;
-        private final int offsetChunkX;
-        private final int offsetChunkZ;
-        private final RegistryKey<Biome> stellaBiome;
-        private final RegistryKey<Biome> stellaOpenBiome;
-        private final BiPredicate<Integer, Integer> chunkAllowed;
-        private final Set<Long> generatedChunks;
-        private final LoadingCache<Long, Block[]> chunkCache;
-        private final ServerWorld virtualWorld;
-
-        BoundedTerraGenerator(
-                StellaSeedTerraPlatform platform, ConfigPack pack, ChunkGenerator terraGenerator,
-                BiomeProvider biomeProvider, long seed, int offsetChunkX, int offsetChunkZ,
-                RegistryKey<Biome> stellaBiome, RegistryKey<Biome> stellaOpenBiome,
-                BiPredicate<Integer, Integer> chunkAllowed, Set<Long> generatedChunks) {
-            this.platform = platform;
-            this.pack = pack;
-            this.terraGenerator = terraGenerator;
-            this.biomeProvider = biomeProvider;
-            this.props = new SimpleWorldProperties(seed);
-            this.offsetChunkX = offsetChunkX;
-            this.offsetChunkZ = offsetChunkZ;
-            this.stellaBiome = stellaBiome;
-            this.stellaOpenBiome = stellaOpenBiome;
-            this.chunkAllowed = chunkAllowed;
-            this.generatedChunks = generatedChunks;
-            this.chunkCache = Caffeine.newBuilder()
-                    .maximumSize(96)
-                    .expireAfterAccess(5, TimeUnit.SECONDS)
-                    .build(this::generateBaseChunk);
-            this.virtualWorld = new VirtualServerWorld();
-        }
-
-        void clearCache() {
-            chunkCache.invalidateAll();
-        }
-
-        @Override
-        public void generate(GenerationUnit unit) {
-            int cx = unit.absoluteStart().chunkX();
-            int cz = unit.absoluteStart().chunkZ();
-            boolean allowed = chunkAllowed.test(cx, cz);
-            unit.modifier().fillBiome(allowed ? stellaOpenBiome : stellaBiome);
-            if (!allowed) {
-                return;
-            }
-            generatedChunks.add(chunkKey(cx, cz));
-            int minY = Math.max(COPY_MIN_Y, unit.absoluteStart().blockY());
-            int maxY = Math.min(COPY_MAX_Y, unit.absoluteEnd().blockY());
-            Block[] blocks;
-            TERRA_PERMITS.acquireUninterruptibly();
-            try {
-                blocks = chunkCache.get(chunkKey(cx, cz));
-            } finally {
-                TERRA_PERMITS.release();
-            }
-            if (blocks == null) return;
-            var setter = unit.modifier();
-            int baseX = cx << 4;
-            int baseZ = cz << 4;
-            synchronized (blocks) {
-                for (int x = 0; x < 16; x++) {
-                    int wx = baseX + x;
-                    for (int z = 0; z < 16; z++) {
-                        int wz = baseZ + z;
-                        for (int y = minY; y < maxY; y++) {
-                            Block block = blocks[index(x, y, z)];
-                            if (block != null && !block.air()) {
-                                setter.setBlock(wx, y, wz, block);
-                            }
-                        }
-                    }
-                }
-            }
-            unit.fork(forkSetter -> {
-                TERRA_PERMITS.acquireUninterruptibly();
-                try {
-                    ProtoWorld protoWorld = new BoundedProtoWorld(cx, cz, forkSetter);
-                    for (GenerationStage stage : pack.getStages()) {
-                        try {
-                            stage.populate(protoWorld);
-                        } catch (RuntimeException failure) {
-                            ServerExceptions.report("StellaSeedWorlds#populate(" + cx + "," + cz + ")", failure);
-                        }
-                    }
-                } finally {
-                    TERRA_PERMITS.release();
-                }
-            });
-        }
-
-        private Block[] generateBaseChunk(long key) {
-            int cx = (int) (key >> 32);
-            int cz = (int) key;
-            Block[] blocks = new Block[16 * (MAX_Y - MIN_Y) * 16];
-            ProtoChunk proto = new ProtoChunk() {
-                @Override public int getMaxHeight() { return MAX_Y; }
-
-                @Override
-                public void setBlock(int x, int y, int z, BlockState blockState) {
-                    if (x < 0 || x >= 16 || z < 0 || z >= 16 || y < MIN_Y || y >= MAX_Y) return;
-                    blocks[index(x, y, z)] = (Block) blockState.getHandle();
-                }
-
-                @Override
-                public BlockState getBlock(int x, int y, int z) {
-                    if (x < 0 || x >= 16 || z < 0 || z >= 16 || y < MIN_Y || y >= MAX_Y) {
-                        return platform.getWorldHandle().air();
-                    }
-                    Block b = blocks[index(x, y, z)];
-                    return b == null ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapBlock(b);
-                }
-
-                @Override public Object getHandle() { return blocks; }
-            };
-            terraGenerator.generateChunkData(proto, props, biomeProvider, cx + offsetChunkX, cz + offsetChunkZ);
-            return blocks;
-        }
-
-        private static long chunkKey(int cx, int cz) {
-            return (((long) cx) << 32) | (cz & 0xffffffffL);
-        }
-
-        private static int index(int x, int y, int z) {
-            return ((y - MIN_Y) << 8) | (z << 4) | x;
-        }
-
-        private BlockState cachedBlock(int worldX, int worldY, int worldZ) {
-            if (worldY < MIN_Y || worldY >= MAX_Y) return platform.getWorldHandle().air();
-            int cx = worldX >> 4;
-            int cz = worldZ >> 4;
-            Block[] blocks = chunkCache.get(chunkKey(cx, cz));
-            if (blocks == null) return platform.getWorldHandle().air();
-            Block b;
-            synchronized (blocks) {
-                b = blocks[index(worldX & 15, worldY, worldZ & 15)];
-            }
-            return b == null ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapBlock(b);
-        }
-
-        private final class BoundedProtoWorld implements ProtoWorld {
-            private final int centerChunkX;
-            private final int centerChunkZ;
-            private final Block.Setter setter;
-
-            BoundedProtoWorld(int centerChunkX, int centerChunkZ, Block.Setter setter) {
-                this.centerChunkX = centerChunkX;
-                this.centerChunkZ = centerChunkZ;
-                this.setter = setter;
-            }
-
-            @Override public int centerChunkX() { return centerChunkX + offsetChunkX; }
-            @Override public int centerChunkZ() { return centerChunkZ + offsetChunkZ; }
-            @Override public ServerWorld getWorld() { return virtualWorld; }
-
-            @Override
-            public void setBlockState(int x, int y, int z, BlockState data, boolean physics) {
-                int localX = x - (offsetChunkX << 4);
-                int localZ = z - (offsetChunkZ << 4);
-                if (y < MIN_Y || y >= MAX_Y || !chunkAllowed.test(localX >> 4, localZ >> 4)) {
-                    return;
-                }
-                Block block = (Block) data.getHandle();
-                setter.setBlock(localX, y, localZ, block);
-                Block[] blocks = chunkCache.getIfPresent(chunkKey(localX >> 4, localZ >> 4));
-                if (blocks != null) {
-                    synchronized (blocks) {
-                        blocks[index(localX & 15, y, localZ & 15)] = block;
-                    }
-                }
-            }
-
-            @Override
-            public BlockState getBlockState(int x, int y, int z) {
-                return cachedBlock(x - (offsetChunkX << 4), y, z - (offsetChunkZ << 4));
-            }
-
-            @Override public com.dfsek.terra.api.entity.Entity spawnEntity(double x, double y, double z, com.dfsek.terra.api.entity.EntityType entityType) {
-                return noOpEntity(virtualWorld, x, y, z);
-            }
-            @Override public BlockEntity getBlockEntity(int x, int y, int z) {
-                return new StellaSeedBlockEntity(
-                        x,
-                        y,
-                        z,
-                        () -> (Block) getBlockState(x, y, z).getHandle(),
-                        updated -> setBlockState(x, y, z, StellaSeedTerraPlatform.wrapBlock(updated), false));
-            }
-            @Override public ChunkGenerator getGenerator() { return terraGenerator; }
-            @Override public BiomeProvider getBiomeProvider() { return biomeProvider; }
-            @Override public ConfigPack getPack() { return pack; }
-            @Override public long getSeed() { return props.getSeed(); }
-            @Override public int getMaxHeight() { return MAX_Y; }
-            @Override public int getMinHeight() { return MIN_Y; }
-            @Override public Object getHandle() { return setter; }
-        }
-
-        private final class VirtualServerWorld implements ServerWorld {
-            @Override public com.dfsek.terra.api.world.chunk.Chunk getChunkAt(int x, int z) { return null; }
-            @Override public void setBlockState(int x, int y, int z, BlockState data, boolean physics) {}
-            @Override public com.dfsek.terra.api.entity.Entity spawnEntity(double x, double y, double z, com.dfsek.terra.api.entity.EntityType entityType) {
-                return noOpEntity(virtualWorld, x, y, z);
-            }
-            @Override public BlockState getBlockState(int x, int y, int z) { return cachedBlock(x - (offsetChunkX << 4), y, z - (offsetChunkZ << 4)); }
-            @Override public BlockEntity getBlockEntity(int x, int y, int z) {
-                return new StellaSeedBlockEntity(
-                        x,
-                        y,
-                        z,
-                        () -> (Block) getBlockState(x, y, z).getHandle(),
-                        updated -> setBlockState(x, y, z, StellaSeedTerraPlatform.wrapBlock(updated), false));
-            }
-            @Override public ChunkGenerator getGenerator() { return terraGenerator; }
-            @Override public BiomeProvider getBiomeProvider() { return biomeProvider; }
-            @Override public ConfigPack getPack() { return pack; }
-            @Override public long getSeed() { return props.getSeed(); }
-            @Override public int getMaxHeight() { return MAX_Y; }
-            @Override public int getMinHeight() { return MIN_Y; }
-            @Override public Object getHandle() { return this; }
-        }
-
-        private static com.dfsek.terra.api.entity.Entity noOpEntity(ServerWorld world, double x, double y, double z) {
-            // Terra の StructureScript が null エンティティの world() を呼んで NPE を量産するため、無害なダミーを返す。
-            return new com.dfsek.terra.api.entity.Entity() {
-                private com.dfsek.seismic.type.vector.Vector3 pos = com.dfsek.seismic.type.vector.Vector3.of(x, y, z);
-                private ServerWorld ref = world;
-                @Override public com.dfsek.seismic.type.vector.Vector3 position() { return pos; }
-                @Override public void position(com.dfsek.seismic.type.vector.Vector3 next) { if (next != null) pos = next; }
-                @Override public void world(ServerWorld next) { if (next != null) ref = next; }
-                @Override public ServerWorld world() { return ref; }
-                @Override public Object getHandle() { return this; }
-            };
-        }
-    }
 }
