@@ -362,10 +362,10 @@ final class StellaTerraGenerator implements Generator {
             int localX = x - (offsetChunkX << 4);
             int localZ = z - (offsetChunkZ << 4);
             if (y < CACHE_MIN_Y || y >= CACHE_MAX_Y) return;
-            Block[] blocks = chunkCache.getIfPresent(chunkKey(localX >> 4, localZ >> 4));
-            if (blocks != null) {
-                synchronized (blocks) {
-                    blocks[index(localX & 15, y, localZ & 15)] = (Block) data.getHandle();
+            CachedChunk cached = chunkCache.getIfPresent(chunkKey(localX >> 4, localZ >> 4));
+            if (cached != null) {
+                synchronized (cached) {
+                    cached.set(index(localX & 15, y, localZ & 15), (Block) data.getHandle());
                 }
             }
         }
