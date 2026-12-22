@@ -196,6 +196,7 @@ final class StellaMapViewState {
     synchronized SectorCoord selected() { return selected; }
     synchronized boolean isDirty() { return dirty; }
     synchronized void clearDirty() { dirty = false; }
+    synchronized void markDirtyFlag() { dirty = true; }
     synchronized boolean consumeDirty() {
         boolean was = dirty;
         dirty = false;
@@ -409,24 +410,44 @@ final class StellaMapViewState {
             return false;
         }
 
+        private final Map<UUID, Object> writeLocks = new HashMap<>();
+
         synchronized void saveIfDirty(UUID ownerUserId) {
             var perOwner = cache.get(ownerUserId);
             if (perOwner == null || perOwner.isEmpty() || !anyDirty(perOwner)) return;
-            if (writeOwner(ownerUserId, perOwner)) {
-                for (var state : perOwner.values()) state.clearDirty();
-            }
+            // スナップショットを先に作成し、ディスク書き込みは仮想スレッドへ逃がす。
+            JsonObject snapshot = buildSnapshot(perOwner);
+            for (var state : perOwner.values()) state.clearDirty();
+            Object lock = writeLocks.computeIfAbsent(ownerUserId, k -> new Object());
+            Thread.ofVirtual().name("stella-view-save").start(() -> {
+                synchronized (lock) {
+                    if (!writeJson(ownerUserId, snapshot)) {
+                        synchronized (Store.this) {
+                            var live = cache.get(ownerUserId);
+                            if (live != null) {
+                                for (var st : live.values()) st.markDirtyFlag();
+                            }
+                        }
+                    }
+                }
+            });
         }
 
         synchronized void flushAndDropOwner(UUID ownerUserId) {
             var perOwner = cache.remove(ownerUserId);
             if (perOwner == null || !anyDirty(perOwner)) return;
-            if (writeOwner(ownerUserId, perOwner)) {
-                for (var state : perOwner.values()) state.clearDirty();
+            JsonObject snapshot = buildSnapshot(perOwner);
+            Object lock = writeLocks.computeIfAbsent(ownerUserId, k -> new Object());
+            synchronized (lock) {
+                if (writeJson(ownerUserId, snapshot)) {
+                    for (var state : perOwner.values()) state.clearDirty();
+                }
             }
         }
 
         synchronized void deleteOwner(UUID ownerUserId) {
             cache.remove(ownerUserId);
+            writeLocks.remove(ownerUserId);
             try {
                 Files.deleteIfExists(file(ownerUserId));
             } catch (IOException failure) {
@@ -464,22 +485,26 @@ final class StellaMapViewState {
             return map;
         }
 
-        private boolean writeOwner(UUID ownerUserId, Map<UUID, StellaMapViewState> perOwner) {
+        private JsonObject buildSnapshot(Map<UUID, StellaMapViewState> perOwner) {
+            JsonObject root = new JsonObject();
+            for (var entry : perOwner.entrySet()) {
+                StellaMapViewState st = entry.getValue();
+                JsonObject obj = new JsonObject();
+                obj.addProperty("seed", st.seed());
+                obj.addProperty("zoom", st.zoom().name());
+                obj.addProperty("cx", st.centerX());
+                obj.addProperty("cz", st.centerZ());
+                SectorCoord sel = st.selected();
+                if (sel != null) obj.addProperty("sel", sel.serialize());
+                root.add(entry.getKey().toString(), obj);
+            }
+            return root;
+        }
+
+        private boolean writeJson(UUID ownerUserId, JsonObject root) {
             Path tmp = directory.resolve(ownerUserId + ".json.tmp");
             try {
                 Files.createDirectories(directory);
-                JsonObject root = new JsonObject();
-                for (var entry : perOwner.entrySet()) {
-                    StellaMapViewState st = entry.getValue();
-                    JsonObject obj = new JsonObject();
-                    obj.addProperty("seed", st.seed());
-                    obj.addProperty("zoom", st.zoom().name());
-                    obj.addProperty("cx", st.centerX());
-                    obj.addProperty("cz", st.centerZ());
-                    SectorCoord sel = st.selected();
-                    if (sel != null) obj.addProperty("sel", sel.serialize());
-                    root.add(entry.getKey().toString(), obj);
-                }
                 Path target = file(ownerUserId);
                 Files.writeString(tmp, root.toString() + "\n", StandardCharsets.UTF_8);
                 try {
