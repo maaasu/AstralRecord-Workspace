@@ -56,9 +56,12 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.GameMode;
@@ -177,6 +180,8 @@ public final class DevServer {
     private final TickMetricsPublisher tickMetrics = new TickMetricsPublisher();
     private final PerfService perf;
     private final GuideActions guide;
+    private final AtomicReference<Function<Player, SkillTreeDisplays.PointBalance>> skillTreePoints =
+            new AtomicReference<>();
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
@@ -200,7 +205,7 @@ public final class DevServer {
                     var health = new StatusHud.Gauge(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH));
                     var mana = vitals == null ? null : new StatusHud.Gauge(vitals.mana(), vitals.maxMana());
                     var energy = vitals == null ? null : new StatusHud.Gauge(vitals.energy(), vitals.maxEnergy());
-                    return StatusHud.render(health, mana, energy, hudProfile(session, character), details,
+                    return StatusHud.render(health, mana, energy, hudProfile(player, session, character), details,
                             features.wideCombatMeter(), player.getAliveTicks());
                 },
                 // SkillActions は戦闘 HUD の構築後に初期化されるため、描画時に参照する。
@@ -217,13 +222,25 @@ public final class DevServer {
                 player -> skills != null && skills.isSelectingBedrockSkill(player));
     }
 
-    private StatusHud.Profile hudProfile(PlayerSessions.Session session,
+    private StatusHud.Profile hudProfile(Player player, PlayerSessions.Session session,
                                         dev.astralrecord.server.feature.account.character.CharacterState character) {
         var inventory = session.inventory.view();
         Long gold = inventory == null ? null : GoldCurrency.balance(inventory);
         Integer progress = QuestRewardProgress.classProgressPercent(
                 masters.snapshot().characterClass(character.classId()), character.classLevel(), character.classExperience());
-        return new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress);
+        var provider = skillTreePoints.get();
+        var balance = provider == null ? null : provider.apply(player);
+        var points = balance == null ? null
+                : new StatusHud.SkillTreePoints(plainClassName(character), balance.classPoints(), balance.passivePoints());
+        return new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress, points);
+    }
+
+    private static String plainClassName(dev.astralrecord.server.feature.account.character.CharacterState character) {
+        String raw = character.className();
+        if (raw == null || raw.isBlank()) return character.classId();
+        String plain = PlainTextComponentSerializer.plainText()
+                .serialize(LegacyComponentSerializer.legacyAmpersand().deserialize(raw.replace('§', '&'))).strip();
+        return plain.isBlank() ? character.classId() : plain;
     }
 
     private StatusHud.Profile fallbackHudProfile(Player player, ServerResourcePack.Features features) {
@@ -231,7 +248,7 @@ public final class DevServer {
         if (session == null || session.character == null) return null;
         boolean javaProfile = features.profile() && ServerResourcePack.isApplied(player)
                 && !BedrockInventoryBridge.isBedrock(player);
-        return javaProfile ? null : hudProfile(session, session.character);
+        return javaProfile ? null : hudProfile(player, session, session.character);
     }
 
     private List<ChallengeHud.Row> challengeHudRows(Player player) {
@@ -769,6 +786,7 @@ public final class DevServer {
             tree = new SkillTreeDisplays(worlds, api, sourceOf, sessions::language, masters::snapshot,
                     player -> ServerResourcePack.isApplied(player) && !BedrockInventoryBridge.isBedrock(player));
             tree.register();
+            skillTreePoints.set(tree::pointBalance);
             SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
                     this::readySkills, SkillTreeDisplays::relockEnabled, isNpc);
             SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), worlds, tree::diagnose);
