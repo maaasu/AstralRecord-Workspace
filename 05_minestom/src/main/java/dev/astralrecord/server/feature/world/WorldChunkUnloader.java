@@ -1,14 +1,21 @@
 package dev.astralrecord.server.feature.world;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.CoordConversion;
@@ -40,9 +47,11 @@ public final class WorldChunkUnloader implements AutoCloseable {
     private static final int MAX_UNLOADS_PER_PERIOD = 32;
     private static final long SWEEP_BUDGET_NANOS = 1_000_000L;
     private static final int SPAWN_KEEP_RADIUS = 2;
+    private static final long SAVE_TIMEOUT_SECONDS = 15L;
     private static final PerfSection PERF_UNLOAD = Perf.section("world.chunk_unload");
 
     private final Supplier<List<Worlds.ManagedWorld>> managedWorlds;
+    private final Predicate<InstanceContainer> skipSaveOnClose;
     private final WorldChunkRecovery recovery = new WorldChunkRecovery();
     // チャンクの再読込時に古いアイドル時刻を引き継がない。外部から解放された個体も保持しない。
     private final Map<Chunk, Long> idleSince = new WeakHashMap<>();
@@ -60,11 +69,17 @@ public final class WorldChunkUnloader implements AutoCloseable {
     private boolean closed;
 
     public WorldChunkUnloader(Worlds worlds) {
-        this(worlds::managedWorlds);
+        // テンポラリワールドは TemporaryWorlds#saveAll が保存するため、停止時の二重保存を避ける。
+        this(worlds::managedWorlds, worlds::isTemporaryWorld);
     }
 
     WorldChunkUnloader(Supplier<List<Worlds.ManagedWorld>> managedWorlds) {
+        this(managedWorlds, ignored -> false);
+    }
+
+    WorldChunkUnloader(Supplier<List<Worlds.ManagedWorld>> managedWorlds, Predicate<InstanceContainer> skipSaveOnClose) {
         this.managedWorlds = Objects.requireNonNull(managedWorlds);
+        this.skipSaveOnClose = Objects.requireNonNull(skipSaveOnClose);
     }
 
     public synchronized void start() {
@@ -95,12 +110,58 @@ public final class WorldChunkUnloader implements AutoCloseable {
             task = null;
         }
         MinecraftServer.getGlobalEventHandler().removeChild(events);
+        saveDirtyChunks();
         pendingWorlds = null;
         pendingChunks = null;
         scanningWorld = null;
         idleSince.clear();
         dirtyChunks.clear();
         recovery.clear();
+    }
+
+    /**
+     * プレイヤーが手動編集した未保存チャンクを停止時にディスクへ書き出す。
+     */
+    private void saveDirtyChunks() {
+        List<CompletableFuture<Void>> saves = new ArrayList<>();
+        for (var entry : dirtyChunks.entrySet()) {
+            InstanceContainer instance = entry.getKey();
+            if (!instance.isRegistered() || skipSaveOnClose.test(instance)) continue;
+            for (long key : entry.getValue()) {
+                int cx = CoordConversion.chunkIndexGetX(key);
+                int cz = CoordConversion.chunkIndexGetZ(key);
+                Chunk chunk = instance.getChunk(cx, cz);
+                if (chunk == null || !chunk.isLoaded()) continue;
+                try {
+                    CompletableFuture<Void> save = instance.saveChunkToStorage(chunk);
+                    ServerExceptions.observe(
+                            "WorldChunkUnloader#saveDirtyChunks world=" + instance.getUuid() + " chunk=(" + cx + "," + cz + ")",
+                            save);
+                    saves.add(save);
+                } catch (RuntimeException error) {
+                    ServerExceptions.report(
+                            "WorldChunkUnloader#saveDirtyChunks world=" + instance.getUuid() + " chunk=(" + cx + "," + cz + ")",
+                            error);
+                }
+            }
+        }
+        if (saves.isEmpty()) return;
+        try {
+            CompletableFuture.allOf(saves.toArray(new CompletableFuture[0]))
+                    .get(SAVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            ServerExceptions.report("WorldChunkUnloader#saveDirtyChunks", interrupted);
+        } catch (TimeoutException timeout) {
+            long pending = saves.stream().filter(future -> !future.isDone()).count();
+            ServerExceptions.report(
+                    "WorldChunkUnloader#saveDirtyChunks pending=" + pending + "/" + saves.size(), timeout);
+        } catch (ExecutionException failed) {
+            // 個別チャンクのスタックトレースは ServerExceptions.observe 側で記録済みのため要約のみ出力する。
+            long failedCount = saves.stream().filter(CompletableFuture::isCompletedExceptionally).count();
+            System.err.printf("[WorldChunkUnloader] 停止時のチャンク保存が一部失敗しました: %d/%d 件%n",
+                    failedCount, saves.size());
+        }
     }
 
     private void markDirty(InstanceContainer instance, Point blockPos) {

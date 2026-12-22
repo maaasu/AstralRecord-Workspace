@@ -124,6 +124,7 @@ import dev.astralrecord.server.feature.inventory.storage.StorageActions;
 import dev.astralrecord.server.feature.economy.trade.TradeCommands;
 import dev.astralrecord.server.feature.account.user.GameModeCommands;
 import dev.astralrecord.server.feature.account.user.UserManagementCommands;
+import dev.astralrecord.server.feature.world.BlockEntitySupport;
 import dev.astralrecord.server.feature.world.BlockReach;
 import dev.astralrecord.server.feature.world.DisplayCommands;
 import dev.astralrecord.server.feature.account.history.telemetry.PlayerTelemetryService;
@@ -989,6 +990,7 @@ public final class DevServer {
                 root, api, masters, mobs, challenges, dynamicContent, dynamicResourcePack);
         contentReload.register(adminAccess, messagesWithFallback);
         PerfCommands.register(perf, adminAccess, messagesWithFallback);
+        BlockEntitySupport.registerPlacement();
         BlockReach.register(player -> gatherings.holdsAuthorizedPlacementTool(player)
                 || challenges.hasDungeonBlockInReach(player));
         var scheduler = MinecraftServer.getSchedulerManager();

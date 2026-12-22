@@ -6,10 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import dev.astralrecord.server.feature.world.BlockEntitySupport;
 import net.minestom.server.Auth;
 import net.minestom.server.MinecraftServer;
-import net.minestom.server.instance.block.BlockEntityType;
-import net.minestom.server.instance.block.BlockHandler;
 import net.minestom.server.instance.block.BlockManager;
 
 public final class Main {
@@ -71,10 +70,6 @@ public final class Main {
     }
 
     static void registerBlockEntityHandlers(BlockManager blocks) {
-        for (var type : BlockEntityType.values()) {
-            // Anvilの保存時にブロックエンティティのIDを復元する。
-            BlockHandler handler = type::key;
-            blocks.registerHandler(type.key(), () -> handler);
-        }
+        BlockEntitySupport.registerHandlers(blocks);
     }
 }

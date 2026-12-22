@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.world.buildticket;
 
+import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.feature.world.BlockEntitySupport;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.Bounds;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -245,7 +247,11 @@ public final class SpongeSchematicCodec {
 
                     Block target = paletteById.getOrDefault(paletteId, Block.AIR);
                     CompoundBinaryTag beNbt = blockEntityMap.get(packLocal(x, y, z));
-                    if (beNbt != null) {
+                    if (beNbt != null && target.blockEntityType() != null) {
+                        var handler = BlockEntitySupport.handler(target.blockEntityType());
+                        if (handler != null && target.handler() == null) {
+                            target = target.withHandler(handler);
+                        }
                         target = target.withNbt(beNbt);
                         appliedBlockEntities++;
                     }
@@ -265,7 +271,9 @@ public final class SpongeSchematicCodec {
                 int cz = (int) chunkKey;
                 Chunk chunk = instance.getChunk(cx, cz);
                 if (chunk != null) {
-                    instance.saveChunkToStorage(chunk);
+                    ServerExceptions.observe(
+                            "SpongeSchematicCodec#applyRegion chunk=(" + cx + "," + cz + ")",
+                            instance.saveChunkToStorage(chunk));
                 }
             }
         });
