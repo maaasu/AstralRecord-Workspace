@@ -1,0 +1,139 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "spark": "astralrecord:item/gathering/gathering_node_harvesting",
+    "ring": "astralrecord:item/gathering/gathering_node_harvesting_ring",
+    "particle": "astralrecord:item/gathering/gathering_node_harvesting"
+  },
+  "display": {
+    "fixed": {
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "elements": [
+    {
+      "from": [
+        -3.0,
+        0.35,
+        -3.0
+      ],
+      "to": [
+        19.0,
+        0.45,
+        19.0
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#ring"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#ring"
+        }
+      }
+    },
+    {
+      "from": [
+        -2.0,
+        0.5,
+        7.95
+      ],
+      "to": [
+        18.0,
+        18.5,
+        8.05
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "rotation": {
+        "origin": [
+          8.0,
+          8.0,
+          8.0
+        ],
+        "axis": "y",
+        "angle": 45.0
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#spark"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#spark"
+        }
+      }
+    },
+    {
+      "from": [
+        -2.0,
+        0.5,
+        7.95
+      ],
+      "to": [
+        18.0,
+        18.5,
+        8.05
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "rotation": {
+        "origin": [
+          8.0,
+          8.0,
+          8.0
+        ],
+        "axis": "y",
+        "angle": -45.0
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#spark"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#spark"
+        }
+      }
+    }
+  ]
+}

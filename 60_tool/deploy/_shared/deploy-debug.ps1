@@ -500,6 +500,7 @@ function Publish-ResourcePacks {
     $levelUpSounds = $null
     $skillSounds = $null
     $skillVisuals = $null
+    $gatheringPresentation = $null
     $campfireRecovery = $null
     $mobOverhead = $null
     $mobCombatCues = $null
@@ -671,6 +672,29 @@ function Publish-ResourcePacks {
             foreach ($cue in $requiredSounds) {
                 $entry = $archive.GetEntry("assets/astralrecord/sounds/skill/$cue.ogg")
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing skill sound in Java pack: $cue" }
+            }
+        }
+        $gatheringEntry = $archive.GetEntry('gathering-presentation-version.txt')
+        if ($null -ne $gatheringEntry) {
+            if ($gatheringEntry.Length -ne 1) { throw 'Invalid gathering presentation version marker.' }
+            $reader = [IO.StreamReader]::new($gatheringEntry.Open())
+            try { $gatheringPresentation = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($gatheringPresentation -cne '1') { throw 'Unsupported gathering presentation version.' }
+            foreach ($cue in @('mining_hit', 'mining_break', 'harvesting_hit', 'harvesting_break', 'spawn')) {
+                $entry = $archive.GetEntry("assets/astralrecord/sounds/gathering/$cue.ogg")
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing gathering sound in Java pack: $cue" }
+            }
+            foreach ($visual in @('gathering_node_mining', 'gathering_node_harvesting')) {
+                foreach ($asset in @(
+                    "assets/astralrecord/items/$visual.json",
+                    "assets/astralrecord/models/gathering/$visual.json",
+                    "assets/astralrecord/textures/item/gathering/$visual.png",
+                    "assets/astralrecord/textures/item/gathering/$visual.png.mcmeta",
+                    "assets/astralrecord/textures/item/gathering/${visual}_ring.png",
+                    "assets/astralrecord/textures/item/gathering/${visual}_ring.png.mcmeta")) {
+                    $entry = $archive.GetEntry($asset)
+                    if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing gathering visual asset in Java pack: $asset" }
+                }
             }
         }
         $skillVisualsEntry = $archive.GetEntry('skill-visuals-version.txt')
@@ -1541,6 +1565,7 @@ function Publish-ResourcePacks {
     if ($null -ne $levelUpSounds) { $javaManifest.levelUpSounds = $levelUpSounds }
     if ($null -ne $skillSounds) { $javaManifest.skillSounds = $skillSounds }
     if ($null -ne $skillVisuals) { $javaManifest.skillVisuals = $skillVisuals }
+    if ($null -ne $gatheringPresentation) { $javaManifest.gatheringPresentation = $gatheringPresentation }
     if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }
     if ($null -ne $mobOverhead) { $javaManifest.mobOverhead = $mobOverhead }
     if ($null -ne $mobCombatCues) { $javaManifest.mobCombatCues = $mobCombatCues }
