@@ -41,11 +41,12 @@ import net.minestom.server.timer.TaskSchedule;
  */
 public final class WorldChunkUnloader implements AutoCloseable {
     private static final int PERIOD_TICKS = 20;
+    private static final int PASS_INTERVAL_TICKS = 100;
     private static final long IDLE_TICKS_BEFORE_UNLOAD = 60L * PERIOD_TICKS;
-    private static final int MAX_CHUNKS_PER_TICK = 128;
+    private static final int MAX_CHUNKS_PER_TICK = 64;
     private static final int MAX_UNLOADS_PER_TICK = 2;
     private static final int MAX_UNLOADS_PER_PERIOD = 32;
-    private static final long SWEEP_BUDGET_NANOS = 1_000_000L;
+    private static final long SWEEP_BUDGET_NANOS = 500_000L;
     private static final int SPAWN_KEEP_RADIUS = 2;
     private static final long SAVE_TIMEOUT_SECONDS = 15L;
     private static final PerfSection PERF_UNLOAD = Perf.section("world.chunk_unload");
@@ -66,6 +67,9 @@ public final class WorldChunkUnloader implements AutoCloseable {
     private Worlds.ManagedWorld scanningWorld;
     private int spawnChunkX;
     private int spawnChunkZ;
+    private int[] playerViewBounds = new int[0];
+    private int playerViewCount;
+    private Set<Long> scanningDirtyChunks;
     private boolean closed;
 
     public WorldChunkUnloader(Worlds worlds) {
@@ -114,6 +118,8 @@ public final class WorldChunkUnloader implements AutoCloseable {
         pendingWorlds = null;
         pendingChunks = null;
         scanningWorld = null;
+        scanningDirtyChunks = null;
+        playerViewCount = 0;
         idleSince.clear();
         dirtyChunks.clear();
         recovery.clear();
@@ -179,26 +185,33 @@ public final class WorldChunkUnloader implements AutoCloseable {
         if (remainingUnloads == 0) return;
         if (pendingWorlds == null) {
             if (tick < nextPass) return;
-            nextPass = tick + PERIOD_TICKS;
+            nextPass = tick + PASS_INTERVAL_TICKS;
             pendingWorlds = managedWorlds.get().iterator();
+        }
+
+        if (scanningWorld != null && scanningWorld.instance().isRegistered()) {
+            snapshotWorldState(scanningWorld.instance());
         }
 
         int unloaded = 0;
         long started = System.nanoTime();
         for (int checked = 0; checked < MAX_CHUNKS_PER_TICK; checked++) {
-            // 途中で処理を中断する目安。単体の解放やロック待ちに 1ms を保証するものではない。
+            // 途中で処理を中断する目安。単体の解放やロック待ちに 0.5ms を保証するものではない。
             if (checked > 0 && System.nanoTime() - started >= SWEEP_BUDGET_NANOS) return;
             if (pendingChunks == null || !pendingChunks.hasNext() || !scanningWorld.instance().isRegistered()) {
                 if (!pendingWorlds.hasNext()) {
                     pendingWorlds = null;
                     pendingChunks = null;
                     scanningWorld = null;
+                    scanningDirtyChunks = null;
+                    playerViewCount = 0;
                     return;
                 }
                 scanningWorld = pendingWorlds.next();
                 Pos spawn = scanningWorld.spawn();
                 spawnChunkX = CoordConversion.globalToChunk(spawn.blockX());
                 spawnChunkZ = CoordConversion.globalToChunk(spawn.blockZ());
+                snapshotWorldState(scanningWorld.instance());
                 // Minestom のチャンクマップは並行イテレーターを返す。全件コピーはせず次のtickで続ける。
                 pendingChunks = scanningWorld.instance().getChunks().iterator();
                 continue;
@@ -213,19 +226,39 @@ public final class WorldChunkUnloader implements AutoCloseable {
         }
     }
 
+    private void snapshotWorldState(InstanceContainer instance) {
+        scanningDirtyChunks = dirtyChunks.get(instance);
+        var players = instance.getPlayers();
+        int needed = players.size() * 3;
+        if (playerViewBounds.length < needed) {
+            playerViewBounds = new int[needed];
+        }
+        int offset = 0;
+        for (Player player : players) {
+            if (offset + 3 > playerViewBounds.length) {
+                playerViewBounds = java.util.Arrays.copyOf(playerViewBounds, Math.max(offset + 3, playerViewBounds.length * 2));
+            }
+            var pos = player.getPosition();
+            playerViewBounds[offset++] = pos.chunkX();
+            playerViewBounds[offset++] = pos.chunkZ();
+            playerViewBounds[offset++] = player.effectiveViewDistance();
+        }
+        playerViewCount = offset;
+    }
+
     private boolean inspect(InstanceContainer instance, Chunk chunk) {
         if (!chunk.isLoaded()) return false;
         int cx = chunk.getChunkX();
         int cz = chunk.getChunkZ();
         long key = CoordConversion.chunkIndex(cx, cz);
-        if (isProtected(instance, cx, cz, key)) {
+        if (isProtectedCached(instance, cx, cz, key)) {
             idleSince.remove(chunk);
             return false;
         }
         Long firstIdle = idleSince.putIfAbsent(chunk, tick);
         if (firstIdle == null || tick - firstIdle < IDLE_TICKS_BEFORE_UNLOAD) return false;
 
-        // WorldTransfer の事前読込と同じモニターで同期し、解放直前に保護条件を再確認する。
+        // WorldTransfer の事前読込と同じモニターで同期し、解放直前に保護条件を最新のプレイヤー座標で再確認する。
         synchronized (instance) {
             if (!chunk.isLoaded() || instance.getChunk(cx, cz) != chunk || isProtected(instance, cx, cz, key)) {
                 idleSince.remove(chunk);
@@ -237,17 +270,33 @@ public final class WorldChunkUnloader implements AutoCloseable {
         }
     }
 
+    private boolean isProtectedCached(InstanceContainer instance, int cx, int cz, long key) {
+        if (Math.abs(cx - spawnChunkX) <= SPAWN_KEEP_RADIUS && Math.abs(cz - spawnChunkZ) <= SPAWN_KEEP_RADIUS) {
+            return true;
+        }
+        if (scanningDirtyChunks != null && scanningDirtyChunks.contains(key)) {
+            return true;
+        }
+        for (int i = 0; i < playerViewCount; i += 3) {
+            int radius = playerViewBounds[i + 2];
+            if (Math.abs(cx - playerViewBounds[i]) <= radius && Math.abs(cz - playerViewBounds[i + 1]) <= radius) {
+                return true;
+            }
+        }
+        return !instance.getEntityTracker().chunkEntities(cx, cz, EntityTracker.Target.ENTITIES).isEmpty();
+    }
+
     private boolean isProtected(InstanceContainer instance, int cx, int cz, long key) {
         if (Math.abs(cx - spawnChunkX) <= SPAWN_KEEP_RADIUS && Math.abs(cz - spawnChunkZ) <= SPAWN_KEEP_RADIUS) {
             return true;
         }
+        Set<Long> dirty = dirtyChunks.get(instance);
+        if (dirty != null && dirty.contains(key)) return true;
         // getViewers() の範囲は移動差分の計算に使う有効視距離より狭い。外周も含めて毎回現在地で判定する。
         for (Player player : instance.getPlayers()) {
             if (inView(player, cx, cz)) return true;
         }
-        if (!instance.getEntityTracker().chunkEntities(cx, cz, EntityTracker.Target.ENTITIES).isEmpty()) return true;
-        Set<Long> dirty = dirtyChunks.get(instance);
-        return dirty != null && dirty.contains(key);
+        return !instance.getEntityTracker().chunkEntities(cx, cz, EntityTracker.Target.ENTITIES).isEmpty();
     }
 
     static boolean inView(Player player, int cx, int cz) {

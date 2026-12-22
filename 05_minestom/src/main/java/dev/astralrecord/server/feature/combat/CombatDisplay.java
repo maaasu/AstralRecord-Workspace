@@ -134,41 +134,44 @@ public final class CombatDisplay {
             state.lastHud = null;
         }
         long now = player.getAliveTicks();
-        if (PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY)) {
-            state.tickNumbers(player, now);
-        } else if (state.inlineNumber || !state.numbers.isEmpty()) {
-            state.inlineNumber = false;
-            state.removeNumbers(player);
-            state.nextHudTick = now;
+        if (!state.numbers.isEmpty() || state.inlineNumber) {
+            if (PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY)) {
+                if (!state.numbers.isEmpty()) state.tickNumbers(player, now);
+            } else {
+                state.inlineNumber = false;
+                if (!state.numbers.isEmpty()) state.removeNumbers(player);
+                state.nextHudTick = now;
+            }
         }
-        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        boolean bedrock = state.bedrock;
         boolean pack = session.guiPackReady && !bedrock;
-        boolean hudPack = ServerResourcePack.isApplied(player) && !bedrock;
+        boolean hudPack = !bedrock && ServerResourcePack.isApplied(player);
         boolean actionBarSuppressed = resourceHud.suppressActionBar() != null
                 && resourceHud.suppressActionBar().test(player);
         Component casting = resourceHud.casting().apply(player);
         boolean questHud = PlayerSettings.enabled(player, QUEST_HUD_DISPLAY);
         boolean ringCooldown = hudPack && resourceHud.features().actionRingCooldown()
                 && PlayerSettings.enabled(player, ACTION_RING_COOLDOWN_DISPLAY);
-        int heldSlot = player.getHeldSlot();
-        boolean castingActive = !casting.equals(Component.empty());
+        int heldSlot = ringCooldown ? player.getHeldSlot() : state.lastRingHeldSlot;
+        boolean castingActive = casting != Component.empty() && !casting.equals(Component.empty());
         boolean fixedProfile = hudPack && resourceHud.features().profile();
         long dodgeWindowTicks = fixedProfile && !castingActive ? resourceHud.dodgeWindowTicks().applyAsLong(player) : 0L;
         boolean showDps = !castingActive && PlayerSettings.enabled(player, COMBAT_DPS_DISPLAY);
         boolean fixedLocation = hudPack && resourceHud.features().locationHudVersion() != 0 && !session.reloading;
         boolean fallbackLocation = !fixedLocation && !session.reloading;
-        boolean bedrockQuestReady = bedrockQuestPanel != null && bedrockQuestPanel.ready(player);
+        boolean bedrockQuestReady = bedrock && bedrockQuestPanel != null && bedrockQuestPanel.ready(player);
         if (now < state.nextHudTick && now - state.lastHudSentAt < HUD_RESEND_TICKS
-                && pack == state.lastHudUsedPack && hudPack == state.lastFeatureHudPack && casting.equals(state.lastCasting)
+                && pack == state.lastHudUsedPack && hudPack == state.lastFeatureHudPack
                 && dodgeWindowTicks == state.lastDodgeWindowTicks
                 && fallbackLocation == state.lastFallbackLocation && bedrockQuestReady == state.lastBedrockQuestReady
                 && questHud == state.lastQuestHud && showDps == state.lastShowDps
                 && ringCooldown == state.lastRingCooldown
                 && actionBarSuppressed == state.lastActionBarSuppressed
-                && (!ringCooldown || heldSlot == state.lastRingHeldSlot)) return;
+                && (!ringCooldown || heldSlot == state.lastRingHeldSlot)
+                && (casting == state.lastCasting || casting.equals(state.lastCasting))) return;
 
         boolean fixedQuest = hudPack && resourceHud.features().questTracking();
-        boolean bedrockQuest = bedrockQuestPanel != null
+        boolean bedrockQuest = bedrock && bedrockQuestPanel != null
                 && bedrockQuestPanel.update(player, state.bedrockQuest, questHud && !session.reloading);
         var challenge = session.reloading ? List.<ChallengeHud.Row>of() : challengeRows.apply(player);
         if (fallbackLocation) {
@@ -461,7 +464,7 @@ public final class CombatDisplay {
         if (state != null && state.matches(player, session, account)) return state;
 
         reset(player, false);
-        State replacement = new State(session, account, player.getInstance());
+        State replacement = new State(session, account, player.getInstance(), BedrockInventoryBridge.isBedrock(player));
         player.setTag(STATE, replacement);
         return replacement;
     }
@@ -638,6 +641,7 @@ public final class CombatDisplay {
         public final Session session;
         public final UUID account;
         public final Instance instance;
+        public final boolean bedrock;
         public final ArrayDeque<NumberDisplay> numbers = new ArrayDeque<>();
         public final LocationSidebar sidebar = new LocationSidebar();
         public final BedrockQuestPanel.State bedrockQuest = new BedrockQuestPanel.State();
@@ -665,10 +669,11 @@ public final class CombatDisplay {
         public int numberSequence;
         public boolean inlineNumber;
 
-        public State(Session session, UUID account, Instance instance) {
+        public State(Session session, UUID account, Instance instance, boolean bedrock) {
             this.session = session;
             this.account = account;
             this.instance = instance;
+            this.bedrock = bedrock;
         }
 
         public boolean matches(Player player, Session current, UUID accountId) {

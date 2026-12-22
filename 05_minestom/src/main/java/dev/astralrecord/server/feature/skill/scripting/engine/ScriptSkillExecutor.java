@@ -56,6 +56,8 @@ public final class ScriptSkillExecutor {
     private static final int MAX_COMMANDS_PER_INVOCATION = 128;
     private static final double NEARBY_SEARCH_RADIUS = 24.0;
     private static final int MAX_NEARBY_ENEMIES = 16;
+    private static final Set<String> PASSIVE_TICK_NO_NEARBY = Set.of(
+            "adventurer_meditation", "mage_blink", "swordsman_shield_activate");
     private static final PerfSection PERF_PROJECTILE = Perf.section("skill.script.projectile");
     private static final PerfSection PERF_ZONE = Perf.section("skill.script.zone");
     private static final PerfSection PERF_TIMER = Perf.section("skill.script.timer");
@@ -333,6 +335,35 @@ public final class ScriptSkillExecutor {
         });
     }
 
+    /**
+     * 状態遷移もコマンド発行も起きない待機中のパッシブ onTick 呼び出しを Java 側で早期スキップできるか判定する。
+     * ペイロード生成・JSON 化・GraalJS ワーカー往復の空回しを防ぐ。
+     */
+    public boolean canSkipIdlePassiveTick(Player player, String implementationId,
+                                          boolean sneaking, boolean casting, boolean inInputSeat) {
+        if (player == null || implementationId == null) return false;
+        UUID playerId = player.getUuid();
+        var inFlightMap = passiveTickInFlight.get(playerId);
+        if (inFlightMap != null) {
+            AtomicBoolean inFlight = inFlightMap.get(implementationId);
+            if (inFlight != null && inFlight.get()) return true;
+        }
+        var states = playerPassiveStates.get(playerId);
+        JsonObject state = states == null ? null : states.get(implementationId);
+        return switch (implementationId) {
+            case "adventurer_meditation" -> {
+                if (sneaking && !casting && !inInputSeat) yield false;
+                if (state == null || state.isEmpty()) yield true;
+                int startTick = (int) ScriptCommandCodec.integer(state, "startTick", -1);
+                boolean active = ScriptCommandCodec.bool(state, "active", false);
+                boolean completed = ScriptCommandCodec.bool(state, "completed", false);
+                yield startTick < 0 && !active && !completed;
+            }
+            case "mage_blink" -> !sneaking && (state == null || !ScriptCommandCodec.bool(state, "wasSneaking", false));
+            default -> false;
+        };
+    }
+
     /** 継続パッシブスキル（onTick）を非同期で実行し、ティックスレッドをブロックせずに次ティックで state とコマンドを適用する。 */
     public void executePassiveTick(String implementationId, SkillEffects.Cast cast, long tick,
                                    boolean sneaking, boolean casting, boolean inInputSeat,
@@ -367,8 +398,13 @@ public final class ScriptSkillExecutor {
                 expectedPassiveEpoch = passiveEpoch.get();
             }
 
+            boolean includeNearby = !PASSIVE_TICK_NO_NEARBY.contains(implementationId);
             JsonObject payload = perf.call(() -> {
-                JsonObject built = buildCastPayload(implementationId, cast);
+                JsonObject built = buildCastPayload(implementationId, cast, includeNearby, includeNearby);
+                if (!includeNearby) {
+                    built.add("nearbyEnemies", new JsonArray());
+                    built.add("nearbyAllies", new JsonArray());
+                }
                 built.addProperty("tick", tick);
                 built.addProperty("sneaking", sneaking);
                 built.addProperty("casting", casting);

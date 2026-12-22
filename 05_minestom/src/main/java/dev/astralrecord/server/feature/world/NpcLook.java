@@ -30,16 +30,16 @@ final class NpcLook {
 
     static void update(LivingEntity npc, Predicate<Player> gameplay) {
         var instance = npc.getInstance();
-        if (instance == null || npc.isRemoved() || npc.getViewers().isEmpty()) return;
+        if (instance == null || npc.isRemoved() || instance.getPlayers().isEmpty() || npc.getViewers().isEmpty()) return;
         var origin = npc.getPosition();
         Player[] closest = {null};
         double[] best = {RANGE * RANGE};
         instance.getEntityTracker().nearbyEntities(origin, RANGE, EntityTracker.Target.PLAYERS, candidate -> {
-            if (candidate.getInstance() != instance || !candidate.isOnline() || candidate.isDead()
-                    || !npc.getViewers().contains(candidate) || !gameplay.test(candidate)) return;
+            if (candidate.getInstance() != instance || !candidate.isOnline() || candidate.isDead()) return;
             var distance = origin.distanceSquared(candidate.getPosition());
             if (distance > best[0] || distance == best[0] && closest[0] != null
                     && candidate.getEntityId() >= closest[0].getEntityId()) return;
+            if (!npc.getViewers().contains(candidate) || !gameplay.test(candidate)) return;
             if (!npc.hasLineOfSight(candidate)) return;
             closest[0] = candidate;
             best[0] = distance;

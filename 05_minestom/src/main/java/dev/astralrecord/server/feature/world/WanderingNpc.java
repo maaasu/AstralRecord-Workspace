@@ -30,6 +30,7 @@ final class WanderingNpc extends EntityCreature {
         }
     }
 
+    private static final int[] GOAL_DY = {0, 1, -1, 2, -2};
     private final Pos anchor;
     private final Settings settings;
     private List<Entity> attached = List.of();
@@ -70,6 +71,10 @@ final class WanderingNpc extends EntityCreature {
             return tick >= nextChoice ? Decision.WANDER : Decision.WAIT;
         }
 
+        boolean isWalking() {
+            return walking;
+        }
+
         void begin(long tick) {
             walking = true;
             plannedUntil = tick + 100;
@@ -96,8 +101,14 @@ final class WanderingNpc extends EntityCreature {
     }
 
     @Override public void update(long time) {
-        var before = getPosition();
         var instance = getInstance();
+        boolean visible = instance != null && !getViewers().isEmpty();
+        if (!visible && !cadence.isWalking()) {
+            super.update(time);
+            if (lastAttachments != null && !getPosition().samePoint(lastAttachments)) updateAttachments();
+            return;
+        }
+        var before = getPosition();
         long tick = getAliveTicks();
         var random = ThreadLocalRandom.current();
         int pause = random.nextInt(20, 61);
@@ -107,7 +118,7 @@ final class WanderingNpc extends EntityCreature {
             case FOLLOWING -> getNavigator().isComplete();
             default -> false;
         };
-        switch (cadence.advance(tick, instance != null && !getViewers().isEmpty(), pathComplete, pause)) {
+        switch (cadence.advance(tick, visible, pathComplete, pause)) {
             case STOP -> getNavigator().reset();
             case WANDER -> {
                 if (!chooseGoal(instance, tick)) cadence.retry(tick, pause);
@@ -156,10 +167,12 @@ final class WanderingNpc extends EntityCreature {
 
     private static Pos loadedGoal(Instance instance, Pos at) {
         if (!instance.isChunkLoaded(at)) return null;
-        for (int dy : new int[]{0, 1, -1, 2, -2}) {
+        var dimension = instance.getCachedDimensionType();
+        int minY = dimension.minY();
+        int maxY = minY + dimension.height();
+        for (int dy : GOAL_DY) {
             var feet = at.withY(at.blockY() + dy);
-            var dimension = instance.getCachedDimensionType();
-            if (feet.y() <= dimension.minY() || feet.y() + 1 >= dimension.minY() + dimension.height()) continue;
+            if (feet.y() <= minY || feet.y() + 1 >= maxY) continue;
             if (instance.getBlock(feet.add(0, -1, 0)).solid()
                     && free(instance.getBlock(feet)) && free(instance.getBlock(feet.add(0, 1, 0)))) return feet;
         }

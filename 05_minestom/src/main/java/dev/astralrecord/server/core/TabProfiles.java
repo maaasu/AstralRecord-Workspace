@@ -24,6 +24,7 @@ public final class TabProfiles {
     private static final int PUBLISH_GROUPS = 4;
     private static final int REFRESH_INTERVAL = 5;
     private static final int ADMIN_MODE = 2;
+    private static final java.util.regex.Pattern COLOR_CODE = java.util.regex.Pattern.compile("(?i)&([0-9a-fk-or])");
 
     private final PlayerSessions sessions;
     private final MasterData masters;
@@ -31,8 +32,24 @@ public final class TabProfiles {
     private final FieldAfk afk;
     private final TabAccountBenefits benefits;
     private final Map<Player, Sent> sent = new HashMap<>();
+    private MasterData.Snapshot cachedClassMasters;
+    private final Map<String, ClassMeta> cachedClasses = new HashMap<>();
     private int nextGroup;
     private long cycle;
+
+    private record ClassMeta(String shortName, Integer maxLevel) {
+        static final ClassMeta EMPTY = new ClassMeta(null, null);
+
+        static ClassMeta from(JsonObject master) {
+            if (master == null) return EMPTY;
+            var shortNameEl = master.get("shortName");
+            String shortName = (shortNameEl == null || shortNameEl.isJsonNull() || shortNameEl.getAsString().isBlank())
+                    ? null : COLOR_CODE.matcher(shortNameEl.getAsString()).replaceAll("§$1");
+            var maxLevelEl = master.get("maxLevel");
+            Integer maxLevel = (maxLevelEl == null || maxLevelEl.isJsonNull()) ? null : maxLevelEl.getAsInt();
+            return new ClassMeta(shortName, maxLevel);
+        }
+    }
 
     public TabProfiles(PlayerSessions sessions, MasterData masters, String channelName, FieldAfk afk) {
         this(sessions, masters, channelName, afk, null);
@@ -70,7 +87,10 @@ public final class TabProfiles {
             return;
         }
         var master = masters.snapshot();
-        var jobs = new HashMap<String, JsonObject>();
+        if (cachedClassMasters != master) {
+            cachedClasses.clear();
+            cachedClassMasters = master;
+        }
         // 特典の掃除には今回の送信対象だけでなく、公開可能な全接続を渡す。
         var benefitConnections = cleanup && benefits != null ? new HashSet<UUID>() : null;
         var now = benefits == null ? null : Instant.now();
@@ -96,7 +116,7 @@ public final class TabProfiles {
                 tier = benefits.currentTier(owner, now);
             }
             var info = character == null ? PublicProfile.unselected(player.getUsername())
-                    : PublicProfile.from(character, jobs.computeIfAbsent(character.classId(), master::characterClass),
+                    : PublicProfile.fromCached(character, classMeta(master, character.classId()),
                             afk.isAfk(player), tier);
             if (!sessions.isCurrent(player, session) || !player.isOnline() || session.joining || session.reloading
                     || session.transferring || session.characterGeneration != generation || session.character != character) continue;
@@ -106,6 +126,11 @@ public final class TabProfiles {
             }
         }
         if (benefitConnections != null) benefits.retainConnections(benefitConnections);
+    }
+
+    private ClassMeta classMeta(MasterData.Snapshot master, String classId) {
+        if (classId == null) return ClassMeta.EMPTY;
+        return cachedClasses.computeIfAbsent(classId, id -> ClassMeta.from(master.characterClass(id)));
     }
 
     private record Sent(PublicProfile profile, long cycle) {}
@@ -121,6 +146,16 @@ public final class TabProfiles {
             return from(character, master, afk, TabAccountBenefits.Tier.NONE);
         }
 
+        static PublicProfile fromCached(CharacterState character, ClassMeta meta, boolean afk, TabAccountBenefits.Tier tier) {
+            String name = character.name() + "#" + character.slotIndex();
+            if (character.mode() == ADMIN_MODE)
+                return new PublicProfile(name, 0, "", false, false, true, character.level(), tier);
+            String job = meta.shortName() != null
+                    ? meta.shortName() : COLOR_CODE.matcher(character.className()).replaceAll("§$1");
+            boolean max = meta.maxLevel() != null && character.classLevel() >= meta.maxLevel();
+            return new PublicProfile(name, character.classLevel(), job, afk, max, false, character.level(), tier);
+        }
+
         public static PublicProfile from(CharacterState character, JsonObject master, boolean afk, TabAccountBenefits.Tier tier) {
             String name = character.name() + "#" + character.slotIndex();
             if (character.mode() == ADMIN_MODE)
@@ -131,7 +166,7 @@ public final class TabProfiles {
             var maxLevel = master == null ? null : master.get("maxLevel");
             boolean max = maxLevel != null && !maxLevel.isJsonNull()
                     && character.classLevel() >= maxLevel.getAsInt();
-            return new PublicProfile(name, character.classLevel(), job.replaceAll("(?i)&([0-9a-fk-or])", "§$1"),
+            return new PublicProfile(name, character.classLevel(), COLOR_CODE.matcher(job).replaceAll("§$1"),
                     afk, max, false, character.level(), tier);
         }
 

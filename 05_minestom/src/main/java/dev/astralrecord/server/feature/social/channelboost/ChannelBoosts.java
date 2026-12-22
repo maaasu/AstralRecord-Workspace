@@ -47,8 +47,11 @@ public final class ChannelBoosts implements AutoCloseable {
             Thread.ofPlatform().name("astral-channel-boosts").daemon(true).factory());
     private final ApiFailureReporter failureLog =
             new ApiFailureReporter(LOG, "チャンネルブーストの更新", "ChannelBoosts#poll");
+    private static final int POLL_INTERVAL_SECONDS = 15;
+    private static final int IDLE_SKIP_MULTIPLIER = 4;
     private volatile Snapshot state = new Snapshot(-1, Map.of());
     private long deliveredCursor = -1;
+    private int idleSkipCount;
 
     public ChannelBoosts(AstralApi api, String channelId, Consumer<List<Activation>> announce) {
         this(api, channelId, Clock.systemUTC(), announce);
@@ -62,7 +65,22 @@ public final class ChannelBoosts implements AutoCloseable {
     }
 
     public void start() {
-        poller.scheduleWithFixedDelay(ServerExceptions.guarded("ChannelBoosts#poll", this::poll), 0, 5, TimeUnit.SECONDS);
+        poller.scheduleWithFixedDelay(ServerExceptions.guarded("ChannelBoosts#poll", this::scheduledPoll),
+                0, POLL_INTERVAL_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private void scheduledPoll() {
+        if (deliveredCursor >= 0 && isServerEmpty()) {
+            if (++idleSkipCount < IDLE_SKIP_MULTIPLIER) return;
+        }
+        idleSkipCount = 0;
+        poll();
+    }
+
+    private static boolean isServerEmpty() {
+        if (net.minestom.server.MinecraftServer.process() == null) return false;
+        var connections = net.minestom.server.MinecraftServer.getConnectionManager();
+        return connections != null && connections.getOnlinePlayers().isEmpty();
     }
 
     @Override

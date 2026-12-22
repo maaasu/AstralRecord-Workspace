@@ -122,7 +122,7 @@ public final class SkillTreeViewEvaluation {
             for (var value : definition.getAsJsonArray("nodes")) {
                 var row = value.getAsJsonObject();
                 var id = text(row, "nodeId");
-                if (!id.matches("[0-9]+")) return Optional.empty();
+                if (!isAsciiDigits(id)) return Optional.empty();
                 var rawCondition = row.get("unlockCondition");
                 var condition = rawCondition == null || rawCondition.isJsonNull() ? null : rawCondition.getAsJsonObject();
                 String requiredClass = condition == null ? null : optionalClass(condition, "classId");
@@ -516,8 +516,30 @@ public final class SkillTreeViewEvaluation {
 
     private static String classId(String value) {
         var id = value.trim().toLowerCase(Locale.ROOT);
-        if (!id.matches("[a-z0-9][a-z0-9_-]*")) throw new IllegalArgumentException("invalid class id");
+        if (!isValidClassId(id)) throw new IllegalArgumentException("invalid class id");
         return id;
+    }
+
+    private static boolean isAsciiDigits(String value) {
+        int len = value.length();
+        if (len == 0) return false;
+        for (int i = 0; i < len; i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
+    private static boolean isValidClassId(String value) {
+        int len = value.length();
+        if (len == 0) return false;
+        char first = value.charAt(0);
+        if (!((first >= 'a' && first <= 'z') || (first >= '0' && first <= '9'))) return false;
+        for (int i = 1; i < len; i++) {
+            char c = value.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
+        }
+        return true;
     }
     private static String optionalClass(JsonObject object, String field) {
         return !object.has(field) || object.get(field).isJsonNull() ? null : classId(text(object, field));

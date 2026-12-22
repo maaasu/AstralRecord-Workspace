@@ -60,7 +60,7 @@ public final class Worlds {
     private static final String PAPER_WORLDS_PREFIX = "plugins/AstralRecord/worlds/";
     private static final String OVERWORLD_REGIONS = "dimensions/minecraft/overworld/region";
     private static final PerfSection PERF_NPC_LOOK = Perf.section("world.npc_look");
-    private static final int NPC_LOOK_INTERVAL = 5;
+    private static final int NPC_LOOK_INTERVAL = 10;
     private int npcLookPhase;
     private final Path worldsRoot;
     private final Set<String> unavailableStartupWorlds;
@@ -103,7 +103,11 @@ public final class Worlds {
 
     private record Npc(JsonObject data, Entity entity, Entity hitbox, List<Entity> presentation) {
         boolean active() {
-            return visible(entity) && (hitbox == null || visible(hitbox)) && presentation.stream().allMatch(Npc::visible);
+            if (!visible(entity) || (hitbox != null && !visible(hitbox))) return false;
+            for (int i = 0; i < presentation.size(); i++) {
+                if (!visible(presentation.get(i))) return false;
+            }
+            return true;
         }
 
         private static boolean visible(Entity entity) {
@@ -782,6 +786,7 @@ public final class Worlds {
     public void registerNpcLook(Predicate<Player> gameplay) {
         var scheduler = MinecraftServer.getSchedulerManager();
         scheduler.buildTask(PERF_NPC_LOOK.wrap(() -> {
+            if (MinecraftServer.getConnectionManager().getOnlinePlayers().isEmpty()) return;
             var targets = npcs.lookTargets();
             int phase = npcLookPhase;
             npcLookPhase = (phase + 1) % NPC_LOOK_INTERVAL;
