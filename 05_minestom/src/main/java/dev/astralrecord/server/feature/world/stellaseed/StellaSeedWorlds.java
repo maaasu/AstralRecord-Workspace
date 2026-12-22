@@ -240,7 +240,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private boolean canUseMap(Player player, UserWorld world) {
         return !closed && world != null && world.ready && !world.disposed && player.isOnline() && !player.isDead()
                 && player.getInstance() == world.instance && currentGeneration(world.ownerUserId) == world.generation
-                && !loadingSessions.containsKey(player.getUuid())
+                && !StellaSeedTransfer.isLoading(player) && !loadingSessions.containsKey(player.getUuid())
                 && sessions.worldManagementReady(player);
     }
 
@@ -276,18 +276,14 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     /** ステラシード内にいるプレイヤーを即座に拠点へ帰還させる（/stellaseed return 等の非常帰還導線）。 */
     public boolean returnPlayerToBase(Player player) {
-        if (closed || player == null || !player.isOnline() || player.isDead()) return false;
+        if (closed || StellaSeedTransfer.isLoading(player) || player == null || !player.isOnline() || player.isDead()) return false;
         UserWorld world = worldOf(player.getInstance());
         if (world == null || world.disposed) return false;
         ReturnPortal portal = world.returnPortal;
         if (portal != null && !portal.tryClaimReturn(player.getUuid())) {
             return true;
         }
-        // 事前削除せず RemoveEntityFromInstanceEvent で片付ける（移動キャンセル時のゴースト壁防止）。
-        player.playSound(Sound.sound(Key.key("minecraft:entity.enderman.teleport"),
-                Sound.Source.PLAYER, 0.72f, 1.18f), Sound.Emitter.self());
-        var travel = worlds.travel(player, Worlds.FIRST_WORLD);
-        ServerExceptions.observe("StellaSeedWorlds#returnCommand:" + player.getUuid(), travel);
+        travelToBase(world.ownerUserId, player);
         return true;
     }
 
@@ -307,6 +303,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     private boolean handleInteraction(Player player, Entity target) {
         UserWorld world = worldOf(player.getInstance());
+        if (StellaSeedTransfer.isLoading(player)) return false;
         if (world == null || world.disposed) return false;
         ReturnPortal portal = world.returnPortal;
         if (portal != null && portal.matchesInteraction(target)) {
@@ -320,7 +317,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             }
             ChallengeGate gate = node.activeGate;
             if (gate != null && gate.interaction == target) {
-                gate.onEnter.accept(player);
+                gate.enter(player);
                 return true;
             }
         }
@@ -332,25 +329,14 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         StellaSeedMapTemplates.TemplateSource preview = activeChallenges == null
                 ? null : activeChallenges.previewTemplate(node.area);
         StellaSeedObelisks.openObeliskMenu(player, node, node.sector.recommendedTier(), preview, () -> openMap(player), selectedTier -> {
-            if (closed || world.disposed || !player.isOnline() || player.getInstance() != world.instance) return;
+            if (!canUseMap(player, world)) return;
             if (activeChallenges == null) {
                 sendSystem(player, Component.text("現在ステラシード挑戦システムが準備中です。", NamedTextColor.RED));
                 return;
             }
-            node.openChallengeGate(selectedTier, gateInteractions, entrant -> {
-                ChallengeGate currentGate = node.activeGate;
-                if (currentGate == null) return;
-                activeChallenges.enterFromGate(
-                        entrant,
-                        world.ownerUserId,
-                        world.ownerName,
-                        world.generation,
-                        node.sector.x(),
-                        node.sector.z(),
-                        node.area,
-                        currentGate.tier,
-                        currentGate.runToken);
-            });
+            node.openChallengeGate(selectedTier, gateInteractions, (gate, entrant) ->
+                    activeChallenges.enterFromGate(entrant, gate, world.generation,
+                            () -> node.entered(gate, entrant, gateInteractions)));
             player.playSound(Sound.sound(Key.key("minecraft:block.portal.trigger"),
                     Sound.Source.AMBIENT, 0.55f, 1.3f), Sound.Emitter.self());
             sendSystem(player, Component.text(
@@ -472,26 +458,24 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     @Override
+    public void closeChallengeGate(UUID owner, int sectorX, int sectorZ, UUID runToken) {
+        UserWorld world = byOwner.get(owner);
+        if (world == null) return;
+        SectorNode node = world.obelisks.get(new SectorCoord(sectorX, sectorZ));
+        if (node != null) node.closeIfCurrent(runToken, gateInteractions);
+    }
+
+    @Override
     public void returnToSector(Player player, UUID ownerUserId, String ownerName, int sectorX, int sectorZ) {
-        if (closed || player == null || !player.isOnline()) return;
-        UserWorld loaded = byOwner.get(ownerUserId);
-        InstanceContainer loadedInstance = loaded == null ? null : loaded.instance;
-        if (loaded != null && loaded.ready && !loaded.disposed && loadedInstance != null) {
-            SectorNode node = loaded.obelisks.get(new SectorCoord(sectorX, sectorZ));
-            Pos destination = node != null ? node.returnPos : loaded.spawn;
-            PlayerSessions.Session session = sessions.get(player);
-            if (session != null) {
-                transferInto(player, session, loaded, destination, true);
-                return;
-            }
-        }
-        if (loadingSessions.containsKey(player.getUuid())) return;
+        if (closed || player == null || !player.isOnline() || StellaSeedTransfer.isLoading(player)) return;
         boolean allowAdmin = sessions.worldManagementReady(player) && sessions.gameplay(player) == null;
-        if (!enterInternal(player, ownerUserId, ownerName, allowAdmin)) {
-            Pos baseSpawn = worlds.spawn(Worlds.FIRST_WORLD);
-            ServerExceptions.observe("StellaSeedWorlds#returnFallback",
-                    worlds.travelAdmin(player, Worlds.FIRST_WORLD, baseSpawn, player::isOnline));
-        }
+        // 無人回収を挟んでも、ワールド再生成後の星標から安全な着地位置を引き直す。
+        enterInternal(player, ownerUserId, ownerName, allowAdmin, new SectorCoord(sectorX, sectorZ));
+    }
+
+    private static Pos landing(UserWorld world, SectorCoord sector) {
+        SectorNode node = sector == null ? null : world.obelisks.get(sector);
+        return node != null ? node.returnPos : world.spawn;
     }
 
     /** ロード済み・保存済みのステラシード所有者一覧を安定した順で返す（タブ補完用）。 */
@@ -559,6 +543,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             }
         }
 
+        StellaSeedTransfer.cancelOwner(ownerUserId);
         StellaSeedChallenges activeChallenges = challenges;
         if (activeChallenges != null) {
             activeChallenges.cancelOwnerRuns(ownerUserId);
@@ -570,31 +555,35 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     /** 対象オーナー（userId）のステラシード個人空間へ入場する（通常プレイヤー向け）。 */
     public boolean enter(Player player, UUID ownerUserId, String ownerName) {
-        return enterInternal(player, ownerUserId, ownerName, false);
+        return enterInternal(player, ownerUserId, ownerName, false, null);
     }
 
     /** 管理コマンド（/stellaseed tp）向け入場。管理者キャラクター（mode=2）からも入場できる。 */
     public boolean enterAdmin(Player player, UUID ownerUserId, String ownerName) {
-        return enterInternal(player, ownerUserId, ownerName, true);
+        return enterInternal(player, ownerUserId, ownerName, true, null);
     }
 
-    private boolean enterInternal(Player player, UUID ownerUserId, String ownerName, boolean allowAdminAccount) {
+    private boolean enterInternal(Player player, UUID ownerUserId, String ownerName, boolean allowAdminAccount,
+                                  SectorCoord returnSector) {
         if (closed || player == null || ownerUserId == null || !player.isOnline() || player.isDead()) return false;
-        PlayerSessions.Session session = validSession(player, allowAdminAccount);
-        if (session == null) return false;
-        if (loadingSessions.containsKey(player.getUuid())) return false;
+        if (validSession(player, allowAdminAccount) == null || StellaSeedTransfer.isLoading(player)) return false;
         long now = System.nanoTime();
         Long until = enterCooldown.get(player.getUuid());
-        if (until != null && now < until) return false;
-        enterCooldown.put(player.getUuid(), now + RETURN_COOLDOWN_NANOS);
+        if (returnSector == null && until != null && now < until) return false;
 
+        StellaSeedTransfer transfer = StellaSeedTransfer.begin(player, sessions, ownerUserId, success -> {
+            LoadingSession loading = loadingSessions.get(player.getUuid());
+            if (loading != null && loading.player == player) finishLoading(player, loading, success);
+            if (!success) enterCooldown.remove(player.getUuid());
+        });
+        if (transfer == null) return false;
+        enterCooldown.put(player.getUuid(), now + RETURN_COOLDOWN_NANOS);
         long expectedGeneration = currentGeneration(ownerUserId);
-        long characterGeneration = session.characterGeneration;
 
         UserWorld existing = byOwner.get(ownerUserId);
         if (existing != null && existing.ready && !existing.disposed && existing.generation == expectedGeneration) {
             existing.ownerName = ownerName != null && !ownerName.isBlank() ? ownerName : existing.ownerName;
-            transferInto(player, session, existing, existing.spawn, true);
+            transferInto(player, transfer, existing, landing(existing, returnSector), true);
             return true;
         }
 
@@ -608,29 +597,19 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 () -> getOrCreateWorld(ownerUserId, safeOwnerName, expectedGeneration), loader);
         ServerExceptions.observe("StellaSeedWorlds#enter:" + ownerUserId, future);
         future.whenComplete((world, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            boolean stillEligible = !closed && player.isOnline() && !player.isDead()
-                    && sessions.isCurrent(player, session) && session.characterGeneration == characterGeneration
-                    && validSession(player, allowAdminAccount) == session;
-            if (!stillEligible) {
-                finishLoading(player, loading, false);
-                return;
-            }
-            if (currentGeneration(ownerUserId) != expectedGeneration) {
-                // 削除コマンドによりキャンセルされた場合はエラー扱いにせず終了する。
-                finishLoading(player, loading, false);
-                enterCooldown.remove(player.getUuid());
+            if (closed || !transfer.permitted() || currentGeneration(ownerUserId) != expectedGeneration) {
+                transfer.finish(false);
                 return;
             }
             if (failure != null || world == null || world.disposed) {
-                finishLoading(player, loading, false);
-                enterCooldown.remove(player.getUuid());
+                transfer.finish(false);
                 sendSystem(player, Component.text(
-                        "ステラシード領域の生成に失敗しました。時間をおいてもう一度お試しください。", NamedTextColor.RED));
+                        "ステラシードを読み込めませんでした。時間をおいてもう一度お試しください。", NamedTextColor.RED));
+                if (returnSector != null) travelToBase(ownerUserId, player);
                 return;
             }
             loading.world = world;
-            finishLoading(player, loading, true);
-            transferInto(player, session, world, world.spawn, false);
+            transferInto(player, transfer, world, landing(world, returnSector), false);
         }));
         return true;
     }
@@ -655,6 +634,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         if (closed) return;
         closed = true;
         ticker.cancel();
+        StellaSeedTransfer.close();
         for (LoadingSession loading : List.copyOf(loadingSessions.values())) {
             finishLoading(loading.player, loading, false);
         }
@@ -672,6 +652,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         undergroundRescueCooldown.clear();
         enterCooldown.clear();
         loader.shutdownNow();
+    }
+
+    public static void registerPacketGate() {
+        StellaSeedTransfer.registerPacketGate();
     }
 
     private void registerGlobalListeners() {
@@ -692,7 +676,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     portal.forget(player, false);
                 }
                 for (SectorNode node : world.obelisks.values()) {
-                    node.forgetViewer(id);
+                    node.forgetViewer(player);
                 }
             }
         });
@@ -1250,10 +1234,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 bedrockFakeWalls.remove(player.getUuid());
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
-                    portal.forget(player, false);
+                    portal.forget(player, true);
                 }
                 for (SectorNode obelisk : world.obelisks.values()) {
-                    obelisk.forgetViewer(player.getUuid());
+                    obelisk.forgetViewer(player);
                 }
                 if (player.isOnline()) {
                     MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
@@ -1338,26 +1322,27 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     private void transferInto(Player player, PlayerSessions.Session session, UserWorld world,
                               Pos destination, boolean showArrivalTitle) {
+        if (!sessions.isCurrent(player, session)) return;
+        var transfer = StellaSeedTransfer.begin(player, sessions, world.ownerUserId, success -> {});
+        if (transfer != null) transferInto(player, transfer, world, destination, showArrivalTitle);
+    }
+
+    private void transferInto(Player player, StellaSeedTransfer transfer, UserWorld world,
+                              Pos target, boolean showArrivalTitle) {
         InstanceContainer instance = world.instance;
-        if (closed || world.disposed || instance == null || !player.isOnline() || !sessions.isCurrent(player, session)) return;
-        Pos spawnPos = world.spawn;
-        Pos target = destination != null ? destination : spawnPos;
-        if (target == null) return;
+        if (closed || world.disposed || instance == null || target == null || !transfer.permitted()) {
+            transfer.finish(false);
+            return;
+        }
         world.lastOccupiedNanos = System.nanoTime();
         bedrockFakeWalls.remove(player.getUuid());
         ReturnPortal portal = world.returnPortal;
         if (portal != null) {
             portal.markInitiallyInside(player.getUuid());
         }
-        if (spawnPos != null) {
-            player.setRespawnPoint(spawnPos);
-        }
-        CompletableFuture<Void> moved = player.getInstance() == instance
-                ? player.teleport(target)
-                : player.setInstance(instance, target);
-        ServerExceptions.observe("StellaSeedWorlds#transferInto:" + world.ownerUserId, moved);
-        moved.whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            if (failure != null || !player.isOnline() || player.getInstance() != instance) return;
+        transfer.move(instance, () -> worlds.moveToInstanceGuarded(player, instance, target, world.spawn,
+                () -> transfer.permitted() && !closed && !world.disposed && world.instance == instance
+                        && currentGeneration(world.ownerUserId) == world.generation), () -> {
             player.playSound(Sound.sound(Key.key("minecraft:entity.enderman.teleport"),
                     Sound.Source.PLAYER, 0.7f, 1.15f), Sound.Emitter.self());
             player.playSound(Sound.sound(Key.key("minecraft:block.amethyst_block.chime"),
@@ -1369,26 +1354,29 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             if (BedrockInventoryBridge.isBedrock(player)) {
                 syncBedrockFakeWall(world, player);
             }
-        }));
+        });
     }
 
     private void returnToBase(UserWorld world, Player player) {
         ReturnPortal portal = world.returnPortal;
         InstanceContainer instance = world.instance;
         if (closed || world.disposed || instance == null || !player.isOnline() || player.isDead()
-                || player.getInstance() != instance || portal == null) return;
-        if (!portal.tryClaimReturn(player.getUuid())) return;
+                || player.getInstance() != instance || portal == null || StellaSeedTransfer.isLoading(player)) return;
+        if (portal.tryClaimReturn(player.getUuid())) travelToBase(world.ownerUserId, player);
+    }
 
-        // 移動前にゲートを非表示にしない（移動がキャンセル・失敗してもゲートが消えないようにする）。
-        // 失敗時も 2 秒クールダウンを維持し、ゲート内での連続リトライループを防ぐ。
+    private void travelToBase(UUID owner, Player player) {
+        var transfer = StellaSeedTransfer.begin(player, sessions, owner, success -> {});
+        if (transfer == null) return;
         player.playSound(Sound.sound(Key.key("minecraft:entity.enderman.teleport"),
                 Sound.Source.PLAYER, 0.72f, 1.18f), Sound.Emitter.self());
-        var travel = worlds.travel(player, Worlds.FIRST_WORLD);
-        ServerExceptions.observe("StellaSeedWorlds#returnToBase:" + player.getUuid(), travel);
+        transfer.move(worlds.instance(Worlds.FIRST_WORLD),
+                () -> worlds.travelFromSpawn(player, Worlds.FIRST_WORLD, transfer::permitted), () -> {});
     }
 
     private void tickAll() {
         if (closed) return;
+        StellaSeedTransfer.tick();
         tickLoadingSessions();
         if (byOwner.isEmpty()) return;
         long now = System.nanoTime();
@@ -1398,6 +1386,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             try {
                 var players = instance.getPlayers();
                 if (players.isEmpty()) {
+                    for (SectorNode node : world.obelisks.values()) {
+                        ChallengeGate gate = node.activeGate;
+                        if (gate != null && gate.expired(now)) node.closeIfCurrent(gate.runToken, gateInteractions);
+                    }
                     if (now - world.lastOccupiedNanos >= IDLE_UNLOAD_NANOS) {
                         disposeWorld(world);
                     }
@@ -2116,6 +2108,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             Long until = returnCooldown.get(playerId);
             if (until != null && now < until) return false;
             returnCooldown.put(playerId, now + RETURN_COOLDOWN_NANOS);
+            initiallyInside.add(playerId);
             return true;
         }
 
