@@ -74,6 +74,8 @@ public static class MasterTagIds
         public const string MAIN_MENU = "MAIN_MENU";
         /// <summary>カルトグラフ。</summary>
         public const string CARTOGRAPH = "CARTOGRAPH";
+        /// <summary>ステラマップ。</summary>
+        public const string STELLA_MAP = "STELLA_MAP";
         /// <summary>フックショット。</summary>
         public const string HOOKSHOT = "HOOKSHOT";
         /// <summary>スキルキャストディスク。</summary>
@@ -398,6 +400,7 @@ public static class MasterTags
                 ["HOE"] = new("HOE", "クワ", "採取用のクワとして扱う装備。", "EQUIPMENT", ["EQUIPMENT", "GATHERING_REQUIRED_TOOL"]),
                 ["MAIN_MENU"] = new("MAIN_MENU", "メインメニュー", "右クリックでメインメニューを開く装備。", "EQUIPMENT", ["EQUIPMENT"]),
                 ["CARTOGRAPH"] = new("CARTOGRAPH", "カルトグラフ", "ダンジョンの現在地図と踏破記録を閲覧する再利用可能な道具。", "EQUIPMENT", ["EQUIPMENT"]),
+                ["STELLA_MAP"] = new("STELLA_MAP", "ステラマップ", "ステラシードの星標や挑戦中の現在地を地図で確認できる道具。", "EQUIPMENT", ["EQUIPMENT"]),
                 ["HOOKSHOT"] = new("HOOKSHOT", "フックショット", "フックを装填して固体ブロックへ射出し、使用者を物理的に牽引する道具。", "EQUIPMENT", ["EQUIPMENT"]),
                 ["SKILL_CAST_DISK"] = new("SKILL_CAST_DISK", "スキルキャストディスク", "アクションスロットとホットバー武器を指定してスキルを発動する道具。", "EQUIPMENT", ["EQUIPMENT"]),
                 ["DODGE_CAST_DISK"] = new("DODGE_CAST_DISK", "ドッジキャストディスク", "スニーク解除で通常のドッジを発動する道具。", "EQUIPMENT", ["EQUIPMENT"]),

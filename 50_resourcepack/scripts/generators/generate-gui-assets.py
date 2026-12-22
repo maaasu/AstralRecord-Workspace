@@ -130,6 +130,43 @@ PATTERNS: dict[str, tuple[str, ...]] = {
 
 # Larger silhouettes and a role-specific palette distinguish menu and setting items.
 PICTOGRAMS: dict[str, tuple[str, ...]] = {
+    # ステラマップ。16px の表示でも地形ごとに輪郭が変わる小さな浮島。
+    "stella_plains": (
+        "....W.........", "...WIW....HH..", "........WHHHG.", "........HHHGG.",
+        "...HMM...GGO..", "..HMMMm.....MM", ".MMMmHWM..MMmm", "MMmmMMHMMMMmmm",
+        "mmMMMLLTTmmmmm", "uooMLLTaUoUouu", ".uOouTTouoouu.", "...ouuuouou...",
+        ".....uuuu.....",
+    ),
+    "stella_forest": (
+        "....M.........", "...MMm........", "...HMm...M....", "..MMmm..MMm...",
+        "...Mmm..Hmm...", "..MMmamMMmmA..", ".MMmma..Mmaa..", "..Mmam.HMmmaa.",
+        ".MMMMamMMmma..", "...UoHHoUoMmm.", ".HMmooMmooamm.", "mmMMLLAaaaammu",
+        "..ououuauouu..", "....uuuouu....",
+    ),
+    "stella_desert": (
+        "..........HH..", "....WH...WHHG.", "....HO....OG..", "...WHOo.......",
+        "...HGOo..HG...", "..WHGOoo.HO...", "..HHGOooOHOo..", ".HHGGOooHGOo..",
+        "HHHGOOOHGOOOo.", "GGGOHHHGGGGOoo", ".OoOoOGGGOoou.", "...ouoOooou...",
+        ".....uuuu.....",
+    ),
+    "stella_snow": (
+        "......I.......", ".....IIL......", ".....ILLB.....", "...IIILBB..I..",
+        "...ILIIBB.IL..", "..ILIBLBBbILB.", "..BBISbBbbLBb.", ".BbBSsbiBBLBBb",
+        "ILBBsSiibBBIIL", "IIILLBBBIIILBb", ".LBBbLLLBBbbi.", "...bbIBbibb...",
+        ".....LBbb.....",
+    ),
+    "stella_ruins": (
+        ".WHGG.........", ".WSSs....WHS..", "..Ssi....Sss..", "..HSiWSs.Ssi..",
+        "..SsiWsssiSi..", "..SsiWS..ISi..", "..MmiSs.iSsi..", ".mMmiSi..Ssi..",
+        ".UomSSS..Siim.", ".WHSSiiSSSSMM.", "SSsSiSSssmMmsi", ".iiSSiissiisi.",
+        "...isiiisi....", ".....iiii.....",
+    ),
+    "stella_crystal_cave": (
+        "......I.......", ".....ILP......", ".....LPCp.....", ".....LPCp..W..",
+        ".WP..LPCp.WPp.", ".ILCcPCCp.PCp.", "..LPpPCCpIPpc.", "..LPpPCcpPCc..",
+        "...PCpccCPp.W.", ".P..CpccppLP..", ".CPpbbBbLPpc..", "..ccippcpcc...",
+        "...cicccic....", ".....cic......",
+    ),
     "menu": (
         "Bbbb.TTTT", "Bbbb.TLLT", "Bbbb.TTTT", ".........",
         "GGGG.Pppp", "GHHG.Pppp", "GGGG.Pppp",
