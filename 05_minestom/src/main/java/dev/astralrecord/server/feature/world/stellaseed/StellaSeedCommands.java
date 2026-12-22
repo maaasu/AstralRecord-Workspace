@@ -29,7 +29,7 @@ import net.minestom.server.entity.Player;
  * サブコマンドと対象プレイヤー・UUID のタブ補完を提供する。
  */
 public final class StellaSeedCommands {
-    private static final String USAGE = "/stellaseed tp [<player|uuid>] | /stellaseed delete <player|uuid>";
+    private static final String USAGE = "/stellaseed return | /stellaseed tp [<player|uuid>] | /stellaseed delete <player|uuid>";
 
     private record ResolvedOwner(UUID userId, String displayName) {}
 
@@ -63,11 +63,32 @@ public final class StellaSeedCommands {
 
     private Command buildCommand() {
         var command = new Command("stellaseed", "ss", "ステラシード");
-        command.setCondition(access.conditionBuilder(true));
+        // 管理者・ビルダーのほか、ステラシード内にいる通常プレイヤーも /stellaseed return を利用できるようにする。
+        command.setCondition((sender, input) ->
+                (sender instanceof Player p && worlds.isStellaSeed(p.getInstance()))
+                        || access.conditionBuilder(true).canUse(sender, input));
         command.setDefaultExecutor((sender, context) -> sendUsage(sender));
 
         var tpTarget = targetArgument(false);
         var deleteTarget = targetArgument(true);
+
+        // /stellaseed return（ステラシード内からいつでも拠点へ安全帰還できる非常導線）
+        net.minestom.server.command.builder.condition.CommandCondition returnCondition = (sender, input) ->
+                (sender instanceof Player p && (input != null || worlds.isStellaSeed(p.getInstance())))
+                        || (input != null && sender instanceof ConsoleSender);
+        command.addConditionalSyntax(returnCondition, (sender, context) -> {
+            if (!GameCommands.hasTokenCount(context, 2)) {
+                sendUsage(sender);
+                return;
+            }
+            if (!(sender instanceof Player actor)) {
+                sendSystem(sender, Component.text("コンソールからは /stellaseed return を実行できません。", NamedTextColor.RED));
+                return;
+            }
+            if (!worlds.returnPlayerToBase(actor)) {
+                sendSystem(actor, Component.text("ステラシード内にいるときのみ使用できます。", NamedTextColor.YELLOW));
+            }
+        }, Literal("return"));
 
         // コンソール候補には tp を出さないが、実行時は専用メッセージを返す。
         net.minestom.server.command.builder.condition.CommandCondition tpCondition = (sender, input) ->
@@ -275,6 +296,10 @@ public final class StellaSeedCommands {
     }
 
     private void sendUsage(CommandSender sender) {
+        if (sender instanceof Player player && !access.maySuggestBuilder(player)) {
+            sendSystem(sender, Component.text("使用方法: /stellaseed return", NamedTextColor.GRAY));
+            return;
+        }
         sendSystem(sender, Component.text("使用方法: " + USAGE, NamedTextColor.GRAY));
     }
 }

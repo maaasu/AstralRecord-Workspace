@@ -1,0 +1,1337 @@
+package dev.astralrecord.server.feature.world.stellaseed;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.core.PlayerSessions;
+import dev.astralrecord.server.feature.combat.CombatDefense;
+import dev.astralrecord.server.feature.mob.CombatMob;
+import dev.astralrecord.server.feature.world.Worlds;
+import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.text.MessageCatalog;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.title.Title;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.color.Color;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.ItemEntity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.entity.PlayerHand;
+import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
+import net.minestom.server.entity.metadata.other.InteractionMeta;
+import net.minestom.server.event.EventFilter;
+import net.minestom.server.event.EventNode;
+import net.minestom.server.event.entity.EntityDeathEvent;
+import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
+import net.minestom.server.event.player.PlayerDeathEvent;
+import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerEntityInteractEvent;
+import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerRespawnEvent;
+import net.minestom.server.event.trait.InstanceEvent;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.network.packet.server.ServerPacket;
+import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
+import net.minestom.server.particle.Particle;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
+
+/**
+ * ステラシードの星標から開く挑戦インスタンス（AI 建築マップの読込・雑魚パック・ボス戦闘・クリア時の開拓解放）を管理する。
+ */
+public final class StellaSeedChallenges implements AutoCloseable {
+    /** 挑戦完了・帰還時のコールバック先（StellaSeedWorlds が実装）。 */
+    public interface Host {
+        void onSectorCleared(UUID ownerUserId, long ownerGeneration, int sectorX, int sectorZ);
+
+        void returnToSector(Player player, UUID ownerUserId, String ownerName, int sectorX, int sectorZ);
+    }
+
+    private static final int TICK_INTERVAL = 5;
+    private static final int MAX_ACTIVE_ENEMIES_PER_RUN = 56;
+    private static final double MOB_PACK_TRIGGER_RADIUS_SQUARED = 40.0 * 40.0;
+    private static final double BOSS_TRIGGER_RADIUS_SQUARED = 36.0 * 36.0;
+    private static final double PORTAL_STEP_RADIUS_SQUARED = 1.35 * 1.35;
+    private static final double PORTAL_LEAVE_RADIUS_SQUARED = 2.2 * 2.2;
+    private static final long IDLE_DISPOSE_NANOS = TimeUnit.SECONDS.toNanos(15);
+    private static final long ENTER_COOLDOWN_NANOS = TimeUnit.SECONDS.toNanos(2);
+    private static final int PORTAL_GRACE_TICKS = 25;
+    // モブ・ボスの元ステータス格差を吸収するための基準目標ステータス（Tier 1 基準）。
+    // 雑魚は 5〜8 体の群れで爽快になぎ倒せるよう個体を弱めに設定し、ボスは元ステータスの個性比率を ±15% だけ残す。
+    private static final double NORMAL_BASE_HP = 75.0;
+    private static final double NORMAL_BASE_ATK = 11.0;
+    private static final double NORMAL_BASE_DEF = 8.0;
+    private static final double ELITE_BASE_HP = 320.0;
+    private static final double ELITE_BASE_ATK = 20.0;
+    private static final double ELITE_BASE_DEF = 15.0;
+    private static final double BOSS_BASE_HP = 3200.0;
+    private static final double BOSS_BASE_ATK = 42.0;
+    private static final double BOSS_BASE_DEF = 24.0;
+    private static final double BOSS_PERSONALITY_MARGIN = 0.15;
+    private static final double MOB_PERSONALITY_MARGIN = 0.12;
+
+    enum CombatRole {
+        NORMAL(NORMAL_BASE_HP, NORMAL_BASE_ATK, NORMAL_BASE_DEF, MOB_PERSONALITY_MARGIN),
+        ELITE(ELITE_BASE_HP, ELITE_BASE_ATK, ELITE_BASE_DEF, MOB_PERSONALITY_MARGIN),
+        BOSS(BOSS_BASE_HP, BOSS_BASE_ATK, BOSS_BASE_DEF, BOSS_PERSONALITY_MARGIN);
+
+        final double baseHp;
+        final double baseAtk;
+        final double baseDef;
+        final double personalityMargin;
+
+        CombatRole(double baseHp, double baseAtk, double baseDef, double personalityMargin) {
+            this.baseHp = baseHp;
+            this.baseAtk = baseAtk;
+            this.baseDef = baseDef;
+            this.personalityMargin = personalityMargin;
+        }
+    }
+
+    private final StellaSeedMapTemplates templates;
+    private final MasterData.Source masterSource;
+    private final Worlds worlds;
+    private final PlayerSessions sessions;
+    private final MessageCatalog messages;
+    private final Function<Player, CombatDefense> playerDefense;
+    private final Predicate<Player> javaPackReady;
+    private final ExecutorService loader = Executors.newVirtualThreadPerTaskExecutor();
+    private final Map<UUID, StellaRun> runsByToken = new ConcurrentHashMap<>();
+    private final Map<Instance, StellaRun> runsByInstance = new ConcurrentHashMap<>();
+    private final Set<Entity> portalInteractions = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> enterCooldown = new ConcurrentHashMap<>();
+    private final Set<UUID> loadingPlayers = ConcurrentHashMap.newKeySet();
+    private final Object mobCatalogLock = new Object();
+    private volatile MobSnapshot mobSnapshot;
+    private volatile Host host;
+    private final Task ticker;
+    private volatile boolean closed;
+
+    private record MobSnapshot(Map<String, JsonObject> enemies, List<JsonObject> bosses) {
+        boolean usable() { return !enemies.isEmpty() || !bosses.isEmpty(); }
+    }
+
+    public StellaSeedChallenges(
+            Path serverRoot,
+            MasterData.Source masterSource,
+            Worlds worlds,
+            PlayerSessions sessions,
+            MessageCatalog messages,
+            Function<Player, CombatDefense> playerDefense,
+            Predicate<Player> javaPackReady) {
+        this.templates = new StellaSeedMapTemplates(serverRoot);
+        this.masterSource = Objects.requireNonNull(masterSource);
+        this.worlds = Objects.requireNonNull(worlds);
+        this.sessions = Objects.requireNonNull(sessions);
+        this.messages = Objects.requireNonNull(messages);
+        this.playerDefense = Objects.requireNonNull(playerDefense);
+        this.javaPackReady = Objects.requireNonNull(javaPackReady);
+        var interval = TaskSchedule.tick(TICK_INTERVAL);
+        this.ticker = MinecraftServer.getSchedulerManager().buildTask(this::tickAll)
+                .delay(interval).repeat(interval).schedule();
+        registerGlobalListeners();
+    }
+
+    public void connectHost(Host host) {
+        this.host = Objects.requireNonNull(host);
+    }
+
+    public StellaSeedMapTemplates.TemplateSource previewTemplate(StellaSeedArea area) {
+        return templates.resolveSource(area);
+    }
+
+    public boolean inRun(Player player) {
+        return player != null && player.getInstance() != null && runsByInstance.containsKey(player.getInstance());
+    }
+
+    public boolean isRunInstance(Instance instance) {
+        return instance != null && runsByInstance.containsKey(instance);
+    }
+
+    public String hudLocation(Instance instance) {
+        StellaRun run = instance == null ? null : runsByInstance.get(instance);
+        if (run == null) return null;
+        return run.area.displayName() + " Tier." + run.tier;
+    }
+
+    public boolean isInteraction(Entity entity) {
+        return entity != null && portalInteractions.contains(entity) && !entity.isRemoved();
+    }
+
+    public boolean handleLeftClick(Player player, Entity entity) {
+        if (player == null || entity == null || !portalInteractions.contains(entity)) return false;
+        StellaRun run = runsByInstance.get(player.getInstance());
+        if (run == null) return false;
+        returnPortalAction(player, run, entity);
+        return true;
+    }
+
+    /** 指定オーナーの進行中挑戦インスタンスをすべて終了し、滞在プレイヤーを拠点へ退避する（データ削除時）。 */
+    public void cancelOwnerRuns(UUID ownerUserId) {
+        if (ownerUserId == null) return;
+        for (StellaRun run : List.copyOf(runsByToken.values())) {
+            if (!ownerUserId.equals(run.ownerUserId)) continue;
+            disposeRun(run, true);
+        }
+    }
+
+    /** 星標横の挑戦ゲートから対象セクターの挑戦インスタンスへ入場する。 */
+    public boolean enterFromGate(
+            Player player,
+            UUID ownerUserId,
+            String ownerName,
+            long ownerGeneration,
+            int sectorX,
+            int sectorZ,
+            StellaSeedArea area,
+            int tier,
+            UUID runToken) {
+        if (closed || player == null || ownerUserId == null || runToken == null || !player.isOnline() || player.isDead()) {
+            return false;
+        }
+        PlayerSessions.Session session = sessions.gameplay(player);
+        if (session == null) {
+            if (!sessions.worldManagementReady(player)) return false;
+            session = sessions.get(player);
+            if (session == null) return false;
+        }
+        long now = System.nanoTime();
+        Long until = enterCooldown.get(player.getUuid());
+        if (until != null && now < until) return false;
+        if (!loadingPlayers.add(player.getUuid())) return false;
+        enterCooldown.put(player.getUuid(), now + ENTER_COOLDOWN_NANOS);
+
+        long characterGeneration = session.characterGeneration;
+        PlayerSessions.Session capturedSession = session;
+
+        StellaRun existing = runsByToken.get(runToken);
+        if (existing != null && existing.ready && !existing.disposed) {
+            loadingPlayers.remove(player.getUuid());
+            transferIntoRun(player, capturedSession, existing);
+            return true;
+        }
+
+        player.showTitle(Title.title(
+                Component.text("マップを読み込み中", area.accentColor(), TextDecoration.BOLD),
+                Component.text(area.displayName() + " Tier." + tier + " を準備しています...", NamedTextColor.GRAY),
+                Title.Times.times(Duration.ZERO, Duration.ofSeconds(4), Duration.ofMillis(300))));
+
+        var future = CompletableFuture.supplyAsync(
+                () -> getOrCreateRun(runToken, ownerUserId, ownerName, ownerGeneration, sectorX, sectorZ, area, tier), loader);
+        ServerExceptions.observe("StellaSeedChallenges#enter:" + runToken, future);
+        future.whenComplete((run, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            loadingPlayers.remove(player.getUuid());
+            boolean eligible = !closed && player.isOnline() && !player.isDead()
+                    && sessions.isCurrent(player, capturedSession)
+                    && capturedSession.characterGeneration == characterGeneration;
+            if (!eligible) return;
+            if (failure != null || run == null || run.disposed) {
+                enterCooldown.remove(player.getUuid());
+                player.clearTitle();
+                sendSystem(player, Component.text(
+                        "開拓エリアの展開に失敗しました（マップ未配置または読込エラー）。", NamedTextColor.RED));
+                return;
+            }
+            transferIntoRun(player, capturedSession, run);
+        }));
+        return true;
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+        ticker.cancel();
+        for (StellaRun run : List.copyOf(runsByToken.values())) {
+            disposeRun(run, false);
+        }
+        loader.shutdownNow();
+    }
+
+    private void sendSystem(Player player, Component body) {
+        if (player == null || !player.isOnline()) return;
+        player.sendMessage(messages.withSystemPrefix(sessions.language(player), body));
+    }
+
+    private void registerGlobalListeners() {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerDisconnectEvent.class, event -> {
+            Player player = event.getPlayer();
+            loadingPlayers.remove(player.getUuid());
+            enterCooldown.remove(player.getUuid());
+            StellaRun run = runsByInstance.get(player.getInstance());
+            if (run != null) {
+                run.hideBossBar(player);
+                run.forgetViewer(player.getUuid());
+            }
+        });
+        events.addListener(PlayerEntityInteractEvent.class, event -> {
+            if (event.getHand() != PlayerHand.MAIN) return;
+            Entity target = event.getTarget();
+            if (!portalInteractions.contains(target)) return;
+            Player player = event.getPlayer();
+            StellaRun run = runsByInstance.get(player.getInstance());
+            if (run != null) {
+                returnPortalAction(player, run, target);
+            }
+        });
+    }
+
+    private StellaRun getOrCreateRun(
+            UUID runToken,
+            UUID ownerUserId,
+            String ownerName,
+            long ownerGeneration,
+            int sectorX,
+            int sectorZ,
+            StellaSeedArea area,
+            int tier) {
+        StellaRun created = null;
+        while (true) {
+            if (closed) return null;
+            StellaRun existing = runsByToken.get(runToken);
+            if (existing != null && !existing.disposed) {
+                existing.readyFuture.join();
+                return existing.disposed ? null : existing;
+            }
+            if (created == null) {
+                created = new StellaRun(runToken, ownerUserId, ownerName, ownerGeneration, sectorX, sectorZ, area, tier);
+            }
+            if (existing == null) {
+                if (runsByToken.putIfAbsent(runToken, created) == null) break;
+            } else if (runsByToken.replace(runToken, existing, created)) {
+                break;
+            }
+        }
+        try {
+            initializeRun(created);
+            created.lastOccupiedNanos = System.nanoTime();
+            created.ready = true;
+            created.readyFuture.complete(null);
+            return created;
+        } catch (Throwable failure) {
+            runsByToken.remove(runToken, created);
+            disposeRun(created, false);
+            created.readyFuture.completeExceptionally(failure);
+            if (failure instanceof RuntimeException re) throw re;
+            throw new IllegalStateException("ステラシード挑戦エリアの初期化に失敗しました", failure);
+        }
+    }
+
+    private void initializeRun(StellaRun run) throws IOException {
+        long selectionSeed = StellaSeedArea.mix(run.runToken.getMostSignificantBits(), run.sectorX, run.sectorZ);
+        StellaSeedMapTemplates.LoadedMap map = templates.loadIsolatedMap(run.area, selectionSeed, run.runToken);
+        MobSnapshot snapshot = loadMobSnapshot();
+        synchronized (run) {
+            if (closed || run.disposed) {
+                unregisterSafely(map.instance());
+                return;
+            }
+            run.instance = map.instance();
+            run.startPos = map.startPos();
+            run.bossPos = map.bossPos();
+            run.templateSource = map.source();
+            run.slotIndex = map.slotIndex();
+            run.mobSnapshot = snapshot;
+            for (Pos mobPos : map.mobPoints()) {
+                run.mobPacks.add(new MobPack(mobPos));
+            }
+            // 開始地点の少し後ろへ、いつでもステラシードへ戻れる撤退ゲートを配置する。
+            Pos exitOrigin = findNearbyGround(map.instance(), map.startPos().add(0.0, 0.0, -3.5), map.startPos());
+            run.entryReturnPortal = new RunPortal(run, exitOrigin, false);
+            runsByInstance.put(map.instance(), run);
+        }
+        attachRunListeners(run, map.instance());
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            if (!closed && !run.disposed && run.entryReturnPortal != null) {
+                run.entryReturnPortal.mountInteraction();
+            }
+        });
+    }
+
+    private void attachRunListeners(StellaRun run, InstanceContainer instance) {
+        EventNode<InstanceEvent> node = EventNode.type("stella-run-" + run.runToken, EventFilter.INSTANCE);
+        node.addListener(EntityDeathEvent.class, event -> onEntityDeath(run, event.getEntity()));
+        node.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) {
+                // /tp や /spawn 等で直接離脱した場合も BossBar と視覚キャッシュを確実に回収する。
+                run.hideBossBar(player);
+                run.forgetViewer(player.getUuid());
+            }
+        });
+        node.addListener(PlayerDeathEvent.class, event -> onPlayerDeath(run, event));
+        node.addListener(PlayerRespawnEvent.class, event -> {
+            if (run.startPos != null) {
+                event.setRespawnPosition(run.startPos);
+            }
+        });
+        node.addListener(PlayerMoveEvent.class, event -> {
+            if (event.isCancelled()) return;
+            Pos next = event.getNewPosition();
+            if (next.y() < -48.0 && run.startPos != null) {
+                event.setNewPosition(run.startPos);
+            }
+        });
+        instance.eventNode().addChild(node);
+    }
+
+    private void onEntityDeath(StellaRun run, Entity entity) {
+        if (run.disposed || !(entity instanceof CombatMob mob)) return;
+        if (run.activeEnemies.remove(mob)) {
+            run.defeatedEnemies.incrementAndGet();
+        }
+        if (mob == run.bossEntity && !run.cleared.get()) {
+            completeRunVictory(run);
+        }
+    }
+
+    private void onPlayerDeath(StellaRun run, PlayerDeathEvent event) {
+        Player player = event.getPlayer();
+        event.setChatMessage(null);
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (closed || run.disposed || !player.isOnline() || !player.isDead()) return;
+            if (player.getInstance() != run.instance) return;
+            player.respawn();
+            if (run.startPos != null) {
+                ServerExceptions.observe("StellaSeedChallenges#deathRespawn", player.teleport(run.startPos));
+            }
+            player.setFireTicks(0);
+            sendSystem(player, Component.text("戦闘不能になりました。開始地点から復帰します。", NamedTextColor.YELLOW));
+        }).delay(TaskSchedule.tick(20)).schedule();
+    }
+
+    private void transferIntoRun(Player player, PlayerSessions.Session session, StellaRun run) {
+        InstanceContainer targetInstance = run.instance;
+        if (closed || run.disposed || targetInstance == null || !player.isOnline()) return;
+        if (!sessions.isCurrent(player, session)) return;
+        // 転送開始時点で占有時刻を更新し、空室 15 秒境界でのアイドル回収との競合を防ぐ。
+        run.lastOccupiedNanos = System.nanoTime();
+        Pos spawn = run.startPos != null ? run.startPos : new Pos(88.5, 65.0, 88.5);
+        player.setRespawnPoint(spawn);
+        CompletableFuture<Void> travel = player.getInstance() == targetInstance
+                ? player.teleport(spawn)
+                : player.setInstance(targetInstance, spawn);
+        ServerExceptions.observe("StellaSeedChallenges#transfer:" + player.getUuid(), travel);
+        travel.whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            if (failure != null || closed || run.disposed || !player.isOnline() || player.getInstance() != targetInstance) {
+                return;
+            }
+            run.enteredTicks.put(player.getUuid(), run.ticks);
+            run.lastOccupiedNanos = System.nanoTime();
+            run.members.add(player.getUuid());
+            if (run.bossBar != null && run.bossSpawned && !run.cleared.get()) {
+                player.showBossBar(run.bossBar);
+            }
+            player.showTitle(Title.title(
+                    Component.text(run.area.displayName(), run.area.accentColor(), TextDecoration.BOLD),
+                    Component.text("Tier." + run.tier + " ─ 最奥のボスを討伐すると隣接エリアが解放されます", NamedTextColor.GRAY),
+                    Title.Times.times(Duration.ofMillis(150), Duration.ofMillis(1800), Duration.ofMillis(500))));
+            player.playSound(Sound.sound(Key.key("minecraft:block.beacon.activate"),
+                    Sound.Source.AMBIENT, 0.7f, 1.15f));
+            String fallbackNote = run.templateSource != null && run.templateSource.fallback()
+                    ? "（※" + run.area.displayName() + "マップ未構築のため 平原・丘陵 地形を使用）"
+                    : "";
+            sendSystem(player, Component.text(
+                    run.area.displayName() + "（Tier." + run.tier + " / マップ#" + (run.slotIndex + 1) + "）へ入場しました。"
+                            + fallbackNote,
+                    NamedTextColor.AQUA));
+        }));
+    }
+
+    private void tickAll() {
+        if (closed) return;
+        long now = System.nanoTime();
+        for (StellaRun run : List.copyOf(runsByToken.values())) {
+            InstanceContainer instance = run.instance;
+            if (!run.ready || run.disposed || instance == null) continue;
+            try {
+                run.ticks += TICK_INTERVAL;
+                List<Player> players = List.copyOf(instance.getPlayers());
+                if (players.isEmpty()) {
+                    if (now - run.lastOccupiedNanos >= IDLE_DISPOSE_NANOS) {
+                        disposeRun(run, false);
+                    }
+                    continue;
+                }
+                run.lastOccupiedNanos = now;
+
+                // 生存中の敵リストを整理する（削除済み・死亡済み）。
+                run.activeEnemies.removeIf(mob -> mob.isRemoved() || mob.isDead());
+
+                // プレイヤー接近で雑魚パックを順次出現させる（TPS 保護のため同時上限あり）。
+                tickMobPacks(run, players);
+
+                // ボス広場へ接近したらボスを召喚する。
+                if (!run.bossSpawned && run.bossPos != null) {
+                    for (Player player : players) {
+                        if (player.getGameMode() == GameMode.SPECTATOR || player.isDead()) continue;
+                        if (player.getPosition().distanceSquared(run.bossPos) <= BOSS_TRIGGER_RADIUS_SQUARED) {
+                            spawnBoss(run, players);
+                            break;
+                        }
+                    }
+                }
+
+                // ボス生存チェック＆BossBar 更新。
+                if (run.bossSpawned && !run.cleared.get()) {
+                    CombatMob boss = run.bossEntity;
+                    if (boss == null || boss.isDead() || boss.isRemoved()) {
+                        completeRunVictory(run);
+                    } else {
+                        updateBossBar(run, boss, players);
+                    }
+                }
+
+                // 帰還ゲート（入口撤退・ボス討伐後の帰還）の演出＆接触判定。
+                RunPortal entryPortal = run.entryReturnPortal;
+                if (entryPortal != null) {
+                    entryPortal.tick(players, run.ticks);
+                }
+                RunPortal clearPortal = run.clearReturnPortal;
+                if (clearPortal != null) {
+                    clearPortal.tick(players, run.ticks);
+                }
+
+                // アクションバーに進行状況とボス方向を案内する。
+                if (run.ticks % 10 == 0) {
+                    renderActionBar(run, players);
+                }
+            } catch (RuntimeException failure) {
+                ServerExceptions.report("StellaSeedChallenges#tick:" + run.runToken, failure);
+            }
+        }
+    }
+
+    private void tickMobPacks(StellaRun run, List<Player> players) {
+        if (run.cleared.get() || run.mobSnapshot == null || run.mobSnapshot.enemies().isEmpty()) return;
+        for (MobPack pack : run.mobPacks) {
+            if (pack.spawned) continue;
+            if (run.activeEnemies.size() >= MAX_ACTIVE_ENEMIES_PER_RUN) break;
+            boolean triggered = false;
+            for (Player player : players) {
+                if (player.getGameMode() == GameMode.SPECTATOR || player.isDead()) continue;
+                if (player.getPosition().distanceSquared(pack.center) <= MOB_PACK_TRIGGER_RADIUS_SQUARED) {
+                    triggered = true;
+                    break;
+                }
+            }
+            if (!triggered) continue;
+            pack.spawned = true;
+            spawnMobPack(run, pack.center);
+        }
+    }
+
+    private void spawnMobPack(StellaRun run, Pos center) {
+        MobSnapshot snapshot = run.mobSnapshot;
+        if (snapshot == null || snapshot.enemies().isEmpty()) return;
+        var rng = ThreadLocalRandom.current();
+        int minPack = packMinCountForTier(run.tier);
+        int maxPack = packMaxCountForTier(run.tier);
+        int desiredCount = rng.nextInt(minPack, maxPack + 1);
+        int count = Math.min(desiredCount, MAX_ACTIVE_ENEMIES_PER_RUN - run.activeEnemies.size());
+        if (count <= 0) return;
+
+        int mobLevel = mobLevelForTier(run.tier);
+
+        List<JsonObject> normalPool = resolvePool(snapshot.enemies(), run.area.enemyPool());
+        List<JsonObject> elitePool = resolvePool(snapshot.enemies(), run.area.elitePool());
+        if (normalPool.isEmpty()) {
+            normalPool = List.copyOf(snapshot.enemies().values());
+        }
+        for (int i = 0; i < count; i++) {
+            boolean spawnElite = i == 0 && run.tier >= 2 && !elitePool.isEmpty() && rng.nextDouble() < 0.35;
+            JsonObject rawMaster = spawnElite
+                    ? elitePool.get(rng.nextInt(elitePool.size()))
+                    : normalPool.get(rng.nextInt(normalPool.size()));
+            CombatRole role = spawnElite ? CombatRole.ELITE : CombatRole.NORMAL;
+            JsonObject normalizedMaster = normalizeMasterForTier(rawMaster, role, run.tier, mobLevel);
+            double angle = (Math.PI * 2.0 * i) / count + rng.nextDouble(0.45);
+            double dist = 1.5 + rng.nextDouble(2.7);
+            Pos offsetPos = findNearbyGround(
+                    run.instance,
+                    center.add(Math.cos(angle) * dist, 0.0, Math.sin(angle) * dist),
+                    center);
+            try {
+                CombatMob mob = CombatMob.challenge(
+                        normalizedMaster,
+                        mobLevel,
+                        offsetPos,
+                        p -> p.getGameMode() != GameMode.SPECTATOR && p.getInstance() == run.instance && !p.isDead(),
+                        playerDefense,
+                        null,
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0,
+                        0,
+                        0.0);
+                run.activeEnemies.add(mob);
+                ServerExceptions.observe("StellaSeedChallenges#spawnMob", mob.setInstance(run.instance, offsetPos));
+            } catch (RuntimeException failure) {
+                ServerExceptions.report("StellaSeedChallenges#spawnMob:" + run.area.id(), failure);
+            }
+        }
+    }
+
+    private void spawnBoss(StellaRun run, List<Player> players) {
+        run.bossSpawned = true;
+        MobSnapshot snapshot = run.mobSnapshot;
+        if (snapshot == null || snapshot.bosses().isEmpty()) {
+            // ボスマスターが未定義の環境でも進行不能にしないよう即座にクリア扱いへフォールバックする。
+            completeRunVictory(run);
+            return;
+        }
+        long mix = StellaSeedArea.mix(run.runToken.getLeastSignificantBits(), run.sectorX, run.sectorZ);
+        JsonObject rawBossMaster = snapshot.bosses().get(Math.floorMod(Long.hashCode(mix), snapshot.bosses().size()));
+        int bossLevel = mobLevelForTier(run.tier) + 2;
+        JsonObject normalizedBoss = normalizeMasterForTier(rawBossMaster, CombatRole.BOSS, run.tier, bossLevel);
+        String rawName = rawBossMaster.has("name") && rawBossMaster.get("name").isJsonPrimitive()
+                ? rawBossMaster.get("name").getAsString()
+                : "ステラシード・ボス";
+        Component bossDisplayName = LegacyComponentSerializer.legacyAmpersand().deserialize(rawName.replace('§', '&'));
+        run.bossName = bossDisplayName;
+
+        try {
+            CombatMob boss = CombatMob.challenge(
+                    normalizedBoss,
+                    bossLevel,
+                    run.bossPos,
+                    p -> p.getGameMode() != GameMode.SPECTATOR && p.getInstance() == run.instance && !p.isDead(),
+                    playerDefense,
+                    null,
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0,
+                    0,
+                    0.0);
+            boss.showHealthInBossBar();
+            run.bossEntity = boss;
+            BossBar bar = BossBar.bossBar(
+                    bossDisplayName.append(Component.text("  [Tier." + run.tier + "]", NamedTextColor.GOLD)),
+                    1.0f,
+                    BossBar.Color.PURPLE,
+                    BossBar.Overlay.NOTCHED_10);
+            run.bossBar = bar;
+            ServerExceptions.observe("StellaSeedChallenges#spawnBoss", boss.setInstance(run.instance, run.bossPos));
+            for (Player player : players) {
+                player.showBossBar(bar);
+                player.showTitle(Title.title(
+                        Component.text("ボス出現", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD),
+                        bossDisplayName,
+                        Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(1600), Duration.ofMillis(400))));
+                player.playSound(Sound.sound(Key.key("minecraft:entity.ender_dragon.growl"),
+                        Sound.Source.HOSTILE, 0.7f, 0.9f));
+                sendSystem(player, Component.text("最奥の領域ボスが出現しました: ", NamedTextColor.LIGHT_PURPLE)
+                        .append(bossDisplayName));
+            }
+        } catch (RuntimeException failure) {
+            ServerExceptions.report("StellaSeedChallenges#spawnBoss", failure);
+            completeRunVictory(run);
+        }
+    }
+
+    private void updateBossBar(StellaRun run, CombatMob boss, List<Player> players) {
+        if (run.bossBar == null) return;
+        double max = Math.max(1.0, boss.maximumHealth());
+        float ratio = (float) Math.max(0.0, Math.min(1.0, boss.currentHealth() / max));
+        run.bossBar.progress(ratio);
+        for (Player player : players) {
+            player.showBossBar(run.bossBar);
+        }
+    }
+
+    private void completeRunVictory(StellaRun run) {
+        if (!run.cleared.compareAndSet(false, true)) return;
+        // 残存する雑魚モブを撤収し、ボス撃破後に安心して帰還できるようにする。
+        for (CombatMob mob : List.copyOf(run.activeEnemies)) {
+            if (!mob.isRemoved()) mob.remove();
+        }
+        run.activeEnemies.clear();
+
+        InstanceContainer instance = run.instance;
+        List<Player> players = instance == null ? List.of() : List.copyOf(instance.getPlayers());
+        for (Player player : players) {
+            run.hideBossBar(player);
+            player.showTitle(Title.title(
+                    Component.text("クリア！", NamedTextColor.GOLD, TextDecoration.BOLD),
+                    Component.text(run.area.displayName() + " Tier." + run.tier + " をクリアしました", NamedTextColor.AQUA),
+                    Title.Times.times(Duration.ofMillis(150), Duration.ofMillis(2400), Duration.ofMillis(600))));
+            player.playSound(Sound.sound(Key.key("minecraft:ui.toast.challenge_complete"),
+                    Sound.Source.MASTER, 0.9f, 1.0f));
+            sendSystem(player, Component.text(
+                    run.area.displayName() + "（Tier." + run.tier + "）を制覇しました！隣接する未開拓セクターが解放されます。",
+                    NamedTextColor.GOLD));
+        }
+
+        // セクター制覇を直ちにステラシード本空間へ反映し、帰還前から隣接セクターの解放を確定する。
+        Host currentHost = host;
+        if (currentHost != null) {
+            currentHost.onSectorCleared(run.ownerUserId, run.ownerGeneration, run.sectorX, run.sectorZ);
+        }
+
+        // ボス広場へ帰還ゲートを展開する。
+        if (instance != null && run.bossPos != null) {
+            RunPortal clearPortal = new RunPortal(run, run.bossPos, true);
+            run.clearReturnPortal = clearPortal;
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                if (!closed && !run.disposed) {
+                    clearPortal.mountInteraction();
+                }
+            });
+        }
+    }
+
+    private void renderActionBar(StellaRun run, List<Player> players) {
+        for (Player player : players) {
+            if (run.cleared.get()) {
+                player.sendActionBar(Component.text(
+                        "クリア完了！ ボス広場の帰還ゲートからステラシードへ戻れます", NamedTextColor.GOLD));
+            } else if (run.bossSpawned && run.bossEntity != null && !run.bossEntity.isDead()) {
+                int hp = (int) Math.ceil(run.bossEntity.currentHealth());
+                int maxHp = (int) Math.ceil(run.bossEntity.maximumHealth());
+                player.sendActionBar(Component.text("ボス交戦中: ", NamedTextColor.LIGHT_PURPLE)
+                        .append(run.bossName)
+                        .append(Component.text(" (HP " + hp + "/" + maxHp + ")", NamedTextColor.WHITE)));
+            } else if (run.bossPos != null) {
+                double dx = run.bossPos.x() - player.getPosition().x();
+                double dz = run.bossPos.z() - player.getPosition().z();
+                int distance = (int) Math.round(Math.hypot(dx, dz));
+                String direction = cardinalDirection(dx, dz);
+                player.sendActionBar(Component.text(
+                        run.area.displayName() + " Tier." + run.tier
+                                + "  |  討伐: " + run.defeatedEnemies.get()
+                                + "  |  ボス方向: " + direction + " 約" + distance + "m",
+                        NamedTextColor.AQUA));
+            }
+        }
+    }
+
+    private static String cardinalDirection(double dx, double dz) {
+        double angle = Math.toDegrees(Math.atan2(dz, dx));
+        // Minecraft: +X=東, -X=西, +Z=南, -Z=北
+        if (angle >= -22.5 && angle < 22.5) return "東";
+        if (angle >= 22.5 && angle < 67.5) return "南東";
+        if (angle >= 67.5 && angle < 112.5) return "南";
+        if (angle >= 112.5 && angle < 157.5) return "南西";
+        if (angle >= 157.5 || angle < -157.5) return "西";
+        if (angle >= -157.5 && angle < -112.5) return "北西";
+        if (angle >= -112.5 && angle < -67.5) return "北";
+        return "北東";
+    }
+
+    private void returnPortalAction(Player player, StellaRun run, Entity target) {
+        boolean isEntry = run.entryReturnPortal != null && run.entryReturnPortal.interaction == target;
+        boolean isClear = run.clearReturnPortal != null && run.clearReturnPortal.interaction == target;
+        if (!isEntry && !isClear) return;
+        returnToStellaSeed(player, run);
+    }
+
+    private void returnToStellaSeed(Player player, StellaRun run) {
+        long now = System.nanoTime();
+        Long until = enterCooldown.get(player.getUuid());
+        if (until != null && now < until) return;
+        enterCooldown.put(player.getUuid(), now + ENTER_COOLDOWN_NANOS);
+        run.hideBossBar(player);
+        run.forgetViewer(player.getUuid());
+
+        Host currentHost = host;
+        if (currentHost != null) {
+            currentHost.returnToSector(player, run.ownerUserId, run.ownerName, run.sectorX, run.sectorZ);
+        } else {
+            Pos baseSpawn = worlds.spawn(Worlds.FIRST_WORLD);
+            ServerExceptions.observe("StellaSeedChallenges#fallbackReturn",
+                    worlds.travelAdmin(player, Worlds.FIRST_WORLD, baseSpawn, player::isOnline));
+        }
+    }
+
+    private MobSnapshot loadMobSnapshot() {
+        MobSnapshot cached = mobSnapshot;
+        if (cached != null && cached.usable()) return cached;
+        synchronized (mobCatalogLock) {
+            if (mobSnapshot != null && mobSnapshot.usable()) return mobSnapshot;
+            Map<String, JsonObject> enemies = new LinkedHashMap<>();
+            List<JsonObject> bosses = new ArrayList<>();
+            loadCategoryMobs("ENEMY", enemies, null);
+            loadCategoryMobs("BOSS", null, bosses);
+            bosses.sort(Comparator.comparing(obj -> obj.has("id") ? obj.get("id").getAsString() : ""));
+            MobSnapshot loaded = new MobSnapshot(Map.copyOf(enemies), List.copyOf(bosses));
+            if (loaded.usable()) {
+                mobSnapshot = loaded;
+            }
+            return loaded;
+        }
+    }
+
+    private void loadCategoryMobs(String category, Map<String, JsonObject> mapOut, List<JsonObject> listOut) {
+        try {
+            JsonElement listElement = masterSource.get("Mob?category=" + category);
+            if (listElement == null || !listElement.isJsonArray()) return;
+            JsonArray summaries = listElement.getAsJsonArray();
+            for (JsonElement element : summaries) {
+                if (!element.isJsonObject()) continue;
+                JsonObject summary = element.getAsJsonObject();
+                if (!summary.has("id") || !summary.get("id").isJsonPrimitive()) continue;
+                String id = summary.get("id").getAsString();
+                try {
+                    JsonElement detail = masterSource.get("Mob/" + id);
+                    if (detail == null || !detail.isJsonObject()) continue;
+                    JsonObject mob = detail.getAsJsonObject().deepCopy();
+                    if (mapOut != null) mapOut.put(id, mob);
+                    if (listOut != null) listOut.add(mob);
+                } catch (IOException | RuntimeException failure) {
+                    ServerExceptions.report("StellaSeedChallenges#loadMob:" + id, failure);
+                }
+            }
+        } catch (IOException | RuntimeException failure) {
+            ServerExceptions.report("StellaSeedChallenges#listMobs:" + category, failure);
+        }
+    }
+
+    private static List<JsonObject> resolvePool(Map<String, JsonObject> allEnemies, List<String> preferredIds) {
+        List<JsonObject> result = new ArrayList<>();
+        for (String id : preferredIds) {
+            JsonObject found = allEnemies.get(id);
+            if (found != null) result.add(found);
+        }
+        return result;
+    }
+
+    static int mobLevelForTier(int tier) {
+        return Math.max(1, Math.min(50, 1 + (tier - 1) * 2));
+    }
+
+    static int packMinCountForTier(int tier) {
+        if (tier >= 6) return 7;
+        if (tier >= 3) return 6;
+        return 5;
+    }
+
+    static int packMaxCountForTier(int tier) {
+        if (tier >= 6) return 8;
+        if (tier >= 3) return 7;
+        return 6;
+    }
+
+    static double targetHpForTier(CombatRole role, int tier) {
+        return Math.round(role.baseHp * Math.pow(1.38, Math.max(0, tier - 1)));
+    }
+
+    static double targetAttackForTier(CombatRole role, int tier) {
+        return Math.round(role.baseAtk * Math.pow(1.22, Math.max(0, tier - 1)));
+    }
+
+    static double targetDefenseForTier(CombatRole role, int tier) {
+        return Math.round(role.baseDef * Math.pow(1.16, Math.max(0, tier - 1)));
+    }
+
+    /**
+     * 任意のモブ／ボスマスターを Tier 基準の目標ステータスへ正規化し、
+     * 元の HP/ATK/DEF の相対バランス（個性）だけを ±15%（雑魚は ±12%）の範囲で残した JSON を返す。
+     * これにより序盤ボス（Lv.5）と今後追加される終盤ボス（Lv.50 等）が同一 Tier で格差なく戦える。
+     */
+    static JsonObject normalizeMasterForTier(JsonObject rawMaster, CombatRole role, int tier, int displayLevel) {
+        JsonObject copy = rawMaster.deepCopy();
+        copy.addProperty("level", displayLevel);
+        // 個別レベル表を除外し、正規化した baseStats が確実にそのまま読み込まれるようにする。
+        copy.remove("levels");
+
+        String styleAttackKey = combatStyleAttackStat(copy);
+        double origHp = readBaseStat(copy, "MAX_HEALTH", role.baseHp);
+        // MobMaster と同じく ATTACK + <style>_ATTACK の合算値を元攻撃力として評価する。
+        double rawGenericAtk = readOptionalBaseStat(copy, "ATTACK");
+        double rawStyleAtk = readOptionalBaseStat(copy, styleAttackKey);
+        double origAtk = (rawGenericAtk + rawStyleAtk) > 0.0 ? (rawGenericAtk + rawStyleAtk) : role.baseAtk;
+        double rawGenericDef = readOptionalBaseStat(copy, "DEFENSE");
+        double rawTypedDefMax = Math.max(readOptionalBaseStat(copy, "MELEE_DEFENSE"),
+                Math.max(readOptionalBaseStat(copy, "RANGED_DEFENSE"), readOptionalBaseStat(copy, "MAGIC_DEFENSE")));
+        double origDef = (rawGenericDef + rawTypedDefMax) > 0.0 ? (rawGenericDef + rawTypedDefMax) : role.baseDef;
+
+        // 各項目の基準比の幾何平均で割ることで総合力の桁差を消し、純粋な配分の偏りだけを抽出する。
+        double rHp = Math.max(0.01, origHp / role.baseHp);
+        double rAtk = Math.max(0.01, origAtk / role.baseAtk);
+        double rDef = Math.max(0.01, origDef / role.baseDef);
+        double geo = Math.cbrt(rHp) * Math.cbrt(rAtk) * Math.cbrt(rDef);
+        if (!Double.isFinite(geo) || geo <= 0.0) geo = 1.0;
+
+        double minFactor = 1.0 - role.personalityMargin;
+        double maxFactor = 1.0 + role.personalityMargin;
+        double pHp = clampFinite(rHp / geo, minFactor, maxFactor);
+        double pAtk = clampFinite(rAtk / geo, minFactor, maxFactor);
+        double pDef = clampFinite(rDef / geo, minFactor, maxFactor);
+
+        double finalHp = Math.max(10.0, Math.round(targetHpForTier(role, tier) * pHp));
+        double finalAtk = Math.max(1.0, Math.round(targetAttackForTier(role, tier) * pAtk));
+        double finalDef = Math.max(1.0, Math.round(targetDefenseForTier(role, tier) * pDef));
+        double defRatio = origDef > 0.0 ? finalDef / origDef : 1.0;
+
+        JsonArray stats = copy.has("baseStats") && copy.get("baseStats").isJsonArray()
+                ? copy.getAsJsonArray("baseStats")
+                : new JsonArray();
+        if (!copy.has("baseStats") || !copy.get("baseStats").isJsonArray()) {
+            copy.add("baseStats", stats);
+        }
+
+        boolean setHp = false;
+        boolean setAtk = false;
+        boolean setDef = false;
+        for (JsonElement element : stats) {
+            if (!element.isJsonObject()) continue;
+            JsonObject row = element.getAsJsonObject();
+            if (!row.has("status") || !row.get("status").isJsonPrimitive()) continue;
+            String status = row.get("status").getAsString().toUpperCase(java.util.Locale.ROOT);
+            switch (status) {
+                case "MAX_HEALTH" -> { row.addProperty("value", finalHp); setHp = true; }
+                case "ATTACK" -> { row.addProperty("value", finalAtk); setAtk = true; }
+                // ATTACK へ一本化して合算値が finalAtk と厳密に一致するようスタイル別攻撃は 0 に正規化する。
+                case "MELEE_ATTACK", "RANGED_ATTACK", "MAGIC_ATTACK" -> row.addProperty("value", 0.0);
+                case "DEFENSE" -> { row.addProperty("value", finalDef); setDef = true; }
+                case "MELEE_DEFENSE", "RANGED_DEFENSE", "MAGIC_DEFENSE" -> {
+                    double cur = readFiniteNumber(row.get("value"));
+                    double scaled = cur > 0.0 ? Math.min(finalDef, Math.round(cur * defRatio)) : 0.0;
+                    row.addProperty("value", scaled);
+                }
+                default -> {}
+            }
+        }
+        if (!setHp) stats.add(statEntry("MAX_HEALTH", finalHp));
+        if (!setAtk) stats.add(statEntry("ATTACK", finalAtk));
+        if (!setDef) stats.add(statEntry("DEFENSE", finalDef));
+        return copy;
+    }
+
+    private static String combatStyleAttackStat(JsonObject master) {
+        if (master.has("ai") && master.get("ai").isJsonObject()) {
+            JsonObject ai = master.getAsJsonObject("ai");
+            if (ai.has("combat") && ai.get("combat").isJsonObject()) {
+                JsonObject combat = ai.getAsJsonObject("combat");
+                if (combat.has("style") && combat.get("style").isJsonPrimitive()) {
+                    String style = combat.get("style").getAsString().toUpperCase(java.util.Locale.ROOT);
+                    if ("RANGED".equals(style)) return "RANGED_ATTACK";
+                    if ("MAGIC".equals(style)) return "MAGIC_ATTACK";
+                }
+            }
+        }
+        return "MELEE_ATTACK";
+    }
+
+    private static double clampFinite(double value, double min, double max) {
+        if (!Double.isFinite(value)) return 1.0;
+        return Math.clamp(value, min, max);
+    }
+
+    private static double readFiniteNumber(JsonElement element) {
+        if (element == null || !element.isJsonPrimitive()) return 0.0;
+        var prim = element.getAsJsonPrimitive();
+        if (!prim.isNumber()) return 0.0;
+        double val = prim.getAsDouble();
+        return Double.isFinite(val) ? val : 0.0;
+    }
+
+    private static double readOptionalBaseStat(JsonObject master, String statusName) {
+        if (!master.has("baseStats") || !master.get("baseStats").isJsonArray()) return 0.0;
+        for (JsonElement element : master.getAsJsonArray("baseStats")) {
+            if (!element.isJsonObject()) continue;
+            JsonObject row = element.getAsJsonObject();
+            if (!row.has("status") || !row.get("status").isJsonPrimitive()) continue;
+            if (statusName.equalsIgnoreCase(row.get("status").getAsString())) {
+                double val = readFiniteNumber(row.get("value"));
+                return val > 0.0 ? val : 0.0;
+            }
+        }
+        return 0.0;
+    }
+
+    private static double readBaseStat(JsonObject master, String statusName, double fallback) {
+        double val = readOptionalBaseStat(master, statusName);
+        return val > 0.0 ? val : fallback;
+    }
+
+    private static JsonObject statEntry(String status, double value) {
+        JsonObject obj = new JsonObject();
+        obj.addProperty("status", status);
+        obj.addProperty("value", value);
+        return obj;
+    }
+
+    private static Pos findNearbyGround(Instance instance, Pos desired, Pos fallback) {
+        if (instance == null) return fallback;
+        int bx = desired.blockX();
+        int bz = desired.blockZ();
+        if (!instance.isChunkLoaded(bx >> 4, bz >> 4)) return fallback;
+        int baseY = desired.blockY();
+        for (int dy = 0; dy <= 8; dy++) {
+            for (int sign : new int[] {1, -1}) {
+                int y = baseY + (dy * sign);
+                if (y < -60 || y > 314) continue;
+                var floor = instance.getBlock(bx, y - 1, bz);
+                var feet = instance.getBlock(bx, y, bz);
+                var head = instance.getBlock(bx, y + 1, bz);
+                if (floor.solid() && !floor.liquid()
+                        && !feet.solid() && !feet.liquid()
+                        && !head.solid() && !head.liquid()) {
+                    return new Pos(bx + 0.5, y, bz + 0.5, desired.yaw(), 0f);
+                }
+            }
+        }
+        return fallback;
+    }
+
+    private void disposeRun(StellaRun run, boolean evacuateToBase) {
+        InstanceContainer instance;
+        RunPortal entryPortal;
+        RunPortal clearPortal;
+        synchronized (run) {
+            if (run.disposed) return;
+            run.disposed = true;
+            instance = run.instance;
+            run.instance = null;
+            entryPortal = run.entryReturnPortal;
+            run.entryReturnPortal = null;
+            clearPortal = run.clearReturnPortal;
+            run.clearReturnPortal = null;
+        }
+        runsByToken.remove(run.runToken, run);
+        if (entryPortal != null) entryPortal.destroyAll(instance);
+        if (clearPortal != null) clearPortal.destroyAll(instance);
+        for (CombatMob mob : List.copyOf(run.activeEnemies)) {
+            if (!mob.isRemoved()) mob.remove();
+        }
+        run.activeEnemies.clear();
+        if (run.bossEntity != null && !run.bossEntity.isRemoved()) {
+            run.bossEntity.remove();
+        }
+        if (instance == null) return;
+        runsByInstance.remove(instance, run);
+
+        List<Player> occupants = List.copyOf(instance.getPlayers());
+        for (Player occupant : occupants) {
+            run.hideBossBar(occupant);
+        }
+        if (occupants.isEmpty() || !evacuateToBase || closed) {
+            unregisterSafely(instance);
+            return;
+        }
+        Pos baseSpawn = worlds.spawn(Worlds.FIRST_WORLD);
+        List<CompletableFuture<Void>> evacuations = new ArrayList<>(occupants.size());
+        for (Player occupant : occupants) {
+            if (!occupant.isOnline()) continue;
+            sendSystem(occupant, Component.text(
+                    "ステラシード領域が削除されたため、拠点へ戻ります。", NamedTextColor.YELLOW));
+            CompletableFuture<Void> travel = worlds.travelAdmin(occupant, Worlds.FIRST_WORLD, baseSpawn, occupant::isOnline);
+            ServerExceptions.observe("StellaSeedChallenges#evacuate:" + occupant.getUuid(), travel);
+            evacuations.add(travel.exceptionally(ignored -> null));
+        }
+        CompletableFuture.allOf(evacuations.toArray(CompletableFuture[]::new))
+                .whenComplete((ignored, failure) -> scheduleUnregisterWhenEmpty(instance, 20));
+    }
+
+    private void scheduleUnregisterWhenEmpty(InstanceContainer instance, int remainingRetries) {
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            if (instance.getPlayers().isEmpty() || remainingRetries <= 0 || closed) {
+                unregisterSafely(instance);
+                return;
+            }
+            MinecraftServer.getSchedulerManager()
+                    .buildTask(() -> scheduleUnregisterWhenEmpty(instance, remainingRetries - 1))
+                    .delay(TaskSchedule.tick(5))
+                    .schedule();
+        });
+    }
+
+    private static void unregisterSafely(InstanceContainer instance) {
+        if (instance == null) return;
+        try {
+            if (MinecraftServer.getInstanceManager().getInstances().contains(instance)) {
+                MinecraftServer.getInstanceManager().unregisterInstance(instance);
+            }
+        } catch (RuntimeException failure) {
+            ServerExceptions.report("StellaSeedChallenges#unregisterInstance", failure);
+        }
+    }
+
+    private static final class MobPack {
+        final Pos center;
+        boolean spawned;
+
+        MobPack(Pos center) {
+            this.center = center;
+        }
+    }
+
+    private static final class StellaRun {
+        final UUID runToken;
+        final UUID ownerUserId;
+        final String ownerName;
+        final long ownerGeneration;
+        final int sectorX;
+        final int sectorZ;
+        final StellaSeedArea area;
+        final int tier;
+        final CompletableFuture<Void> readyFuture = new CompletableFuture<>();
+        final List<MobPack> mobPacks = new ArrayList<>();
+        final Set<CombatMob> activeEnemies = ConcurrentHashMap.newKeySet();
+        final Set<UUID> members = ConcurrentHashMap.newKeySet();
+        final Map<UUID, Integer> enteredTicks = new ConcurrentHashMap<>();
+        final AtomicInteger defeatedEnemies = new AtomicInteger();
+        final AtomicBoolean cleared = new AtomicBoolean();
+        volatile InstanceContainer instance;
+        volatile Pos startPos;
+        volatile Pos bossPos;
+        volatile StellaSeedMapTemplates.TemplateSource templateSource;
+        volatile int slotIndex;
+        volatile MobSnapshot mobSnapshot;
+        volatile CombatMob bossEntity;
+        volatile Component bossName = Component.text("領域ボス", NamedTextColor.LIGHT_PURPLE);
+        volatile BossBar bossBar;
+        volatile boolean bossSpawned;
+        volatile RunPortal entryReturnPortal;
+        volatile RunPortal clearReturnPortal;
+        volatile boolean ready;
+        volatile boolean disposed;
+        volatile long lastOccupiedNanos = System.nanoTime();
+        int ticks;
+
+        StellaRun(UUID runToken, UUID ownerUserId, String ownerName, long ownerGeneration,
+                  int sectorX, int sectorZ, StellaSeedArea area, int tier) {
+            this.runToken = runToken;
+            this.ownerUserId = ownerUserId;
+            this.ownerName = ownerName;
+            this.ownerGeneration = ownerGeneration;
+            this.sectorX = sectorX;
+            this.sectorZ = sectorZ;
+            this.area = area;
+            this.tier = tier;
+        }
+
+        void hideBossBar(Player player) {
+            BossBar bar = bossBar;
+            if (bar != null && player != null && player.isOnline()) {
+                player.hideBossBar(bar);
+            }
+        }
+
+        void forgetViewer(UUID playerId) {
+            if (entryReturnPortal != null) entryReturnPortal.forget(playerId);
+            if (clearReturnPortal != null) clearReturnPortal.forget(playerId);
+        }
+    }
+
+    /** 挑戦マップ内の撤退／クリア帰還ゲート（Java/Bedrock 両対応、接触またはクリックで帰還）。 */
+    private final class RunPortal {
+        final StellaRun run;
+        final Pos origin;
+        final boolean clearPortal;
+        final Map<UUID, List<Entity>> visuals = new HashMap<>();
+        final Set<UUID> steppedOut = new HashSet<>();
+        volatile Entity interaction;
+
+        RunPortal(StellaRun run, Pos origin, boolean clearPortal) {
+            this.run = run;
+            this.origin = origin;
+            this.clearPortal = clearPortal;
+        }
+
+        synchronized void mountInteraction() {
+            InstanceContainer instance = run.instance;
+            if (run.disposed || instance == null || interaction != null) return;
+            Entity hitbox = new Entity(EntityType.INTERACTION);
+            hitbox.setNoGravity(true);
+            hitbox.editEntityMeta(InteractionMeta.class, meta -> {
+                meta.setWidth(2.4f);
+                meta.setHeight(3.2f);
+                meta.setResponse(true);
+            });
+            ServerExceptions.observe("StellaSeedChallenges#mountRunPortal", hitbox.setInstance(instance, origin));
+            interaction = hitbox;
+            portalInteractions.add(hitbox);
+        }
+
+        synchronized void tick(List<Player> players, int runTicks) {
+            Set<UUID> active = new HashSet<>();
+            for (Player player : players) {
+                if (!player.isOnline()) continue;
+                UUID id = player.getUuid();
+                active.add(id);
+                if (!visuals.containsKey(id)) {
+                    spawnVisualsFor(player);
+                }
+                Pos pos = player.getPosition();
+                double distSq = horizontalDistanceSquared(pos, origin);
+                int enteredAt = run.enteredTicks.getOrDefault(id, 0);
+                if (distSq > PORTAL_LEAVE_RADIUS_SQUARED) {
+                    steppedOut.add(id);
+                }
+                double dy = pos.y() - origin.y();
+                boolean eligibleByTime = clearPortal || (runTicks - enteredAt >= PORTAL_GRACE_TICKS && steppedOut.contains(id));
+                if (eligibleByTime
+                        && !player.isDead()
+                        && player.getGameMode() != GameMode.SPECTATOR
+                        && player.getOpenInventory() == null
+                        && dy >= -0.5 && dy <= 2.6
+                        && distSq <= PORTAL_STEP_RADIUS_SQUARED) {
+                    returnToStellaSeed(player, run);
+                }
+            }
+            for (UUID stale : List.copyOf(visuals.keySet())) {
+                if (!active.contains(stale)) visuals.remove(stale);
+            }
+            emitParticles(players, runTicks);
+        }
+
+        synchronized void forget(UUID playerId) {
+            visuals.remove(playerId);
+            steppedOut.remove(playerId);
+        }
+
+        synchronized void destroyAll(InstanceContainer instance) {
+            if (interaction != null) {
+                portalInteractions.remove(interaction);
+                interaction.remove();
+                interaction = null;
+            }
+            if (instance != null) {
+                for (Player player : List.copyOf(instance.getPlayers())) {
+                    List<Entity> list = visuals.remove(player.getUuid());
+                    if (list != null && player.isOnline()) {
+                        player.sendPacket(new DestroyEntitiesPacket(list.stream().map(Entity::getEntityId).toList()));
+                    }
+                }
+            }
+            visuals.clear();
+        }
+
+        private void spawnVisualsFor(Player player) {
+            List<Entity> list = new ArrayList<>(3);
+            Pos flatOrigin = origin.withView(0f, 0f);
+            if (BedrockInventoryBridge.isBedrock(player)) {
+                Entity marker = new Entity(EntityType.TEXT_DISPLAY);
+                ItemEntity fallbackItem = new ItemEntity(ItemStack.of(
+                        clearPortal ? Material.NETHER_STAR : Material.AMETHYST_CLUSTER));
+                marker.setNoGravity(true);
+                fallbackItem.setNoGravity(true);
+                UUID markerUuid = StellaSeedObelisks.bedrockPortalUuid(0L, marker);
+                UUID fallbackUuid = StellaSeedObelisks.bedrockPortalUuid(0L, fallbackItem);
+                player.sendPacket(new SpawnEntityPacket(
+                        marker.getEntityId(), markerUuid, EntityType.TEXT_DISPLAY, flatOrigin, 0f, 0, Vec.ZERO));
+                player.sendPacket(marker.getMetadataPacket());
+                player.sendPacket(new SpawnEntityPacket(
+                        fallbackItem.getEntityId(), fallbackUuid, EntityType.ITEM, flatOrigin.add(0, 1.25, 0), 0f, 0, Vec.ZERO));
+                player.sendPacket(fallbackItem.getMetadataPacket());
+                list.add(marker);
+                list.add(fallbackItem);
+            } else {
+                Entity display = new Entity(EntityType.ITEM_DISPLAY);
+                display.setNoGravity(true);
+                display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+                    meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
+                    ItemStack stack = javaPackReady.test(player)
+                            ? ItemStack.of(Material.LIGHT_BLUE_STAINED_GLASS)
+                                    .with(DataComponents.ITEM_MODEL, StellaSeedWorlds.PORTAL_ITEM_MODEL)
+                            : ItemStack.of(clearPortal ? Material.GOLD_BLOCK : Material.LIGHT_BLUE_STAINED_GLASS);
+                    meta.setItemStack(stack);
+                    meta.setBrightness(15, 15);
+                    meta.setScale(Vec.ONE);
+                });
+                sendFakeEntity(player, display, flatOrigin);
+                list.add(display);
+            }
+
+            Entity label = new Entity(EntityType.TEXT_DISPLAY);
+            label.setNoGravity(true);
+            label.editEntityMeta(TextDisplayMeta.class, meta -> {
+                meta.setText(clearPortal
+                        ? Component.text("帰還ゲート（クリア）", NamedTextColor.GOLD, TextDecoration.BOLD)
+                                .append(Component.newline())
+                                .append(Component.text("触れるとステラシードへ戻ります", NamedTextColor.AQUA))
+                        : Component.text("撤退ゲート", NamedTextColor.AQUA, TextDecoration.BOLD)
+                                .append(Component.newline())
+                                .append(Component.text("ステラシードへ戻る", NamedTextColor.GRAY)));
+                meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                meta.setSeeThrough(false);
+                meta.setBackgroundColor(0x5504101C);
+                meta.setLineWidth(200);
+                meta.setViewRange(2.0f);
+            });
+            sendFakeEntity(player, label, origin.add(0.0, 3.45, 0.0));
+            list.add(label);
+            visuals.put(player.getUuid(), list);
+        }
+
+        private void emitParticles(List<Player> players, int tick) {
+            if (players.isEmpty()) return;
+            double angle = (tick * 0.25) % (Math.PI * 2.0);
+            double x = origin.x() + Math.cos(angle) * 1.15;
+            double z = origin.z() + Math.sin(angle) * 1.15;
+            double y = origin.y() + 0.4 + ((tick % 40) / 40.0) * 2.4;
+            Particle dust = Particle.DUST.withProperties(new Color(clearPortal ? 0xFFD966 : 0x66EEFF), 1.0f);
+            ServerPacket p1 = new ParticlePacket(dust, false, false, x, y, z, 0.1f, 0.15f, 0.1f, 0.0f, 3);
+            ServerPacket p2 = new ParticlePacket(Particle.END_ROD, false, false,
+                    origin.x(), origin.y() + 1.5, origin.z(), 0.45f, 0.9f, 0.45f, 0.01f, 2);
+            for (Player player : players) {
+                if (player.isOnline()) {
+                    player.sendPacket(p1);
+                    player.sendPacket(p2);
+                }
+            }
+        }
+    }
+
+    private static double horizontalDistanceSquared(Pos a, Pos b) {
+        double dx = a.x() - b.x();
+        double dz = a.z() - b.z();
+        return dx * dx + dz * dz;
+    }
+
+    private static void sendFakeEntity(Player viewer, Entity entity, Pos pos) {
+        viewer.sendPacket(new SpawnEntityPacket(
+                entity.getEntityId(), entity.getUuid(), entity.getEntityType(),
+                pos, pos.yaw(), 0, Vec.ZERO));
+        viewer.sendPacket(entity.getMetadataPacket());
+    }
+}

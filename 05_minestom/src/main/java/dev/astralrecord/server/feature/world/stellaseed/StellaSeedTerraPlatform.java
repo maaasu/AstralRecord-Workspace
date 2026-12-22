@@ -18,14 +18,25 @@ import com.dfsek.terra.api.inventory.ItemStack;
 import com.dfsek.terra.api.inventory.item.Enchantment;
 import com.dfsek.terra.api.inventory.item.ItemMeta;
 import com.dfsek.terra.api.world.biome.PlatformBiome;
+import dev.astralrecord.server.ServerExceptions;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.Material;
@@ -34,9 +45,17 @@ import net.minestom.server.item.Material;
  * Minestom 26.3 向けに Terra の地形生成エンジンを初期化するプラットフォーム実装。
  * Terra 標準の Minestom アダプタは旧 Minestom API（BiomeEffects・Block.isAir 等）を参照するため、
  * WorldHandle / BlockState / BlockType / ItemHandle を Minestom 26.3 ネイティブ API で提供する。
+ * また、ステラシードの開拓距離でバイオーム変化と見た目を一致させるため、同梱 Overworld パックから
+ * バイオーム周期を縮小した専用パック（STELLA_SEED）を自動派生して使用する。
  */
 public final class StellaSeedTerraPlatform extends AbstractPlatform {
-    private static final String DEFAULT_PACK_ID = "OVERWORLD";
+    private static final String STELLA_PACK_ID = "STELLA_SEED";
+    private static final String FALLBACK_PACK_ID = "OVERWORLD";
+    private static final String PACK_VERSION_ENTRY = ".stella-seed-pack-version";
+    private static final String PACK_VERSION = "v2-scale035-land065-nocaves";
+    private static final Pattern PACK_ID_PATTERN = Pattern.compile("(?m)^id:\\s*OVERWORLD\\b");
+    private static final Pattern CAVE_FEATURES_PATTERN =
+            Pattern.compile("(?m)^[ \\t]*-[ \\t]*(?:CAVE_ENTRANCES|CAVE_CARVERS)[ \\t]*\\r?\\n?");
 
     private final File dataFolder;
     private final WorldHandle worldHandle = new Minestom26WorldHandle();
@@ -44,15 +63,121 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
 
     public StellaSeedTerraPlatform(Path dataFolder) {
         this.dataFolder = Objects.requireNonNull(dataFolder).toFile();
+        // load() が同梱 Overworld.zip を展開した後に縮小パックを派生させ、
+        // PlatformInitializationEvent 内で全パックを 1 回だけ読み込む。
         load();
+        ensureStellaSeedPack();
         getEventManager().callEvent(new PlatformInitializationEvent());
     }
 
-    /** 標準の Overworld パック（なければ先頭の登録済みパック）を返す。 */
+    /** ステラシード専用の縮小バイオームパック（未生成時は標準 Overworld パック）を返す。 */
     public ConfigPack overworldPack() {
-        return getConfigRegistry().getByID(DEFAULT_PACK_ID)
+        return getConfigRegistry().getByID(STELLA_PACK_ID)
+                .or(() -> getConfigRegistry().getByID(FALLBACK_PACK_ID))
                 .or(() -> getConfigRegistry().entries().stream().findFirst())
                 .orElseThrow(() -> new IllegalStateException("Terra の設定パックを読み込めませんでした"));
+    }
+
+    /** 同梱 Overworld.zip から、120〜200 ブロック周期でバイオームが切り替わる STELLA_SEED パックを派生生成する。 */
+    private boolean ensureStellaSeedPack() {
+        Path packsDir = dataFolder.toPath().resolve("packs");
+        Path sourceZip = packsDir.resolve("Overworld.zip");
+        if (!Files.isRegularFile(sourceZip)) return false;
+        Path targetZip = packsDir.resolve("StellaSeed.zip");
+        if (isCurrentStellaSeedPack(targetZip)) return true;
+
+        Path tempZip = packsDir.resolve("StellaSeed.zip.tmp");
+        try {
+            Files.createDirectories(packsDir);
+            try (ZipFile source = new ZipFile(sourceZip.toFile(), StandardCharsets.UTF_8);
+                 ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(tempZip), StandardCharsets.UTF_8)) {
+                Enumeration<? extends ZipEntry> entries = source.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    String name = entry.getName();
+                    if (PACK_VERSION_ENTRY.equals(name)) continue;
+                    ZipEntry copy = new ZipEntry(name);
+                    out.putNextEntry(copy);
+                    if (!entry.isDirectory()) {
+                        if ("pack.yml".equals(name)) {
+                            String yaml = readUtf8(source.getInputStream(entry));
+                            String patched = PACK_ID_PATTERN.matcher(yaml).replaceFirst("id: " + STELLA_PACK_ID);
+                            out.write(patched.getBytes(StandardCharsets.UTF_8));
+                        } else if ("customization.yml".equals(name)) {
+                            String yaml = readUtf8(source.getInputStream(entry));
+                            String patched = patchCustomizationYaml(yaml);
+                            out.write(patched.getBytes(StandardCharsets.UTF_8));
+                        } else if ("biomes/abstract/carving/carving_sampler_template.yml".equals(name)) {
+                            // 3D 洞窟カービングの閾値を上限以上に引き上げ、地表貫通洞窟や地下空洞の生成を抑止する。
+                            String yaml = readUtf8(source.getInputStream(entry));
+                            String patched = replaceYamlScalarIndented(yaml, "carvingThreshold", "1.5");
+                            out.write(patched.getBytes(StandardCharsets.UTF_8));
+                        } else if ("biomes/abstract/base.yml".equals(name)) {
+                            // 地表の洞窟入口・カーバー構造物を除外し、歩行中に縦穴へ落下する事故を防ぐ。
+                            String yaml = readUtf8(source.getInputStream(entry));
+                            String patched = CAVE_FEATURES_PATTERN.matcher(yaml).replaceAll("");
+                            out.write(patched.getBytes(StandardCharsets.UTF_8));
+                        } else {
+                            try (InputStream in = source.getInputStream(entry)) {
+                                in.transferTo(out);
+                            }
+                        }
+                    }
+                    out.closeEntry();
+                }
+                out.putNextEntry(new ZipEntry(PACK_VERSION_ENTRY));
+                out.write(PACK_VERSION.getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+            Files.move(tempZip, targetZip, StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException failure) {
+            ServerExceptions.report("StellaSeedTerraPlatform#ensureStellaSeedPack", failure);
+            try {
+                Files.deleteIfExists(tempZip);
+            } catch (IOException ignored) {
+                // 一時ファイル削除失敗は元の例外報告を優先する。
+            }
+            return false;
+        }
+    }
+
+    private static boolean isCurrentStellaSeedPack(Path targetZip) {
+        if (!Files.isRegularFile(targetZip)) return false;
+        try (ZipFile zip = new ZipFile(targetZip.toFile(), StandardCharsets.UTF_8)) {
+            ZipEntry versionEntry = zip.getEntry(PACK_VERSION_ENTRY);
+            if (versionEntry == null) return false;
+            return PACK_VERSION.equals(readUtf8(zip.getInputStream(versionEntry)).strip());
+        } catch (IOException failure) {
+            return false;
+        }
+    }
+
+    private static String patchCustomizationYaml(String yaml) {
+        // 2〜3 セクター開拓（約 120〜200 ブロック）でバイオームと地表の見た目が移り変わる周期へ調整する。
+        String result = replaceYamlScalar(yaml, "global-scale", "0.35");
+        result = replaceYamlScalar(result, "continental-offset", "0.65");
+        result = replaceYamlScalar(result, "continental-scale", "1.0");
+        result = replaceYamlScalar(result, "temperature-scale", "0.50");
+        result = replaceYamlScalar(result, "precipitation-scale", "0.50");
+        result = replaceYamlScalar(result, "variation-scale", "0.65");
+        return result;
+    }
+
+    private static String replaceYamlScalar(String yaml, String key, String value) {
+        Pattern pattern = Pattern.compile("(?m)^(" + Pattern.quote(key) + ":\\s*)([^\\s#]+)");
+        return pattern.matcher(yaml).replaceFirst("$1" + value);
+    }
+
+    private static String replaceYamlScalarIndented(String yaml, String key, String value) {
+        Pattern pattern = Pattern.compile("(?m)^([ \\t]*" + Pattern.quote(key) + ":\\s*)([^\\s#]+)");
+        return pattern.matcher(yaml).replaceFirst("$1" + value);
+    }
+
+    private static String readUtf8(InputStream in) throws IOException {
+        try (InputStream stream = in) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     /** Minestom 26.3 の Block を Terra の BlockState へラップする。 */

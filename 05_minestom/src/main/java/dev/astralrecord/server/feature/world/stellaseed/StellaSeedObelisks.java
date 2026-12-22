@@ -1,0 +1,754 @@
+package dev.astralrecord.server.feature.world.stellaseed;
+
+import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.shared.gui.ActionMenu;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.color.Color;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.ItemEntity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
+import net.minestom.server.entity.metadata.other.InteractionMeta;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.block.Block;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.network.packet.server.ServerPacket;
+import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
+import net.minestom.server.particle.Particle;
+
+/**
+ * ステラシードの各開拓セクターに配置する「小台座＋星標（オベリスク）」、
+ * 開拓設定 GUI（ActionMenu）、および星標横へ展開する一時的な挑戦ゲートを管理する補助クラス。
+ */
+final class StellaSeedObelisks {
+    /** 1 セクターの一辺（ブロック数）。3x3 チャンク = 48x48 ブロック。 */
+    static final int SECTOR_SIZE = 48;
+    static final int SECTOR_HALF = SECTOR_SIZE / 2;
+    static final int MIN_TIER = 1;
+    static final int MAX_TIER = 10;
+    private static final int GATE_LIFETIME_TICKS = 30 * 20;
+    private static final int GATE_OPEN_ANIM_TICKS = 14;
+    private static final double GATE_STEP_RADIUS_SQUARED = 1.35 * 1.35;
+    private static final double VIEW_RADIUS_SQUARED = 64.0 * 64.0;
+    private static final int MIN_Y = -64;
+    private static final int MAX_Y = 320;
+    private static final int SEA_LEVEL = 63;
+
+    private StellaSeedObelisks() {}
+
+    /** 48x48 ブロック単位のセクター格子座標。原点 (0,0) は [-24..+23] x [-24..+23]。 */
+    record SectorCoord(int x, int z) {
+        static final SectorCoord ORIGIN = new SectorCoord(0, 0);
+
+        int minBlockX() { return x * SECTOR_SIZE - SECTOR_HALF; }
+        int maxBlockX() { return x * SECTOR_SIZE + SECTOR_HALF - 1; }
+        int minBlockZ() { return z * SECTOR_SIZE - SECTOR_HALF; }
+        int maxBlockZ() { return z * SECTOR_SIZE + SECTOR_HALF - 1; }
+        int centerBlockX() { return x * SECTOR_SIZE; }
+        int centerBlockZ() { return z * SECTOR_SIZE; }
+        int depth() { return Math.abs(x) + Math.abs(z); }
+        int minChunkX() { return minBlockX() >> 4; }
+        int maxChunkX() { return maxBlockX() >> 4; }
+        int minChunkZ() { return minBlockZ() >> 4; }
+        int maxChunkZ() { return maxBlockZ() >> 4; }
+
+        boolean containsBlock(int bx, int bz) {
+            return bx >= minBlockX() && bx <= maxBlockX() && bz >= minBlockZ() && bz <= maxBlockZ();
+        }
+
+        List<SectorCoord> cardinalNeighbors() {
+            return List.of(
+                    new SectorCoord(x + 1, z),
+                    new SectorCoord(x - 1, z),
+                    new SectorCoord(x, z + 1),
+                    new SectorCoord(x, z - 1));
+        }
+
+        String serialize() { return x + "," + z; }
+
+        static SectorCoord ofBlock(int bx, int bz) {
+            return new SectorCoord(Math.floorDiv(bx + SECTOR_HALF, SECTOR_SIZE),
+                    Math.floorDiv(bz + SECTOR_HALF, SECTOR_SIZE));
+        }
+
+        static SectorCoord parse(String raw) {
+            if (raw == null || raw.isBlank()) return null;
+            int comma = raw.indexOf(',');
+            if (comma <= 0 || comma >= raw.length() - 1) return null;
+            try {
+                return new SectorCoord(
+                        Integer.parseInt(raw.substring(0, comma).strip()),
+                        Integer.parseInt(raw.substring(comma + 1).strip()));
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+    }
+
+    /** 1 セクターに置かれる小台座＋星標（オベリスク）およびその横の挑戦ゲート状態。 */
+    static final class SectorNode {
+        final UUID ownerUserId;
+        final String ownerName;
+        final SectorCoord sector;
+        final StellaSeedArea area;
+        final Pos origin; // 星標中心の足元座標（台座上面 + 1）
+        final Pos returnPos; // 挑戦から戻った際の安全着地座標
+        final Instance instance;
+        final Predicate<Player> javaPackReady;
+        volatile boolean cleared;
+        final Map<UUID, List<Entity>> viewers = new HashMap<>();
+        volatile Entity interaction;
+        volatile ChallengeGate activeGate;
+        int tickCounter;
+
+        SectorNode(
+                UUID ownerUserId,
+                String ownerName,
+                SectorCoord sector,
+                StellaSeedArea area,
+                Pos origin,
+                Pos returnPos,
+                boolean cleared,
+                Instance instance,
+                Predicate<Player> javaPackReady) {
+            this.ownerUserId = ownerUserId;
+            this.ownerName = ownerName;
+            this.sector = sector;
+            this.area = area;
+            this.origin = origin;
+            this.returnPos = returnPos;
+            this.cleared = cleared;
+            this.instance = instance;
+            this.javaPackReady = javaPackReady;
+        }
+
+        synchronized void mountInteraction(Set<Entity> registry) {
+            if (interaction != null) return;
+            Entity hitbox = new Entity(EntityType.INTERACTION);
+            hitbox.setNoGravity(true);
+            hitbox.editEntityMeta(InteractionMeta.class, meta -> {
+                meta.setWidth(2.2f);
+                meta.setHeight(4.5f);
+                meta.setResponse(true);
+            });
+            ServerExceptions.observe("StellaSeedObelisks#mountObelisk", hitbox.setInstance(instance, origin));
+            interaction = hitbox;
+            registry.add(hitbox);
+        }
+
+        synchronized void markCleared() {
+            if (cleared) return;
+            cleared = true;
+            // オベリスク本体のコアブロックを開拓済み（金銀）へ更新し、表示ラベルも張り替える。
+            updateObeliskBlocks(instance, origin.blockX(), origin.blockY() - 1, origin.blockZ(), area, true);
+            refreshViewers();
+        }
+
+        synchronized void openChallengeGate(int tier, Set<Entity> gateInteractionRegistry, Consumer<Player> onEnter) {
+            closeChallengeGate(gateInteractionRegistry);
+            Pos gateOrigin = findGateOriginBeside(instance, origin);
+            ChallengeGate gate = new ChallengeGate(this, gateOrigin, tier, UUID.randomUUID(), onEnter);
+            gate.mountInteraction(gateInteractionRegistry);
+            activeGate = gate;
+        }
+
+        synchronized void closeChallengeGate(Set<Entity> gateInteractionRegistry) {
+            ChallengeGate current = activeGate;
+            if (current != null) {
+                activeGate = null;
+                current.destroyAll(gateInteractionRegistry);
+            }
+        }
+
+        synchronized void tick(Collection<Player> players, Set<Entity> gateInteractionRegistry) {
+            tickCounter += 5;
+            Set<UUID> nearby = new HashSet<>();
+            for (Player player : players) {
+                if (!player.isOnline() || player.isRemoved()) continue;
+                if (horizontalDistSq(player.getPosition(), origin) <= VIEW_RADIUS_SQUARED) {
+                    nearby.add(player.getUuid());
+                    if (!viewers.containsKey(player.getUuid())) {
+                        spawnVisualsFor(player);
+                    }
+                }
+            }
+            for (UUID staleId : List.copyOf(viewers.keySet())) {
+                if (!nearby.contains(staleId)) {
+                    List<Entity> removed = viewers.remove(staleId);
+                    Player stalePlayer = findPlayer(players, staleId);
+                    if (stalePlayer != null && stalePlayer.isOnline() && removed != null) {
+                        stalePlayer.sendPacket(new DestroyEntitiesPacket(
+                                removed.stream().map(Entity::getEntityId).toList()));
+                    }
+                }
+            }
+            emitObeliskPillarParticles(players);
+
+            ChallengeGate gate = activeGate;
+            if (gate != null) {
+                boolean expired = gate.tick(players, tickCounter);
+                if (expired) {
+                    closeChallengeGate(gateInteractionRegistry);
+                }
+            }
+        }
+
+        synchronized void forgetViewer(UUID playerId) {
+            viewers.remove(playerId);
+            ChallengeGate gate = activeGate;
+            if (gate != null) gate.forgetViewer(playerId);
+        }
+
+        synchronized void destroyAll(Set<Entity> obeliskRegistry, Set<Entity> gateRegistry) {
+            closeChallengeGate(gateRegistry);
+            if (interaction != null) {
+                obeliskRegistry.remove(interaction);
+                interaction.remove();
+                interaction = null;
+            }
+            for (Player player : List.copyOf(instance.getPlayers())) {
+                List<Entity> list = viewers.remove(player.getUuid());
+                if (list != null && player.isOnline()) {
+                    player.sendPacket(new DestroyEntitiesPacket(list.stream().map(Entity::getEntityId).toList()));
+                }
+            }
+            viewers.clear();
+        }
+
+        private void refreshViewers() {
+            for (Player player : List.copyOf(instance.getPlayers())) {
+                List<Entity> old = viewers.remove(player.getUuid());
+                if (old != null && player.isOnline()) {
+                    player.sendPacket(new DestroyEntitiesPacket(old.stream().map(Entity::getEntityId).toList()));
+                    spawnVisualsFor(player);
+                }
+            }
+        }
+
+        private void spawnVisualsFor(Player player) {
+            List<Entity> spawned = new ArrayList<>(2);
+            // Java 版はオベリスク先端の上に輝く星核クリスタルを浮遊表示する。
+            if (!BedrockInventoryBridge.isBedrock(player)) {
+                Entity crystal = new Entity(EntityType.ITEM_DISPLAY);
+                crystal.setNoGravity(true);
+                crystal.editEntityMeta(ItemDisplayMeta.class, meta -> {
+                    meta.setItemStack(ItemStack.of(cleared ? Material.NETHER_STAR : Material.AMETHYST_CLUSTER));
+                    meta.setBillboardRenderConstraints(BillboardConstraints.VERTICAL);
+                    meta.setScale(new Vec(0.75, 0.75, 0.75));
+                    meta.setBrightness(15, 15);
+                    meta.setViewRange(2.5f);
+                });
+                sendFakeEntity(player, crystal, origin.add(0.0, 4.95, 0.0));
+                spawned.add(crystal);
+            }
+
+            Entity label = new Entity(EntityType.TEXT_DISPLAY);
+            label.setNoGravity(true);
+            label.editEntityMeta(TextDisplayMeta.class, meta -> {
+                meta.setText(buildLabelComponent());
+                meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                meta.setSeeThrough(false);
+                meta.setBackgroundColor(0x6604101C);
+                meta.setLineWidth(240);
+                meta.setViewRange(2.5f);
+            });
+            sendFakeEntity(player, label, origin.add(0.0, 5.75, 0.0));
+            spawned.add(label);
+            viewers.put(player.getUuid(), spawned);
+        }
+
+        private Component buildLabelComponent() {
+            Component title = Component.text(area.displayName(),
+                    cleared ? NamedTextColor.GOLD : area.accentColor(), TextDecoration.BOLD);
+            Component status = cleared
+                    ? Component.text("[クリア済み] 再挑戦可 / 深度 Tier." + Math.max(1, sector.depth()), NamedTextColor.YELLOW)
+                    : Component.text("[未クリア] 推奨 Tier." + Math.max(1, sector.depth()) + " | " + area.sigilHint(),
+                            NamedTextColor.AQUA);
+            Component hint = Component.text("クリックして挑戦設定を開く", NamedTextColor.GRAY);
+            return title.append(Component.newline()).append(status).append(Component.newline()).append(hint);
+        }
+
+        private void emitObeliskPillarParticles(Collection<Player> players) {
+            if (players.isEmpty()) return;
+            int colorRgb = cleared ? 0xFFD966 : area.particleRgb();
+            Particle dust = Particle.DUST.withProperties(new Color(colorRgb), 1.1f);
+            double phase = (tickCounter % 60) / 60.0;
+            double pillarY = origin.y() + 4.5 + phase * 10.0;
+            ServerPacket pillar = new ParticlePacket(dust, false, false,
+                    origin.x(), pillarY, origin.z(), 0.14f, 1.4f, 0.14f, 0.0f, 3);
+            ServerPacket sparkle = new ParticlePacket(Particle.END_ROD, false, false,
+                    origin.x(), origin.y() + 3.2, origin.z(), 0.55f, 1.8f, 0.55f, 0.01f, 2);
+            for (Player player : players) {
+                if (!player.isOnline()) continue;
+                if (horizontalDistSq(player.getPosition(), origin) <= VIEW_RADIUS_SQUARED) {
+                    player.sendPacket(pillar);
+                    player.sendPacket(sparkle);
+                }
+            }
+        }
+    }
+
+    /** 星標のすぐ横へ 30 秒間だけ開く神秘的な挑戦ゲート（パーティメンバー共通で突入可能）。 */
+    static final class ChallengeGate {
+        final SectorNode node;
+        final Pos origin;
+        final int tier;
+        final UUID runToken;
+        final Consumer<Player> onEnter;
+        final Map<UUID, List<Entity>> viewers = new HashMap<>();
+        final int yawTenths;
+        volatile Entity interaction;
+        int ageTicks;
+
+        ChallengeGate(SectorNode node, Pos origin, int tier, UUID runToken, Consumer<Player> onEnter) {
+            this.node = node;
+            this.origin = origin;
+            this.tier = tier;
+            this.runToken = runToken;
+            this.onEnter = onEnter;
+            this.yawTenths = Math.floorMod(Math.round((origin.yaw() % 360f) * 10f), 3600);
+        }
+
+        synchronized void mountInteraction(Set<Entity> registry) {
+            if (interaction != null) return;
+            Entity hitbox = new Entity(EntityType.INTERACTION);
+            hitbox.setNoGravity(true);
+            hitbox.editEntityMeta(InteractionMeta.class, meta -> {
+                meta.setWidth(2.2f);
+                meta.setHeight(3.2f);
+                meta.setResponse(true);
+            });
+            ServerExceptions.observe("StellaSeedObelisks#mountGate", hitbox.setInstance(node.instance, origin));
+            interaction = hitbox;
+            registry.add(hitbox);
+        }
+
+        /** 5 tick ごとに更新し、寿命切れなら true を返す。 */
+        synchronized boolean tick(Collection<Player> players, int worldTick) {
+            ageTicks += 5;
+            if (ageTicks >= GATE_LIFETIME_TICKS) {
+                return true;
+            }
+            int remainingSec = Math.max(1, (GATE_LIFETIME_TICKS - ageTicks + 19) / 20);
+            Set<UUID> nearby = new HashSet<>();
+            for (Player player : players) {
+                if (!player.isOnline() || player.isRemoved()) continue;
+                Pos pos = player.getPosition();
+                if (horizontalDistSq(pos, origin) <= VIEW_RADIUS_SQUARED) {
+                    nearby.add(player.getUuid());
+                    if (!viewers.containsKey(player.getUuid())) {
+                        spawnFor(player, remainingSec);
+                    } else if (ageTicks % 20 == 0) {
+                        updateCountdownLabel(player, remainingSec);
+                    }
+                    double dy = pos.y() - origin.y();
+                    if (ageTicks >= GATE_OPEN_ANIM_TICKS
+                            && !player.isDead()
+                            && player.getGameMode() != GameMode.SPECTATOR
+                            && player.getOpenInventory() == null
+                            && dy >= -0.5 && dy <= 2.6
+                            && horizontalDistSq(pos, origin) <= GATE_STEP_RADIUS_SQUARED) {
+                        onEnter.accept(player);
+                    }
+                }
+            }
+            for (UUID staleId : List.copyOf(viewers.keySet())) {
+                if (!nearby.contains(staleId)) {
+                    List<Entity> list = viewers.remove(staleId);
+                    Player p = findPlayer(players, staleId);
+                    if (p != null && p.isOnline() && list != null) {
+                        p.sendPacket(new DestroyEntitiesPacket(list.stream().map(Entity::getEntityId).toList()));
+                    }
+                }
+            }
+            emitParticles(players, worldTick);
+            return false;
+        }
+
+        synchronized void forgetViewer(UUID playerId) {
+            viewers.remove(playerId);
+        }
+
+        synchronized void destroyAll(Set<Entity> registry) {
+            if (interaction != null) {
+                registry.remove(interaction);
+                interaction.remove();
+                interaction = null;
+            }
+            for (Player player : List.copyOf(node.instance.getPlayers())) {
+                List<Entity> list = viewers.remove(player.getUuid());
+                if (list != null && player.isOnline()) {
+                    player.sendPacket(new DestroyEntitiesPacket(list.stream().map(Entity::getEntityId).toList()));
+                }
+            }
+            viewers.clear();
+        }
+
+        private void spawnFor(Player player, int remainingSec) {
+            List<Entity> list = new ArrayList<>(3);
+            Pos flatOrigin = origin.withView(0f, 0f);
+            if (BedrockInventoryBridge.isBedrock(player)) {
+                Entity marker = new Entity(EntityType.TEXT_DISPLAY);
+                ItemEntity fallbackItem = new ItemEntity(ItemStack.of(Material.NETHER_STAR));
+                marker.setNoGravity(true);
+                fallbackItem.setNoGravity(true);
+                long yawBits = (long) yawTenths << 40;
+                // Geyser 拡張の契約に従い、各エンティティの下位 32bit へ固有の entityId を埋め込む。
+                UUID markerUuid = bedrockPortalUuid(yawBits, marker);
+                UUID fallbackUuid = bedrockPortalUuid(yawBits, fallbackItem);
+                player.sendPacket(new SpawnEntityPacket(
+                        marker.getEntityId(), markerUuid, EntityType.TEXT_DISPLAY, flatOrigin, 0f, 0, Vec.ZERO));
+                player.sendPacket(marker.getMetadataPacket());
+                player.sendPacket(new SpawnEntityPacket(
+                        fallbackItem.getEntityId(), fallbackUuid, EntityType.ITEM, flatOrigin.add(0, 1.25, 0), 0f, 0, Vec.ZERO));
+                player.sendPacket(fallbackItem.getMetadataPacket());
+                list.add(marker);
+                list.add(fallbackItem);
+            } else {
+                double halfAngle = Math.toRadians(-yawTenths / 10.0) / 2.0;
+                float[] rotation = {0f, (float) Math.sin(halfAngle), 0f, (float) Math.cos(halfAngle)};
+                Entity display = new Entity(EntityType.ITEM_DISPLAY);
+                display.setNoGravity(true);
+                boolean animateOpen = ageTicks < GATE_OPEN_ANIM_TICKS;
+                display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+                    meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
+                    ItemStack stack = node.javaPackReady.test(player)
+                            ? ItemStack.of(Material.LIGHT_BLUE_STAINED_GLASS)
+                                    .with(DataComponents.ITEM_MODEL, StellaSeedWorlds.PORTAL_ITEM_MODEL)
+                            : ItemStack.of(Material.LIGHT_BLUE_STAINED_GLASS);
+                    meta.setItemStack(stack);
+                    meta.setBrightness(15, 15);
+                    meta.setLeftRotation(rotation);
+                    meta.setScale(animateOpen ? new Vec(0.12, 0.12, 0.12) : Vec.ONE);
+                });
+                sendFakeEntity(player, display, flatOrigin);
+                if (animateOpen) {
+                    display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+                        meta.setTransformationInterpolationStartDelta(0);
+                        meta.setTransformationInterpolationDuration(GATE_OPEN_ANIM_TICKS);
+                        meta.setScale(Vec.ONE);
+                    });
+                    ServerPacket animMeta = display.getMetadataPacket();
+                    // スポーン次 tick で補間メタデータを送り、Java 版の展開アニメーションを確実に発火させる。
+                    MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                        synchronized (ChallengeGate.this) {
+                            if (player.isOnline() && viewers.containsKey(player.getUuid())) {
+                                player.sendPacket(animMeta);
+                            }
+                        }
+                    });
+                }
+                list.add(display);
+            }
+
+            Entity label = new Entity(EntityType.TEXT_DISPLAY);
+            label.setNoGravity(true);
+            label.editEntityMeta(TextDisplayMeta.class, meta -> {
+                meta.setText(gateLabelText(remainingSec));
+                meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                meta.setSeeThrough(false);
+                meta.setBackgroundColor(0x5504101C);
+                meta.setLineWidth(220);
+                meta.setViewRange(2.0f);
+            });
+            sendFakeEntity(player, label, origin.add(0.0, 3.45, 0.0));
+            list.add(label);
+            viewers.put(player.getUuid(), list);
+        }
+
+        private void updateCountdownLabel(Player player, int remainingSec) {
+            List<Entity> list = viewers.get(player.getUuid());
+            if (list == null || list.isEmpty()) return;
+            Entity label = list.getLast();
+            if (label.getEntityType() != EntityType.TEXT_DISPLAY) return;
+            label.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(gateLabelText(remainingSec)));
+            player.sendPacket(label.getMetadataPacket());
+        }
+
+        private Component gateLabelText(int remainingSec) {
+            return Component.text("挑戦ゲート: " + node.area.displayName() + " Tier." + tier,
+                    node.area.accentColor(), TextDecoration.BOLD)
+                    .append(Component.newline())
+                    .append(Component.text("触れて入場 / 残り " + remainingSec + " 秒", NamedTextColor.GRAY));
+        }
+
+        private void emitParticles(Collection<Player> players, int worldTick) {
+            if (players.isEmpty()) return;
+            double angle = (worldTick * 0.3) % (Math.PI * 2.0);
+            double x = origin.x() + Math.cos(angle) * 1.1;
+            double z = origin.z() + Math.sin(angle) * 1.1;
+            double y = origin.y() + 0.4 + ((worldTick % 35) / 35.0) * 2.3;
+            Particle dust = Particle.DUST.withProperties(new Color(node.area.particleRgb()), 1.0f);
+            ServerPacket p1 = new ParticlePacket(dust, false, false, x, y, z, 0.1f, 0.15f, 0.1f, 0.0f, 3);
+            ServerPacket p2 = new ParticlePacket(Particle.END_ROD, false, false,
+                    origin.x(), origin.y() + 1.5, origin.z(), 0.45f, 0.85f, 0.45f, 0.01f, 2);
+            for (Player player : players) {
+                if (player.isOnline() && horizontalDistSq(player.getPosition(), origin) <= VIEW_RADIUS_SQUARED) {
+                    player.sendPacket(p1);
+                    player.sendPacket(p2);
+                }
+            }
+        }
+    }
+
+    /** 星標クリック時に表示する開拓・挑戦設定 GUI（Java / Bedrock 両対応）。 */
+    static void openObeliskMenu(
+            Player player,
+            SectorNode node,
+            int initialTier,
+            StellaSeedMapTemplates.TemplateSource templatePreview,
+            Consumer<Integer> onOpenGate) {
+        int tier = Math.max(MIN_TIER, Math.min(MAX_TIER, initialTier));
+        ActionMenu menu = new ActionMenu(
+                InventoryType.CHEST_3_ROW,
+                Component.text("星標 ─ " + node.area.displayName(), node.area.accentColor(), TextDecoration.BOLD));
+
+        ItemStack filler = ItemStack.of(Material.GRAY_STAINED_GLASS_PANE)
+                .with(DataComponents.CUSTOM_NAME, Component.text(" "));
+        for (int slot = 0; slot < 27; slot++) {
+            menu.setItemStack(slot, ActionMenu.control(filler));
+        }
+
+        List<Component> areaLore = new ArrayList<>();
+        areaLore.add(Component.text("セクター座標: (" + node.sector.x() + ", " + node.sector.z() + ")", NamedTextColor.GRAY));
+        areaLore.add(Component.text("状態: " + (node.cleared ? "開拓済み（再挑戦可）" : "未開拓（クリアで隣接領域を解放）"),
+                node.cleared ? NamedTextColor.GOLD : NamedTextColor.AQUA));
+        areaLore.add(Component.text("想定シジル傾向: " + node.area.sigilHint(), NamedTextColor.YELLOW));
+        if (templatePreview == null) {
+            areaLore.add(Component.text("※挑戦マップが見つかりません", NamedTextColor.RED));
+        } else if (templatePreview.fallback()) {
+            areaLore.add(Component.text("※" + node.area.displayName() + "未構築のため 平原・丘陵 地形を使用",
+                    NamedTextColor.DARK_GRAY));
+        } else {
+            areaLore.add(Component.text("読込マップ: " + templatePreview.sourceLabel(), NamedTextColor.DARK_GRAY));
+        }
+
+        menu.setItemStack(4, ActionMenu.control(ItemStack.of(node.area.icon())
+                .with(DataComponents.CUSTOM_NAME,
+                        Component.text(node.area.displayName(), node.area.accentColor(), TextDecoration.BOLD))
+                .with(DataComponents.LORE, areaLore)));
+
+        int mobLv = StellaSeedChallenges.mobLevelForTier(tier);
+        int packMin = StellaSeedChallenges.packMinCountForTier(tier);
+        int packMax = StellaSeedChallenges.packMaxCountForTier(tier);
+        long normalHp = Math.round(StellaSeedChallenges.targetHpForTier(StellaSeedChallenges.CombatRole.NORMAL, tier));
+        long bossHp = Math.round(StellaSeedChallenges.targetHpForTier(StellaSeedChallenges.CombatRole.BOSS, tier));
+
+        menu.button(11,
+                ItemStack.of(Material.RED_STAINED_GLASS_PANE)
+                        .with(DataComponents.CUSTOM_NAME, Component.text("◀ 難易度を 1 下げる", NamedTextColor.RED, TextDecoration.BOLD))
+                        .with(DataComponents.LORE, List.of(
+                                Component.text("現在: Tier." + tier + "（最小 Tier." + MIN_TIER + "）", NamedTextColor.GRAY))),
+                () -> {
+                    GuiSound.SELECT.play(player);
+                    if (tier > MIN_TIER) {
+                        openObeliskMenu(player, node, tier - 1, templatePreview, onOpenGate);
+                    }
+                });
+
+        menu.setItemStack(13, ActionMenu.control(ItemStack.of(Material.NETHER_STAR)
+                .with(DataComponents.CUSTOM_NAME, Component.text("挑戦難易度: Tier." + tier, NamedTextColor.GOLD, TextDecoration.BOLD))
+                .with(DataComponents.LORE, List.of(
+                        Component.text("推奨モブレベル: Lv." + mobLv + "（1群 " + packMin + "〜" + packMax + "体）", NamedTextColor.WHITE),
+                        Component.text("基準HP目安: 雑魚 " + normalHp + " (±12%) / ボス " + bossHp + " (±15%)", NamedTextColor.GRAY),
+                        Component.text("石版・消費EXP枠: 今後拡張予定", NamedTextColor.DARK_GRAY)))));
+
+        menu.button(15,
+                ItemStack.of(Material.LIME_STAINED_GLASS_PANE)
+                        .with(DataComponents.CUSTOM_NAME, Component.text("難易度を 1 上げる ▶", NamedTextColor.GREEN, TextDecoration.BOLD))
+                        .with(DataComponents.LORE, List.of(
+                                Component.text("現在: Tier." + tier + "（最大 Tier." + MAX_TIER + "）", NamedTextColor.GRAY))),
+                () -> {
+                    GuiSound.SELECT.play(player);
+                    if (tier < MAX_TIER) {
+                        openObeliskMenu(player, node, tier + 1, templatePreview, onOpenGate);
+                    }
+                });
+
+        boolean gateOpen = node.activeGate != null;
+        menu.button(22,
+                ItemStack.of(Material.ENDER_PEARL)
+                        .with(DataComponents.CUSTOM_NAME, Component.text(
+                                gateOpen ? "挑戦ゲートを開き直す" : "挑戦ゲートを開く",
+                                NamedTextColor.AQUA, TextDecoration.BOLD))
+                        .with(DataComponents.LORE, List.of(
+                                Component.text("星標の横に 30 秒間だけ挑戦ゲートを開きます。", NamedTextColor.GRAY),
+                                Component.text("パーティメンバーも一緒に入場できます。", NamedTextColor.AQUA))),
+                () -> {
+                    player.closeInventory();
+                    GuiSound.CONFIRM.play(player);
+                    onOpenGate.accept(tier);
+                });
+
+        player.openInventory(menu);
+    }
+
+    /** 指定セクターの安全な地表を探し、小台座＋星標（オベリスク）を構築して SectorNode を返す。 */
+    static SectorNode buildSectorObelisk(
+            Instance instance,
+            UUID ownerUserId,
+            String ownerName,
+            SectorCoord sector,
+            StellaSeedArea area,
+            boolean cleared,
+            Predicate<Player> javaPackReady) {
+        int[] spot = findDryObeliskSpot(instance, sector);
+        int ox = spot[0];
+        int floorY = spot[1];
+        int oz = spot[2];
+
+        // 半径 3 の円形台座を地形へ自然になじませ、空中の浮きを防止するため下方向へ基礎柱を伸ばす。
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                int distSq = dx * dx + dz * dz;
+                if (distSq > 10) continue;
+                int x = ox + dx;
+                int z = oz + dz;
+                if (!instance.isChunkLoaded(x >> 4, z >> 4)) continue;
+                Block topBlock = distSq <= 2 ? Block.POLISHED_DEEPSLATE
+                        : ((Math.abs(dx) + Math.abs(dz)) % 2 == 0 ? area.pedestalPrimary() : area.pedestalSecondary());
+                instance.setBlock(x, floorY, z, topBlock);
+                for (int down = 1; down <= 6; down++) {
+                    int y = floorY - down;
+                    if (y < MIN_Y + 1) break;
+                    Block below = instance.getBlock(x, y, z);
+                    if (below.solid() && !below.liquid()) break;
+                    instance.setBlock(x, y, z, area.pedestalSecondary());
+                }
+                for (int up = 1; up <= 7; up++) {
+                    int y = floorY + up;
+                    if (y >= MAX_Y) break;
+                    if (!instance.getBlock(x, y, z).air()) {
+                        instance.setBlock(x, y, z, Block.AIR);
+                    }
+                }
+            }
+        }
+
+        updateObeliskBlocks(instance, ox, floorY, oz, area, cleared);
+        Pos origin = new Pos(ox + 0.5, floorY + 1.0, oz + 0.5, 0f, 0f);
+        Pos returnPos = new Pos(ox + 0.5, floorY + 1.0, oz + 2.8, 180f, 0f);
+        return new SectorNode(ownerUserId, ownerName, sector, area, origin, returnPos, cleared, instance, javaPackReady);
+    }
+
+    private static void updateObeliskBlocks(
+            Instance instance, int ox, int floorY, int oz, StellaSeedArea area, boolean cleared) {
+        if (!instance.isChunkLoaded(ox >> 4, oz >> 4)) return;
+        instance.setBlock(ox, floorY + 1, oz, Block.POLISHED_DEEPSLATE);
+        Block core = cleared ? Block.PEARLESCENT_FROGLIGHT : area.obeliskCore();
+        Block pane = cleared ? Block.YELLOW_STAINED_GLASS_PANE : area.obeliskPane();
+        Block upper = cleared ? Block.GOLD_BLOCK : Block.AMETHYST_BLOCK;
+
+        instance.setBlock(ox, floorY + 2, oz, core);
+        instance.setBlock(ox, floorY + 3, oz, upper);
+        instance.setBlock(ox, floorY + 4, oz, Block.END_ROD);
+
+        int[][] cardinals = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] c : cardinals) {
+            int nx = ox + c[0];
+            int nz = oz + c[1];
+            if (!instance.isChunkLoaded(nx >> 4, nz >> 4)) continue;
+            instance.setBlock(nx, floorY + 1, nz, area.pedestalSecondary());
+            instance.setBlock(nx, floorY + 2, nz, pane);
+        }
+    }
+
+    private static int[] findDryObeliskSpot(Instance instance, SectorCoord sector) {
+        int cx = sector.centerBlockX();
+        int cz = sector.centerBlockZ();
+        int[][] offsets = {
+                {0, 0}, {4, 0}, {-4, 0}, {0, 4}, {0, -4},
+                {8, 0}, {-8, 0}, {0, 8}, {0, -8},
+                {6, 6}, {-6, 6}, {6, -6}, {-6, -6}
+        };
+        for (int[] offset : offsets) {
+            int x = cx + offset[0];
+            int z = cz + offset[1];
+            if (!instance.isChunkLoaded(x >> 4, z >> 4)) continue;
+            int y = findSolidSurfaceY(instance, x, z);
+            if (y >= SEA_LEVEL - 2) {
+                return new int[] {x, y, z};
+            }
+        }
+        int fallbackY = findSolidSurfaceY(instance, cx, cz);
+        return new int[] {cx, fallbackY, cz};
+    }
+
+    private static int findSolidSurfaceY(Instance instance, int x, int z) {
+        for (int y = MAX_Y - 10; y >= SEA_LEVEL - 4; y--) {
+            Block ground = instance.getBlock(x, y, z);
+            if (ground.air()) continue;
+            if (ground.liquid()) return Math.max(SEA_LEVEL, y);
+            if (StellaSeedWorlds.isVegetationOrCanopy(ground)) continue;
+            if (ground.solid()) return y;
+        }
+        return SEA_LEVEL + 1;
+    }
+
+    private static Pos findGateOriginBeside(Instance instance, Pos obeliskOrigin) {
+        double[][] candidates = {{3.8, 0.0}, {-3.8, 0.0}, {0.0, 3.8}, {0.0, -3.8}};
+        for (double[] c : candidates) {
+            int gx = (int) Math.floor(obeliskOrigin.x() + c[0]);
+            int gz = (int) Math.floor(obeliskOrigin.z() + c[1]);
+            if (!instance.isChunkLoaded(gx >> 4, gz >> 4)) continue;
+            int surfaceY = findSolidSurfaceY(instance, gx, gz);
+            if (Math.abs(surfaceY - (obeliskOrigin.blockY() - 1)) <= 4) {
+                float yaw = (float) Math.toDegrees(Math.atan2(obeliskOrigin.x() - (gx + 0.5), (gz + 0.5) - obeliskOrigin.z()));
+                return new Pos(gx + 0.5, surfaceY + 1.0, gz + 0.5, yaw, 0f);
+            }
+        }
+        return obeliskOrigin.add(3.5, 0.0, 0.0);
+    }
+
+    private static double horizontalDistSq(Pos a, Pos b) {
+        double dx = a.x() - b.x();
+        double dz = a.z() - b.z();
+        return dx * dx + dz * dz;
+    }
+
+    private static Player findPlayer(Collection<Player> players, UUID id) {
+        for (Player player : players) {
+            if (id.equals(player.getUuid())) return player;
+        }
+        return null;
+    }
+
+    /** Geyser 拡張の StellaSeedPortalEntity.decode 契約に合わせたエンティティ固有 UUID を生成する。 */
+    static UUID bedrockPortalUuid(long payloadHighBits, Entity entity) {
+        return new UUID(StellaSeedWorlds.BEDROCK_PORTAL_MARKER,
+                payloadHighBits | Integer.toUnsignedLong(entity.getEntityId()));
+    }
+
+    private static void sendFakeEntity(Player viewer, Entity entity, Pos pos) {
+        viewer.sendPacket(new SpawnEntityPacket(
+                entity.getEntityId(), entity.getUuid(), entity.getEntityType(),
+                pos, pos.yaw(), 0, Vec.ZERO));
+        viewer.sendPacket(entity.getMetadataPacket());
+    }
+}
