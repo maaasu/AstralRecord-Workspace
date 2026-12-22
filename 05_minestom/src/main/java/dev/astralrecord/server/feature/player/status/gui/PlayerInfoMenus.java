@@ -262,7 +262,7 @@ public final class PlayerInfoMenus {
         DEFENSE(13, Material.SHIELD, "✚", NamedTextColor.BLUE),
         ELEMENT(14, Material.PRISMARINE_CRYSTALS, "✧", NamedTextColor.LIGHT_PURPLE),
         CONDITION(15, Material.FERMENTED_SPIDER_EYE, "☣", NamedTextColor.DARK_PURPLE),
-        UTILITY(16, Material.FEATHER, "✦", NamedTextColor.GREEN);
+        UTILITY(16, Material.FEATHER, "»", NamedTextColor.GREEN);
 
         final int slot;
         final Material material;

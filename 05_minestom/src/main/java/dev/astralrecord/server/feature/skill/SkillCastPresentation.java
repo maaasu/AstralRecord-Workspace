@@ -80,7 +80,6 @@ public final class SkillCastPresentation {
 
         int filled = Math.clamp((int) Math.round(progress * FALLBACK_BAR_SEGMENTS), 0, FALLBACK_BAR_SEGMENTS);
         Component subtitle = Component.empty()
-                .append(Component.text("✦ ", CAST_ACCENT))
                 .append(safeName)
                 .append(Component.text("  " + seconds + "  ", CAST_TIMER))
                 .append(Component.text("━".repeat(filled), FALLBACK_BAR_FILLED))
@@ -108,9 +107,7 @@ public final class SkillCastPresentation {
         }
 
         Component subtitle = Component.empty()
-                .append(Component.text("✦ ", ACTIVATE_ACCENT))
-                .append(safeName)
-                .append(Component.text(" ✦", ACTIVATE_ACCENT));
+                .append(safeName);
         return new View(Component.empty(), HudOpacity.applySubtitleOpacity(subtitle, opacity, shaded, ACTIVATE_NAME));
     }
 

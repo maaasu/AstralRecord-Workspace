@@ -575,7 +575,7 @@ public final class CombatDisplay {
     }
 
     private static Component number(float damage, boolean critical, boolean pack) {
-        String mark = critical ? (pack ? "✦ " : "★ ") : "";
+        String mark = critical ? "★ " : "";
         Component number = Component.text(mark + "−" + amount(damage), critical ? NamedTextColor.GOLD : NamedTextColor.WHITE);
         return pack ? number.font(DAMAGE_FONT) : number;
     }

@@ -148,7 +148,7 @@ public final class StellaSeedCommands {
             return;
         }
         if (worlds.enterAdmin(actor, target.userId(), target.displayName())) {
-            sendSystem(actor, Component.text(target.displayName() + " のステラシード領域へ移動します。",
+            sendSystem(actor, Component.text(target.displayName() + " のステラシードへ移動します。",
                     NamedTextColor.AQUA));
         } else {
             sendSystem(actor, Component.text("現在ステラシードへの移動準備中またはクールダウン中です。少し待ってからもう一度お試しください。",

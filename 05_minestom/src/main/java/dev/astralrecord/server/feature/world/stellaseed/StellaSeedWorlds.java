@@ -126,7 +126,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
     private static final int BEDROCK_WALL_LOCAL_SPAN = 14;
     private static final int BEDROCK_WALL_HEIGHT = 7;
     private static final int TOTAL_INITIAL_CHUNKS = (GENERATED_CHUNK_RADIUS * 2 + 1) * (GENERATED_CHUNK_RADIUS * 2 + 1);
-    private static final String[] LOADING_SPINNERS = {"✦", "✧", "✶", "✧"};
+    private static final String[] LOADING_SPINNERS = {"", ".", "..", "..."};
 
     /** コマンド補完・管理表示向けに保持するステラシード所有者の概要。 */
     public record KnownOwner(UUID userId, String name, boolean loaded) {}
@@ -194,7 +194,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
     public Worlds.HudLocation hudLocation(Instance instance) {
         UserWorld world = worldOf(instance);
         if (world == null) return null;
-        return new Worlds.HudLocation("ステラシード", world.ownerName + " の開拓領域", null);
+        return new Worlds.HudLocation("ステラシード", world.ownerName + " のステラシード", null);
     }
 
     /** 帰還ゲートの操作エンティティかを判定する（AttackActions / ActionRing の優先判定用）。 */
@@ -540,7 +540,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
                     // 初回 Terra ロードに時間がかかっても直後に idle 回収されないよう時刻を更新してから公開する。
                     created.lastOccupiedNanos = System.nanoTime();
                     created.progressPercent = 100;
-                    created.phaseLabel = "展開完了";
+                    created.phaseLabel = "準備完了";
                     created.ready = true;
                 }
             }
@@ -561,7 +561,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
     }
 
     private void initializeWorld(UserWorld world) {
-        world.phaseLabel = "星界エンジンを起動中...";
+        world.phaseLabel = "準備中...";
         world.progressPercent = 8;
         StellaSeedTerraPlatform platform = platform();
         if (isAborted(world)) return;
@@ -570,7 +570,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         ChunkGenerator terraGenerator = pack.getGeneratorProvider().newInstance(pack);
         BiomeProvider biomeProvider = pack.getBiomeProvider();
 
-        world.phaseLabel = "開拓領域の地形を探索中...";
+        world.phaseLabel = "地形を準備中...";
         world.progressPercent = 18;
         int[] landOffset = findDryLandOffset(platform, terraGenerator, biomeProvider, seed);
         if (isAborted(world)) return;
@@ -595,7 +595,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         }
 
         // 初期解放エリアの 5x5 チャンク（[-2, 2]）を先読みして地形とスポーン高さを確定させる。
-        world.phaseLabel = "領域チャンクを生成中...";
+        world.phaseLabel = "チャンクを読み込み中...";
         world.progressPercent = 25;
         List<CompletableFuture<Chunk>> loads = new ArrayList<>(TOTAL_INITIAL_CHUNKS);
         for (int cx = -GENERATED_CHUNK_RADIUS; cx <= GENERATED_CHUNK_RADIUS; cx++) {
@@ -616,7 +616,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         // クライアント側で滑らかに衝突させてサーバー強制引き戻しによる画面カクつきを防ぐ。
         buildPerimeterBarrierWall(instance);
 
-        world.phaseLabel = "帰還ゲートを展開中...";
+        world.phaseLabel = "帰還ゲートを準備中...";
         world.progressPercent = 96;
 
         int spawnY = findSafeSurfaceY(instance, 0, 0);
@@ -750,7 +750,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         Long last = boundaryNoticeCooldown.get(player.getUuid());
         if (last != null && now - last < NOTICE_COOLDOWN_NANOS) return;
         boundaryNoticeCooldown.put(player.getUuid(), now);
-        player.sendActionBar(Component.text("✦ 未開拓の境界です（これ以上先はまだ解放されていません）", NamedTextColor.AQUA));
+        player.sendActionBar(Component.text("ここから先はまだ解放されていません", NamedTextColor.AQUA));
         player.playSound(Sound.sound(Key.key("minecraft:block.amethyst_block.chime"),
                 Sound.Source.BLOCK, 0.45f, 1.35f), Sound.Emitter.self());
         player.sendPacket(new ParticlePacket(Particle.END_ROD, at.add(0, 1.2, 0), new Vec(0.45, 0.7, 0.45), 0.02f, 10));
@@ -775,7 +775,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
                     Sound.Source.PLAYER, 0.7f, 1.15f), Sound.Emitter.self());
             player.playSound(Sound.sound(Key.key("minecraft:block.amethyst_block.chime"),
                     Sound.Source.PLAYER, 0.65f, 1.2f), Sound.Emitter.self());
-            player.sendActionBar(Component.text("✦ " + world.ownerName + " のステラシード領域へ移動しました",
+            player.sendActionBar(Component.text(world.ownerName + " のステラシードへ移動しました",
                     NamedTextColor.AQUA));
             if (BedrockInventoryBridge.isBedrock(player)) {
                 syncBedrockFakeWall(world, player);
@@ -1020,7 +1020,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         LoadingSession previous = loadingSessions.get(player.getUuid());
         if (previous != null) finishLoading(player, previous, false);
         BossBar bar = BossBar.bossBar(
-                loadingBarTitle(ownerName, firstCreation, "星界エンジンを起動中...", 5, 0),
+                loadingBarTitle(ownerName, firstCreation, "準備中...", 5, 0),
                 0.05f,
                 BossBar.Color.BLUE,
                 BossBar.Overlay.NOTCHED_10);
@@ -1055,14 +1055,14 @@ public final class StellaSeedWorlds implements AutoCloseable {
         UserWorld world = loading.world;
         int percent = world == null ? Math.min(20, 5 + loading.frame * 2) : world.progressPercent;
         int doneChunks = world == null ? 0 : world.completedChunks.get();
-        String phase = world == null ? "星界エンジンを起動中..." : world.phaseLabel;
+        String phase = world == null ? "準備中..." : world.phaseLabel;
         String spinner = LOADING_SPINNERS[loading.frame % LOADING_SPINNERS.length];
 
         loading.bossBar.progress(Math.max(0.02f, Math.min(1.0f, percent / 100.0f)));
         loading.bossBar.name(loadingBarTitle(loading.ownerName, loading.firstCreation, phase, percent, doneChunks));
 
-        String heading = loading.firstCreation ? " ステラシード初回生成中 " : " ステラシード読み込み中 ";
-        Component titleText = Component.text(spinner + heading + spinner, NamedTextColor.AQUA, TextDecoration.BOLD);
+        String heading = loading.firstCreation ? "ステラシード初回生成中" : "ステラシード読み込み中";
+        Component titleText = Component.text(heading, NamedTextColor.AQUA, TextDecoration.BOLD);
         Component subtitleText = progressBarComponent(percent)
                 .append(Component.text(" " + percent + "%  ", NamedTextColor.WHITE, TextDecoration.BOLD))
                 .append(Component.text(phase, NamedTextColor.GRAY));
@@ -1071,7 +1071,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
 
         String chunkSuffix = doneChunks > 0 ? " (" + Math.min(doneChunks, TOTAL_INITIAL_CHUNKS) + "/" + TOTAL_INITIAL_CHUNKS + ")" : "";
         loading.player.sendActionBar(Component.text(
-                spinner + " " + loading.ownerName + " のステラシード領域を構築しています..." + chunkSuffix,
+                loading.ownerName + " のステラシードを読み込み中" + spinner + chunkSuffix,
                 NamedTextColor.AQUA));
     }
 
@@ -1079,7 +1079,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
             String ownerName, boolean firstCreation, String phase, int percent, int doneChunks) {
         String label = firstCreation ? "初回生成" : "読込中";
         String chunkSuffix = doneChunks > 0 ? " [" + Math.min(doneChunks, TOTAL_INITIAL_CHUNKS) + "/" + TOTAL_INITIAL_CHUNKS + "]" : "";
-        return Component.text("✦ ステラシード (" + ownerName + ") " + label + " " + percent + "% - " + phase + chunkSuffix,
+        return Component.text("ステラシード (" + ownerName + ") " + label + " " + percent + "% - " + phase + chunkSuffix,
                 NamedTextColor.AQUA);
     }
 
@@ -1097,8 +1097,8 @@ public final class StellaSeedWorlds implements AutoCloseable {
         player.hideBossBar(expected.bossBar);
         if (succeeded) {
             player.showTitle(Title.title(
-                    Component.text("✦ ステラシード", NamedTextColor.AQUA, TextDecoration.BOLD),
-                    Component.text(expected.ownerName + " の開拓領域へ到達しました", NamedTextColor.GRAY),
+                    Component.text("ステラシード", NamedTextColor.AQUA, TextDecoration.BOLD),
+                    Component.text(expected.ownerName + " のステラシードへ移動しました", NamedTextColor.GRAY),
                     Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(900), Duration.ofMillis(400))));
         } else {
             player.clearTitle();
@@ -1193,7 +1193,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
         final CompletableFuture<Void> readyFuture = new CompletableFuture<>();
         final AtomicInteger completedChunks = new AtomicInteger();
         volatile int progressPercent = 5;
-        volatile String phaseLabel = "星界エンジンを起動中...";
+        volatile String phaseLabel = "準備中...";
         volatile boolean ready;
         volatile boolean disposed;
         volatile long lastOccupiedNanos = System.nanoTime();
@@ -1277,7 +1277,7 @@ public final class StellaSeedWorlds implements AutoCloseable {
                 meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
                 meta.setShadow(true);
                 meta.setLineWidth(260);
-                meta.setText(Component.text("✦ 拠点へ帰還", NamedTextColor.AQUA, TextDecoration.BOLD)
+                meta.setText(Component.text("拠点へ帰還", NamedTextColor.AQUA, TextDecoration.BOLD)
                         .append(Component.newline())
                         .append(Component.text("触れる / クリックで戻る", NamedTextColor.GRAY)));
             });

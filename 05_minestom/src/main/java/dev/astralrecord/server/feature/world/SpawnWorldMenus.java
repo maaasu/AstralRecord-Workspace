@@ -429,18 +429,18 @@ public final class SpawnWorldMenus {
         if (stellaAction != null) {
             boolean openGate = stellaSeedActive.test(player);
             var stellaLore = List.<Component>of(
-                    Component.text("自分専用の開拓空間へ通じるゲートを", NamedTextColor.GRAY),
-                    Component.text("拠点スポーン周囲へ展開します（30秒間）。", NamedTextColor.GRAY),
+                    Component.text("自分専用のステラシードへのゲートを", NamedTextColor.GRAY),
+                    Component.text("拠点スポーン周囲に開きます（30秒間）。", NamedTextColor.GRAY),
                     Component.empty(),
                     Component.text("・パーティメンバーとゲートを共有（最大6人）", NamedTextColor.DARK_AQUA),
                     Component.text("・ゲートに触れると入場 / 再クリックで閉じる", NamedTextColor.DARK_AQUA),
                     Component.empty(),
                     openGate
-                            ? Component.text("▶ クリックして展開中のゲートを閉じる", NamedTextColor.GOLD, TextDecoration.BOLD)
+                            ? Component.text("▶ クリックしてゲートを閉じる", NamedTextColor.GOLD, TextDecoration.BOLD)
                             : Component.text("▶ クリックしてステラシード・ゲートを開く", NamedTextColor.AQUA, TextDecoration.BOLD));
             var stellaIcon = ItemStack.of(Material.NETHER_STAR)
                     .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, openGate)
-                    .withCustomName(Component.text("✦ ステラシード", NamedTextColor.AQUA, TextDecoration.BOLD))
+                    .withCustomName(Component.text("ステラシード", NamedTextColor.AQUA, TextDecoration.BOLD))
                     .withLore(stellaLore);
             menu.button(STELLA_SEED_SLOT, stellaIcon, () -> {
                 if (!originValid.getAsBoolean()) {

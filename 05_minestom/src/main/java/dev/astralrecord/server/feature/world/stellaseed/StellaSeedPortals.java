@@ -183,7 +183,7 @@ public final class StellaSeedPortals implements AutoCloseable {
         Instance instance = owner.getInstance();
         String worldId = worlds.worldId(instance);
         if (worldId == null || !worlds.isBase(worldId)) {
-            sendSystem(owner, Component.text("ステラシード・ゲートは拠点ワールドでのみ展開できます。", NamedTextColor.RED));
+            sendSystem(owner, Component.text("ステラシード・ゲートは拠点ワールドでのみ開けます。", NamedTextColor.RED));
             return;
         }
         Pos spawn = worlds.findSpawn(worldId);
@@ -205,7 +205,7 @@ public final class StellaSeedPortals implements AutoCloseable {
         attachInteraction(portal);
         syncPortal(portal, true);
         sendSystem(owner, Component.text(
-                "ステラシード・ゲートを展開しました（30秒後に自動で閉じます／再クリックで閉じる）。", NamedTextColor.AQUA));
+                "ステラシード・ゲートを開きました（30秒後に自動で閉じます／再クリックで閉じる）。", NamedTextColor.AQUA));
     }
 
     @Override
@@ -618,7 +618,7 @@ public final class StellaSeedPortals implements AutoCloseable {
             String actionHint = viewer.getUuid().equals(ownerUserId)
                     ? "  [触れて入場 / クリックで閉じる]"
                     : "  [触れて入場]";
-            return Component.text("✦ " + ownerName + " のステラシード", NamedTextColor.AQUA, TextDecoration.BOLD)
+            return Component.text(ownerName + " のステラシード", NamedTextColor.AQUA, TextDecoration.BOLD)
                     .append(Component.newline())
                     .append(timer)
                     .append(Component.text(actionHint, NamedTextColor.GRAY));
@@ -682,7 +682,7 @@ public final class StellaSeedPortals implements AutoCloseable {
         }
 
         void startCloseAnimation() {
-            Component closingLabel = Component.text("✦ ゲート閉鎖中...", NamedTextColor.GRAY);
+            Component closingLabel = Component.text("ゲートを閉じています...", NamedTextColor.GRAY);
             ((TextDisplayMeta) label.getEntityMeta()).setText(closingLabel);
             ServerPacket labelMeta = label.getMetadataPacket();
             for (var entry : viewers.entrySet()) {

@@ -135,7 +135,7 @@ public final class ItemTooltip {
         if (category != Category.CURRENCY && unsellable) lore.add(text("&c✖ 売却不可"));
         if (instance != null && instance.has("isProtected") && !instance.get("isProtected").isJsonNull()
                 && instance.get("isProtected").getAsBoolean()) {
-            lore.add(text("&6✦ 保護中（売却・破棄・取引不可）"));
+            lore.add(text("&6保護中（売却・破棄・取引不可）"));
         }
         item = ItemAppearance.durabilityVisual(item.withCustomName(ItemAppearance.enhancedTitle(title, instance)).withLore(lore), instance);
         return javaPack ? item.with(DataComponents.TOOLTIP_STYLE, STYLE) : item.without(DataComponents.TOOLTIP_STYLE);
@@ -382,7 +382,7 @@ public final class ItemTooltip {
                     .map(stage -> integer(object(object(stage, "overrides"), "enchant"), "maxSlots"))
                     .orElse(integer(definition, "maxSlots"));
             lore.add(Component.empty());
-            lore.add(text("&b✦ エンチャント  &f" + enchantments.size() + "&7/" + capacity));
+            lore.add(text("&bエンチャント  &f" + enchantments.size() + "&7/" + capacity));
             if (enchantments.isEmpty()) lore.add(text("&8   ─ &7未付与"));
             for (JsonObject enchant : enchantments) {
                 Status status = status(value(enchant, "status"));
@@ -778,7 +778,7 @@ public final class ItemTooltip {
         String labelColor() { return this == COMMON ? "&7" : color; }
         String stars() {
             if (this == UNKNOWN) return "&7─";
-            if (this == MYTHIC) return color + "✦✦✦✦✦";
+            if (this == MYTHIC) return color + "★★★★★";
             return labelColor() + "★".repeat(stars) + "&8" + "☆".repeat(5 - stars);
         }
     }
