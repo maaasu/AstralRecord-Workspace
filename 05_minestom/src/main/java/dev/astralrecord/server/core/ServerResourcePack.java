@@ -145,6 +145,10 @@ public final class ServerResourcePack {
         return javaPackApplied(player, features.stellaSeedPortalSha1());
     }
 
+    public static boolean javaStellaMapTableReady(Player player, Features features) {
+        return javaPackApplied(player, features.stellaMapTableSha1());
+    }
+
     public static boolean javaSkillCastHudReady(Player player, Features features) {
         return javaPackApplied(player, features.skillCastHudSha1());
     }
@@ -165,7 +169,28 @@ public final class ServerResourcePack {
                     String challengePanelSha1, String combatRewardPlaqueSha1, String skillTooltipsSha1,
                     String mobCombatCuesSha1, String mobCombatCuesV3Sha1, String hotbarEmptySlotSha1,
                     String dungeonReturnPortalSha1, String stellaSeedPortalSha1, String skillCastHudSha1,
-                    String hudOpacitySha1, String orbRemotePanelSha1, String statusSheetPanelSha1) {
+                    String hudOpacitySha1, String orbRemotePanelSha1, String statusSheetPanelSha1,
+                    String stellaMapTableSha1) {
+        public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
+                 int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
+                 boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation,
+                 boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1,
+                 String skillEffectsSha1, String dungeonClearSoundSha1, String campfireRecoverySha1,
+                 String levelUpSoundsSha1, String skillSoundsSha1, String adventurerSkillSoundsSha1,
+                 String skillVisualsSha1, String adventurerSkillVisualsSha1, String mobOverheadSha1,
+                 String receptionDisplaySha1, String challengePanelSha1, String combatRewardPlaqueSha1,
+                 String skillTooltipsSha1, String mobCombatCuesSha1, String mobCombatCuesV3Sha1,
+                 String hotbarEmptySlotSha1, String dungeonReturnPortalSha1, String stellaSeedPortalSha1,
+                 String skillCastHudSha1, String hudOpacitySha1, String orbRemotePanelSha1, String statusSheetPanelSha1) {
+            this(actionRing, actionRingLabel, actionRingVfx, questTracking, locationHudVersion, profile,
+                    wideCombatMeter, dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation,
+                    morgrasPresentation, seleneaPresentation, fishingRodTipSha1, skillEffectsSha1,
+                    dungeonClearSoundSha1, campfireRecoverySha1, levelUpSoundsSha1, skillSoundsSha1,
+                    adventurerSkillSoundsSha1, skillVisualsSha1, adventurerSkillVisualsSha1, mobOverheadSha1,
+                    receptionDisplaySha1, challengePanelSha1, combatRewardPlaqueSha1, skillTooltipsSha1,
+                    mobCombatCuesSha1, mobCombatCuesV3Sha1, hotbarEmptySlotSha1, dungeonReturnPortalSha1,
+                    stellaSeedPortalSha1, skillCastHudSha1, hudOpacitySha1, orbRemotePanelSha1, statusSheetPanelSha1, "");
+        }
         public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
                  int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
                  boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation,
@@ -392,7 +417,8 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "skillCastHud", sha1),
                 "4".equals(ringLabel) ? sha1 : "",
                 versionOneSha1(published, "orbRemotePanel", sha1),
-                versionOneSha1(published, "statusSheetPanel", sha1));
+                versionOneSha1(published, "statusSheetPanel", sha1),
+                versionOneSha1(published, "stellaMapTable", sha1));
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {

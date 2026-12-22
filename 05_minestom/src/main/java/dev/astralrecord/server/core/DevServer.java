@@ -852,11 +852,13 @@ public final class DevServer {
         dev.astralrecord.server.feature.world.WorldSpawnRing.register(worlds);
         Predicate<Player> stellaPortalPack = player -> ServerResourcePack.javaStellaSeedPortalReady(player, packFeatures);
         var stellaMessages = api.messages().withPackagedJapaneseFallback();
-        stellaSeedWorlds = new StellaSeedWorlds(root, worlds, sessions, stellaMessages, stellaPortalPack);
+        stellaSeedWorlds = new StellaSeedWorlds(root, worlds, sessions, stellaMessages, stellaPortalPack,
+                player -> ServerResourcePack.javaStellaMapTableReady(player, packFeatures)
+                        || challengeBedrockPack.stellaMapTableReady(player));
         stellaSeedChallenges = new StellaSeedChallenges(root, api::readMaster, worlds, sessions,
                 stellaMessages, this::playerDefense, stellaPortalPack);
         stellaSeedWorlds.connectChallenges(stellaSeedChallenges);
-        var stellaMap = new StellaCartography(stellaSeedWorlds, stellaSeedChallenges, sessions, masters);
+        var stellaMap = new StellaCartography(stellaSeedWorlds, stellaSeedChallenges, sessions, masters, this::closeActionRing);
         stellaMap.register();
         stellaSeedPortals = new StellaSeedPortals(worlds, sessions, party, stellaSeedWorlds, stellaMessages, stellaPortalPack);
         StellaSeedCommands.register(stellaSeedWorlds, stellaSeedPortals, sessions, stellaMessages, adminAccess);

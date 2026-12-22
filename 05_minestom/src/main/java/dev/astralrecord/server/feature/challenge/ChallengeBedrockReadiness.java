@@ -20,6 +20,7 @@ public final class ChallengeBedrockReadiness {
     private static final byte[] COUNTDOWN = utf("challenge_countdown_v1_ready");
     private static final byte[] CLEAR = utf("dungeon_clear_sound_v1_ready");
     private static final byte[] OVERHEAD = utf("mob_overhead_v1_ready");
+    private static final byte[] STELLA_TABLE = utf("stella_map_table_v2_ready");
     private static final byte[] REWARD_PLAQUE = utf("combat_reward_plaque_ready");
     private static final byte[] REWARD_PLAQUE_TIMING = utf("combat_reward_plaque_timing_ready");
     private static final byte[] REWARD_PLAQUE_WIDTH = utf("combat_reward_plaque_width_ready");
@@ -29,6 +30,7 @@ public final class ChallengeBedrockReadiness {
     private static final Tag<Boolean> COUNTDOWN_PACK = Tag.Transient("astralrecord:verified_challenge_countdown_pack");
     private static final Tag<Boolean> CLEAR_PACK = Tag.Transient("astralrecord:verified_dungeon_clear_pack");
     private static final Tag<Boolean> OVERHEAD_PACK = Tag.Transient("astralrecord:verified_mob_overhead_pack");
+    private static final Tag<Boolean> STELLA_TABLE_PACK = Tag.Transient("astralrecord:verified_stella_map_table_v2");
     private final Predicate<Player> currentConnection;
     private final boolean countdownEnabled, clearEnabled, overheadEnabled;
 
@@ -43,7 +45,7 @@ public final class ChallengeBedrockReadiness {
     public static ChallengeBedrockReadiness install() {
         var auth = MinecraftServer.process().auth();
         boolean verified = BedrockVelocityPackRoute.isVerified(auth);
-        // 戦績プレートの通知は、ほかの演出の有効化とは独立して Velocity から届く。
+        // 戦績プレート・測量卓の通知は、ほかの演出の有効化とは独立して Velocity から届く。
         if (!(auth instanceof Auth.Velocity)) return new ChallengeBedrockReadiness(player -> false, false, false, false);
         var readiness = new ChallengeBedrockReadiness(player ->
                 MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player,
@@ -64,6 +66,7 @@ public final class ChallengeBedrockReadiness {
         if (countdownEnabled && Arrays.equals(COUNTDOWN, message)) player.setTag(COUNTDOWN_PACK, true);
         else if (clearEnabled && Arrays.equals(CLEAR, message)) player.setTag(CLEAR_PACK, true);
         else if (overheadEnabled && Arrays.equals(OVERHEAD, message)) player.setTag(OVERHEAD_PACK, true);
+        else if (Arrays.equals(STELLA_TABLE, message)) player.setTag(STELLA_TABLE_PACK, true);
         else if (Arrays.equals(REWARD_PLAQUE, message)) player.setTag(REWARD_PACK, true);
         else if (Arrays.equals(REWARD_PLAQUE_TIMING, message)) player.setTag(REWARD_TIMING, true);
         else if (Arrays.equals(REWARD_PLAQUE_WIDTH, message)) player.setTag(REWARD_WIDTH, true);
@@ -83,6 +86,10 @@ public final class ChallengeBedrockReadiness {
         return overheadEnabled && current(player) && Boolean.TRUE.equals(player.getTag(OVERHEAD_PACK));
     }
 
+    public boolean stellaMapTableReady(Player player) {
+        return current(player) && Boolean.TRUE.equals(player.getTag(STELLA_TABLE_PACK));
+    }
+
     public void clear(Player player) {
         player.removeTag(REWARD_PACK);
         player.removeTag(REWARD_TIMING);
@@ -90,6 +97,7 @@ public final class ChallengeBedrockReadiness {
         player.removeTag(COUNTDOWN_PACK);
         player.removeTag(CLEAR_PACK);
         player.removeTag(OVERHEAD_PACK);
+        player.removeTag(STELLA_TABLE_PACK);
     }
 
     public static boolean combatRewardPlaqueReady(Player player, boolean extendedTime, boolean extendedWidth) {
