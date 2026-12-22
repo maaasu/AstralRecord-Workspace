@@ -21,10 +21,14 @@ import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasScriptureDr
 /** 討伐・踏破の抽選結果を参加中の接続キューから同じ操作IDで保存する。 */
 public final class ChallengeProgress {
     public record Event(UUID operation, UUID owner, UUID account, String subject, String category,
-                 long experience, List<Reward> drops, long gold) {
+                 long experience, List<Reward> drops, long gold, boolean recordAdventure) {
+        public Event(UUID operation, UUID owner, UUID account, String subject, String category,
+                     long experience, List<Reward> drops, long gold) {
+            this(operation, owner, account, subject, category, experience, drops, gold, true);
+        }
         public Event { drops = List.copyOf(drops); }
         public Event received(List<Reward> awarded) {
-            return new Event(operation, owner, account, subject, category, experience, awarded, gold);
+            return new Event(operation, owner, account, subject, category, experience, awarded, gold, recordAdventure);
         }
     }
 
@@ -44,7 +48,7 @@ public final class ChallengeProgress {
         String normalized = category.strip().toUpperCase(Locale.ROOT);
         if (!normalized.equals("ENEMY") && !normalized.equals("BOSS")) return;
         if (scripture && !MorgrasScriptureDrop.isEligibleDefeat(mobId, normalized)) return;
-        record(player, spawnId, mobId, normalized, Math.max(0, exp), drops, Math.max(0, gold), presentation, scripture);
+        record(player, spawnId, mobId, normalized, Math.max(0, exp), drops, Math.max(0, gold), presentation, scripture, true);
     }
 
     public void recordDefeat(Player player, UUID spawnId, String mobId, String category, long exp,
@@ -52,12 +56,25 @@ public final class ChallengeProgress {
         recordDefeat(player, spawnId, mobId, category, exp, drops, gold, presentation, false);
     }
 
+    /** ステラシード等、冒険記録の討伐数に含めずに経験値・専用報酬のみを保存する。 */
+    public void recordUnrecordedDefeat(Player player, UUID spawnId, String mobId, String category, long exp,
+                                       List<Reward> drops, long gold, Consumer<Event> presentation) {
+        if (category == null) return;
+        String normalized = category.strip().toUpperCase(Locale.ROOT);
+        if (!normalized.equals("ENEMY") && !normalized.equals("BOSS")) return;
+        long safeExp = Math.max(0, exp);
+        long safeGold = Math.max(0, gold);
+        if (safeExp == 0 && safeGold == 0 && drops.isEmpty()) return;
+        record(player, spawnId, mobId, normalized, safeExp, drops, safeGold, presentation, false, false);
+    }
+
     public void recordDungeonClear(Player player, UUID runId, String dungeonId) {
-        record(player, runId, dungeonId, null, 0, List.of(), 0, null, false);
+        record(player, runId, dungeonId, null, 0, List.of(), 0, null, false, true);
     }
 
     private void record(Player player, UUID eventId, String subject, String category, long experience,
-                        List<Reward> drops, long gold, Consumer<Event> presentation, boolean scripture) {
+                        List<Reward> drops, long gold, Consumer<Event> presentation, boolean scripture,
+                        boolean recordAdventure) {
         if (eventId == null || subject == null || subject.isBlank() || subject.length() > 100) return;
         var session = sessions.get(player);
         var character = session == null ? null : session.character;
@@ -66,7 +83,8 @@ public final class ChallengeProgress {
         long generation = session.characterGeneration;
         String kind = category == null ? "dungeon" : "mob";
         UUID operation = id("astralrecord:challenge:v1:" + account + ":" + kind + ":" + eventId);
-        var event = new Event(operation, player.getUuid(), account, subject.strip(), category, experience, drops, gold);
+        var event = new Event(operation, player.getUuid(), account, subject.strip(), category,
+                experience, drops, gold, recordAdventure);
         // 討伐後にバッグを整理しても、当時入らなかった分は復活させない。
         var reservation = session.dropReservations.reserve(session.inventory.view(), account, generation, operation, drops);
         if (reservation == null) return;
@@ -144,20 +162,23 @@ public final class ChallengeProgress {
         fingerprint.addProperty("experience", event.experience());
         fingerprint.add("drops", GSON.toJsonTree(event.drops()));
         fingerprint.addProperty("gold", event.gold());
+        if (!event.recordAdventure()) fingerprint.addProperty("recordAdventure", false);
         var adventures = new JsonObject();
         adventures.addProperty("accountId", event.account().toString());
         adventures.addProperty("clientRevision", id(fingerprint.toString()).getMostSignificantBits() & Long.MAX_VALUE);
-        var delta = new JsonObject();
         JsonArray mobs = new JsonArray();
         JsonArray dungeons = new JsonArray();
-        delta.addProperty("delta", 1);
-        if (kind.equals("dungeon")) {
-            delta.addProperty("dungeonId", event.subject());
-            dungeons.add(delta);
-        } else {
-            delta.addProperty("mobId", event.subject());
-            delta.addProperty("mobCategory", event.category());
-            mobs.add(delta);
+        if (event.recordAdventure()) {
+            var delta = new JsonObject();
+            delta.addProperty("delta", 1);
+            if (kind.equals("dungeon")) {
+                delta.addProperty("dungeonId", event.subject());
+                dungeons.add(delta);
+            } else {
+                delta.addProperty("mobId", event.subject());
+                delta.addProperty("mobCategory", event.category());
+                mobs.add(delta);
+            }
         }
         adventures.add("mobDefeatDeltas", mobs);
         adventures.add("dungeonClearDeltas", dungeons);

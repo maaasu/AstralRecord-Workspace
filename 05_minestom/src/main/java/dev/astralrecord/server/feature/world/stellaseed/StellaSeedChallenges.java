@@ -1011,6 +1011,13 @@ public final class StellaSeedChallenges implements AutoCloseable {
         if (!setHp) stats.add(statEntry("MAX_HEALTH", finalHp));
         if (!setAtk) stats.add(statEntry("ATTACK", finalAtk));
         if (!setDef) stats.add(statEntry("DEFENSE", finalDef));
+        // ステラシードは既存モブのドロップを使用しない（将来は専用ドロップ表を別途接続）。
+        if (copy.has("drops") && copy.get("drops").isJsonObject()) {
+            JsonObject drops = copy.getAsJsonObject("drops");
+            drops.remove("items");
+            drops.remove("lootTable");
+            drops.remove("money");
+        }
         return copy;
     }
 
