@@ -30,6 +30,8 @@ Velocity 上の Geyser（Geyser API 2.11.2 / Java 21）へ、AstralRecord のカ
 
 `stella-map-table-version.txt` と卓の全アセットが揃った接続では、Minestom の `StellaMapTable.Marker` から届く TextDisplay を `astralrecord:stella_map_table` に変換します。UUID 上位は `0x415354535354424C` で、下位のビット0〜31がエンティティID、32〜39が部品の種類、40が攻略済み、41が旧5×5縮尺、42〜43が線の向き（東西から45度ずつ）、44〜45が模型半径−1です。統合版の互換版2では半径1〜4に合わせて卓の幅と奥行きが変わります。互換版1では従来の固定卓のみを表示し、未対応のマーカーを送りません。
 
+接続時に互換版2の強制配布とログインを確認でき、卓のエンティティ登録があるときだけ、Proxy が現在の接続先へ `stella_map_table_v2_ready` を通知します。旧拡張・未適用の接続で見えない模型を操作できないようにするための判定です。
+
 ## 固定プレイヤーヘッド同期
 
 - ゲームサーバー側で GUI などの固定 `PLAYER_HEAD` スキンをプログラム定数として追加・変更する場合、[BuiltinHeadTextures.java](src/main/java/io/github/maaasu/astralrecordgeyser/BuiltinHeadTextures.java) の定数と登録一覧（`ALL`）も同じ変更で同期する。削除時は他用途の参照がないことを確認する。

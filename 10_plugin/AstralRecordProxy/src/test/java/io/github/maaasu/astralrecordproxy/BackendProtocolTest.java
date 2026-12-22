@@ -20,6 +20,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class BackendProtocolTest {
+    @Test
+    void stellaMapTableReadinessCarriesOnlyTheNegotiatedVersion() throws IOException {
+        try (var input = new DataInputStream(new ByteArrayInputStream(BackendProtocol.stellaMapTableReady()))) {
+            assertEquals("stella_map_table_v2_ready", input.readUTF());
+            assertEquals(0, input.available());
+        }
+    }
+
     /** 専用TIP経路へ不正な長さや末尾データを転送しないことを検証する。 */
     @Test
     void validatesQuestHudPacketBoundary() throws Exception {
