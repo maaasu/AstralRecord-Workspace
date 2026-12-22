@@ -522,6 +522,168 @@ def orb_remote_panel() -> Raster:
     return draw
 
 
+# プレイヤー情報・冒険記録モブ詳細向けの 5 行タブ切替シートパネル（案B）。
+STATUS_UPPER_TONES = ("#4c453f", "#453e39", "#544c46")
+STATUS_WELL_DARK = "#261e17"
+STATUS_WELL_STONE = "#3b3530"
+STATUS_SLOT_FACE, STATUS_SLOT_SHADE, STATUS_SLOT_LIGHT = "#3d3630", "#1a1613", "#6f655c"
+
+
+def status_slot(draw, col, row, gold_ring=False):
+    x, y = 8 + 18 * col, 18 + 18 * row
+    draw.rectangle((x - 1, y - 1, x + 16, y + 16), STATUS_SLOT_FACE)
+    draw.line((x - 1, y - 1, x + 15, y - 1), STATUS_SLOT_SHADE)
+    draw.line((x - 1, y - 1, x - 1, y + 15), STATUS_SLOT_SHADE)
+    draw.line((x, y + 16, x + 16, y + 16), STATUS_SLOT_LIGHT)
+    draw.line((x + 16, y, x + 16, y + 16), STATUS_SLOT_LIGHT)
+    if gold_ring:
+        draw.line((x - 2, y - 2, x + 17, y - 2), BRONZE_LIGHT)
+        draw.line((x - 2, y + 17, x + 17, y + 17), BRONZE)
+        draw.line((x - 2, y - 2, x - 2, y + 17), BRONZE_LIGHT)
+        draw.line((x + 17, y - 2, x + 17, y + 17), BRONZE)
+
+
+def status_well(draw, x0, y0, x1, y1, fill):
+    cut_rect(draw, (x0, y0, x1, y1), OUTLINE, 2)
+    cut_rect(draw, (x0 + 1, y0 + 1, x1 - 1, y1 - 1), BRONZE, 2)
+    draw.line((x0 + 3, y0 + 1, x1 - 3, y0 + 1), BRONZE_LIGHT)
+    cut_rect(draw, (x0 + 2, y0 + 2, x1 - 2, y1 - 2), fill, 1)
+
+
+def status_sheet_panel(kind: str, active_tab: int) -> Raster:
+    """5-row tabbed status sheet for player profile and adventure mob details."""
+    rows = 5
+    width, height = 176, 114 + 18 * rows
+    seed = 521 if kind == "player" else 613
+    draw = Raster(width, height)
+    fantasy_wood_frame(draw, width, height, seed)
+
+    upper_bottom = 18 + 18 * rows + 3
+    stone_surface(draw, (5, 5, width - 6, upper_bottom), STATUS_UPPER_TONES, seed + 31)
+    draw.line((5, 5, width - 7, 5), "#696058")
+    draw.line((5, 5, 5, upper_bottom - 1), "#696058")
+    draw.line((5, upper_bottom, width - 6, upper_bottom), OUTLINE)
+
+    stone_surface(draw, (5, upper_bottom + 1, width - 6, height - 6), PANEL_TONES, seed + 71)
+    draw.line((5, upper_bottom + 1, width - 6, upper_bottom + 1), BRONZE)
+    draw.line((5, upper_bottom + 2, width - 7, upper_bottom + 2), PANEL_LIGHT)
+    draw.line((5, upper_bottom + 2, 5, height - 7), PANEL_LIGHT)
+    draw.line((6, height - 6, width - 6, height - 6), PANEL_SHADE)
+    draw.line((width - 6, upper_bottom + 2, width - 6, height - 6), PANEL_SHADE)
+
+    # タイトル帯（ワインレッド＋金ステッチ）
+    left, right, top, bottom = 4, width - 5, 3, 15
+    draw.rectangle((left, top, right, bottom), OUTLINE)
+    draw.rectangle((left + 1, top + 1, right - 1, bottom - 1), RIBBON)
+    draw.line((left + 1, top + 1, right - 1, top + 1), RIBBON_LIGHT)
+    draw.line((left + 1, bottom - 1, right - 1, bottom - 1), RIBBON_DARK)
+    for x in range(left + 3, right - 3, 4):
+        draw.line((x, top + 1, x + 1, top + 1), STITCH)
+        draw.line((x, bottom - 1, x + 1, bottom - 1), STITCH)
+    middle = (top + bottom) // 2
+    for y in range(top + 1, bottom):
+        depth = max(0, 2 - abs(y - middle))
+        for edge, step in ((left, 1), (right, -1)):
+            draw.point((edge + step, y), RIBBON_FOLD)
+            for d in range(depth + 1):
+                draw.point((edge + step * d, y), OUTLINE if d == depth else STATUS_UPPER_TONES[0])
+
+    # 1行目: 左端にプロフィール頭（col 0）、右 7 枠（cols 2..8）にカテゴリタブ
+    status_slot(draw, 0, 0, gold_ring=True)
+    for col in range(2, 9):
+        status_slot(draw, col, 0)
+
+    # 2〜3行目: 中央 7x2（14枠）のステータス展開ウェル＋左右ページ送り
+    status_well(draw, 22, 35, 153, 73, STATUS_WELL_DARK)
+    for r in (1, 2):
+        for c in range(1, 8):
+            status_slot(draw, c, r)
+    # 選択中タブの金枠は隣接スロットやウェル枠に上書きされないよう最後に描く
+    sel_col = 2 + active_tab
+    status_slot(draw, sel_col, 0, gold_ring=True)
+    tx = 8 + 18 * sel_col
+    draw.line((tx - 1, 16, tx + 16, 16), "#ffe9a0")
+    draw.point((tx - 2, 16), OUTLINE)
+    draw.point((tx + 17, 16), OUTLINE)
+    status_slot(draw, 0, 2)
+    status_slot(draw, 8, 2)
+    fantasy_gem(draw, 15, 44, 1)
+    fantasy_gem(draw, 160, 44, 1)
+
+    # 4行目: 装飾真鍮区切り帯（視線の余白）
+    draw.line((12, 80, 163, 80), BRONZE_DARK)
+    draw.line((12, 81, 163, 81), BRONZE)
+    fantasy_gem(draw, 87, 80, 2)
+    for x in (32, 58, 117, 143):
+        diamond(draw, x, 80, 1, BRONZE_LIGHT)
+
+    # 5行目: 左右対称のクイック機能＋中央の戻るボタン
+    footer_cols = (0, 1, 4, 7, 8) if kind == "player" else (1, 2, 4, 6, 7)
+    for col in footer_cols:
+        status_slot(draw, col, 4, gold_ring=(col == 4))
+
+    # プレイヤー所持品スロット
+    bag_top = 31 + 18 * rows
+    for y in (bag_top, bag_top + 18, bag_top + 36, bag_top + 58):
+        for col in range(9):
+            fantasy_slot(draw, 8 + 18 * col, y)
+
+    fantasy_corners(draw, width, height)
+    return draw
+
+
+STATUS_MINI_PALETTE = {
+    ".": None,
+    "K": "#180f0a",
+    "R": "#9e2a35",
+    "r": "#d45c62",
+    "G": "#c99a36",
+    "H": "#f0cf7b",
+    "S": "#9e968b",
+    "s": "#dad3c6",
+    "B": "#487094",
+    "b": "#8ab2d0",
+    "T": "#2899a8",
+    "t": "#8eeaf2",
+    "V": "#684480",
+    "v": "#ac86c4",
+    "P": "#efe0ba",
+    "L": "#72482a",
+    "l": "#a47046",
+    "O": "#d06e30",
+    "o": "#f6ae60",
+}
+STATUS_MINI_GLYPHS = (
+    # \ue620 RESOURCE (heart crest)
+    (".KK...KK.", "KrRK.KRRK", "KrrRKRrRK", "KrRRRRRRK", ".KRRRRRK.", "..KRRRK..", "...KRK...", "....K....", "........."),
+    # \ue621 PRIMARY (scroll)
+    (".KKKKKKK.", "KGGGGGGGK", "KPPPPPPPK", "KPPLLLPPK", "KPPPPPPPK", "KPPLLLPPK", "KGGGGGGGK", ".KKKKKKK.", "........."),
+    # \ue622 OFFENSE (broadsword)
+    ("......KKK", ".....KssK", "....KssSK", "...KssSK.", ".KKssSK..", "KHHSSK...", ".KHGK....", "KLKHK....", "KK..K...."),
+    # \ue623 DEFENSE (heater shield)
+    (".KKKKKKK.", "KHHHHHHHK", "KHBBsBBHK", "KHbBsBBHK", "KHsssssHK", ".KBBsBBK.", "..KBsBK..", "...KHK...", "....K...."),
+    # \ue624 ELEMENT (tri-crystal)
+    ("...KKK...", "..KHHGK..", "..KHGK...", ".KK.K.KK.", "KoOK.KTtK", "KOOK.KTTK", ".KK...KK.", ".........", "........."),
+    # \ue625 CONDITION (affliction vial)
+    ("...KKK...", "...KLK...", "..KSSSK..", ".KSVVVSK.", "KSVvvVVSK", "KSVVVVVSK", ".KSVVVSK.", "..KKKKK..", "........."),
+    # \ue626 UTILITY (winged boot)
+    ("..KKKK...", "KPPHHHK..", "KPPKllK..", ".KKKllKK.", "..KllllLK", "..KLLLLLK", "..KKKKKKK", ".........", "........."),
+)
+
+
+def status_tooltip_icons() -> Raster:
+    """63x9 horizontal bitmap strip of seven 9x9 status category tooltip icons."""
+    draw = Raster(9 * len(STATUS_MINI_GLYPHS), 9)
+    for index, glyph in enumerate(STATUS_MINI_GLYPHS):
+        ox = index * 9
+        for y, row in enumerate(glyph):
+            for x, ch in enumerate(row):
+                color = STATUS_MINI_PALETTE[ch]
+                if color is not None:
+                    draw.point((ox + x, y), color)
+    return draw
+
+
 def tooltip_background() -> Raster:
     """アイテム説明の地（濃い紫）。位置と角の落とし方は以前の説明枠と同じ。"""
     draw = Raster(100, 100)
@@ -673,8 +835,34 @@ def assets() -> dict[Path, bytes]:
         "ascent": 13,
         "chars": ["\uea26"],
     })
+    for kind, base_code in (("player", 0xEA30), ("adventure", 0xEA38)):
+        for tab in range(7):
+            sheet = status_sheet_panel(kind, tab)
+            texture = f"gui/panel_status_{kind}_{tab}.png"
+            result[ROOT / f"assets/astralrecord/textures/{texture}"] = png(sheet.pixels)
+            providers.append({
+                "type": "bitmap",
+                "file": f"astralrecord:{texture}",
+                "height": sheet.height,
+                "ascent": 13,
+                "chars": [chr(base_code + tab)],
+            })
     result[ROOT / "assets/astralrecord/font/gui.json"] = (
         json.dumps({"providers": providers}, ensure_ascii=True, indent=2) + "\n"
+    ).encode("utf-8")
+    result[ROOT / "assets/astralrecord/textures/font/status_icons.png"] = png(status_tooltip_icons().pixels)
+    result[ROOT / "assets/astralrecord/font/status_icons.json"] = (
+        json.dumps({
+            "providers": [
+                {
+                    "type": "bitmap",
+                    "file": "astralrecord:font/status_icons.png",
+                    "height": 9,
+                    "ascent": 8,
+                    "chars": ["".join(chr(0xE620 + i) for i in range(len(STATUS_MINI_GLYPHS)))],
+                }
+            ]
+        }, ensure_ascii=True, indent=2) + "\n"
     ).encode("utf-8")
     tooltip = ROOT / "assets/astralrecord/textures/gui/sprites/tooltip"
     result[tooltip / "shared_item_background.png"] = png(tooltip_background().pixels)

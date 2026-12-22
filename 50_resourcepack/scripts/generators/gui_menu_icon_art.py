@@ -25,17 +25,25 @@ TEAL = (40, 153, 168, 255)
 TEAL_SHADE = (26, 106, 120, 255)
 LAVENDER = (172, 134, 196, 255)
 VIOLET = (104, 68, 128, 255)
+VIOLET_SHADE = (66, 40, 88, 255)
 RED_LIGHT = (212, 92, 98, 255)
 RED = (158, 42, 53, 255)
 RED_SHADE = (88, 20, 28, 255)
+EMBER_LIGHT = (246, 174, 96, 255)
+EMBER = (208, 110, 48, 255)
+EMBER_SHADE = (132, 58, 24, 255)
 GOLD_LIGHT = (240, 207, 123, 255)
 GOLD = (201, 154, 54, 255)
 GOLD_SHADE = (120, 83, 26, 255)
+PARCHMENT_LIGHT = (248, 238, 210, 255)
 PARCHMENT = (239, 224, 186, 255)
 PARCHMENT_SHADE = (191, 166, 120, 255)
 LEATHER_LIGHT = (164, 112, 70, 255)
 LEATHER = (114, 72, 42, 255)
 LEATHER_SHADE = (64, 39, 23, 255)
+EMERALD_LIGHT = (150, 222, 142, 255)
+EMERALD = (78, 158, 86, 255)
+EMERALD_SHADE = (42, 96, 54, 255)
 
 
 class Canvas:
@@ -265,6 +273,155 @@ def trash(canvas: Canvas) -> None:
     canvas.polygon(((8, 24), (25, 24), (24, 28), (8, 28)), STONE)
 
 
+def status_resource(canvas: Canvas) -> None:
+    canvas.polygon(((16, 29), (4, 17), (3, 10), (7, 5), (13, 5), (16, 9),
+                    (19, 5), (25, 5), (29, 10), (28, 17)), GOLD_SHADE)
+    canvas.polygon(((16, 27), (5, 16), (4, 10), (8, 6), (13, 6), (16, 10),
+                    (19, 6), (24, 6), (28, 10), (27, 16)), GOLD)
+    canvas.polygon(((4, 10), (8, 6), (13, 6), (16, 10), (19, 6), (24, 6),
+                    (26, 8), (16, 12), (6, 11)), GOLD_LIGHT)
+    canvas.polygon(((16, 25), (7, 16), (6, 11), (9, 8), (13, 8), (16, 12),
+                    (19, 8), (23, 8), (26, 11), (25, 16)), RED_SHADE)
+    canvas.polygon(((16, 23), (8, 15), (7, 11), (10, 8), (13, 8), (16, 12),
+                    (19, 8), (22, 8), (24, 11), (23, 15)), RED)
+    canvas.polygon(((9, 10), (13, 9), (14, 13), (11, 16), (8, 13)), RED_LIGHT)
+    canvas.rectangle(10, 10, 12, 12, PARCHMENT_LIGHT)
+    canvas.polygon(((16, 23), (18, 25), (16, 28), (14, 25)), TEAL)
+    canvas.rectangle(15, 24, 17, 26, TEAL_LIGHT)
+
+
+def status_primary(canvas: Canvas) -> None:
+    canvas.rectangle(5, 4, 27, 9, GOLD_SHADE)
+    canvas.rectangle(6, 4, 26, 7, GOLD)
+    canvas.rectangle(7, 4, 23, 6, GOLD_LIGHT)
+    canvas.rectangle(5, 23, 27, 28, GOLD_SHADE)
+    canvas.rectangle(6, 23, 26, 26, GOLD)
+    canvas.rectangle(7, 23, 23, 25, GOLD_LIGHT)
+    canvas.rectangle(7, 8, 25, 24, PARCHMENT_SHADE)
+    canvas.rectangle(8, 8, 24, 22, PARCHMENT)
+    canvas.rectangle(8, 9, 18, 20, PARCHMENT_LIGHT)
+    for y in (11, 15, 19):
+        canvas.rectangle(10, y, 16, y + 2, LEATHER_SHADE)
+        canvas.rectangle(18, y, 22, y + 2, BLUE_SHADE)
+    canvas.ellipse(19, 18, 27, 26, RED_SHADE)
+    canvas.ellipse(20, 19, 26, 25, RED)
+    canvas.rectangle(21, 20, 24, 22, RED_LIGHT)
+
+
+def status_offense(canvas: Canvas) -> None:
+    canvas.polygon(((27, 4), (28, 5), (27, 10), (14, 23), (9, 18), (22, 5)), STEEL_SHADE)
+    canvas.polygon(((27, 4), (25, 8), (12, 21), (10, 19), (23, 6)), STEEL_LIGHT)
+    canvas.polygon(((27, 5), (26, 9), (14, 21), (13, 20), (25, 8)), STEEL)
+    canvas.polygon(((7, 14), (10, 13), (19, 22), (18, 25), (15, 24), (8, 17)), GOLD_SHADE)
+    canvas.polygon(((8, 14), (10, 14), (18, 22), (16, 23), (9, 16)), GOLD)
+    canvas.polygon(((8, 14), (10, 14), (14, 18), (12, 19)), GOLD_LIGHT)
+    canvas.polygon(((11, 20), (13, 22), (8, 27), (6, 25)), LEATHER_SHADE)
+    canvas.polygon(((11, 20), (12, 21), (8, 25), (7, 24)), LEATHER_LIGHT)
+    canvas.ellipse(3, 24, 9, 30, GOLD_SHADE)
+    canvas.ellipse(4, 25, 8, 29, RED)
+    canvas.rectangle(5, 25, 7, 27, RED_LIGHT)
+
+
+def status_defense(canvas: Canvas) -> None:
+    canvas.polygon(((5, 4), (27, 4), (27, 16), (23, 24), (16, 29), (9, 24), (5, 16)), GOLD_SHADE)
+    canvas.polygon(((6, 5), (26, 5), (26, 16), (22, 23), (16, 27), (10, 23), (6, 16)), GOLD)
+    canvas.polygon(((6, 5), (25, 5), (25, 7), (8, 7), (8, 16), (6, 16)), GOLD_LIGHT)
+    canvas.polygon(((8, 7), (24, 7), (24, 16), (20, 22), (16, 25), (12, 22), (8, 16)), BLUE_SHADE)
+    canvas.polygon(((8, 7), (16, 7), (16, 24), (12, 21), (8, 16)), BLUE)
+    canvas.polygon(((9, 8), (15, 8), (15, 14), (9, 14)), BLUE_LIGHT)
+    canvas.rectangle(14, 7, 18, 24, STEEL_SHADE)
+    canvas.rectangle(15, 7, 17, 23, STEEL_LIGHT)
+    canvas.rectangle(8, 13, 24, 17, STEEL_SHADE)
+    canvas.rectangle(9, 14, 23, 16, STEEL_LIGHT)
+    canvas.rectangle(14, 13, 18, 17, GOLD)
+    canvas.rectangle(15, 14, 17, 16, GOLD_LIGHT)
+
+
+def status_element(canvas: Canvas) -> None:
+    canvas.ellipse(5, 6, 27, 28, GOLD_SHADE)
+    canvas.ellipse(7, 8, 25, 26, GOLD)
+    canvas.ellipse(10, 11, 22, 23, INK)
+    canvas.polygon(((16, 3), (21, 10), (16, 15), (11, 10)), GOLD_SHADE)
+    canvas.polygon(((16, 4), (20, 10), (16, 14), (12, 10)), GOLD)
+    canvas.polygon(((16, 4), (16, 13), (12, 10)), GOLD_LIGHT)
+    canvas.rectangle(15, 6, 17, 9, PARCHMENT_LIGHT)
+    canvas.polygon(((9, 14), (15, 20), (10, 28), (4, 21)), RED_SHADE)
+    canvas.polygon(((9, 15), (14, 20), (10, 26), (5, 21)), EMBER)
+    canvas.polygon(((9, 15), (11, 20), (8, 24), (5, 21)), EMBER_LIGHT)
+    canvas.polygon(((23, 14), (28, 21), (22, 28), (17, 20)), TEAL_SHADE)
+    canvas.polygon(((23, 15), (27, 21), (22, 26), (18, 20)), TEAL)
+    canvas.polygon(((23, 15), (23, 24), (18, 20)), TEAL_LIGHT)
+
+
+def status_condition(canvas: Canvas) -> None:
+    canvas.rectangle(12, 3, 20, 8, LEATHER_SHADE)
+    canvas.rectangle(13, 4, 19, 7, LEATHER_LIGHT)
+    canvas.rectangle(10, 7, 22, 10, STEEL_SHADE)
+    canvas.rectangle(11, 8, 21, 9, STEEL_LIGHT)
+    canvas.rectangle(12, 10, 20, 14, STEEL)
+    canvas.ellipse(5, 12, 27, 29, STEEL_SHADE)
+    canvas.ellipse(6, 13, 26, 28, STEEL)
+    canvas.ellipse(8, 15, 24, 26, VIOLET_SHADE)
+    canvas.ellipse(7, 16, 25, 28, VIOLET)
+    canvas.rectangle(8, 16, 24, 20, VIOLET_SHADE)
+    canvas.ellipse(9, 19, 23, 27, LAVENDER)
+    canvas.rectangle(10, 23, 22, 27, VIOLET)
+    canvas.rectangle(10, 16, 12, 20, STEEL_LIGHT)
+    canvas.rectangle(13, 18, 15, 20, PARCHMENT_LIGHT)
+    canvas.rectangle(18, 15, 20, 17, LAVENDER)
+
+
+def status_utility(canvas: Canvas) -> None:
+    canvas.polygon(((8, 6), (18, 6), (19, 18), (27, 21), (28, 27), (6, 27), (6, 18)), LEATHER_SHADE)
+    canvas.polygon(((9, 7), (17, 7), (18, 19), (26, 22), (26, 25), (8, 25), (8, 18)), LEATHER)
+    canvas.polygon(((9, 7), (14, 7), (14, 20), (24, 22), (24, 24), (9, 23)), LEATHER_LIGHT)
+    canvas.rectangle(8, 6, 18, 9, GOLD)
+    canvas.rectangle(9, 6, 16, 8, GOLD_LIGHT)
+    canvas.rectangle(10, 25, 26, 27, INK)
+    canvas.polygon(((14, 15), (4, 8), (3, 12), (5, 16), (3, 18), (7, 21), (14, 20)), PARCHMENT_SHADE)
+    canvas.polygon(((13, 15), (5, 9), (4, 12), (10, 15), (5, 16), (11, 18), (13, 18)), PARCHMENT_LIGHT)
+    canvas.rectangle(12, 14, 16, 19, GOLD)
+    canvas.rectangle(13, 15, 15, 17, GOLD_LIGHT)
+
+
+def status_buff(canvas: Canvas) -> None:
+    canvas.polygon(((16, 3), (27, 9), (27, 23), (16, 29), (5, 23), (5, 9)), GOLD_SHADE)
+    canvas.polygon(((16, 4), (26, 10), (26, 22), (16, 28), (6, 22), (6, 10)), GOLD)
+    canvas.polygon(((16, 4), (25, 10), (22, 12), (16, 8), (10, 12), (7, 10)), GOLD_LIGHT)
+    canvas.polygon(((16, 7), (23, 11), (23, 21), (16, 25), (9, 21), (9, 11)), TEAL_SHADE)
+    canvas.polygon(((16, 8), (22, 12), (22, 20), (16, 24), (10, 20), (10, 12)), TEAL)
+    canvas.polygon(((16, 10), (21, 15), (19, 17), (16, 14), (13, 17), (11, 15)), PARCHMENT_LIGHT)
+    canvas.polygon(((16, 16), (21, 21), (19, 23), (16, 20), (13, 23), (11, 21)), TEAL_LIGHT)
+
+
+def adventure_reward(canvas: Canvas) -> None:
+    canvas.ellipse(9, 4, 19, 12, GOLD_SHADE)
+    canvas.ellipse(10, 5, 18, 11, GOLD_LIGHT)
+    canvas.polygon(((20, 3), (25, 8), (21, 13), (16, 8)), EMERALD_SHADE)
+    canvas.polygon(((20, 4), (24, 8), (21, 12), (17, 8)), EMERALD)
+    canvas.rectangle(19, 5, 21, 8, EMERALD_LIGHT)
+    canvas.rectangle(10, 10, 22, 14, RED_SHADE)
+    canvas.rectangle(11, 11, 21, 13, RED_LIGHT)
+    canvas.ellipse(5, 12, 27, 29, LEATHER_SHADE)
+    canvas.ellipse(6, 13, 26, 28, LEATHER)
+    canvas.ellipse(8, 14, 19, 25, LEATHER_LIGHT)
+    canvas.rectangle(14, 18, 18, 23, GOLD_SHADE)
+    canvas.rectangle(15, 19, 17, 22, GOLD_LIGHT)
+
+
+def status_class(canvas: Canvas) -> None:
+    canvas.rectangle(4, 4, 28, 8, GOLD_SHADE)
+    canvas.rectangle(5, 5, 27, 7, GOLD_LIGHT)
+    canvas.polygon(((7, 8), (25, 8), (25, 23), (16, 29), (7, 23)), BLUE_SHADE)
+    canvas.polygon(((8, 8), (24, 8), (24, 22), (16, 27), (8, 22)), BLUE)
+    canvas.polygon(((8, 8), (15, 8), (15, 25), (8, 21)), BLUE_LIGHT)
+    canvas.rectangle(11, 8, 21, 23, RED_SHADE)
+    canvas.rectangle(12, 8, 20, 22, RED)
+    canvas.polygon(((11, 19), (11, 13), (14, 16), (16, 12), (18, 16), (21, 13), (21, 19)), GOLD_SHADE)
+    canvas.polygon(((12, 18), (12, 14), (14, 16), (16, 13), (18, 16), (20, 14), (20, 18)), GOLD_LIGHT)
+    canvas.rectangle(12, 19, 20, 21, GOLD)
+
+
 MENU_ICON_DRAWINGS = {
     "equipment": equipment,
     "skill": skill,
@@ -279,6 +436,16 @@ MENU_ICON_DRAWINGS = {
     "warp": warp,
     "item_protection": item_protection,
     "trash": trash,
+    "status_resource": status_resource,
+    "status_primary": status_primary,
+    "status_offense": status_offense,
+    "status_defense": status_defense,
+    "status_element": status_element,
+    "status_condition": status_condition,
+    "status_utility": status_utility,
+    "status_buff": status_buff,
+    "adventure_reward": adventure_reward,
+    "status_class": status_class,
 }
 
 

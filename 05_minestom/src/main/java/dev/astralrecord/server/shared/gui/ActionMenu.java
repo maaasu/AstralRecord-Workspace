@@ -4,6 +4,7 @@ import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
@@ -24,6 +25,7 @@ import net.minestom.server.tag.Tag;
 /** プレイヤーごとに開く読み取り専用メニュー。表示用アイテムの移動を禁止する。 */
 public final class ActionMenu extends Inventory {
     private static final Tag<Boolean> ORB_REMOTE_PANEL = Tag.Transient("astralrecord.gui_orb_remote_panel");
+    private static final Tag<String> STATUS_SHEET_PANEL = Tag.Transient("astralrecord.gui_status_sheet_panel");
     private final Map<Integer, Runnable> buttons = new HashMap<>();
     private final Map<Integer, Runnable> dropButtons = new HashMap<>();
     private final Map<Integer, Consumer<Click>> clickButtons = new HashMap<>();
@@ -59,10 +61,27 @@ public final class ActionMenu extends Inventory {
         return Boolean.TRUE.equals(getTag(ORB_REMOTE_PANEL));
     }
 
+    public void useStatusSheetPanel(boolean adventure, int tabIndex) {
+        setTag(STATUS_SHEET_PANEL, ChestGuiTitle.statusSheetGlyph(adventure, tabIndex));
+    }
+
+    public String statusSheetPanelGlyph() {
+        return getTag(STATUS_SHEET_PANEL);
+    }
+
     private void sendWindow(Player player, boolean themed) {
         InventoryType type = getInventoryType();
-        boolean remoteOrb = themed && usesOrbRemotePanel() && ChestGuiTitle.isOrbRemotePanelApplied(player);
-        Component title = themed ? ChestGuiTitle.decorate(type, getTitle(), remoteOrb) : getTitle();
+        String customGlyph = null;
+        if (themed) {
+            if (usesOrbRemotePanel() && type == InventoryType.CHEST_6_ROW
+                    && ChestGuiTitle.isOrbRemotePanelApplied(player)) {
+                customGlyph = "\uea26";
+            } else if (statusSheetPanelGlyph() != null && type == InventoryType.CHEST_5_ROW
+                    && ChestGuiTitle.isStatusSheetPanelApplied(player)) {
+                customGlyph = statusSheetPanelGlyph();
+            }
+        }
+        Component title = themed ? ChestGuiTitle.decorate(type, getTitle(), customGlyph) : getTitle();
         player.sendPacket(new OpenWindowPacket(getWindowId(), type.getWindowType(), title));
         update(player);
     }
@@ -128,7 +147,8 @@ public final class ActionMenu extends Inventory {
     /** 同じ型・タイトルを表示したまま、クリック処理と変化した表示枠を更新する。 */
     public boolean refreshFrom(ActionMenu content) {
         if (getInventoryType() != content.getInventoryType() || !getTitle().equals(content.getTitle())
-                || usesOrbRemotePanel() != content.usesOrbRemotePanel()) return false;
+                || usesOrbRemotePanel() != content.usesOrbRemotePanel()
+                || !Objects.equals(statusSheetPanelGlyph(), content.statusSheetPanelGlyph())) return false;
         if (this == content) return true;
         buttons.clear();
         buttons.putAll(content.buttons);

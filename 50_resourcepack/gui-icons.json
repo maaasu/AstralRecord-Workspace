@@ -1668,6 +1668,66 @@
       "role": "cartograph_room_boss_cleared",
       "base_item": "minecraft:wither_skeleton_skull",
       "custom_model_data": 910278
+    },
+    {
+      "id": "gui_status_resource_heart_of_the_sea",
+      "role": "status_resource",
+      "base_item": "minecraft:heart_of_the_sea",
+      "custom_model_data": 910279
+    },
+    {
+      "id": "gui_status_primary_book",
+      "role": "status_primary",
+      "base_item": "minecraft:book",
+      "custom_model_data": 910280
+    },
+    {
+      "id": "gui_status_offense_iron_sword",
+      "role": "status_offense",
+      "base_item": "minecraft:iron_sword",
+      "custom_model_data": 910281
+    },
+    {
+      "id": "gui_status_defense_shield",
+      "role": "status_defense",
+      "base_item": "minecraft:shield",
+      "custom_model_data": 910282
+    },
+    {
+      "id": "gui_status_element_prismarine_crystals",
+      "role": "status_element",
+      "base_item": "minecraft:prismarine_crystals",
+      "custom_model_data": 910283
+    },
+    {
+      "id": "gui_status_condition_fermented_spider_eye",
+      "role": "status_condition",
+      "base_item": "minecraft:fermented_spider_eye",
+      "custom_model_data": 910284
+    },
+    {
+      "id": "gui_status_utility_feather",
+      "role": "status_utility",
+      "base_item": "minecraft:feather",
+      "custom_model_data": 910285
+    },
+    {
+      "id": "gui_status_buff_potion",
+      "role": "status_buff",
+      "base_item": "minecraft:potion",
+      "custom_model_data": 910286
+    },
+    {
+      "id": "gui_adventure_reward_gold_ingot",
+      "role": "adventure_reward",
+      "base_item": "minecraft:gold_ingot",
+      "custom_model_data": 910287
+    },
+    {
+      "id": "gui_status_class_experience_bottle",
+      "role": "status_class",
+      "base_item": "minecraft:experience_bottle",
+      "custom_model_data": 910288
     }
   ]
 }

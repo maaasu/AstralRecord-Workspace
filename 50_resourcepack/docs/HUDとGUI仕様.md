@@ -4,7 +4,7 @@ Java Edition と Bedrock Edition の GUI、HUD、挑戦パネル、キー操作�
 
 ## GUI
 
-標準画面とサーバー管理の 1〜6 行チェストは、紺と金の枠・天体装飾で揃えます。JE の管理チェストは互換版 `1` 適用後にタイトル字形で背景を重ね、オーブ遠隔アクセストークン所持時のオーブ一覧（6 行、`versions/orb-remote-panel-version.txt` = `1` / manifest `orbRemotePanel: "1"`）は深い紫の専用背景（`panel_orb_remote.png` / `\uea26`）へ切り替えます。BE は Classic / Pocket の各画面定義（`bedrock/ui/`）を適用します。背景は `scripts/generators/generate-gui-panels.py` で生成します。共通アイコンの契約と対応範囲は [GUI 対応表](GUI_COVERAGE.md) を参照してください。
+標準画面とサーバー管理の 1〜6 行チェストは、紺と金の枠・天体装飾で揃えます。JE の管理チェストは互換版 `1` 適用後にタイトル字形で背景を重ね、オーブ遠隔アクセストークン所持時のオーブ一覧（6 行、`versions/orb-remote-panel-version.txt` = `1` / manifest `orbRemotePanel: "1"`）は深い紫の専用背景（`panel_orb_remote.png` / `\uea26`）へ、プレイヤー情報と冒険記録モブ詳細の 5 行タブ切替シート（`versions/status-sheet-panel-version.txt` = `1` / manifest `statusSheetPanel: "1"`）はタブ連動背景（`panel_status_player_0..6.png` / `\uea30〜\uea36`、`panel_status_adventure_0..6.png` / `\uea38〜\uea3e`）と 9×9 ツールチップ字形（`astralrecord:status_icons` / `\ue620〜\ue626`）へ切り替えます。BE は Classic / Pocket の各画面定義（`bedrock/ui/`）と共通 32 px アイコン（`status_*` / `adventure_reward`）を適用します。背景は `scripts/generators/generate-gui-panels.py` で生成します。共通アイコンの契約と対応範囲は [GUI 対応表](GUI_COVERAGE.md) を参照してください。
 
 - **所持品**: 銘板を表示し、2×2 クラフト欄の矢印・見出しを非表示にします（JE は通常所持品のみレシピボタンを背景同色化、BE Classic は天体アイコンへ差し替え）。
 - **共通操作・ホットバー**: 共通操作は紺台座＋金縁、プレイ中 HUD ホットバーは青灰色＋選択時金縁（`generate-java-hotbar.py` / `generate-bedrock-hotbar.py` で検証）。

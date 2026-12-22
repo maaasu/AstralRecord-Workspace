@@ -42,5 +42,6 @@ public sealed record JavaResourcePack(
     string? DungeonReturnPortal = null,
     string? StellaSeedPortal = null,
     string? SkillCastHud = null,
-    string? OrbRemotePanel = null);
+    string? OrbRemotePanel = null,
+    string? StatusSheetPanel = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

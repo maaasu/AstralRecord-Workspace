@@ -487,6 +487,7 @@ function Publish-ResourcePacks {
     $hotbarEmptySlot = $null
     $skillCastHud = $null
     $orbRemotePanel = $null
+    $statusSheetPanel = $null
     $dungeonReturnPortal = $null
     $stellaSeedPortal = $null
     $challengeCountdown = $null
@@ -893,6 +894,29 @@ function Publish-ResourcePacks {
             )) {
                 $entry = $archive.GetEntry($orbRemoteAsset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing orb remote panel asset in Java pack: $orbRemoteAsset" }
+            }
+        }
+
+        $statusSheetPanelEntry = $archive.GetEntry('status-sheet-panel-version.txt')
+        if ($null -ne $statusSheetPanelEntry) {
+            if ($statusSheetPanelEntry.Length -ne 1) { throw 'Invalid status sheet panel version marker.' }
+            $reader = [IO.StreamReader]::new($statusSheetPanelEntry.Open())
+            try { $statusSheetPanel = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($statusSheetPanel -cne '1') { throw 'Unsupported status sheet panel version.' }
+            $statusSheetAssets = @(
+                'assets/astralrecord/font/gui.json'
+                'assets/astralrecord/font/status_icons.json'
+                'assets/astralrecord/textures/font/status_icons.png'
+            )
+            foreach ($kind in @('player', 'adventure')) {
+                for ($tab = 0; $tab -lt 7; $tab++) {
+                    $statusSheetAssets += "assets/astralrecord/textures/gui/panel_status_${kind}_${tab}.png"
+                }
+            }
+            foreach ($statusSheetAsset in $statusSheetAssets) {
+                $entry = $archive.GetEntry($statusSheetAsset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing status sheet panel asset in Java pack: $statusSheetAsset" }
             }
         }
 
@@ -1500,6 +1524,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $orbRemotePanel) {
         $javaManifest.orbRemotePanel = $orbRemotePanel
+    }
+    if ($null -ne $statusSheetPanel) {
+        $javaManifest.statusSheetPanel = $statusSheetPanel
     }
     if ($null -ne $dungeonReturnPortal) {
         $javaManifest.dungeonReturnPortal = $dungeonReturnPortal

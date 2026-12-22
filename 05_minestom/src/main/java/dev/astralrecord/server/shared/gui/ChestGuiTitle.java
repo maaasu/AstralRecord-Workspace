@@ -13,6 +13,7 @@ import net.minestom.server.tag.Tag;
 public final class ChestGuiTitle {
     private static final Tag<Boolean> APPLIED = Tag.Boolean("astralrecord:gui_theme_applied").defaultValue(false);
     private static final Tag<Boolean> ORB_REMOTE_PANEL = Tag.Boolean("astralrecord:orb_remote_panel_applied").defaultValue(false);
+    private static final Tag<Boolean> STATUS_SHEET_PANEL = Tag.Boolean("astralrecord:status_sheet_panel_applied").defaultValue(false);
     private static final Key FONT = Key.key("astralrecord:gui");
     // 赤い帯の上に置く見出し。キー操作メニューの見出しと同じ色にする。
     private static final TextColor GOLD = TextColor.color(0xffe9a0);
@@ -25,22 +26,36 @@ public final class ChestGuiTitle {
     }
 
     public static void applied(Player player, boolean active) {
-        if (BedrockInventoryBridge.isBedrock(player) || isApplied(player) == active) return;
-        player.setTag(APPLIED, active);
-        if (player.getOpenInventory() instanceof ActionMenu menu) menu.refreshTitle(player);
+        applied(player, active, false, false);
     }
 
     public static void applied(Player player, boolean active, boolean orbRemote) {
+        applied(player, active, orbRemote, false);
+    }
+
+    public static void applied(Player player, boolean active, boolean orbRemote, boolean statusSheet) {
         if (BedrockInventoryBridge.isBedrock(player)) return;
-        boolean changed = isApplied(player) != active || player.getTag(ORB_REMOTE_PANEL) != orbRemote;
+        boolean changed = isApplied(player) != active
+                || player.getTag(ORB_REMOTE_PANEL) != orbRemote
+                || player.getTag(STATUS_SHEET_PANEL) != statusSheet;
         if (!changed) return;
         player.setTag(APPLIED, active);
         player.setTag(ORB_REMOTE_PANEL, orbRemote);
+        player.setTag(STATUS_SHEET_PANEL, statusSheet);
         if (player.getOpenInventory() instanceof ActionMenu menu) menu.refreshTitle(player);
     }
 
     public static boolean isOrbRemotePanelApplied(Player player) {
         return isApplied(player) && player.getTag(ORB_REMOTE_PANEL);
+    }
+
+    public static boolean isStatusSheetPanelApplied(Player player) {
+        return isApplied(player) && player.getTag(STATUS_SHEET_PANEL);
+    }
+
+    public static String statusSheetGlyph(boolean adventure, int tabIndex) {
+        int clamped = Math.clamp(tabIndex, 0, 6);
+        return String.valueOf((char) ((adventure ? 0xea38 : 0xea30) + clamped));
     }
 
     static boolean supports(InventoryType type) {
@@ -56,13 +71,16 @@ public final class ChestGuiTitle {
     }
 
     static Component decorate(InventoryType type, Component title) {
-        return decorate(type, title, false);
+        return decorate(type, title, null);
     }
 
     static Component decorate(InventoryType type, Component title, boolean orbRemote) {
+        return decorate(type, title, orbRemote && type == InventoryType.CHEST_6_ROW ? ORB_REMOTE_GLYPH : null);
+    }
+
+    static Component decorate(InventoryType type, Component title, String customPanelGlyph) {
         int rows = type.getSize() / 9;
-        String panelGlyph = orbRemote && type == InventoryType.CHEST_6_ROW
-                ? ORB_REMOTE_GLYPH : String.valueOf((char) (0xea10 + rows - 1));
+        String panelGlyph = customPanelGlyph != null ? customPanelGlyph : String.valueOf((char) (0xea10 + rows - 1));
         String glyphs = "\uea00" + panelGlyph + "\uea01";
         Component panel = Component.text(glyphs, NamedTextColor.WHITE).font(FONT)
                 .decoration(TextDecoration.BOLD, false).decoration(TextDecoration.ITALIC, false);

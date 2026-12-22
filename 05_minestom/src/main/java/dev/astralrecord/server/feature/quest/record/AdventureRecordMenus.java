@@ -17,15 +17,13 @@ import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.shared.gui.StatusSheetKit;
+import dev.astralrecord.server.shared.gui.StatusSheetKit.StatusCategory;
+import dev.astralrecord.server.shared.gui.StatusSheetKit.StatusDef;
 import dev.astralrecord.server.shared.item.ItemAppearance;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -43,7 +41,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
-import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -59,56 +56,23 @@ import net.minestom.server.item.Material;
 /** 冒険記録（モブ図鑑・カテゴリ絞込・ドロップ検索・詳細・ドロップ一覧・レベル選択）を提供する GUI。 */
 public final class AdventureRecordMenus {
     private static final System.Logger LOG = System.getLogger(AdventureRecordMenus.class.getName());
-    private static final String TOOLTIP_STYLE = "astralrecord:shared_item";
-    private static final Component DIVIDER = Component.text("◈───────────◈", NamedTextColor.DARK_GRAY)
-            .decoration(TextDecoration.ITALIC, false);
+    private static final String TOOLTIP_STYLE = StatusSheetKit.TOOLTIP_STYLE;
+    private static final Component DIVIDER = StatusSheetKit.DIVIDER;
     private static final int PAGE_SIZE = 45;
     private static final int MAX_DROP_LORE_LINES = 15;
     private static final int MAX_MOB_FETCH_CONCURRENCY = 16;
 
-    // モブ詳細画面（5行・45スロット）の配置
-    private static final int DETAIL_HEAD_SLOT = 4;
-    private static final int DETAIL_REWARDS_SLOT = 29;
-    private static final int DETAIL_DROPS_SLOT = 31;
-    private static final int DETAIL_LEVEL_SLOT = 33;
-    private static final int DETAIL_BACK_SLOT = 40;
+    // モブ詳細画面（5行・45スロット タブ切替シート）のフッター配置
+    private static final int DETAIL_REWARDS_SLOT = 37;
+    private static final int DETAIL_DROPS_SLOT = 38;
+    private static final int DETAIL_BACK_SLOT = StatusSheetKit.FOOTER_BACK_SLOT;
+    private static final int DETAIL_LEVEL_SLOT = 42;
+    private static final int DETAIL_RECORD_SLOT = 43;
 
-    private static final List<StatusDef> STATUSES = readStatuses();
-    private static final Set<String> KNOWN_STATUS_IDS = STATUSES.stream()
-            .map(StatusDef::id)
-            .collect(Collectors.toUnmodifiableSet());
+    private static final List<StatusDef> STATUSES = StatusSheetKit.statuses();
+    private static final Set<String> KNOWN_STATUS_IDS = StatusSheetKit.knownStatusIds();
 
     private enum Filter { ALL, ENEMY, BOSS, DEFEATED, UNDEFEATED }
-
-    private enum StatusCategory {
-        RESOURCE(10, Material.GOLDEN_APPLE, "◆", NamedTextColor.GOLD, "player_info_resource"),
-        PRIMARY(11, Material.DIAMOND, "◇", NamedTextColor.YELLOW, "player_info_primary"),
-        OFFENSE(12, Material.NETHERITE_SWORD, "⚔", NamedTextColor.RED, "player_info_offense"),
-        DEFENSE(13, Material.SHIELD, "✚", NamedTextColor.BLUE, "player_info_defense"),
-        ELEMENT(14, Material.PRISMARINE_CRYSTALS, "✧", NamedTextColor.LIGHT_PURPLE, "player_info_element"),
-        CONDITION(15, Material.FERMENTED_SPIDER_EYE, "☣", NamedTextColor.DARK_PURPLE, "player_info_condition"),
-        UTILITY(16, Material.FEATHER, "»", NamedTextColor.GREEN, "player_info_utility");
-
-        final int slot;
-        final Material material;
-        final String glyph;
-        final NamedTextColor color;
-        final String labelKey;
-
-        StatusCategory(int slot, Material material, String glyph, NamedTextColor color, String labelKey) {
-            this.slot = slot;
-            this.material = material;
-            this.glyph = glyph;
-            this.color = color;
-            this.labelKey = labelKey;
-        }
-    }
-
-    private record StatusDef(String id, String label, StatusCategory category, String unit) {
-        String format(double value) {
-            return formatStatNumber(value) + unit;
-        }
-    }
 
     private record DropEntry(String itemId, double rate, int minAmount, int maxAmount, boolean luckAffected) {}
 
@@ -542,71 +506,127 @@ public final class AdventureRecordMenus {
     }
 
     private void showMobDetail(Player player, State state, MobEntry mob, int levelIndex) {
+        showMobDetail(player, state, mob, levelIndex, StatusCategory.RESOURCE, 0);
+    }
+
+    private void showMobDetail(Player player, State state, MobEntry mob, int levelIndex,
+                               StatusCategory activeTab, int statPage) {
         String lang = state.lang();
         int safeIdx = mob.levels().isEmpty() ? 0 : Math.clamp(levelIndex, 0, mob.levels().size() - 1);
         LevelProfile profile = mob.levels().isEmpty() ? null : mob.levels().get(safeIdx);
         DefeatRecord rec = state.records().get(mob.id());
         long defeats = rec == null ? 0L : rec.defeatCount();
+        boolean useGlyph = StatusSheetKit.useMiniGlyphs(player);
 
         Component title = ChestGuiTitle.plain(msg(lang, "adventure_detail_title")
-                .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
+                .append(Component.text(" - ", NamedTextColor.DARK_GRAY))
+                .append(msg(lang, activeTab.labelKey())));
         ActionMenu menu = framed(InventoryType.CHEST_5_ROW, title);
+        menu.useStatusSheetPanel(true, activeTab.tabIndex());
 
-        // 最上段中央（スロット 4）：モブ頭＋基本プロフィール＋討伐記録
-        menu.setItemStack(DETAIL_HEAD_SLOT, mobProfileHead(mob, profile, defeats, lang));
+        // 左上（スロット 0）: モブ頭＋基本プロフィール＋討伐記録
+        menu.setItemStack(StatusSheetKit.PORTRAIT_SLOT, mobProfileHead(mob, profile, defeats, lang));
 
-        // 2段目（スロット 10..16）：カテゴリ別ステータスカード（ホバーで全ステータスを直接確認可能）
+        // 上段（スロット 2..8）: 7 カテゴリタブ（ホバーで概要確認、左クリックで中央 14 枠を切替）
         Map<String, Double> stats = profile == null ? Map.of() : profile.stats();
         for (StatusCategory category : StatusCategory.values()) {
-            menu.setItemStack(category.slot, statusCategoryCard(lang, category, stats));
+            boolean selected = category == activeTab;
+            menu.button(category.tabSlot(), statusCategoryTab(lang, category, stats, selected, useGlyph), () -> {
+                if (selected) {
+                    GuiSound.SELECT.play(player);
+                    return;
+                }
+                GuiSound.SELECT.play(player);
+                showMobDetail(player, state, mob, safeIdx, category, 0);
+            });
         }
 
-        // 4段目左（スロット 29）：討伐報酬（EXP / GOLD）
+        // 中央ウェル（14 枠）: 選択中カテゴリの各ステータスを展開表示
+        List<StatusDef> activeEntries = STATUSES.stream()
+                .filter(def -> def.category() == activeTab && isNonZeroStat(stats.get(def.id())))
+                .toList();
+        int totalPages = Math.max(1, Math.ceilDiv(activeEntries.size(), StatusSheetKit.WELL_PAGE_SIZE));
+        int page = Math.clamp(statPage, 0, totalPages - 1);
+        int start = page * StatusSheetKit.WELL_PAGE_SIZE;
+        int end = Math.min(start + StatusSheetKit.WELL_PAGE_SIZE, activeEntries.size());
+        if (activeEntries.isEmpty()) {
+            menu.setItemStack(StatusSheetKit.WELL_EMPTY_SLOT, StatusSheetKit.customCard("unset", Material.GRAY_DYE,
+                    msg(lang, "player_info_status_none").color(NamedTextColor.GRAY), List.of()));
+        } else {
+            for (int i = start; i < end; i++) {
+                StatusDef def = activeEntries.get(i);
+                double val = stats.get(def.id());
+                List<Component> lore = List.of(
+                        DIVIDER,
+                        msg(lang, "player_info_status_current",
+                                Component.text(def.format(val), NamedTextColor.WHITE, TextDecoration.BOLD))
+                                .color(StatusSheetKit.LABEL_COLOR));
+                menu.setItemStack(StatusSheetKit.WELL_SLOTS[i - start], StatusSheetKit.statEntryItem(def, lore));
+            }
+        }
+        menu.button(StatusSheetKit.WELL_PREV_SLOT, pageButton(lang, "previous", page > 0, page, totalPages),
+                page > 0 ? () -> {
+                    GuiSound.PAGE.play(player);
+                    showMobDetail(player, state, mob, safeIdx, activeTab, page - 1);
+                } : () -> GuiSound.DENY.play(player));
+        menu.button(StatusSheetKit.WELL_NEXT_SLOT, pageButton(lang, "next", page + 1 < totalPages, page + 2, totalPages),
+                page + 1 < totalPages ? () -> {
+                    GuiSound.PAGE.play(player);
+                    showMobDetail(player, state, mob, safeIdx, activeTab, page + 1);
+                } : () -> GuiSound.DENY.play(player));
+
+        // 最下段（5 行目）: 報酬(37) / ドロップ(38) / 戻る(40) / レベル切替(42) / 討伐記録(43)
         menu.setItemStack(DETAIL_REWARDS_SLOT, rewardsCard(lang, profile));
 
-        // 4段目中央（スロット 31）：ドロップ一覧カード（1アイテムのLoreに全ドロップ表示＋クリックで実アイテム一覧GUI）
         List<DropEntry> drops = profile == null ? List.of() : profile.drops();
         boolean revealItem = state.superMode() || defeats >= 1;
         ItemStack dropSummary = dropSummaryCard(state, drops, defeats, revealItem);
         if (revealItem && !drops.isEmpty()) {
             menu.button(DETAIL_DROPS_SLOT, dropSummary, () -> {
                 GuiSound.SELECT.play(player);
-                showDropList(player, state, mob, safeIdx, 0);
+                showDropList(player, state, mob, safeIdx, 0, activeTab, page);
             });
         } else {
             menu.setItemStack(DETAIL_DROPS_SLOT, dropSummary);
         }
 
-        // 4段目右（スロット 33）：レベル切替 / 現在レベル表示
-        if (mob.levels().size() > 1 && profile != null) {
-            menu.button(DETAIL_LEVEL_SLOT, InventoryMenusPaperArt.icon("settings",
-                    control(Material.COMPARATOR, msg(lang, "adventure_level_select_button").color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD),
-                            DIVIDER,
-                            msg(lang, "adventure_level_line", Component.text(profile.level())).color(NamedTextColor.GOLD),
-                            msg(lang, "adventure_level_select_hint", Component.text(mob.levels().size())).color(NamedTextColor.GRAY)))
-                    .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE), () -> {
-                GuiSound.SELECT.play(player);
-                showLevelSelect(player, state, mob, safeIdx, 0);
-            });
-        } else if (profile != null) {
-            menu.setItemStack(DETAIL_LEVEL_SLOT, InventoryMenusPaperArt.icon("settings",
-                    control(Material.COMPARATOR, msg(lang, "adventure_level_line", Component.text(profile.level()))
-                            .color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD),
-                            DIVIDER,
-                            msg(lang, "adventure_level_single").color(NamedTextColor.GRAY)))
-                    .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
-        }
-
-        // 最下段中央（スロット 40）：冒険記録一覧へ戻る
         menu.button(DETAIL_BACK_SLOT, InventoryMenusPaperArt.navigation("back",
                 control(Material.PLAYER_HEAD, msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
                         msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
             showMobList(player, state, GuiSound.SELECT);
         });
+
+        if (mob.levels().size() > 1 && profile != null) {
+            menu.button(DETAIL_LEVEL_SLOT, InventoryMenusPaperArt.icon("settings",
+                    control(Material.COMPARATOR, msg(lang, "adventure_level_select_button").color(StatusSheetKit.HEADING_GOLD).decorate(TextDecoration.BOLD),
+                            DIVIDER,
+                            msg(lang, "adventure_level_line", Component.text(profile.level())).color(NamedTextColor.YELLOW),
+                            msg(lang, "adventure_level_select_hint", Component.text(mob.levels().size())).color(NamedTextColor.GRAY)))
+                    .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE), () -> {
+                GuiSound.SELECT.play(player);
+                showLevelSelect(player, state, mob, safeIdx, 0, activeTab);
+            });
+        } else if (profile != null) {
+            menu.setItemStack(DETAIL_LEVEL_SLOT, InventoryMenusPaperArt.icon("settings",
+                    control(Material.COMPARATOR, msg(lang, "adventure_level_line", Component.text(profile.level()))
+                            .color(StatusSheetKit.HEADING_GOLD).decorate(TextDecoration.BOLD),
+                            DIVIDER,
+                            msg(lang, "adventure_level_single").color(NamedTextColor.GRAY)))
+                    .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
+        }
+
+        menu.setItemStack(DETAIL_RECORD_SLOT, mobRecordCard(mob, profile, defeats, lang));
+
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu existing
+                && existing.refreshFrom(menu)) {
+            BedrockInventoryBridge.refresh(player, existing);
+            return;
+        }
         BedrockInventoryBridge.open(player, menu);
     }
 
-    private void showDropList(Player player, State state, MobEntry mob, int levelIdx, int pageIndex) {
+    private void showDropList(Player player, State state, MobEntry mob, int levelIdx, int pageIndex,
+                              StatusCategory returnTab, int returnPage) {
         String lang = state.lang();
         int safeIdx = mob.levels().isEmpty() ? 0 : Math.clamp(levelIdx, 0, mob.levels().size() - 1);
         LevelProfile profile = mob.levels().isEmpty() ? null : mob.levels().get(safeIdx);
@@ -642,14 +662,14 @@ public final class AdventureRecordMenus {
 
         // ナビゲーション（左右対称配置：45 前ページ / 47 モブ情報 / 49 戻る / 51 件数案内 / 53 次ページ）
         menu.button(45, pageButton(lang, "previous", page > 0, page, totalPages),
-                page > 0 ? () -> { GuiSound.PAGE.play(player); showDropList(player, state, mob, safeIdx, page - 1); }
+                page > 0 ? () -> { GuiSound.PAGE.play(player); showDropList(player, state, mob, safeIdx, page - 1, returnTab, returnPage); }
                         : () -> GuiSound.DENY.play(player));
         menu.setItemStack(47, mobProfileHead(mob, profile, defeats, lang));
         menu.button(49, InventoryMenusPaperArt.navigation("back",
                 control(Material.PLAYER_HEAD, msg(lang, "adventure_back_detail").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
                         msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
             GuiSound.SELECT.play(player);
-            showMobDetail(player, state, mob, safeIdx);
+            showMobDetail(player, state, mob, safeIdx, returnTab, returnPage);
         });
         menu.setItemStack(51, InventoryMenusPaperArt.icon("inventory",
                 control(Material.CHEST, msg(lang, "adventure_drop_button").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
@@ -658,12 +678,13 @@ public final class AdventureRecordMenus {
                         msg(lang, "adventure_drop_list_hint").color(NamedTextColor.GRAY)))
                 .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
         menu.button(53, pageButton(lang, "next", page + 1 < totalPages, page + 2, totalPages),
-                page + 1 < totalPages ? () -> { GuiSound.PAGE.play(player); showDropList(player, state, mob, safeIdx, page + 1); }
+                page + 1 < totalPages ? () -> { GuiSound.PAGE.play(player); showDropList(player, state, mob, safeIdx, page + 1, returnTab, returnPage); }
                         : () -> GuiSound.DENY.play(player));
         BedrockInventoryBridge.open(player, menu);
     }
 
-    private void showLevelSelect(Player player, State state, MobEntry mob, int currentLevelIdx, int pageIndex) {
+    private void showLevelSelect(Player player, State state, MobEntry mob, int currentLevelIdx, int pageIndex,
+                                 StatusCategory returnTab) {
         String lang = state.lang();
         List<LevelProfile> levels = mob.levels();
         int totalPages = Math.max(1, Math.ceilDiv(levels.size(), PAGE_SIZE));
@@ -691,21 +712,21 @@ public final class AdventureRecordMenus {
                     .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE);
             menu.button(i - start, btn, () -> {
                 GuiSound.SELECT.play(player);
-                showMobDetail(player, state, mob, idx);
+                showMobDetail(player, state, mob, idx, returnTab, 0);
             });
         }
 
         menu.button(45, pageButton(lang, "previous", page > 0, page, totalPages),
-                page > 0 ? () -> { GuiSound.PAGE.play(player); showLevelSelect(player, state, mob, currentLevelIdx, page - 1); }
+                page > 0 ? () -> { GuiSound.PAGE.play(player); showLevelSelect(player, state, mob, currentLevelIdx, page - 1, returnTab); }
                         : () -> GuiSound.DENY.play(player));
         menu.button(53, pageButton(lang, "next", page + 1 < totalPages, page + 2, totalPages),
-                page + 1 < totalPages ? () -> { GuiSound.PAGE.play(player); showLevelSelect(player, state, mob, currentLevelIdx, page + 1); }
+                page + 1 < totalPages ? () -> { GuiSound.PAGE.play(player); showLevelSelect(player, state, mob, currentLevelIdx, page + 1, returnTab); }
                         : () -> GuiSound.DENY.play(player));
         menu.button(49, InventoryMenusPaperArt.navigation("back",
                 control(Material.PLAYER_HEAD, msg(lang, "adventure_back_detail").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
                         msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
             GuiSound.SELECT.play(player);
-            showMobDetail(player, state, mob, currentLevelIdx);
+            showMobDetail(player, state, mob, currentLevelIdx, returnTab, 0);
         });
         BedrockInventoryBridge.open(player, menu);
     }
@@ -737,27 +758,44 @@ public final class AdventureRecordMenus {
                 legacy(displayName).colorIfAbsent(NamedTextColor.GOLD).decorate(TextDecoration.BOLD), lore);
     }
 
-    private ItemStack statusCategoryCard(String lang, StatusCategory category, Map<String, Double> stats) {
+    private ItemStack statusCategoryTab(String lang, StatusCategory category, Map<String, Double> stats,
+                                        boolean selected, boolean useGlyph) {
         List<Component> lore = new ArrayList<>();
         lore.add(DIVIDER);
         boolean hasEntries = false;
         for (StatusDef def : STATUSES) {
             if (def.category() != category) continue;
             Double val = stats.get(def.id());
-            if (val == null || val == 0d || !Double.isFinite(val)) continue;
+            if (!isNonZeroStat(val)) continue;
             hasEntries = true;
-            lore.add(Component.text(" ▸ " + def.label(), category.color)
-                    .append(Component.text("  " + def.format(val), NamedTextColor.WHITE, TextDecoration.BOLD)));
+            lore.add(StatusSheetKit.statRow(def.label(), def.format(val)));
         }
         if (!hasEntries) {
             lore.add(msg(lang, "player_info_status_none").color(NamedTextColor.GRAY));
         }
+        lore.add(Component.empty());
+        lore.add(msg(lang, selected ? "player_info_tab_selected" : "player_info_tab_click")
+                .color(selected ? NamedTextColor.GREEN : StatusSheetKit.HEADING_GOLD));
+        return StatusSheetKit.tabItem(category, msg(lang, category.labelKey()), lore, selected, useGlyph);
+    }
+
+    private static boolean isNonZeroStat(Double val) {
+        return val != null && val != 0d && Double.isFinite(val);
+    }
+
+    private ItemStack mobRecordCard(MobEntry mob, LevelProfile profile, long defeats, String lang) {
+        List<Component> lore = new ArrayList<>();
         lore.add(DIVIDER);
-        Component title = Component.text(category.glyph + " ", category.color)
-                .append(msg(lang, category.labelKey).color(category.color).decorate(TextDecoration.BOLD))
-                .append(Component.text(" " + category.glyph, category.color));
-        return ActionMenu.control(ItemStack.of(category.material).withCustomName(title).withLore(lore))
-                .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE);
+        lore.add(msg(lang, "adventure_category_line", Component.text(categoryLabel(lang, mob.category())))
+                .color(StatusSheetKit.LABEL_COLOR));
+        if (profile != null) {
+            lore.add(msg(lang, "adventure_level_line", Component.text(profile.level()))
+                    .color(NamedTextColor.YELLOW));
+        }
+        lore.add(msg(lang, "adventure_defeats_line", Component.text(formatWhole(defeats)))
+                .color(StatusSheetKit.HEADING_GOLD));
+        return StatusSheetKit.customCard("adventure", Material.SPYGLASS,
+                msg(lang, "adventure_summary_title").color(StatusSheetKit.HEADING_GOLD).decorate(TextDecoration.BOLD), lore);
     }
 
     private ItemStack rewardsCard(String lang, LevelProfile profile) {
@@ -778,10 +816,8 @@ public final class AdventureRecordMenus {
         if (exp <= 0L && goldMax <= 0L) {
             lore.add(msg(lang, "adventure_rewards_none").color(NamedTextColor.GRAY));
         }
-        return ActionMenu.control(ItemStack.of(Material.EXPERIENCE_BOTTLE)
-                .withCustomName(msg(lang, "adventure_rewards_title").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD))
-                .withLore(lore))
-                .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE);
+        return StatusSheetKit.customCard("adventure_reward", Material.GOLD_INGOT,
+                msg(lang, "adventure_rewards_title").color(StatusSheetKit.HEADING_GOLD).decorate(TextDecoration.BOLD), lore);
     }
 
     private ItemStack dropSummaryCard(State state, List<DropEntry> drops, long defeats, boolean revealItem) {
@@ -800,7 +836,7 @@ public final class AdventureRecordMenus {
                 Component ratePart = revealRate
                         ? Component.text(" (" + formatRate(drop.rate()) + "%)", NamedTextColor.GOLD)
                         : Component.text(" (" + msgPlain(lang, "adventure_drop_rate_short_hidden") + ")", NamedTextColor.DARK_GRAY);
-                lore.add(Component.text(" ▸ ", NamedTextColor.DARK_GRAY)
+                lore.add(Component.text("  ", NamedTextColor.DARK_GRAY)
                         .append(itemStyledName(state.defs(), drop.itemId()))
                         .append(Component.text(" x" + formatDropAmount(drop), NamedTextColor.GRAY))
                         .append(ratePart));
@@ -1106,20 +1142,6 @@ public final class AdventureRecordMenus {
         return target;
     }
 
-    private static List<StatusDef> readStatuses() {
-        String resource = "/dev/astralrecord/server/shared/item/tooltip-statuses.tsv";
-        try (var reader = new BufferedReader(new InputStreamReader(
-                Objects.requireNonNull(AdventureRecordMenus.class.getResourceAsStream(resource), resource),
-                StandardCharsets.UTF_8))) {
-            return reader.lines()
-                    .map(line -> line.split("\t"))
-                    .map(row -> new StatusDef(row[0], row[1], StatusCategory.valueOf(row[2]), "-".equals(row[3]) ? "" : row[3]))
-                    .toList();
-        } catch (IOException error) {
-            throw new IllegalStateException(resource, error);
-        }
-    }
-
     private ActionMenu framed(InventoryType type, Component title) {
         ActionMenu menu = new ActionMenu(type, title);
         ItemStack frame = InventoryMenusPaperArt.icon("frame", control(Material.BLACK_STAINED_GLASS_PANE, Component.space()));
@@ -1189,7 +1211,7 @@ public final class AdventureRecordMenus {
 
     private static String formatStatNumber(double value) {
         if (!Double.isFinite(value)) return "0";
-        return new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value);
+        return StatusSheetKit.formatNumber(value);
     }
 
     private static String formatRate(double value) {
