@@ -1149,12 +1149,12 @@ public final class SkillTreeDisplays {
                             return labelName.isBlank() ? option.label() : labelName;
                         })
                         .toList();
-                lines.add(dialogIcon('\uE701', bedrock ? "*" : "✦", NamedTextColor.LIGHT_PURPLE, javaPack)
+                lines.add(dialogIcon('\uE701', "*", NamedTextColor.LIGHT_PURPLE, javaPack)
                         .append(Component.space())
                         .append(Component.text("選択候補 (+" + bonusText + "): ", NamedTextColor.LIGHT_PURPLE))
                         .append(Component.text(String.join(" / ", candidateNames), NamedTextColor.WHITE)));
             } else if (node.effects().isEmpty()) {
-                lines.add(Component.text((bedrock ? "* " : "✦ ") + "選択ステータス", NamedTextColor.LIGHT_PURPLE));
+                lines.add(Component.text("* 選択ステータス", NamedTextColor.LIGHT_PURPLE));
             }
         }
 
@@ -1217,7 +1217,7 @@ public final class SkillTreeDisplays {
             return dialogIcon('\uE702', bedrock ? "*" : "★", NamedTextColor.GOLD, javaPack);
         }
         if (!node.statusChoices().isEmpty()) {
-            return dialogIcon('\uE701', bedrock ? "*" : "✦", NamedTextColor.LIGHT_PURPLE, javaPack);
+            return dialogIcon('\uE701', "*", NamedTextColor.LIGHT_PURPLE, javaPack);
         }
         return dialogIcon('\uE701', bedrock ? "-" : "◆", NamedTextColor.AQUA, javaPack);
     }

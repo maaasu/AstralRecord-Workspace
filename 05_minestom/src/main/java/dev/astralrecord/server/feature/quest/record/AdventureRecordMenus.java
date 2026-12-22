@@ -87,7 +87,7 @@ public final class AdventureRecordMenus {
         DEFENSE(13, Material.SHIELD, "✚", NamedTextColor.BLUE, "player_info_defense"),
         ELEMENT(14, Material.PRISMARINE_CRYSTALS, "✧", NamedTextColor.LIGHT_PURPLE, "player_info_element"),
         CONDITION(15, Material.FERMENTED_SPIDER_EYE, "☣", NamedTextColor.DARK_PURPLE, "player_info_condition"),
-        UTILITY(16, Material.FEATHER, "✦", NamedTextColor.GREEN, "player_info_utility");
+        UTILITY(16, Material.FEATHER, "»", NamedTextColor.GREEN, "player_info_utility");
 
         final int slot;
         final Material material;
