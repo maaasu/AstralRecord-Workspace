@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.skill.tree.view;
 
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.combat.CombatDisplay;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.skill.SkillDefinition;
@@ -92,7 +93,13 @@ public final class SkillTreeDisplays {
                     character.classLevel());
         }
     }
-    public record Evaluated(SkillTreeViewPlan plan, SkillTreeViewPlan.Viewer viewer) {}
+    public record PointBalance(long classPoints, long passivePoints) {}
+    public record Evaluated(SkillTreeViewPlan plan, SkillTreeViewPlan.Viewer viewer,
+                            SkillTreeViewEvaluation.PointBalances points) {
+        public Evaluated(SkillTreeViewPlan plan, SkillTreeViewPlan.Viewer viewer) {
+            this(plan, viewer, null);
+        }
+    }
     private record Key(UUID account, UUID lease, long generation, int level, String classId, int classLevel) {}
     record EdgeKey(String first, String second) {}
     record EdgePacket(Pos from, Pos to, SkillTreeViewPlan.Connection state) {}
@@ -128,6 +135,7 @@ public final class SkillTreeDisplays {
         boolean lastJavaPack;
         Pos lastBeaconPos;
         SkillTreeHighlight lastHighlight;
+        volatile PointBalance pointBalance;
         OverviewState overview;
 
         Entry(SkillTreeViewRenderer.Scope scope, Key key) {
@@ -257,6 +265,13 @@ public final class SkillTreeDisplays {
         return player != null && worlds.isSkillTree(player.getInstance());
     }
 
+    /** スキルツリーワールド滞在中の現在クラスの未使用 CP と未使用 PP を返す。未検証・対象外なら null。 */
+    public PointBalance pointBalance(Player player) {
+        if (player == null || !worlds.isSkillTree(player.getInstance())) return null;
+        var entry = entries.get(player);
+        return entry == null ? null : entry.pointBalance;
+    }
+
     public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources,
                              Function<Player, String> language) {
         this(worlds, api, sources, language, () -> null, ignored -> false);
@@ -367,6 +382,13 @@ public final class SkillTreeDisplays {
             if (known.isEmpty()) return;
             entry.loading.hide(player);
             var active = known.get();
+            var nextBalance = active.points() == null ? null
+                    : new PointBalance(active.points().classPointsFor(source.character().classId()),
+                            active.points().passivePoints());
+            if (!Objects.equals(entry.pointBalance, nextBalance)) {
+                entry.pointBalance = nextBalance;
+                CombatDisplay.invalidateHud(player);
+            }
             if (entry.origin == null) {
                 entry.origin = active.plan().origin(world).map(SkillTreeDisplays::position).orElse(player.getPosition());
                 entry.center = active.plan().center(world).map(SkillTreeDisplays::position).orElse(entry.origin);
@@ -1037,6 +1059,10 @@ public final class SkillTreeDisplays {
             clearBedrockCenterNotice(player, entry);
             SkillTreeBeaconPackets.reconcile(player, entry.beacons, Map.of());
             entry.bedrockEdges.clear();
+            if (entry.pointBalance != null) {
+                entry.pointBalance = null;
+                if (!preserveOverview) CombatDisplay.invalidateHud(player);
+            }
             return preserved;
         }
     }

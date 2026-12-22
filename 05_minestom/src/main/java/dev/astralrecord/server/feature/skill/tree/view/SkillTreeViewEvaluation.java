@@ -23,7 +23,18 @@ public final class SkillTreeViewEvaluation {
     private enum Points { PASSIVE_POINT, CLASS_POINT }
     private record Node(String id, long sortId, Points points, int cost, String requiredClass, int requiredLevel,
                         List<StatusOption> statuses, double selectedValue, Map<String, Modifier> fixedModifiers, boolean grantsSkill) {}
-    private record Evaluation(SkillTreeViewPlan.Viewer viewer, Map<String, Long> classPointsLeft, Set<String> unlocked) {}
+    public record PointBalances(long passivePoints, Map<String, Long> classPoints) {
+        public PointBalances {
+            classPoints = Map.copyOf(classPoints);
+        }
+        public long classPointsFor(String classId) {
+            if (classId == null) return 0L;
+            return classPoints.getOrDefault(classId.trim().toLowerCase(Locale.ROOT), 0L);
+        }
+    }
+    public record EvaluatedView(SkillTreeViewPlan.Viewer viewer, PointBalances points) {}
+    private record Evaluation(SkillTreeViewPlan.Viewer viewer, Map<String, Long> classPointsLeft,
+                              long passivePointsLeft, Set<String> unlocked) {}
     public enum RelockCheck { ALLOWED, LOCKED_ALREADY, CONDITION_NOT_MET, WOULD_DISCONNECT }
     public record RelockDraft(UUID account, String generation, String nodeId, int expectedVersion, long goldCost, JsonArray remaining) {
         public RelockDraft {
@@ -173,6 +184,13 @@ public final class SkillTreeViewEvaluation {
     /** Empty means unverified; callers must hide the view, not display guessed lock states. */
     public Optional<SkillTreeViewPlan.Viewer> evaluate(Progress progress, JsonObject retainedState) {
         return assess(progress, retainedState).map(Evaluation::viewer);
+    }
+
+    /** 描画用の表示状態と、同じ評価結果から算出した未使用の PP / クラス別 CP を返す。 */
+    public Optional<EvaluatedView> evaluateWithPoints(Progress progress, JsonObject retainedState) {
+        return assess(progress, retainedState).map(evaluated -> new EvaluatedView(
+                evaluated.viewer(),
+                new PointBalances(evaluated.passivePointsLeft(), evaluated.classPointsLeft())));
     }
 
     /** 解除で残る習得済みノードが起点から分断されないことを確認する。書き込みは行わない。 */
@@ -372,7 +390,8 @@ public final class SkillTreeViewEvaluation {
                 else affordable = node.cost() == 0 || cpLeft.values().stream().anyMatch(left -> left >= node.cost());
                 presentations.put(id, connected && affordable ? AVAILABLE : BLOCKED);
             }
-            return Optional.of(new Evaluation(new SkillTreeViewPlan.Viewer(generation, presentations, chosen), Map.copyOf(cpLeft), Set.copyOf(unlocked)));
+            return Optional.of(new Evaluation(new SkillTreeViewPlan.Viewer(generation, presentations, chosen),
+                    Map.copyOf(cpLeft), ppLeft, Set.copyOf(unlocked)));
         } catch (RuntimeException invalid) {
             // 保持状態 JSON の形式不正時は未検証扱い（empty）とする。
             return Optional.empty();

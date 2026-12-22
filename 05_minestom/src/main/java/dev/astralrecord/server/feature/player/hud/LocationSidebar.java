@@ -142,6 +142,16 @@ public final class LocationSidebar {
             rows.put("gold", row("Gold", NamedTextColor.GOLD,
                     String.format(Locale.ROOT, "%,d", Math.max(0L, profile.gold())), NamedTextColor.WHITE)
                     .append(Component.text(" G", NamedTextColor.YELLOW, TextDecoration.BOLD)));
+        if (profile.skillTreePoints() != null) {
+            var points = profile.skillTreePoints();
+            rows.put("skill_points", Component.text("CP[" + points.className() + "]", NamedTextColor.AQUA)
+                    .append(Component.text(": ", NamedTextColor.GRAY))
+                    .append(Component.text(Math.max(0L, points.classPoints()), NamedTextColor.WHITE))
+                    .append(Component.text(" / ", NamedTextColor.GRAY))
+                    .append(Component.text("PP", NamedTextColor.LIGHT_PURPLE))
+                    .append(Component.text(": ", NamedTextColor.GRAY))
+                    .append(Component.text(Math.max(0L, points.passivePoints()), NamedTextColor.WHITE)));
+        }
     }
 
     private static NamedTextColor msptColor(double mspt) {

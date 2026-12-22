@@ -25,6 +25,7 @@ public final class StatusHud {
     private static final Key DETAILS = Key.key("astralrecord", "gameplay_hud_details");
     private static final Key PLAYER = Key.key("astralrecord", "profile_hud_player");
     private static final Key CLASS = Key.key("astralrecord", "profile_hud_class");
+    private static final Key POINTS = Key.key("astralrecord", "profile_hud_points");
     private static final Key CLASS_NAME = Key.key("astralrecord", "profile_hud_class_name_compact");
     private static final Map<Integer, Integer> CLASS_NAME_ADVANCES = loadClassNameAdvances();
 
@@ -41,6 +42,7 @@ public final class StatusHud {
     private static final int GOLD_ICON = 0xe941;
     private static final int CLASS_ICON = 0xe942;
     private static final int EXPERIENCE_ICON = 0xe943;
+    private static final int POINTS_ICON = 0xe944;
     private static final int POSITIVE_SPACE = 0xe950;
     private static final int NEGATIVE_SPACE = 0xe955;
     private static final int PROFILE_LEFT_OF_CENTER = 142;
@@ -48,13 +50,22 @@ public final class StatusHud {
     private static final int RESOURCE_TARGET_WIDTH = 268;
     private static final int MIN_RESOURCE_GAP = 10;
     private static final int MAX_CLASS_NAME_WIDTH = 156;
+    private static final Line EMPTY_LINE = new Line(Component.empty(), 0);
 
     private StatusHud() {}
 
     public record Gauge(double current, double maximum) {}
 
-    /** 所持金と職業経験値は取得できた場合にだけ表示する。 */
-    public record Profile(int level, String className, int classLevel, Long gold, Integer classProgressPercent) {}
+    /** スキルツリーワールド滞在中の現在クラスの未使用 CP と未使用 PP。 */
+    public record SkillTreePoints(String className, long classPoints, long passivePoints) {}
+
+    /** 所持金・職業経験値・スキルツリーポイントは取得できた場合にだけ表示する。 */
+    public record Profile(int level, String className, int classLevel, Long gold, Integer classProgressPercent,
+                          SkillTreePoints skillTreePoints) {
+        public Profile(int level, String className, int classLevel, Long gold, Integer classProgressPercent) {
+            this(level, className, classLevel, gold, classProgressPercent, null);
+        }
+    }
 
     /** 利用できるリソースと個人情報を上側に重ね、戦闘の補足を通常の高さに残す。 */
     public static Component render(Gauge health, Gauge mana, Gauge energy, Profile profile, Component details,
@@ -133,9 +144,35 @@ public final class StatusHud {
         if (profile == null) return Component.empty();
         Line player = playerLine(profile);
         Line job = classLine(profile);
-        int limit = VIEW_HALF_WIDTH - Math.max(player.width(), job.width());
+        Line points = EMPTY_LINE;
+        if (profile.skillTreePoints() != null) {
+            Line inlinePoints = pointsLine(profile.skillTreePoints(), CLASS);
+            int gapWidth = gameplayWidth("   ");
+            if (job.width() + gapWidth + inlinePoints.width() <= VIEW_HALF_WIDTH * 2) {
+                job = new Line(job.text().append(Component.text("   ").font(CLASS)).append(inlinePoints.text()),
+                        job.width() + gapWidth + inlinePoints.width());
+            } else {
+                points = pointsLine(profile.skillTreePoints(), POINTS);
+            }
+        }
+        int limit = VIEW_HALF_WIDTH - Math.max(points.width(), Math.max(player.width(), job.width()));
         int left = Math.clamp(-PROFILE_LEFT_OF_CENTER, -VIEW_HALF_WIDTH, Math.max(-VIEW_HALF_WIDTH, limit));
-        return Component.empty().append(overlay(player, halfWidth + left)).append(overlay(job, halfWidth + left));
+        return Component.empty()
+                .append(overlay(points, halfWidth + left))
+                .append(overlay(player, halfWidth + left))
+                .append(overlay(job, halfWidth + left));
+    }
+
+    private static Line pointsLine(SkillTreePoints points, Key font) {
+        String cp = "CP " + Math.max(0L, points.classPoints());
+        String pp = "PP " + Math.max(0L, points.passivePoints());
+        Component line = Component.empty().font(font)
+                .append(glyph(POINTS_ICON, NamedTextColor.YELLOW)).append(Component.space())
+                .append(Component.text(cp, NamedTextColor.AQUA))
+                .append(Component.text(" / ", NamedTextColor.GRAY))
+                .append(Component.text(pp, NamedTextColor.LIGHT_PURPLE));
+        int width = gameplayAdvance(POINTS_ICON) + gameplayWidth(" " + cp + " / " + pp);
+        return new Line(line, width);
     }
 
     private static Line playerLine(Profile profile) {
@@ -216,7 +253,7 @@ public final class StatusHud {
         return switch (glyph) {
             case HEALTH_ICON, MANA_ICON -> 10;
             case LEVEL_ICON -> 7;
-            case ENERGY_ICON, GOLD_ICON, CLASS_ICON, EXPERIENCE_ICON -> 8;
+            case ENERGY_ICON, GOLD_ICON, CLASS_ICON, EXPERIENCE_ICON, POINTS_ICON -> 8;
             case ' ', '(', ')', '[', ']' -> 3;
             case '.', ',', ':', '|', '!' -> 2;
             default -> 6;

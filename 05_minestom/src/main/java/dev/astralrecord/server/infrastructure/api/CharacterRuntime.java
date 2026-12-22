@@ -256,8 +256,8 @@ final class CharacterRuntime {
         var definition = previewDefinition();
         if (definition.isEmpty()) return Optional.empty();
         var displayed = snapshot != null ? snapshot : emptyPreviewState(account);
-        var view = definition.flatMap(d -> d.evaluation().evaluate(progress, displayed)
-                .map(viewer -> new SkillTreeDisplays.Evaluated(d.plan(), viewer)));
+        var view = definition.flatMap(d -> d.evaluation().evaluateWithPoints(progress, displayed)
+                .map(evaluated -> new SkillTreeDisplays.Evaluated(d.plan(), evaluated.viewer(), evaluated.points())));
         return ready() && valid(owner, account, expected) ? view : Optional.empty();
     }
 
@@ -351,8 +351,8 @@ final class CharacterRuntime {
         // 保存用状態や解放権限には渡さない。GETと照合が揃ったときだけ画面用の空状態を作る。
         var displayed = snapshot != null ? snapshot : emptyPreviewState(account);
         if (!check.matchesSavedVersion(displayed.get("version"))) return Optional.empty();
-        var view = definition.flatMap(d -> d.evaluation().evaluate(progress, displayed)
-                .map(viewer -> new SkillTreeDisplays.Evaluated(d.plan(), viewer)));
+        var view = definition.flatMap(d -> d.evaluation().evaluateWithPoints(progress, displayed)
+                .map(evaluated -> new SkillTreeDisplays.Evaluated(d.plan(), evaluated.viewer(), evaluated.points())));
         return ready() && valid(owner, account, expected) ? view : Optional.empty();
     }
 
