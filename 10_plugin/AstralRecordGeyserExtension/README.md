@@ -26,6 +26,10 @@ Velocity 上の Geyser（Geyser API 2.11.2 / Java 21）へ、AstralRecord のカ
 
 > Geyser 2.11.2 公開 API で確認できる範囲はパック登録・交渉後ログイン・切断理由までであり、クライアントの実描画確認とは区別する。
 
+## ステラシードの測量卓
+
+`stella-map-table-version.txt`（互換版1）と卓の全アセットが揃った接続では、Minestom の `StellaMapTable.Marker` から届く TextDisplay を `astralrecord:stella_map_table` に変換します。UUID 上位は `0x415354535354424C` で、下位のビット0〜31がエンティティID、32〜39が部品の種類、40が攻略済み、41が5×5縮尺、42〜43が線の向き（東西から45度ずつ）です。パックが未対応の接続にはマーカーを送りません。
+
 ## 固定プレイヤーヘッド同期
 
 - ゲームサーバー側で GUI などの固定 `PLAYER_HEAD` スキンをプログラム定数として追加・変更する場合、[BuiltinHeadTextures.java](src/main/java/io/github/maaasu/astralrecordgeyser/BuiltinHeadTextures.java) の定数と登録一覧（`ALL`）も同じ変更で同期する。削除時は他用途の参照がないことを確認する。

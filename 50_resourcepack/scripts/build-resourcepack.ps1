@@ -613,6 +613,11 @@ $bedrock = Read-PackEntries $bedrockRoot @(
     'models/entity/stella_seed_portal.geo.json'
     'render_controllers/stella_seed_portal.render_controllers.json'
     'textures/entity/world/stella_seed_portal.png'
+    'entity/stella_map_table.entity.json'
+    'animations/stella_map_table.animation.json'
+    'models/entity/stella_map_table.geo.json'
+    'render_controllers/stella_map_table.render_controllers.json'
+    'textures/entity/world/stella_map_table.png'
     'textures/entity/combat_result.png'
     'textures/entity/combat_reward_plaque/normal.png'
     'textures/entity/combat_reward_plaque/rare.png'
@@ -924,6 +929,10 @@ $stellaSeedPortalAnimationFrames = foreach ($frame in 0..31) {
     'textures/entity/world/stella_seed_portal_animation/portal_{0:D2}.png' -f $frame
 }
 Add-PackEntries $bedrock $bedrockRoot $stellaSeedPortalAnimationFrames
+Add-PackEntries $bedrock $versionsRoot @('stella-map-table-version.txt')
+if ($utf8.GetString($bedrock['stella-map-table-version.txt']) -cne '1') {
+    throw 'Invalid stella map table version marker in resource pack.'
+}
 
 $skillIcons = Get-ActionRingIcons
 Add-ItemModelEntries $java $bedrock $skillIcons

@@ -1,0 +1,37 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "astralrecord:stella_map_table",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/world/stella_map_table"
+      },
+      "geometry": {
+        "table": "geometry.astralrecord.stella_map_table.table",
+        "hub": "geometry.astralrecord.stella_map_table.hub",
+        "plains": "geometry.astralrecord.stella_map_table.plains",
+        "forest": "geometry.astralrecord.stella_map_table.forest",
+        "desert": "geometry.astralrecord.stella_map_table.desert",
+        "snow": "geometry.astralrecord.stella_map_table.snow",
+        "ruins": "geometry.astralrecord.stella_map_table.ruins",
+        "crystal_cave": "geometry.astralrecord.stella_map_table.crystal_cave",
+        "gold_route": "geometry.astralrecord.stella_map_table.gold_route",
+        "copper_route": "geometry.astralrecord.stella_map_table.copper_route"
+      },
+      "animations": {
+        "orient": "animation.astralrecord.stella_map_table.orient"
+      },
+      "scripts": {
+        "animate": [
+          "orient"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.astralrecord.stella_map_table"
+      ]
+    }
+  }
+}

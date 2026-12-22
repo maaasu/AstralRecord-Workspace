@@ -1,0 +1,40 @@
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.astralrecord.stella_map_table": {
+      "arrays": {
+        "geometries": {
+          "Array.models": [
+            "Geometry.table",
+            "Geometry.hub",
+            "Geometry.plains",
+            "Geometry.forest",
+            "Geometry.desert",
+            "Geometry.snow",
+            "Geometry.ruins",
+            "Geometry.crystal_cave",
+            "Geometry.gold_route",
+            "Geometry.copper_route"
+          ]
+        }
+      },
+      "geometry": "Array.models[query.property('astralrecord:table_kind')]",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.default"
+      ],
+      "part_visibility": [
+        {
+          "slate": "query.property('astralrecord:table_cleared') == 0"
+        },
+        {
+          "gold": "query.property('astralrecord:table_cleared') == 1"
+        }
+      ]
+    }
+  }
+}
