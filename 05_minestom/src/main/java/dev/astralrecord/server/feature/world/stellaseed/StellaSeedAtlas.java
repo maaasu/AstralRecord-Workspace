@@ -300,6 +300,68 @@ final class StellaSeedAtlas {
         return menu;
     }
 
+    /** 測量卓の模型をクリックしたときの確認 GUI（誤操作テレポート防止・Java/Bedrock 左クリック完結）。 */
+    static boolean openConfirm(
+            Player player,
+            MapInfo info,
+            MapNode focused,
+            SectorCoord here,
+            BiPredicate<SectorCoord, SectorCoord> navigate,
+            Runnable onOpenFullMap) {
+        if (info == null || focused == null || focused.area() == null) return false;
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
+                Component.text("星標の確認　" + focused.name(), focused.area().accentColor()));
+        var panel = ActionMenu.control(icon("panel", Material.GRAY_STAINED_GLASS_PANE, " "));
+        for (int i = 0; i < menu.getSize(); i++) menu.setItemStack(i, panel);
+
+        var lore = new ArrayList<Component>();
+        lore.add(Component.text((focused.cleared() ? "クリア済み・再挑戦可" : "未攻略・挑戦可")
+                + "　推奨 Tier " + focused.sector().recommendedTier(),
+                focused.cleared() ? NamedTextColor.GOLD : NamedTextColor.AQUA));
+        lore.addAll(StellaSectorMeta.features(focused.area(), focused.modifiers()));
+        lore.add(Component.text("区画　" + focused.x() + ", " + focused.z(), NamedTextColor.GRAY));
+        lore.add(Component.text(description(player.getPosition(), focused.position()), NamedTextColor.GRAY));
+        menu.setItemStack(4, ActionMenu.control(InventoryMenusPaperArt.icon("stella_" + focused.area().id(),
+                ItemStack.of(focused.area().icon())
+                        .withCustomName(Component.text(focused.name(), focused.area().accentColor()))
+                        .withLore(lore)
+                        .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, focused.cleared()))));
+
+        var route = route(info, focused, here);
+        if (route.via() == null) {
+            menu.button(11, icon("guide", Material.KNOWLEDGE_BOOK, "ここから案内を開始",
+                    focused.name(), description(player.getPosition(), focused.position())), () -> {
+                if (navigate.test(route.goal(), null)) GuiSound.CONFIRM.play(player);
+                else GuiSound.DENY.play(player);
+            });
+        } else {
+            String title = focused.cleared() ? "ここへ移動（無料）" : "最寄りへ移動して案内";
+            menu.button(11, icon("confirm", Material.LIME_CONCRETE, title,
+                    "移動先　" + route.via().name(),
+                    focused.cleared() ? "クリア済みの星標へ直接移動します。"
+                            : "到着後　" + focused.name() + "まで" + description(route.via().position(), focused.position())), () -> {
+                if (navigate.test(route.goal(), route.travel())) GuiSound.CONFIRM.play(player);
+                else GuiSound.DENY.play(player);
+            });
+            if (!focused.cleared()) {
+                menu.button(13, icon("guide", Material.KNOWLEDGE_BOOK, "案内のみ開始",
+                        "移動せずに現在地から案内を表示します。"), () -> {
+                    if (navigate.test(focused.sector(), null)) GuiSound.CONFIRM.play(player);
+                    else GuiSound.DENY.play(player);
+                });
+            }
+        }
+        menu.button(15, icon("globe", Material.FILLED_MAP, "全体地図を開く",
+                "拡大・縮小・移動や他の星標の確認ができます。"), onOpenFullMap);
+        menu.button(22, icon("close", Material.BARRIER, "キャンセル"), () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
+        if (BedrockInventoryBridge.open(player, menu) == null) return false;
+        GuiSound.OPEN.play(player);
+        return true;
+    }
+
     record Route(SectorCoord goal, MapNode via) {
         SectorCoord travel() { return via == null ? null : via.sector(); }
         String action() {

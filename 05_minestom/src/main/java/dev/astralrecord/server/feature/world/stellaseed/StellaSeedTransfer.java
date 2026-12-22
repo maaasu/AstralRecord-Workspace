@@ -11,11 +11,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.entity.attribute.AttributeModifier;
+import net.minestom.server.entity.attribute.AttributeOperation;
 import net.minestom.server.event.player.PlayerCommandEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
@@ -39,6 +43,14 @@ import net.minestom.server.network.packet.server.play.HeldItemChangePacket;
 /** 生成開始から WorldTransfer が着地を確認するまで、一人につき一件だけ操作を保留する。 */
 public final class StellaSeedTransfer {
     private static final Map<Player, StellaSeedTransfer> pending = new ConcurrentHashMap<>();
+    private static final Key FREEZE_SPEED_KEY = Key.key("astralrecord", "stella_transfer_freeze_speed");
+    private static final Key FREEZE_JUMP_KEY = Key.key("astralrecord", "stella_transfer_freeze_jump");
+    private static final AttributeModifier FREEZE_SPEED =
+            new AttributeModifier(FREEZE_SPEED_KEY, -1.0, AttributeOperation.ADD_MULTIPLIED_TOTAL);
+    private static final AttributeModifier FREEZE_JUMP =
+            new AttributeModifier(FREEZE_JUMP_KEY, -1.0, AttributeOperation.ADD_MULTIPLIED_TOTAL);
+    private static final double PERMITTED_DRIFT_SQ = 1.0;
+    private static final double CLAMP_DRIFT_SQ = 0.65 * 0.65;
     private final Player player;
     private final PlayerSessions sessions;
     private final PlayerSessions.Session session;
@@ -69,7 +81,25 @@ public final class StellaSeedTransfer {
         var reservation = new StellaSeedTransfer(player, sessions, session, owner, cleanup);
         if (pending.putIfAbsent(player, reservation) != null) return null;
         reservation.session.attackInput.take();
+        applyFreeze(player);
         return reservation;
+    }
+
+    /** 移動速度・ジャンプ力を 0 に固定し、毎 tick の強制テレポート戻しによるカクつきを防ぐ。 */
+    private static void applyFreeze(Player player) {
+        if (player == null || !player.isOnline()) return;
+        var speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
+        speed.removeModifier(FREEZE_SPEED_KEY);
+        speed.addModifier(FREEZE_SPEED);
+        var jump = player.getAttribute(Attribute.JUMP_STRENGTH);
+        jump.removeModifier(FREEZE_JUMP_KEY);
+        jump.addModifier(FREEZE_JUMP);
+    }
+
+    private static void releaseFreeze(Player player) {
+        if (player == null) return;
+        player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(FREEZE_SPEED_KEY);
+        player.getAttribute(Attribute.JUMP_STRENGTH).removeModifier(FREEZE_JUMP_KEY);
     }
 
     public static boolean isLoading(Player player) {
@@ -87,7 +117,7 @@ public final class StellaSeedTransfer {
     }
 
     boolean permitted() {
-        return current() && player.getInstance() == source && anchor.distanceSquared(player.getPosition()) < 1.0e-4
+        return current() && player.getInstance() == source && anchor.distanceSquared(player.getPosition()) < PERMITTED_DRIFT_SQ
                 && System.nanoTime() - deadline < 0;
     }
 
@@ -119,6 +149,7 @@ public final class StellaSeedTransfer {
 
     boolean finish(boolean success) {
         if (!pending.remove(player, this)) return false;
+        releaseFreeze(player);
         if (!success && player.isOnline()) player.clearTitle();
         cleanup.accept(success);
         return true;
@@ -161,9 +192,11 @@ public final class StellaSeedTransfer {
         events.addListener(PlayerMoveEvent.class, e -> {
             var move = pending.get(e.getPlayer());
             if (move == null || e.isCancelled()) return;
-            Pos at = move.player.getInstance() == move.source && move.destination != move.source
-                    ? move.anchor : move.player.getPosition();
-            if (at.distanceSquared(e.getNewPosition()) > 1.0e-4) e.setNewPosition(at.withView(e.getNewPosition()));
+            // 移動速度・ジャンプ力 0 で静止しているため微小揺れでは補正せず、大きくずれた場合だけ引き戻す。
+            if (move.player.getInstance() == move.source && move.destination != move.source
+                    && move.anchor.distanceSquared(e.getNewPosition()) > CLAMP_DRIFT_SQ) {
+                e.setNewPosition(move.anchor.withView(e.getNewPosition()));
+            }
         });
         events.addListener(PlayerPacketEvent.class, event -> {
             Player player = event.getPlayer();
