@@ -40,7 +40,7 @@
           "classLevel": { "title": "適用する職業レベル", "type": "integer", "minimum": 1, "maximum": 2147483647 },
           "completedGuideIds": {
             "title": "達成済みガイド",
-            "description": "この段階までに全手順を達成したガイドのID。既存のガイド進行に追加します。",
+            "description": "この段階までに全手順を達成したガイドのID。適用時はこの一覧でガイド進行を完全置換します（省略時は空へリセット）。",
             "type": "array",
             "uniqueItems": true,
             "items": { "title": "ガイドID", "type": "string", "pattern": "^[a-z0-9]+(?:_[a-z0-9]+)*$" }

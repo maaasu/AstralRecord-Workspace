@@ -1508,8 +1508,7 @@ public final class AstralApi {
         sections.add("skillBindPresets", skillBindingSection(bindings));
         sections.add("accountProgress", progress);
         sections.add("skillTree", tree.section());
-        if (!checkpoint.completedGuideIds().isEmpty())
-            sections.add("guideProgress", progressionGuides(account, checkpoint.completedGuideIds()));
+        sections.add("guideProgress", progressionGuides(account, checkpoint.completedGuideIds()));
         if (saved.get("selectedHotbarSlot").getAsInt() != 0) {
             var controls = new JsonObject();
             controls.addProperty("accountId", account.toString());
@@ -1558,24 +1557,27 @@ public final class AstralApi {
     private JsonObject progressionGuides(UUID account, List<String> ids) throws IOException {
         var pending = new HashSet<>(ids);
         var steps = new JsonArray();
-        for (var raw : guideRequest("GET", "guide", null).getAsJsonArray()) {
-            var guide = raw.getAsJsonObject();
-            var guideId = guide.get("id").getAsString();
-            if (!pending.remove(guideId)) continue;
-            var rows = guide.getAsJsonArray("steps");
-            if (rows == null || rows.isEmpty()) throw new IOException("ガイドの手順がありません: " + guideId);
-            for (var step : rows) {
-                var key = new JsonObject();
-                key.addProperty("guideId", guideId);
-                key.add("stepId", step.getAsJsonObject().get("id"));
-                steps.add(key);
+        if (!pending.isEmpty()) {
+            for (var raw : guideRequest("GET", "guide", null).getAsJsonArray()) {
+                var guide = raw.getAsJsonObject();
+                var guideId = guide.get("id").getAsString();
+                if (!pending.remove(guideId)) continue;
+                var rows = guide.getAsJsonArray("steps");
+                if (rows == null || rows.isEmpty()) throw new IOException("ガイドの手順がありません: " + guideId);
+                for (var step : rows) {
+                    var key = new JsonObject();
+                    key.addProperty("guideId", guideId);
+                    key.add("stepId", step.getAsJsonObject().get("id"));
+                    steps.add(key);
+                }
             }
+            if (!pending.isEmpty()) throw new IOException("進行プリセットのガイドが見つかりません: " + pending);
         }
-        if (!pending.isEmpty()) throw new IOException("進行プリセットのガイドが見つかりません: " + pending);
         var section = new JsonObject();
         section.addProperty("accountId", account.toString());
         section.addProperty("clientRevision", 1);
         section.addProperty("isFullSnapshot", false);
+        section.addProperty("replaceExisting", true);
         section.add("completedStepKeys", steps);
         return section;
     }

@@ -17,7 +17,7 @@
 | `levels` | レベル別スナップショット配列（先頭を `level: 1` とし昇順） |
 | `levels[].level` | 開始プレイヤーレベル（`1`〜`50`） |
 | `levels[].classLevel` | 適用する職業レベル |
-| `levels[].completedGuideIds` | 達成済みにするガイドマスタ `id` 一覧（重複不可、省略時は追加なし） |
+| `levels[].completedGuideIds` | 達成済みにするガイドマスタ `id` 一覧（重複不可。適用時は完全置換、省略時は空） |
 | `levels[].nodes` | 習得済みスキルツリーノードの整数 ID 一覧（接続・前提条件を満たすこと） |
 | `levels[].equipment` | `slot` と `item:<id>` を持つ装備一覧（`MAIN_HAND` 必須、同一枠重複不可） |
 | `equipment[].enhanceLevel` | 強化値（省略時は `0`。状態変化前の装備マスタ定義段階のみ） |

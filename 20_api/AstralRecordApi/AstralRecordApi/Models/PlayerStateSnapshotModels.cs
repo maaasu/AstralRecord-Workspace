@@ -284,12 +284,13 @@ public sealed class PlayerStateLoginBonusClaimsSection
     public IReadOnlyList<DateOnly> ClaimDates { get; init; } = [];
 }
 
-/// <summary>完了済みガイド手順の追記、または読込済み完全集合との整合確認を行う section です。</summary>
+/// <summary>完了済みガイド手順の追記、完全集合との整合確認、または完全置換を行う section です。</summary>
 public sealed class PlayerStateGuideProgressSection
 {
     public Guid AccountId { get; init; }
     public long ClientRevision { get; init; }
     public bool IsFullSnapshot { get; init; }
+    public bool ReplaceExisting { get; init; }
     public IReadOnlyList<PlayerStateGuideStepKey> CompletedStepKeys { get; init; } = [];
 }
 

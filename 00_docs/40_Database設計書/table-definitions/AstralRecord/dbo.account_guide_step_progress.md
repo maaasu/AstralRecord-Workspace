@@ -28,3 +28,4 @@
 - マスターから削除されたガイドやstepの行は履歴として残り、現行ガイド判定からは参照されません。
 - PluginはDBへ直接接続しません。初期読込は AstralRecord API `/api/account-guide`、完了手順の追記は player-state snapshot の `guideProgress` section を使用します。
 - `isFullSnapshot=true` の要求では、DB にだけ存在する `(guide_id, step_id)` があれば transaction 全体を競合にします。不足行だけを追加し、同じ `snapshot_id` の再送は完成台帳で冪等化します。
+- `replaceExisting=true` の要求（アカウント進行プリセット適用時など）では、要求に含まれない既存の `(guide_id, step_id)` 行を削除し、不足行を追加して完全置換します（`isFullSnapshot=true` との併用は不可）。
