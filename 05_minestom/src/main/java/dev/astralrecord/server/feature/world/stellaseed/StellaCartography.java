@@ -147,9 +147,7 @@ public final class StellaCartography {
             } else {
                 GuiSound.DENY.play(player);
             }
-        } else if (worlds.useModel(player, hit.model())) {
-            GuiSound.CONFIRM.play(player);
-        } else {
+        } else if (!worlds.useModel(player, hit.model())) {
             GuiSound.DENY.play(player);
         }
         return true;
