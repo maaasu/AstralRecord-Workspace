@@ -117,6 +117,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     static final long BEDROCK_PORTAL_MARKER = 0x415354535350544CL;
 
     private static final Key STELLA_BIOME_KEY = Key.key("astralrecord", "stella_seed");
+    private static final Key STELLA_OPEN_BIOME_KEY = Key.key("astralrecord", "stella_seed_open");
     private static final int MIN_Y = -64;
     private static final int MAX_Y = 320;
     private static final int SEA_LEVEL = 63;
@@ -148,6 +149,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final Predicate<Player> bedrockTableV3Ready;
     private final StellaMapViewState.Store viewStore;
     private final RegistryKey<Biome> stellaBiome;
+    private final RegistryKey<Biome> stellaOpenBiome;
     private final ExecutorService loader = Executors.newVirtualThreadPerTaskExecutor();
     private final ExecutorService saver = Executors.newVirtualThreadPerTaskExecutor();
     private final Map<UUID, UserWorld> byOwner = new ConcurrentHashMap<>();
@@ -208,6 +210,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         this.tablePackReady = Objects.requireNonNull(tablePackReady);
         this.bedrockTableV3Ready = Objects.requireNonNull(bedrockTableV3Ready);
         this.stellaBiome = registerStellaSeedBiome();
+        this.stellaOpenBiome = registerStellaSeedOpenBiome();
         scanPersistedOwners();
         var interval = TaskSchedule.tick(TICK_INTERVAL);
         this.ticker = MinecraftServer.getSchedulerManager().buildTask(this::tickAll)
@@ -1255,6 +1258,29 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         return registry.register(STELLA_BIOME_KEY, biome);
     }
 
+    /** 解放済み区画用バイオーム。霧色マーカー (#154B4A) を避け、Java 版の遠景霧を通常距離へ戻す。 */
+    private RegistryKey<Biome> registerStellaSeedOpenBiome() {
+        var registry = MinecraftServer.getBiomeRegistry();
+        RegistryKey<Biome> existing = registry.getKey(STELLA_OPEN_BIOME_KEY);
+        if (existing != null) return existing;
+        Biome biome = Biome.builder()
+                .precipitation(false)
+                .temperature(0.7f)
+                .downfall(0.4f)
+                .setAttribute(EnvironmentAttribute.FOG_COLOR, new Color(0xA8C8E0))
+                .setAttribute(EnvironmentAttribute.FOG_START_DISTANCE, 192.0f)
+                .setAttribute(EnvironmentAttribute.FOG_END_DISTANCE, 384.0f)
+                .setAttribute(EnvironmentAttribute.SKY_FOG_END_DISTANCE, 384.0f)
+                .setAttribute(EnvironmentAttribute.SKY_COLOR, new Color(0x1D3B53))
+                .effects(BiomeEffects.builder()
+                        .waterColor(new Color(0x287FA8))
+                        .grassColor(new Color(0x63B37A))
+                        .foliageColor(new Color(0x4CA36D))
+                        .build())
+                .build();
+        return registry.register(STELLA_OPEN_BIOME_KEY, biome);
+    }
+
     private StellaSeedTerraPlatform platform() {
         StellaSeedTerraPlatform current = terraPlatform;
         if (current != null) return current;
@@ -1396,8 +1422,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         world.offsetChunkX = landOffset[0];
         world.offsetChunkZ = landOffset[1];
         BoundedTerraGenerator generator = new BoundedTerraGenerator(
-                platform, pack, terraGenerator, biomeProvider, seed, landOffset[0], landOffset[1], stellaBiome,
-                world::isChunkAllowed, world.generatedChunks);
+                platform, pack, terraGenerator, biomeProvider, seed, landOffset[0], landOffset[1],
+                stellaBiome, stellaOpenBiome, world::isChunkAllowed, world.generatedChunks);
         world.generator = generator;
 
         InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
@@ -1435,11 +1461,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             loads.add(load);
         }
         CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new)).join();
-        generator.clearCache();
         if (isAborted(world)) return;
-
-        // 解放済みセクター群の外周だけを実体の BARRIER で封鎖する（開拓時に自動で解除される）。
-        syncBarrierWalls(world, world.unlockedSectors);
 
         world.phaseLabel = "星標と帰還ゲートを準備中...";
         world.progressPercent = 96;
@@ -1449,6 +1471,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         int hubY = Math.max(SEA_LEVEL + 1, findOpenSkySurfaceY(instance, 0, 0));
         buildOriginHubPlaza(instance, hubY - 1);
         world.spawn = new Pos(0.5, hubY, 0.5, 180f, 0f);
+
+        // spawn 高さが確定してから、地表帯のみにバリア壁を張る。
+        syncBarrierWalls(world, world.unlockedSectors);
 
         Pos returnOrigin = new Pos(0.5, hubY, -4.5, 0f, 0f);
         ReturnPortal createdPortal = new ReturnPortal(world, returnOrigin);
@@ -1534,9 +1559,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         int[] bestOffset = {0, 0};
         int bestScore = Integer.MAX_VALUE;
         int bestDryCount = 0;
-        for (int attempt = 0; attempt < 81; attempt++) {
-            int offsetX = attempt == 0 ? 0 : ((attempt % 9) - 4) * 16;
-            int offsetZ = attempt == 0 ? 0 : ((attempt / 9) - 4) * 16;
+        for (int attempt = 0; attempt < 25; attempt++) {
+            int offsetX = attempt == 0 ? 0 : ((attempt % 5) - 2) * 16;
+            int offsetZ = attempt == 0 ? 0 : ((attempt / 5) - 2) * 16;
             for (Block[] col : columns) java.util.Arrays.fill(col, Block.AIR);
             generator.generateChunkData(probe, props, biomeProvider, offsetX, offsetZ);
 
@@ -3025,6 +3050,13 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
      * 植生・木などの GenerationStage も領域境界内へ収める。
      */
     private static final class BoundedTerraGenerator implements Generator {
+        // サーバー全体で同時 Terra チャンク生成数を上限固定し、メイン tick スレッドの CPU 枯渇（MSPT スパイク）を防ぐ。
+        private static final int MAX_CONCURRENT_TERRA =
+                Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 4));
+        private static final java.util.concurrent.Semaphore TERRA_PERMITS =
+                new java.util.concurrent.Semaphore(MAX_CONCURRENT_TERRA);
+        private static final int COPY_MIN_Y = Math.max(MIN_Y, SEA_LEVEL - 20);
+        private static final int COPY_MAX_Y = Math.min(MAX_Y, 220);
         private final StellaSeedTerraPlatform platform;
         private final ConfigPack pack;
         private final ChunkGenerator terraGenerator;
@@ -3033,6 +3065,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         private final int offsetChunkX;
         private final int offsetChunkZ;
         private final RegistryKey<Biome> stellaBiome;
+        private final RegistryKey<Biome> stellaOpenBiome;
         private final BiPredicate<Integer, Integer> chunkAllowed;
         private final Set<Long> generatedChunks;
         private final LoadingCache<Long, Block[]> chunkCache;
@@ -3041,8 +3074,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         BoundedTerraGenerator(
                 StellaSeedTerraPlatform platform, ConfigPack pack, ChunkGenerator terraGenerator,
                 BiomeProvider biomeProvider, long seed, int offsetChunkX, int offsetChunkZ,
-                RegistryKey<Biome> stellaBiome, BiPredicate<Integer, Integer> chunkAllowed,
-                Set<Long> generatedChunks) {
+                RegistryKey<Biome> stellaBiome, RegistryKey<Biome> stellaOpenBiome,
+                BiPredicate<Integer, Integer> chunkAllowed, Set<Long> generatedChunks) {
             this.platform = platform;
             this.pack = pack;
             this.terraGenerator = terraGenerator;
@@ -3051,6 +3084,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             this.offsetChunkX = offsetChunkX;
             this.offsetChunkZ = offsetChunkZ;
             this.stellaBiome = stellaBiome;
+            this.stellaOpenBiome = stellaOpenBiome;
             this.chunkAllowed = chunkAllowed;
             this.generatedChunks = generatedChunks;
             this.chunkCache = Caffeine.newBuilder()
@@ -3068,14 +3102,21 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         public void generate(GenerationUnit unit) {
             int cx = unit.absoluteStart().chunkX();
             int cz = unit.absoluteStart().chunkZ();
-            unit.modifier().fillBiome(stellaBiome);
-            if (!chunkAllowed.test(cx, cz)) {
+            boolean allowed = chunkAllowed.test(cx, cz);
+            unit.modifier().fillBiome(allowed ? stellaOpenBiome : stellaBiome);
+            if (!allowed) {
                 return;
             }
             generatedChunks.add(chunkKey(cx, cz));
-            int minY = unit.absoluteStart().blockY();
-            int maxY = unit.absoluteEnd().blockY();
-            Block[] blocks = chunkCache.get(chunkKey(cx, cz));
+            int minY = Math.max(COPY_MIN_Y, unit.absoluteStart().blockY());
+            int maxY = Math.min(COPY_MAX_Y, unit.absoluteEnd().blockY());
+            Block[] blocks;
+            TERRA_PERMITS.acquireUninterruptibly();
+            try {
+                blocks = chunkCache.get(chunkKey(cx, cz));
+            } finally {
+                TERRA_PERMITS.release();
+            }
             if (blocks == null) return;
             var setter = unit.modifier();
             int baseX = cx << 4;
@@ -3085,7 +3126,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     int wx = baseX + x;
                     for (int z = 0; z < 16; z++) {
                         int wz = baseZ + z;
-                        for (int y = Math.max(MIN_Y, minY); y < Math.min(MAX_Y, maxY); y++) {
+                        for (int y = minY; y < maxY; y++) {
                             Block block = blocks[index(x, y, z)];
                             if (block != null && !block.air()) {
                                 setter.setBlock(wx, y, wz, block);
@@ -3095,13 +3136,18 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 }
             }
             unit.fork(forkSetter -> {
-                ProtoWorld protoWorld = new BoundedProtoWorld(cx, cz, forkSetter);
-                for (GenerationStage stage : pack.getStages()) {
-                    try {
-                        stage.populate(protoWorld);
-                    } catch (RuntimeException failure) {
-                        ServerExceptions.report("StellaSeedWorlds#populate(" + cx + "," + cz + ")", failure);
+                TERRA_PERMITS.acquireUninterruptibly();
+                try {
+                    ProtoWorld protoWorld = new BoundedProtoWorld(cx, cz, forkSetter);
+                    for (GenerationStage stage : pack.getStages()) {
+                        try {
+                            stage.populate(protoWorld);
+                        } catch (RuntimeException failure) {
+                            ServerExceptions.report("StellaSeedWorlds#populate(" + cx + "," + cz + ")", failure);
+                        }
                     }
+                } finally {
+                    TERRA_PERMITS.release();
                 }
             });
         }
