@@ -1184,8 +1184,18 @@ public sealed class PlayerStateSnapshotRepository(
             .Select(step => (GuideId: step.GuideId.Trim(), StepId: step.StepId.Trim())).ToArray();
         var requestedKeys = requestedSteps.Select(step => GuideStepKey(step.GuideId, step.StepId))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (section.IsFullSnapshot && section.ReplaceExisting)
+            return null;
         if (section.IsFullSnapshot && existingKeys.Except(requestedKeys, StringComparer.OrdinalIgnoreCase).Any())
             return null;
+        if (section.ReplaceExisting)
+        {
+            var stepsToRemove = existing
+                .Where(progress => !requestedKeys.Contains(GuideStepKey(progress.GuideId, progress.StepId)))
+                .ToList();
+            if (stepsToRemove.Count > 0)
+                dbContext.AccountGuideStepProgresses.RemoveRange(stepsToRemove);
+        }
 
         foreach (var (guideId, stepId) in requestedSteps
             .Where(step => !existingKeys.Contains(GuideStepKey(step.GuideId, step.StepId))))
@@ -2446,6 +2456,7 @@ public sealed class PlayerStateSnapshotRepository(
         {
             var section = TryDeserializeSection<PlayerStateGuideProgressSection>(guideProgressJson);
             if (section is null || section.AccountId != request.AccountId || section.ClientRevision < 0
+                || section.IsFullSnapshot && section.ReplaceExisting
                 || section.CompletedStepKeys is null
                 || section.CompletedStepKeys.Any(step => step is null || !ValidText(step.GuideId, 100) || !ValidText(step.StepId, 100))
                 || HasDuplicates(section.CompletedStepKeys.Select(step =>

@@ -1605,6 +1605,93 @@ public sealed partial class PlayerStateSnapshotRepositoryTests
         Assert.Single(await fixture.DbContext.AccountGuideStepProgresses.ToListAsync());
     }
 
+    [Fact]
+    public async Task SaveAsync_ReplacesGuideProgressAndClearsWhenEmptyOnReplay()
+    {
+        await using var fixture = await SnapshotFixture.CreateAsync();
+        fixture.DbContext.AccountGuideStepProgresses.AddRange(
+            new AccountGuideStepProgressEntity
+            {
+                AccountGuideStepProgressId = Guid.NewGuid(), AccountId = fixture.AccountId,
+                GuideId = "Intro", StepId = "Welcome", CompletedAt = fixture.BaseTime,
+                CreatedAt = fixture.BaseTime, CreatedBy = fixture.AccountId,
+            },
+            new AccountGuideStepProgressEntity
+            {
+                AccountGuideStepProgressId = Guid.NewGuid(), AccountId = fixture.AccountId,
+                GuideId = "chapter_2", StepId = "hunt", CompletedAt = fixture.BaseTime,
+                CreatedAt = fixture.BaseTime, CreatedBy = fixture.AccountId,
+            });
+        await fixture.DbContext.SaveChangesAsync();
+
+        var replaceRequest = new PlayerStateSnapshotSaveRequest
+        {
+            SnapshotId = Guid.NewGuid(), AccountId = fixture.AccountId, UpdatedBy = fixture.AccountId,
+            GuideProgress = Section(new PlayerStateGuideProgressSection
+            {
+                AccountId = fixture.AccountId, ClientRevision = 1, ReplaceExisting = true,
+                CompletedStepKeys =
+                [
+                    new PlayerStateGuideStepKey { GuideId = "intro", StepId = "welcome" },
+                    new PlayerStateGuideStepKey { GuideId = "intro", StepId = "menu" },
+                ],
+            }),
+        };
+        var repository = new PlayerStateSnapshotRepository(fixture.DbContext);
+        var first = await repository.SaveAsync(replaceRequest);
+        var replay = await repository.SaveAsync(replaceRequest);
+
+        Assert.True(first.Succeeded, first.Detail);
+        Assert.True(replay.Succeeded, replay.Detail);
+        fixture.DbContext.ChangeTracker.Clear();
+        var replaced = await fixture.DbContext.AccountGuideStepProgresses.AsNoTracking()
+            .OrderBy(step => step.GuideId).ThenBy(step => step.StepId)
+            .Select(step => new { step.GuideId, step.StepId })
+            .ToListAsync();
+        Assert.Equal(2, replaced.Count);
+        Assert.Contains(replaced, step => step.GuideId == "Intro" && step.StepId == "Welcome");
+        Assert.Contains(replaced, step => step.GuideId == "intro" && step.StepId == "menu");
+
+        var clearResult = await repository.SaveAsync(new PlayerStateSnapshotSaveRequest
+        {
+            SnapshotId = Guid.NewGuid(), AccountId = fixture.AccountId, UpdatedBy = fixture.AccountId,
+            GuideProgress = Section(new PlayerStateGuideProgressSection
+            {
+                AccountId = fixture.AccountId, ClientRevision = 2, ReplaceExisting = true,
+                CompletedStepKeys = [],
+            }),
+        });
+        Assert.True(clearResult.Succeeded, clearResult.Detail);
+        fixture.DbContext.ChangeTracker.Clear();
+        Assert.Empty(await fixture.DbContext.AccountGuideStepProgresses.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task SaveAsync_RejectsGuideProgressWhenFullSnapshotAndReplaceExistingAreBothTrue()
+    {
+        await using var fixture = await SnapshotFixture.CreateAsync();
+        fixture.DbContext.AccountGuideStepProgresses.Add(new AccountGuideStepProgressEntity
+        {
+            AccountGuideStepProgressId = Guid.NewGuid(), AccountId = fixture.AccountId,
+            GuideId = "intro", StepId = "welcome", CompletedAt = fixture.BaseTime,
+            CreatedAt = fixture.BaseTime, CreatedBy = fixture.AccountId,
+        });
+        await fixture.DbContext.SaveChangesAsync();
+
+        var result = await new PlayerStateSnapshotRepository(fixture.DbContext).SaveAsync(new PlayerStateSnapshotSaveRequest
+        {
+            SnapshotId = Guid.NewGuid(), AccountId = fixture.AccountId, UpdatedBy = fixture.AccountId,
+            GuideProgress = Section(new PlayerStateGuideProgressSection
+            {
+                AccountId = fixture.AccountId, ClientRevision = 1, IsFullSnapshot = true, ReplaceExisting = true,
+                CompletedStepKeys = [],
+            }),
+        });
+
+        Assert.Equal(PlayerStateSnapshotSaveFailure.Invalid, result.Failure);
+        Assert.Single(await fixture.DbContext.AccountGuideStepProgresses.AsNoTracking().ToListAsync());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
