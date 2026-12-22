@@ -2050,5 +2050,22 @@
   "dummy_shield_down_button": "シールド最大値 -10",
   "dummy_shield_down_click": "クリックで -10",
   "orb_boost_decrease": "補助石 -1",
-  "orb_boost_decrease_help": "&7クリックで強化補助石の使用数を1減らします"
+  "orb_boost_decrease_help": "&7クリックで強化補助石の使用数を1減らします",
+  "return_menu_free": "&aこの場所からは無料で拠点へ戻れます",
+  "return_menu_cost": "&e必要ゴールド: {0} G (100 × Lv.{1})",
+  "return_menu_denied": "&cこの場所・状態からは帰還できません",
+  "return_denied": "&cこの場所・状態からは帰還できません。",
+  "return_failed": "&c拠点へ帰還できませんでした。",
+  "return_insufficient_gold": "&c帰還に必要なゴールドが足りません（必要: {0} G）。",
+  "return_started": "&b3秒間移動せずに待つと拠点へ帰還します（費用: {0} G）。",
+  "return_cancelled_moved": "&e移動したため帰還を中断しました。",
+  "return_complete_free": "&a拠点へ帰還しました。",
+  "return_complete_paid": "&a{0} G を支払って拠点へ帰還しました。",
+  "return_bossbar": "&b拠点へ帰還中… 残り {0}秒",
+  "return_title_countdown": "&b帰還中",
+  "return_subtitle_countdown": "&7移動しないでください（残り {0}秒）",
+  "return_title_complete": "&a帰還完了",
+  "return_subtitle_complete": "&7拠点へ戻りました",
+  "return_title_failed": "&c帰還中断",
+  "return_subtitle_cancelled": "&7移動したため中止しました"
 }

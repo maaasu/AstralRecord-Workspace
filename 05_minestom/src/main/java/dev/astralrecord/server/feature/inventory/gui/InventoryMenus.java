@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -167,11 +168,12 @@ public final class InventoryMenus {
     private final Consumer<Player> mainOpened;
     private final Function<Player, ItemStack> equippedPet;
     private Function<Data, List<Component>> currencyDetails = data -> List.of();
+    private BiFunction<Player, String, List<Component>> warpDetails;
     private final MessageCatalog messages;
     private final Map<Player, State> states = new ConcurrentHashMap<>();
     private static final Set<String> NAVIGABLE = Set.of(
             "status", "settings", "quest", "mail", "trash", "guide", "party", "currency", "skill", "players",
-            "adventure", "item_protection");
+            "adventure", "item_protection", "warp");
 
     public InventoryMenus(
             Path root,
@@ -219,6 +221,10 @@ public final class InventoryMenus {
 
     public void currencyDetails(Function<Data, List<Component>> details) {
         currencyDetails = details;
+    }
+
+    public void warpDetails(BiFunction<Player, String, List<Component>> details) {
+        warpDetails = details;
     }
 
     /** Java 版の空きホットバー手元非表示モデルを含む配布パックが適用済みかを判定する。 */
@@ -789,6 +795,7 @@ public final class InventoryMenus {
                             draw(p, s, Screen.EQUIPMENT);
                         } else if (mainAvailable(role)) {
                             GuiSound.SELECT.play(p);
+                            if ("warp".equals(role)) p.closeInventory();
                             navigate.accept(p, role);
                         } else {
                             GuiSound.DENY.play(p);
@@ -803,7 +810,11 @@ public final class InventoryMenus {
         String key = "main_" + role;
         ItemStack base = item(material, msg(s, key));
         List<Component> lore = new ArrayList<>();
-        lore.add(text(msg(s, key + "_help")));
+        if ("warp".equals(role) && warpDetails != null) {
+            lore.addAll(warpDetails.apply(p, s.data.language()));
+        } else {
+            lore.add(text(msg(s, key + "_help")));
+        }
         if ("currency".equals(role)) lore.addAll(currencyDetails.apply(s.data));
         if ("equipment".equals(role)) {
             for (String part : List.of("HEAD", "CHEST", "LEGS", "FEET")) {
