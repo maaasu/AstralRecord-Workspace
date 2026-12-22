@@ -1728,6 +1728,42 @@
       "role": "status_class",
       "base_item": "minecraft:experience_bottle",
       "custom_model_data": 910288
+    },
+    {
+      "id": "gui_stella_plains_grass_block",
+      "role": "stella_plains",
+      "base_item": "minecraft:grass_block",
+      "custom_model_data": 910289
+    },
+    {
+      "id": "gui_stella_forest_moss_block",
+      "role": "stella_forest",
+      "base_item": "minecraft:moss_block",
+      "custom_model_data": 910290
+    },
+    {
+      "id": "gui_stella_desert_smooth_sandstone",
+      "role": "stella_desert",
+      "base_item": "minecraft:smooth_sandstone",
+      "custom_model_data": 910291
+    },
+    {
+      "id": "gui_stella_snow_packed_ice",
+      "role": "stella_snow",
+      "base_item": "minecraft:packed_ice",
+      "custom_model_data": 910292
+    },
+    {
+      "id": "gui_stella_ruins_cracked_stone_bricks",
+      "role": "stella_ruins",
+      "base_item": "minecraft:cracked_stone_bricks",
+      "custom_model_data": 910293
+    },
+    {
+      "id": "gui_stella_crystal_cave_amethyst_cluster",
+      "role": "stella_crystal_cave",
+      "base_item": "minecraft:amethyst_cluster",
+      "custom_model_data": 910294
     }
   ]
 }

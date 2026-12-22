@@ -1,0 +1,24 @@
+# design:
+#   motif: "携帯星図 / 真鍮の方位盤"
+#   progression: 10
+schemaVersion: 1
+id: 20a00477
+category: equipment
+name: "&bステラマップ"
+icon: COMPASS
+customModelData: 220477
+rarity: RARE
+maxStack: 1
+saleValue: 0
+lore:
+  - "&7ステラシードで手に持つと現在地が地図に映る。"
+  - "&7使うと地図のメニューを開く。"
+  - "&7広場や攻略済みの星標へ移動できる。"
+unTradeable: false
+unSellable: true
+equipment:
+  slot: TOOL
+  handType: ONE
+  tag: STELLA_MAP
+  requiredLevel: 0
+  stats: []

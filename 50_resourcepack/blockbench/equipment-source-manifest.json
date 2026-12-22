@@ -5,9 +5,9 @@
     "accessory": 16,
     "subweapon": 4,
     "armor": 8,
-    "tool": 14
+    "tool": 15
   },
-  "new_3d_items": 38,
+  "new_3d_items": 39,
   "new_2d_items": 16,
   "preexisting_3d_items": 3,
   "native_editor": "Blockbench 5.2.2 / 5.2.4",
@@ -1146,6 +1146,26 @@
         "blockbench/items/stone_moss_staff.bedrock.bbmodel": "7ce9dbfe0c29146463d7e380e8f789c86af8eb829556faac54720c43436ed69e",
         "blockbench/items/stone_moss_staff.java.bbmodel": "be2f9e8e1af6c00489c5f82f63e2212c7e9cd6fad4b9ef1fa6d5ed41c204936b",
         "blockbench/pixel-art/stone_moss_staff.pixel.json": "c9c0aecfd29af7f14e047f03fdf7a1826a95dd8c37f49f9290e68346516bc46b"
+      }
+    },
+    {
+      "id": "stella_map",
+      "master_id": "20a00477",
+      "category": "tool",
+      "slot": "TOOL",
+      "base_item": "minecraft:compass",
+      "custom_model_data": 220477,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/stella_map.json": "7a2ce49c39031715b378b13d9368f809481a2b7fd62c1fd7e971087009f8caf0",
+        "assets/astralrecord/textures/item/custom/stella_map.png": "6ac718269fa14abee4beadcbdd01e1ad5ea250360e3fd8028af1e71398497712",
+        "bedrock/animations/stella_map.animation.json": "8ec0a96249c6af3178642e525eb5c3af2e1335cfb3ec1a13d7dab6491b7cb174",
+        "bedrock/attachables/stella_map.json": "7ac182fdcddeb9ef3c6b201a9a8c25f03841a1420ecad2746b472735896295d4",
+        "bedrock/models/entity/items/stella_map.geo.json": "225e42f6077b6939e68a597e85e67b6425c8786472aa2afc010cb9af6c29515b",
+        "bedrock/textures/entity/items/stella_map.png": "6ac718269fa14abee4beadcbdd01e1ad5ea250360e3fd8028af1e71398497712",
+        "bedrock/textures/items/stella_map.png": "8dbbb18b88326b653758669f27df0025869f7731132ee5cf0f98013cf785c6e2",
+        "blockbench/items/stella_map.bedrock.bbmodel": "ad0269756fed526f8cce07ace125f6ab49b484226f6953be05a008d9199fb0e4",
+        "blockbench/items/stella_map.java.bbmodel": "a705a4eead4e6dd68115f8a9fd8128fffd20749992ae2bd6f88654bb7a4e8ad3",
+        "blockbench/pixel-art/stella_map.pixel.json": "e3af52de1fc83afe5b3e3423742c74fd59b580b41b9240150772f4b83fe7698d"
       }
     }
   ],
