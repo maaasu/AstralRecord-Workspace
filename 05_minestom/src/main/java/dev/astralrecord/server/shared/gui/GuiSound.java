@@ -23,6 +23,7 @@ public enum GuiSound {
     QUEST_ACCEPT("confirm", "item.book.page_turn", .70f, .88f),
     QUEST_COMPLETE("success", "ui.toast.challenge_complete", .52f, 1.05f),
     QUEST_ABANDON("close", "item.book.page_turn", .55f, .65f),
+    RING_OPEN(null, "item.book.page_turn", .55f, 1.25f),
     RING_SWITCH("ring_switch", "item.book.page_turn", .42f, 1.55f),
     SKILL_LEARN(null, "block.enchantment_table.use", .68f, 1.05f),
     SKILL_RELOCK(null, "block.grindstone.use", .55f, .95f),

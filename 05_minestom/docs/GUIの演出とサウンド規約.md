@@ -58,6 +58,7 @@
 | 処分・破棄 | `DISCARD` | ゴミ箱処分など不可逆の破棄 |
 | 保護切替 | `PROTECT_LOCK` / `PROTECT_UNLOCK` | アイテム保護の有効化・解除 |
 | クエスト操作 | `QUEST_ACCEPT` / `QUEST_COMPLETE` / `QUEST_ABANDON` | 依頼の受領・完了報告・破棄 |
+| リングを開く（統合版） | `RING_OPEN` | 統合版のスキル発動ホットバーを開く（チェスト音を避ける） |
 | リング切替 | `RING_SWITCH` | アクションリングの枠移動 |
 | 画面を閉じる | `CLOSE` | 閉じるボタンによる終了 |
 
