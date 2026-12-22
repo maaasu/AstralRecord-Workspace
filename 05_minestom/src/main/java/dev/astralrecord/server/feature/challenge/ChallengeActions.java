@@ -821,6 +821,16 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         return experience <= 0 ? 0 : Math.max(1, Math.round(experience * Math.max(.1, 1 - gap * .05) * ratePercent / 100d));
     }
 
+    // ステラシードは弱体化したモブを群れで出現させるため、EXPを半減以上抑える。
+    private static final double STELLA_ENEMY_EXP_MULTIPLIER = 0.30;
+    private static final double STELLA_BOSS_EXP_MULTIPLIER = 0.40;
+
+    static long stellaExperience(long baseExperience, String category) {
+        if (baseExperience <= 0) return 0;
+        double multiplier = "BOSS".equalsIgnoreCase(category) ? STELLA_BOSS_EXP_MULTIPLIER : STELLA_ENEMY_EXP_MULTIPLIER;
+        return Math.max(1, Math.round(baseExperience * multiplier));
+    }
+
     /** 開拓記録の所有者とは独立に、同じ挑戦に入場した各キャラクターへ討伐分を精算する。 */
     public void stellaDefeated(CombatMob mob, Player recipient) {
         if (!isCurrent(recipient) || !mob.inChallenge() || mob.getInstance() == null
@@ -848,18 +858,22 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         if (!idle) {
             var random = ThreadLocalRandom.current();
             var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
-            exp = FieldDefeatRewards.experience(mob.experience(), character.level(), mob.mobLevel(), rates.expPercent());
-            if (stella) {
-                // 挑戦用の個体はフィールド用の抽選表を持たない。ダンジョンと同じ共有表を使う。
-                var drops = mob.drops();
-                gold = rollGold(drops, random);
-                items = catalog.roll(drops, rates.luck(), rates.dropPercent(), random);
-            } else {
+            long baseExp = stella ? stellaExperience(mob.experience(), mob.mobCategory()) : mob.experience();
+            exp = FieldDefeatRewards.experience(baseExp, character.level(), mob.mobLevel(), rates.expPercent());
+            if (!stella) {
                 gold = mob.rollFieldGold(random);
                 items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
             }
+            // ステラシードは既存モブのドロップを使用しない。将来シジル等の専用ドロップをここで抽選する。
         }
-        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold, presentation);
+        if (stella) {
+            // ステラシードの討伐は冒険記録の討伐判定に含めない。
+            progress.recordUnrecordedDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(),
+                    exp, items, gold, presentation);
+        } else {
+            progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(),
+                    exp, items, gold, presentation);
+        }
     }
 
     private Consumer<ChallengeProgress.Event> defeatNotice(Player recipient, Instance world, CombatMob mob,
