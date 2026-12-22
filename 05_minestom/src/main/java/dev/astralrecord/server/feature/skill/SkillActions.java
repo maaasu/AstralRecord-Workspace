@@ -19,6 +19,7 @@ import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.player.DodgeChargeHud;
 import dev.astralrecord.server.feature.player.DodgeEffects;
+import dev.astralrecord.server.feature.player.FieldDeathCountdown;
 import dev.astralrecord.server.feature.player.GroundDodge;
 import dev.astralrecord.server.feature.player.JustDodgeSprite;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
@@ -110,6 +111,7 @@ public final class SkillActions {
     private volatile TelemetryListener telemetry;
     private static final AtomicLong CAST_SEQUENCE = new AtomicLong();
     private ChallengeActions challenges;
+    private FieldDeathCountdown fieldDeaths;
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
     private Predicate<Player> castHudReady = player -> false;
@@ -279,6 +281,10 @@ public final class SkillActions {
         challenges.onSkillRevivePending(this::recordDeath);
     }
 
+    public void connectFieldDeaths(FieldDeathCountdown fieldDeaths) {
+        this.fieldDeaths = fieldDeaths;
+    }
+
     private void recordDeath(Player player) {
         var state = players.get(player);
         if (state != null && player.getInstance() != null) synchronized (state) {
@@ -315,6 +321,7 @@ public final class SkillActions {
         });
         events.addListener(PlayerDeathEvent.class, event -> recordDeath(event.getPlayer()));
         events.addListener(PlayerRespawnEvent.class, event -> {
+            if (FieldDeathCountdown.isRespawningToLock(event.getPlayer())) return;
             var state = players.get(event.getPlayer());
             if (state == null) return;
             synchronized (state) {
@@ -755,7 +762,9 @@ public final class SkillActions {
 
         @Override public SkillEffects.DeathAnchor deathAnchor(Player player) {
             var state = current(player);
-            if (state == null || !(player.isDead() || challenges != null && challenges.skillRevivePending(player))) return null;
+            if (state == null || !(player.isDead()
+                    || challenges != null && challenges.skillRevivePending(player)
+                    || FieldDeathCountdown.isLocked(player))) return null;
             synchronized (state) { return state.death; }
         }
 
@@ -763,13 +772,24 @@ public final class SkillActions {
             var state = current(player);
             if (state == null || anchor == null || anchor.instance() != player.getInstance()) return false;
             boolean pendingChallenge = challenges != null && challenges.skillRevivePending(player);
-            if (!player.isDead() && !pendingChallenge) return false;
+            boolean pendingField = FieldDeathCountdown.isLocked(player);
+            if (!player.isDead() && !pendingChallenge && !pendingField) return false;
             synchronized (state) {
                 if (!anchor.equals(state.death) || state.resurrection != null) return false;
                 state.resurrection = anchor;
             }
             if (pendingChallenge) {
                 boolean revived = challenges.reviveWithSkill(player, anchor.position().asPos());
+                synchronized (state) {
+                    if (anchor.equals(state.resurrection)) {
+                        state.resurrection = null;
+                        if (revived) state.death = null;
+                    }
+                }
+                return revived;
+            }
+            if (pendingField) {
+                boolean revived = fieldDeaths != null && fieldDeaths.reviveWithSkill(player, anchor.position().asPos());
                 synchronized (state) {
                     if (anchor.equals(state.resurrection)) {
                         state.resurrection = null;

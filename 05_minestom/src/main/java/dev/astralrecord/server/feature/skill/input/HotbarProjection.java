@@ -39,6 +39,11 @@ public final class HotbarProjection {
         return items == null ? packet : rewrite(packet, items);
     }
 
+    /** 死亡待ち視点切替など、別機能が所有するホットバー表示差し替えを同じ変換規則で適用する。 */
+    public static ServerPacket projectItems(ServerPacket packet, ItemStack[] items) {
+        return items == null ? packet : rewrite(packet, items);
+    }
+
     /** A single view-only overlay using the same player inventory slot mapping as the action ring. */
     public static ServerPacket projectSlot(ServerPacket packet, int slot, ItemStack item) {
         if (slot < 0 || slot >= HOTBAR_SIZE) return packet;
