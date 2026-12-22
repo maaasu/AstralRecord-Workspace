@@ -141,6 +141,7 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/item/world/dungeon_return_portal_animation.png'
     'assets/astralrecord/textures/item/world/dungeon_return_portal_animation.png.mcmeta'
     'assets/astralrecord/items/stella_seed_portal.json'
+    'assets/astralrecord/textures/item/world/stella_map_table.png'
     'assets/astralrecord/models/world/stella_seed_portal.json'
     'assets/astralrecord/textures/item/world/stella_seed_portal.png'
     'assets/astralrecord/textures/item/world/stella_seed_portal_animation.png'
@@ -929,8 +930,15 @@ $stellaSeedPortalAnimationFrames = foreach ($frame in 0..31) {
     'textures/entity/world/stella_seed_portal_animation/portal_{0:D2}.png' -f $frame
 }
 Add-PackEntries $bedrock $bedrockRoot $stellaSeedPortalAnimationFrames
-Add-PackEntries $bedrock $versionsRoot @('stella-map-table-version.txt')
-if ($utf8.GetString($bedrock['stella-map-table-version.txt']) -cne '1') {
+$tableModels = @(Get-ChildItem -LiteralPath (Join-Path $root 'assets/astralrecord/models/world') -File -Filter 'stella_map_*.json')
+if ($tableModels.Count -ne 14) { throw 'Expected 14 Stella Map table models.' }
+foreach ($model in $tableModels) {
+    Add-PackEntries $java $root @("assets/astralrecord/items/$($model.Name)", "assets/astralrecord/models/world/$($model.Name)")
+}
+$tableVersionMarker = 'stella-map-table-version.txt'
+$java.Add($tableVersionMarker, [IO.File]::ReadAllBytes((Join-Path $versionsRoot 'stella-map-table-java-version.txt')))
+Add-PackEntries $bedrock $versionsRoot @($tableVersionMarker)
+if ($utf8.GetString($java[$tableVersionMarker]) -cne '1' -or $utf8.GetString($bedrock[$tableVersionMarker]) -cne '2') {
     throw 'Invalid stella map table version marker in resource pack.'
 }
 

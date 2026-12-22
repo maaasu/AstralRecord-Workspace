@@ -504,7 +504,7 @@ public final class AstralRecordGeyserExtension implements Extension {
         if (StellaMapTableEntity.isMarker(event.uuid())) {
             var properties = stellaMapTables;
             var frame = StellaMapTableEntity.decode(event.uuid(), event.entityId());
-            if (frame == null || properties == null || !damagePacks.stellaMapTableReady(event.connection())) {
+            if (frame == null || properties == null || !damagePacks.stellaMapTableReady(event.connection(), frame.radius())) {
                 event.setCancelled(true);
             } else {
                 event.definition(stellaMapTableDefinition);

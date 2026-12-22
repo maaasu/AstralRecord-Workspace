@@ -10,21 +10,20 @@ import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StellaMapTableEntityTest {
     private static final long TABLE = 0x415354535354424CL;
 
     @Test
     void requiresBothVersionAndModels(@TempDir Path temp) throws IOException {
-        assertTrue(available(temp.resolve("complete.zip"), '1', true));
-        assertFalse(available(temp.resolve("unsupported.zip"), '2', true));
-        assertFalse(available(temp.resolve("incomplete.zip"), '1', false));
+        assertEquals(1, version(temp.resolve("legacy.zip"), '1', true));
+        assertEquals(2, version(temp.resolve("complete.zip"), '2', true));
+        assertEquals(0, version(temp.resolve("unsupported.zip"), '3', true));
+        assertEquals(0, version(temp.resolve("incomplete.zip"), '2', false));
     }
 
-    private static boolean available(Path path, char version, boolean geometry) throws IOException {
+    private static int version(Path path, char version, boolean geometry) throws IOException {
         try (var out = new ZipOutputStream(Files.newOutputStream(path))) {
             for (String file : new String[] {
                 "stella-map-table-version.txt", "entity/stella_map_table.entity.json",
@@ -38,19 +37,25 @@ class StellaMapTableEntityTest {
             }
         }
         try (var zip = new ZipFile(path.toFile())) {
-            return DamagePack.hasStellaMapTable(zip);
+            return DamagePack.readStellaMapTableVersion(zip);
         }
     }
 
     @Test
     void decodesTableSitesAndDiagonalRoutes() {
-        assertEquals(new StellaMapTableEntity.Frame(0, 0, 0, 0),
+        assertEquals(new StellaMapTableEntity.Frame(0, 0, 0, 0, 1),
             StellaMapTableEntity.decode(new UUID(TABLE, 0x80345678L), 0x80345678));
-        assertEquals(new StellaMapTableEntity.Frame(7, 1, 1, 0),
+        assertEquals(new StellaMapTableEntity.Frame(7, 1, 1, 0, 1),
             StellaMapTableEntity.decode(new UUID(TABLE, 0x0307_80345678L), 0x80345678));
-        assertEquals(new StellaMapTableEntity.Frame(9, 0, 1, 3),
+        assertEquals(new StellaMapTableEntity.Frame(9, 0, 1, 3, 1),
             StellaMapTableEntity.decode(new UUID(TABLE, 0x0e09_80345678L), 0x80345678));
-        assertNull(StellaMapTableEntity.decode(new UUID(TABLE, 0x1000_00000001L), 1));
+        for (int r = 1; r <= 4; r++) {
+            UUID marker = new UUID(TABLE, ((long) (r - 1) << 44) | 0x0d08_00000001L);
+            assertEquals(new StellaMapTableEntity.Frame(8, 1, 0, 3, r),
+                StellaMapTableEntity.decode(marker, 1));
+        }
+        assertNull(StellaMapTableEntity.decode(new UUID(TABLE, 0x1200_00000001L), 1));
+        assertNull(StellaMapTableEntity.decode(new UUID(TABLE, 0x4000_00000001L), 1));
         assertNull(StellaMapTableEntity.decode(new UUID(TABLE, 0x000a_00000001L), 1));
         assertNull(StellaMapTableEntity.decode(new UUID(TABLE, 2), 1));
         assertNull(StellaMapTableEntity.decode(new UUID(0x415354535350544CL, 1), 1));
