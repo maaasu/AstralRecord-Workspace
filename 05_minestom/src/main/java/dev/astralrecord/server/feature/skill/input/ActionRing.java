@@ -445,7 +445,7 @@ public final class ActionRing {
             refreshBedrock(player, opened, context);
             player.sendPacket(new HeldItemChangePacket((byte) SLOT_COUNT));
             hintBedrock(player, opened, context);
-            GuiSound.OPEN.play(player);
+            GuiSound.RING_OPEN.play(player);
         }
         return true;
     }
