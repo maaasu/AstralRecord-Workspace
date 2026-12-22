@@ -1,0 +1,193 @@
+package dev.astralrecord.server.feature.world.stellaseed;
+
+import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.core.PlayerSessions;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
+import net.minestom.server.event.player.PlayerCommandEvent;
+import net.minestom.server.event.player.PlayerDeathEvent;
+import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerPacketEvent;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.network.packet.client.play.ClientAttackPacket;
+import net.minestom.server.network.packet.client.play.ClientHeldItemChangePacket;
+import net.minestom.server.network.packet.client.play.ClientInputPacket;
+import net.minestom.server.network.packet.client.play.ClientInteractEntityPacket;
+import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
+import net.minestom.server.network.packet.client.play.ClientPlayerBlockPlacementPacket;
+import net.minestom.server.network.packet.client.play.ClientPunchPacket;
+import net.minestom.server.network.packet.client.play.ClientUseItemPacket;
+import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
+import net.minestom.server.network.packet.server.play.HeldItemChangePacket;
+
+/** 生成開始から WorldTransfer が着地を確認するまで、一人につき一件だけ操作を保留する。 */
+final class StellaSeedTransfer {
+    private static final Map<Player, StellaSeedTransfer> pending = new ConcurrentHashMap<>();
+    private final Player player;
+    private final PlayerSessions sessions;
+    private final PlayerSessions.Session session;
+    private final long characterGeneration;
+    private final UUID owner;
+    private final Instance source;
+    private final Pos anchor;
+    private final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+    private final Consumer<Boolean> cleanup;
+    private volatile Instance destination;
+
+    private StellaSeedTransfer(Player player, PlayerSessions sessions, PlayerSessions.Session session,
+                               UUID owner, Consumer<Boolean> cleanup) {
+        this.player = player;
+        this.sessions = sessions;
+        this.session = session;
+        this.characterGeneration = session.characterGeneration;
+        this.owner = owner;
+        this.source = player.getInstance();
+        this.anchor = player.getPosition();
+        this.cleanup = cleanup;
+    }
+
+    static StellaSeedTransfer begin(Player player, PlayerSessions sessions, UUID owner, Consumer<Boolean> cleanup) {
+        PlayerSessions.Session session = sessions.get(player);
+        if (session == null || !sessions.worldManagementReady(player) || player.isDead() || !player.isOnline()
+                || player.getInstance() == null) return null;
+        var reservation = new StellaSeedTransfer(player, sessions, session, owner, cleanup);
+        if (pending.putIfAbsent(player, reservation) != null) return null;
+        reservation.session.attackInput.take();
+        return reservation;
+    }
+
+    static boolean isLoading(Player player) {
+        return player != null && pending.containsKey(player);
+    }
+
+    long characterGeneration() {
+        return characterGeneration;
+    }
+
+    private boolean current() {
+        return pending.get(player) == this && player.isOnline() && !player.isDead()
+                && sessions.isCurrent(player, session) && session.characterGeneration == characterGeneration
+                && sessions.worldManagementReady(player);
+    }
+
+    boolean permitted() {
+        return current() && player.getInstance() == source && anchor.distanceSquared(player.getPosition()) < 1.0e-4
+                && System.nanoTime() - deadline < 0;
+    }
+
+    void move(Instance target, Supplier<CompletableFuture<Void>> request, Runnable onArrival) {
+        if (!permitted()) {
+            finish(false);
+            return;
+        }
+        destination = target;
+        try {
+            request.get().whenComplete((ignored, failure) -> {
+                if (failure != null && !(failure instanceof CancellationException)) {
+                    ServerExceptions.report("StellaSeedTransfer#move:" + player.getUuid(), failure);
+                }
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    boolean arrived = failure == null && current() && player.getInstance() == target;
+                    if (finish(arrived) && arrived) onArrival.run();
+                });
+            });
+        } catch (RuntimeException failure) {
+            finish(false);
+            ServerExceptions.report("StellaSeedTransfer#request:" + player.getUuid(), failure);
+        }
+    }
+
+    boolean finish(boolean success) {
+        if (!pending.remove(player, this)) return false;
+        if (player.isOnline()) player.clearTitle();
+        cleanup.accept(success);
+        return true;
+    }
+
+    static void tick() {
+        for (var move : pending.values()) {
+            Instance instance = move.player.getInstance();
+            if (!move.current() || (instance != move.source && instance != move.destination)) {
+                move.finish(false);
+            } else if (System.nanoTime() - move.deadline >= 0 && move.finish(false)) {
+                move.player.sendMessage(Component.text("読み込みに時間がかかったため、移動を中止しました。", NamedTextColor.RED));
+            }
+        }
+    }
+
+    static void cancelOwner(UUID owner) {
+        for (var move : List.copyOf(pending.values())) {
+            if (move.owner.equals(owner)) move.finish(false);
+        }
+    }
+
+    static void close() {
+        for (var move : List.copyOf(pending.values())) move.finish(false);
+    }
+
+    private static void cancel(Player player) {
+        var move = pending.get(player);
+        if (move != null) move.finish(false);
+    }
+
+    /** 攻撃やアクションリングが入力を解釈する前に登録する。視点とチャットは制限しない。 */
+    static void registerPacketGate() {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerDisconnectEvent.class, e -> cancel(e.getPlayer()));
+        events.addListener(PlayerDeathEvent.class, e -> cancel(e.getPlayer()));
+        events.addListener(PlayerCommandEvent.class, e -> {
+            if (isLoading(e.getPlayer())) e.setCancelled(true);
+        });
+        events.addListener(PlayerMoveEvent.class, e -> {
+            var move = pending.get(e.getPlayer());
+            if (move == null || e.isCancelled()) return;
+            Pos at = move.player.getInstance() == move.source && move.destination != move.source
+                    ? move.anchor : move.player.getPosition();
+            if (at.distanceSquared(e.getNewPosition()) > 1.0e-4) e.setNewPosition(at.withView(e.getNewPosition()));
+        });
+        events.addListener(PlayerPacketEvent.class, event -> {
+            Player player = event.getPlayer();
+            if (event.isCancelled() || !isLoading(player)) return;
+            switch (event.getPacket()) {
+                case ClientAttackPacket ignored -> event.setCancelled(true);
+                case ClientPunchPacket ignored -> event.setCancelled(true);
+                case ClientInteractEntityPacket ignored -> event.setCancelled(true);
+                case ClientInputPacket ignored -> event.setCancelled(true);
+                case ClientHeldItemChangePacket ignored -> {
+                    event.setCancelled(true);
+                    player.sendPacket(new HeldItemChangePacket(player.getHeldSlot()));
+                }
+                case ClientPlayerActionPacket action -> {
+                    event.setCancelled(true);
+                    player.sendPacket(new AcknowledgeBlockChangePacket(action.sequence()));
+                    switch (action.status()) {
+                        case DROP_ITEM, DROP_ITEM_STACK, SWAP_ITEM_HAND -> player.getInventory().update(player);
+                        default -> {}
+                    }
+                }
+                case ClientUseItemPacket use -> {
+                    event.setCancelled(true);
+                    player.sendPacket(new AcknowledgeBlockChangePacket(use.sequence()));
+                }
+                case ClientPlayerBlockPlacementPacket place -> {
+                    event.setCancelled(true);
+                    player.sendPacket(new AcknowledgeBlockChangePacket(place.sequence()));
+                }
+                default -> {}
+            }
+        });
+    }
+}

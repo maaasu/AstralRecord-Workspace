@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
@@ -52,7 +54,7 @@ final class StellaSeedObelisks {
     static final int SECTOR_HALF = SECTOR_SIZE / 2;
     static final int MIN_TIER = 1;
     static final int MAX_TIER = 10;
-    private static final int GATE_LIFETIME_TICKS = 30 * 20;
+    private static final long GATE_LIFETIME_NANOS = TimeUnit.SECONDS.toNanos(30);
     private static final int GATE_OPEN_ANIM_TICKS = 14;
     private static final double GATE_STEP_RADIUS_SQUARED = 1.35 * 1.35;
     private static final double VIEW_RADIUS_SQUARED = 64.0 * 64.0;
@@ -170,7 +172,7 @@ final class StellaSeedObelisks {
             refreshViewers();
         }
 
-        synchronized void openChallengeGate(int tier, Set<Entity> gateInteractionRegistry, Consumer<Player> onEnter) {
+        synchronized void openChallengeGate(int tier, Set<Entity> gateInteractionRegistry, BiConsumer<ChallengeGate, Player> onEnter) {
             closeChallengeGate(gateInteractionRegistry);
             Pos gateOrigin = findGateOriginBeside(instance, origin);
             ChallengeGate gate = new ChallengeGate(this, gateOrigin, tier, UUID.randomUUID(), onEnter);
@@ -184,6 +186,18 @@ final class StellaSeedObelisks {
                 activeGate = null;
                 current.destroyAll(gateInteractionRegistry);
             }
+        }
+
+        synchronized void closeIfCurrent(UUID token, Set<Entity> registry) {
+            if (activeGate != null && activeGate.runToken.equals(token)) closeChallengeGate(registry);
+        }
+
+        synchronized void entered(ChallengeGate gate, Player player, Set<Entity> registry) {
+            if (activeGate != gate) return;
+            gate.used.add(player.getUuid());
+            gate.forgetViewer(player);
+            // 同行者がまだ出発していなければ発行時の期限まで合流できる。
+            if (instance.getPlayers().stream().noneMatch(gate::canUse)) closeChallengeGate(registry);
         }
 
         synchronized void tick(Collection<Player> players, Set<Entity> gateInteractionRegistry) {
@@ -219,10 +233,10 @@ final class StellaSeedObelisks {
             }
         }
 
-        synchronized void forgetViewer(UUID playerId) {
-            viewers.remove(playerId);
+        synchronized void forgetViewer(Player player) {
+            hide(player, viewers.remove(player.getUuid()));
             ChallengeGate gate = activeGate;
-            if (gate != null) gate.forgetViewer(playerId);
+            if (gate != null) gate.forgetViewer(player);
         }
 
         synchronized void destroyAll(Set<Entity> obeliskRegistry, Set<Entity> gateRegistry) {
@@ -314,19 +328,34 @@ final class StellaSeedObelisks {
         }
     }
 
+    static void hide(Player player, List<Entity> visuals) {
+        if (visuals != null && player.isOnline())
+            player.sendPacket(new DestroyEntitiesPacket(visuals.stream().map(Entity::getEntityId).toList()));
+    }
+
+    // 無人時や低 TPS 時にも期限と表示の秒数が同じように進む。
+    static int remainingSeconds(long openedAt, long now) {
+        long left = GATE_LIFETIME_NANOS - (now - openedAt);
+        return left <= 0 ? 0 : (int) Math.ceilDiv(left, TimeUnit.SECONDS.toNanos(1));
+    }
+
     /** 星標のすぐ横へ 30 秒間だけ開く神秘的な挑戦ゲート（パーティメンバー共通で突入可能）。 */
     static final class ChallengeGate {
         final SectorNode node;
         final Pos origin;
         final int tier;
         final UUID runToken;
-        final Consumer<Player> onEnter;
-        final Map<UUID, List<Entity>> viewers = new HashMap<>();
+        private final BiConsumer<ChallengeGate, Player> onEnter;
+        private final Set<UUID> used = new HashSet<>();
+        private final Set<UUID> inside = new HashSet<>();
+        private final long openedAt = System.nanoTime();
+        // 離脱イベントより先に期限が来た場合も、実際の表示先へ削除を送れるように保持する。
+        private final Map<Player, List<Entity>> viewers = new HashMap<>();
         final int yawTenths;
         volatile Entity interaction;
-        int ageTicks;
+        int displayedSeconds;
 
-        ChallengeGate(SectorNode node, Pos origin, int tier, UUID runToken, Consumer<Player> onEnter) {
+        ChallengeGate(SectorNode node, Pos origin, int tier, UUID runToken, BiConsumer<ChallengeGate, Player> onEnter) {
             this.node = node;
             this.origin = origin;
             this.tier = tier;
@@ -349,50 +378,60 @@ final class StellaSeedObelisks {
             registry.add(hitbox);
         }
 
+        boolean expired(long now) {
+            return remainingSeconds(openedAt, now) == 0;
+        }
+
+        private boolean canUse(Player player) {
+            return player.isOnline() && !player.isRemoved() && player.getInstance() == node.instance
+                    && player.getGameMode() != GameMode.SPECTATOR && !used.contains(player.getUuid());
+        }
+
+        void enter(Player player) {
+            synchronized (node) {
+                if (node.activeGate != this || expired(System.nanoTime()) || !canUse(player)
+                        || player.isDead() || StellaSeedTransfer.isLoading(player)) return;
+                onEnter.accept(this, player);
+            }
+        }
+
         /** 5 tick ごとに更新し、寿命切れなら true を返す。 */
         synchronized boolean tick(Collection<Player> players, int worldTick) {
-            ageTicks += 5;
-            if (ageTicks >= GATE_LIFETIME_TICKS) {
-                return true;
-            }
-            int remainingSec = Math.max(1, (GATE_LIFETIME_TICKS - ageTicks + 19) / 20);
-            Set<UUID> nearby = new HashSet<>();
+            long now = System.nanoTime();
+            int remainingSec = remainingSeconds(openedAt, now);
+            if (remainingSec == 0 || (!used.isEmpty() && players.stream().noneMatch(this::canUse))) return true;
+            Set<Player> nearby = new HashSet<>();
             for (Player player : players) {
-                if (!player.isOnline() || player.isRemoved()) continue;
+                if (!canUse(player)) continue;
                 Pos pos = player.getPosition();
                 if (horizontalDistSq(pos, origin) <= VIEW_RADIUS_SQUARED) {
-                    nearby.add(player.getUuid());
-                    if (!viewers.containsKey(player.getUuid())) {
+                    nearby.add(player);
+                    if (!viewers.containsKey(player)) {
                         spawnFor(player, remainingSec);
-                    } else if (ageTicks % 20 == 0) {
+                    } else if (displayedSeconds != remainingSec) {
                         updateCountdownLabel(player, remainingSec);
                     }
                     double dy = pos.y() - origin.y();
-                    if (ageTicks >= GATE_OPEN_ANIM_TICKS
-                            && !player.isDead()
-                            && player.getGameMode() != GameMode.SPECTATOR
-                            && player.getOpenInventory() == null
-                            && dy >= -0.5 && dy <= 2.6
-                            && horizontalDistSq(pos, origin) <= GATE_STEP_RADIUS_SQUARED) {
-                        onEnter.accept(player);
+                    if (dy < -0.5 || dy > 2.6 || horizontalDistSq(pos, origin) > GATE_STEP_RADIUS_SQUARED) {
+                        inside.remove(player.getUuid());
+                    } else if (now - openedAt >= TimeUnit.MILLISECONDS.toNanos(GATE_OPEN_ANIM_TICKS * 50L)
+                            && !player.isDead() && player.getOpenInventory() == null
+                            && !StellaSeedTransfer.isLoading(player) && inside.add(player.getUuid())) {
+                        enter(player);
                     }
                 }
             }
-            for (UUID staleId : List.copyOf(viewers.keySet())) {
-                if (!nearby.contains(staleId)) {
-                    List<Entity> list = viewers.remove(staleId);
-                    Player p = findPlayer(players, staleId);
-                    if (p != null && p.isOnline() && list != null) {
-                        p.sendPacket(new DestroyEntitiesPacket(list.stream().map(Entity::getEntityId).toList()));
-                    }
-                }
+            for (Player stale : List.copyOf(viewers.keySet())) {
+                if (!nearby.contains(stale)) forgetViewer(stale);
             }
+            displayedSeconds = remainingSec;
             emitParticles(players, worldTick);
             return false;
         }
 
-        synchronized void forgetViewer(UUID playerId) {
-            viewers.remove(playerId);
+        synchronized void forgetViewer(Player player) {
+            inside.remove(player.getUuid());
+            hide(player, viewers.remove(player));
         }
 
         synchronized void destroyAll(Set<Entity> registry) {
@@ -401,13 +440,7 @@ final class StellaSeedObelisks {
                 interaction.remove();
                 interaction = null;
             }
-            for (Player player : List.copyOf(node.instance.getPlayers())) {
-                List<Entity> list = viewers.remove(player.getUuid());
-                if (list != null && player.isOnline()) {
-                    player.sendPacket(new DestroyEntitiesPacket(list.stream().map(Entity::getEntityId).toList()));
-                }
-            }
-            viewers.clear();
+            for (Player player : List.copyOf(viewers.keySet())) forgetViewer(player);
         }
 
         private void spawnFor(Player player, int remainingSec) {
@@ -435,7 +468,7 @@ final class StellaSeedObelisks {
                 float[] rotation = {0f, (float) Math.sin(halfAngle), 0f, (float) Math.cos(halfAngle)};
                 Entity display = new Entity(EntityType.ITEM_DISPLAY);
                 display.setNoGravity(true);
-                boolean animateOpen = ageTicks < GATE_OPEN_ANIM_TICKS;
+                boolean animateOpen = System.nanoTime() - openedAt < TimeUnit.MILLISECONDS.toNanos(GATE_OPEN_ANIM_TICKS * 50L);
                 display.editEntityMeta(ItemDisplayMeta.class, meta -> {
                     meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
                     ItemStack stack = node.javaPackReady.test(player)
@@ -458,7 +491,7 @@ final class StellaSeedObelisks {
                     // スポーン次 tick で補間メタデータを送り、Java 版の展開アニメーションを確実に発火させる。
                     MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                         synchronized (ChallengeGate.this) {
-                            if (player.isOnline() && viewers.containsKey(player.getUuid())) {
+                            if (canUse(player) && viewers.get(player) == list) {
                                 player.sendPacket(animMeta);
                             }
                         }
@@ -479,11 +512,11 @@ final class StellaSeedObelisks {
             });
             sendFakeEntity(player, label, origin.add(0.0, 3.45, 0.0));
             list.add(label);
-            viewers.put(player.getUuid(), list);
+            viewers.put(player, list);
         }
 
         private void updateCountdownLabel(Player player, int remainingSec) {
-            List<Entity> list = viewers.get(player.getUuid());
+            List<Entity> list = viewers.get(player);
             if (list == null || list.isEmpty()) return;
             Entity label = list.getLast();
             if (label.getEntityType() != EntityType.TEXT_DISPLAY) return;
@@ -509,7 +542,7 @@ final class StellaSeedObelisks {
             ServerPacket p2 = new ParticlePacket(Particle.END_ROD, false, false,
                     origin.x(), origin.y() + 1.5, origin.z(), 0.45f, 0.85f, 0.45f, 0.01f, 2);
             for (Player player : players) {
-                if (player.isOnline() && horizontalDistSq(player.getPosition(), origin) <= VIEW_RADIUS_SQUARED) {
+                if (canUse(player) && horizontalDistSq(player.getPosition(), origin) <= VIEW_RADIUS_SQUARED) {
                     player.sendPacket(p1);
                     player.sendPacket(p2);
                 }

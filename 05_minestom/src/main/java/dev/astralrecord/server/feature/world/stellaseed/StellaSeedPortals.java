@@ -355,7 +355,10 @@ public final class StellaSeedPortals implements AutoCloseable {
         Long until = portal.entryCooldownUntil.get(player.getUuid());
         if (until != null && now < until) return;
         portal.entryCooldownUntil.put(player.getUuid(), now + ENTRY_COOLDOWN_NANOS);
-        stellaWorlds.enter(player, portal.ownerUserId, portal.ownerName);
+        if (stellaWorlds.enter(player, portal.ownerUserId, portal.ownerName)) {
+            // 読込失敗・タイムアウト後に立ったまま再度拘束されないよう、次の接触は外へ出てから。
+            portal.initiallyInside.add(player.getUuid());
+        }
     }
 
     private void beginClose(Portal portal, boolean manual) {
