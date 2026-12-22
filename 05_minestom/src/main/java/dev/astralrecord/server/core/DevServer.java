@@ -101,6 +101,7 @@ import dev.astralrecord.server.feature.inventory.orb.OrbActions;
 import dev.astralrecord.server.feature.social.party.CommunicationCommands;
 import dev.astralrecord.server.feature.life.pet.PetActions;
 import dev.astralrecord.server.feature.player.FieldAfk;
+import dev.astralrecord.server.feature.player.DeathSpectate;
 import dev.astralrecord.server.feature.player.FieldDeathCountdown;
 import dev.astralrecord.server.feature.player.FieldDeathExperienceActions;
 import dev.astralrecord.server.feature.player.playerclass.ClassChangeCommands;
@@ -323,6 +324,7 @@ public final class DevServer {
         HudPlayer.register();
         // キー操作メニューの操作中の入力は、ブロック入力の制限を含む他のどの処理よりも先に止める。
         InputSeat.registerPacketGate();
+        DeathSpectate.registerPacketGate();
         BlockReach.registerPacketLimit();
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
@@ -874,9 +876,14 @@ public final class DevServer {
         bundles.registerBlockInteraction();
         potions.registerBlockInteraction();
         nexusMenus.registerBlockInteraction();
-        var fieldDeaths = new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime,
-                skills::refillAfterFieldDeath)
+        var fieldDeaths = new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, messagesWithFallback,
+                System::nanoTime, skills::refillAfterFieldDeath)
+                .partyCandidates(player -> party.members(player.getUuid()).stream()
+                        .map(id -> MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id))
+                        .filter(java.util.Objects::nonNull)
+                        .toList())
                 .onAcceptedDeath(new FieldDeathExperienceActions(sessions, api::applyFieldDeathExperience)::start);
+        skills.connectFieldDeaths(fieldDeaths);
         fieldDeaths.register();
         operations.flySpeedObserver((player, speed) -> BuilderSessionState.saveFlySpeed(player, speed, p -> {
             var session = sessions.get(p);

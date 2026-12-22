@@ -10,6 +10,7 @@ import dev.astralrecord.server.feature.combat.CombatRewardPlaque;
 import dev.astralrecord.server.feature.combat.FieldRewardDisplay;
 import dev.astralrecord.server.feature.combat.FieldRewardText;
 import dev.astralrecord.server.feature.combat.ItemDropAnimation;
+import dev.astralrecord.server.feature.player.DeathSpectate;
 import dev.astralrecord.server.feature.player.FieldDeathMarker;
 import dev.astralrecord.server.feature.player.PlayerDeathPresentation;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
@@ -1433,15 +1434,24 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             }
         }
         PlayerDeathPresentation.begin(player, api.messages(), language, seconds, totalSeconds, world, position);
+        DeathSpectate.begin(player, world, position, api.messages(), language, this::partySpectateCandidates);
     }
 
     @Override public void revivalTick(Run run, Player player, int remainingSeconds, int totalSeconds) {
+        if (!DeathSpectate.active(player)) {
+            Pos anchor = runs.revivalPosition(player);
+            if (anchor != null && run.instance() != null) {
+                DeathSpectate.begin(player, run.instance(), anchor, api.messages(), sessions.language(player),
+                        this::partySpectateCandidates);
+            }
+        }
         PlayerDeathPresentation.updateCountdown(player, api.messages(), sessions.language(player),
                 remainingSeconds, totalSeconds);
     }
 
     @Override public void revivalEnded(Run run, Player player, boolean revived) {
         clearDeathMarker(player.getUuid());
+        DeathSpectate.end(player);
         PlayerDeathPresentation.clear(player, true, revived);
         if (revived && player.isOnline()) {
             try {
@@ -1450,6 +1460,10 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 LOG.log(System.Logger.Level.WARNING, "挑戦復帰後のリソース回復に失敗しました", failure);
             }
         }
+    }
+
+    private List<Player> partySpectateCandidates(Player player) {
+        return runs.find(player).map(Run::members).orElse(List.of());
     }
 
     private void clearDeathMarker(UUID playerId) {

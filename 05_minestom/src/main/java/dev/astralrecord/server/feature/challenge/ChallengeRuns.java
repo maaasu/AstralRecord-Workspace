@@ -4,6 +4,7 @@ import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.mob.DungeonMobProfile;
 import dev.astralrecord.server.feature.mob.CombatMob;
+import dev.astralrecord.server.feature.player.DeathSpectate;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
@@ -1267,6 +1268,7 @@ public final class ChallengeRuns implements AutoCloseable {
         var pending = new PendingRevival(player, delay);
         run.revive.put(player.getUuid(), pending);
         player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
+        DeathSpectate.prepareClientMode(player);
         player.setGameMode(GameMode.SPECTATOR);
         notifyRevivalStarted(run, player, pending.position, pending.seconds, pending.totalSeconds);
         return true;
@@ -1298,6 +1300,7 @@ public final class ChallengeRuns implements AutoCloseable {
         pending.reviving = true;
         run.pending++;
         Pos targetPos = run.respawnPosition(id);
+        DeathSpectate.end(player);
         try {
             var transfer = player.teleport(targetPos);
             if (transfer.isDone()) {
@@ -1351,6 +1354,12 @@ public final class ChallengeRuns implements AutoCloseable {
         }
     }
 
+    public synchronized Pos revivalPosition(Player player) {
+        Run run = participants.get(player.getUuid());
+        var pending = run == null ? null : run.revive.get(player.getUuid());
+        return pending != null && pending.player == player ? pending.position : null;
+    }
+
     public synchronized boolean skillRevivePending(Player player) {
         return pendingRevival(participants.get(player.getUuid()), player) != null;
     }
@@ -1371,6 +1380,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 || !run.instance().isChunkLoaded(pending.position)) return false;
 
         pending.reviving = true;
+        DeathSpectate.end(player);
         try {
             var teleport = player.teleport(pending.position);
             if (!teleport.isDone()) {
@@ -1443,8 +1453,13 @@ public final class ChallengeRuns implements AutoCloseable {
                 || run.state != State.RUNNING
                 || !run.reconnectSeconds.containsKey(id)) return false;
         // ボスの復活待ちを引き継ぐ接続では、会場へ戻る前に観戦状態へ戻す。
-        if (run.revive.containsKey(id) && player.getGameMode() != GameMode.SPECTATOR
-                && !player.setGameMode(GameMode.SPECTATOR)) return false;
+        if (run.revive.containsKey(id)) {
+            DeathSpectate.prepareClientMode(player);
+            if (player.getGameMode() != GameMode.SPECTATOR && !player.setGameMode(GameMode.SPECTATOR)) {
+                DeathSpectate.end(player, false);
+                return false;
+            }
+        }
         run.reconnectSeconds.remove(id);
         synchronized (run) {
             run.members.put(id, player);
@@ -1455,6 +1470,8 @@ public final class ChallengeRuns implements AutoCloseable {
             if (pending != null && pending.seconds > 0) {
                 notifyRevivalTick(run, player, pending.seconds, pending.totalSeconds);
             }
+        } else if (run.revive.containsKey(id)) {
+            DeathSpectate.end(player, false);
         }
         return transferred;
     }
@@ -2074,6 +2091,7 @@ public final class ChallengeRuns implements AutoCloseable {
                     hooks.notice(player, Notice.RETURN_FAILED, 0);
                 return;
             }
+            DeathSpectate.end(player);
             player.setGameMode(destination.mode());
             if (run.state == State.RUNNING) run.gateUsers.add(id);
             depart(player, false);
@@ -2259,6 +2277,7 @@ public final class ChallengeRuns implements AutoCloseable {
                     || participants.get(id) != run
                     || !sameAccount(run, player) || run.leaving.contains(id)) continue;
             try {
+                DeathSpectate.end(player);
                 if (!player.setGameMode(pending.mode)) continue;
                 player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
                 if (run.revive.remove(id, pending)) notifyRevivalEnded(run, player, true);
@@ -2300,13 +2319,16 @@ public final class ChallengeRuns implements AutoCloseable {
         Return back = run.returns.get(id);
         if (!p.isOnline() || run.instance() == null || p.getInstance() != run.instance()) {
             if (!run.members.containsKey(id)) participants.remove(id, run);
-            if (p.isOnline() && back != null && p.getGameMode() == GameMode.SPECTATOR)
+            if (p.isOnline() && back != null && p.getGameMode() == GameMode.SPECTATOR) {
+                DeathSpectate.end(p);
                 p.setGameMode(back.mode());
+            }
             return;
         }
         var destination = returnDestination(run, id);
         if (destination == null || destination.instance() == run.instance()) return;
         run.leaving.add(id);
+        DeathSpectate.end(p);
         if (back != null) p.setGameMode(back.mode());
         try {
             p.setInstance(destination.instance(), destination.position())

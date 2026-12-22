@@ -3,14 +3,18 @@ package dev.astralrecord.server.feature.player;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.shared.text.MessageCatalog;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.timer.TaskSchedule;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
@@ -35,7 +39,23 @@ public final class FieldDeathCountdown {
     private record DeferredLogin(PlayerSessions.Session session, long generation, UUID account,
                                  long expires, Runnable ready) {}
     private record Death(PlayerSessions.Session session, long generation, UUID account, Instance world, Pos position,
-                         long deadline, boolean originalScreen, long displayed, FieldDeathMarker marker) {}
+                         long deadline, boolean originalScreen, GameMode originalMode, long displayed,
+                         FieldDeathMarker marker, boolean locking, boolean locked) {
+        Death withDisplayed(long seconds) {
+            return new Death(session, generation, account, world, position, deadline, originalScreen, originalMode,
+                    seconds, marker, locking, locked);
+        }
+
+        Death withGeneration(long nextGeneration) {
+            return new Death(session, nextGeneration, account, world, position, deadline, originalScreen, originalMode,
+                    displayed, marker, locking, locked);
+        }
+
+        Death asLocked() {
+            return new Death(session, generation, account, world, position, deadline, originalScreen, originalMode,
+                    displayed, marker, false, true);
+        }
+    }
 
     private final PlayerSessions sessions;
     private final FieldDeathReconnectState reconnects = new FieldDeathReconnectState();
@@ -53,6 +73,7 @@ public final class FieldDeathCountdown {
     private final Predicate<Player> inChallenge;
     private final MessageCatalog messages;
     private final LongSupplier clock;
+    private Function<Player, List<Player>> partyCandidates = ignored -> List.of();
     private Consumer<Player> onAcceptedDeath = ignored -> {};
 
     public FieldDeathCountdown(PlayerSessions sessions, Worlds worlds, Predicate<Player> inChallenge,
@@ -72,7 +93,7 @@ public final class FieldDeathCountdown {
             @Override public void respawn(Player player, Instance at, BooleanSupplier current) {
                 boolean base = worlds.instance(Worlds.FIRST_WORLD) == at;
                 if (base) player.setRespawnPoint(worlds.spawn(Worlds.FIRST_WORLD));
-                player.respawn();
+                if (player.isDead()) player.respawn();
                 if (!current.getAsBoolean() || player.isDead()) return;
                 refill.accept(player);
                 if (!base) {
@@ -83,6 +104,9 @@ public final class FieldDeathCountdown {
                                         "通常死亡後に拠点へ戻れませんでした", failure);
                                 return null;
                             });
+                } else {
+                    ServerExceptions.observe("FieldDeathCountdown#respawn",
+                            player.teleport(worlds.spawn(Worlds.FIRST_WORLD)));
                 }
             }
         }, inChallenge, messages, clock);
@@ -102,15 +126,63 @@ public final class FieldDeathCountdown {
         return this;
     }
 
+    public FieldDeathCountdown partyCandidates(Function<Player, List<Player>> candidates) {
+        partyCandidates = candidates == null ? ignored -> List.of() : candidates;
+        return this;
+    }
+
+    /** 通常死亡から視点固定状態へ切り替えるための内部リスポーン中か返す。 */
+    public static boolean isRespawningToLock(Player player) {
+        var death = player == null ? null : player.getTag(DEATH);
+        return death != null && death.locking();
+    }
+
+    /** 通常死亡の視点固定（復帰待ち）中か返す。 */
+    public static boolean isLocked(Player player) {
+        var death = player == null ? null : player.getTag(DEATH);
+        return death != null && death.locked() && player.getGameMode() == GameMode.SPECTATOR;
+    }
+
+    /** 視点固定中の通常死亡をスキルでその場蘇生させる。 */
+    public boolean reviveWithSkill(Player player, Pos position) {
+        var death = player == null ? null : player.getTag(DEATH);
+        if (death == null || !death.locked() || position == null || !current(player, death)
+                || player.getGameMode() != GameMode.SPECTATOR || !death.world().isChunkLoaded(position)) return false;
+        GameMode mode = death.originalMode();
+        clear(player, true, true, false);
+        var teleport = player.teleport(position);
+        if (!teleport.isDone()) {
+            teleport.cancel(false);
+            return false;
+        }
+        if (teleport.isCompletedExceptionally()) {
+            ServerExceptions.observe("FieldDeathCountdown#reviveWithSkill", teleport);
+            return false;
+        }
+        if (!player.setGameMode(mode)) return false;
+        player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
+        return true;
+    }
+
     public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerDeathEvent.class, this::died);
         events.addListener(PlayerPacketEvent.class, this::input);
         events.addListener(PlayerTickEvent.class, e -> tick(e.getPlayer()));
-        events.addListener(PlayerRespawnEvent.class, e -> clear(e.getPlayer(), true));
+        events.addListener(PlayerRespawnEvent.class, this::respawned);
         events.addListener(PlayerDisconnectEvent.class, e -> disconnected(e.getPlayer()));
         MinecraftServer.getSchedulerManager().scheduleTask(() -> reconnects.purge(clock.getAsLong()),
                 TaskSchedule.tick(200), TaskSchedule.tick(200));
+    }
+
+    private void respawned(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        var death = player.getTag(DEATH);
+        if (death != null && death.locking()) {
+            event.setRespawnPosition(death.position());
+            return;
+        }
+        clear(player, true);
     }
 
     public void died(PlayerDeathEvent event) {
@@ -127,8 +199,10 @@ public final class FieldDeathCountdown {
         String name = character.name() == null || character.name().isBlank() ? player.getUsername() : character.name();
         var marker = FieldDeathMarker.show(player, world, player.getPosition(),
                 messages.component(sessions.language(player), "P_5082", Component.text(name)));
+        GameMode originalMode = player.getGameMode() == GameMode.SPECTATOR ? GameMode.ADVENTURE : player.getGameMode();
         var death = new Death(session, session.characterGeneration, character.accountId(), world, player.getPosition(),
-                clock.getAsLong() + RESPAWN_SECONDS * SECOND, player.isEnableRespawnScreen(), RESPAWN_SECONDS, marker);
+                clock.getAsLong() + RESPAWN_SECONDS * SECOND, player.isEnableRespawnScreen(), originalMode,
+                RESPAWN_SECONDS, marker, true, false);
         player.setTag(DEATH, death);
         event.setDeathText(null);
         event.setChatMessage(null);
@@ -136,6 +210,24 @@ public final class FieldDeathCountdown {
         PlayerDeathPresentation.begin(player, messages, sessions.language(player),
                 RESPAWN_SECONDS, RESPAWN_SECONDS, world, death.position());
         onAcceptedDeath.accept(player);
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> transitionToLockedSpectate(player, death));
+    }
+
+    private void transitionToLockedSpectate(Player player, Death death) {
+        if (player.getTag(DEATH) != death || !current(player, death) || !player.isDead()) return;
+        player.setRespawnPoint(death.position());
+        player.respawn();
+        if (player.getTag(DEATH) != death || !current(player, death) || player.isDead()) return;
+        enterLock(player, death);
+    }
+
+    private void enterLock(Player player, Death death) {
+        Death locked = death.asLocked();
+        player.setTag(DEATH, locked);
+        player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
+        DeathSpectate.prepareClientMode(player);
+        player.setGameMode(GameMode.SPECTATOR);
+        DeathSpectate.begin(player, locked.world(), locked.position(), messages, sessions.language(player), partyCandidates);
     }
 
     public void disconnected(Player player) {
@@ -144,7 +236,7 @@ public final class FieldDeathCountdown {
         var character = death == null ? null : death.session().character;
         // The ordinary disconnect listener may already have removed the Session from the active map.
         if (character != null && death.session().characterGeneration == death.generation()
-                && death.account().equals(character.accountId()) && player.isDead()) {
+                && death.account().equals(character.accountId()) && (player.isDead() || death.locked())) {
             reconnects.remember(player.getUuid(), death.account(), new FieldDeathReconnectState.Detached(
                     death.world().getUuid(), death.position(), death.deadline()), clock.getAsLong());
         }
@@ -211,12 +303,14 @@ public final class FieldDeathCountdown {
                     String name = character.name() == null || character.name().isBlank() ? player.getUsername() : character.name();
                     var marker = FieldDeathMarker.show(player, world, detached.position(),
                             messages.component(sessions.language(player), "P_5082", Component.text(name)));
-                    player.setTag(DEATH, new Death(session, generation, character.accountId(), world, detached.position(),
-                            detached.deadline(), player.isEnableRespawnScreen(), seconds, marker));
+                    GameMode originalMode = player.getGameMode() == GameMode.SPECTATOR ? GameMode.ADVENTURE : player.getGameMode();
+                    Death death = new Death(session, generation, character.accountId(), world, detached.position(),
+                            detached.deadline(), player.isEnableRespawnScreen(), originalMode, seconds, marker, false, false);
+                    player.setTag(DEATH, death);
                     player.setTag(LOGIN, new DeferredLogin(session, generation, character.accountId(),
                             detached.deadline() + 10 * SECOND, otherwise));
                     player.setEnableRespawnScreen(false);
-                    player.kill();
+                    enterLock(player, death);
                     show(player, seconds);
                 });
         });
@@ -225,12 +319,11 @@ public final class FieldDeathCountdown {
     /** 現在のキャラクターの読み直しだけは、受理済みの死亡の期限を維持する。 */
     public void preserveOnCharacterReload(Player player) {
         var death = player.getTag(DEATH);
-        if (death == null || !player.isDead() || !sameOwner(player, death)) return;
+        if (death == null || !(player.isDead() || death.locked()) || !sameOwner(player, death)) return;
         var session = death.session();
         long generation = session.characterGeneration;
         if (!session.reloading || generation != death.generation() + 1) return;
-        player.setTag(DEATH, new Death(session, generation, death.account(), death.world(), death.position(),
-                death.deadline(), death.originalScreen(), death.displayed(), death.marker()));
+        player.setTag(DEATH, death.withGeneration(generation));
         var pending = player.getTag(LOGIN);
         if (pending != null && pending.session() == session && pending.generation() == death.generation()
                 && pending.account().equals(death.account())) {
@@ -252,19 +345,26 @@ public final class FieldDeathCountdown {
             finishDeferredLogin(player);
             return;
         }
-        if (waitingForReload(player, death) && player.isDead()) return;
+        if (waitingForReload(player, death) && (player.isDead() || death.locked())) return;
         if (!current(player, death)) {
             clear(player, true, false);
             return;
         }
-        if (!player.isDead()) { clear(player, true); return; }
+        if (death.locked()) {
+            if (player.getGameMode() != GameMode.SPECTATOR) {
+                clear(player, true, true, false);
+                return;
+            }
+        } else if (!player.isDead()) {
+            clear(player, true);
+            return;
+        }
         long seconds = remaining(death.deadline(), clock.getAsLong());
         if (seconds == 0) {
             clear(player, true, true, true);
             recovery.respawn(player, death.world(), () -> current(player, death));
         } else if (seconds != death.displayed()) {
-            player.setTag(DEATH, new Death(death.session(), death.generation(), death.account(), death.world(), death.position(),
-                    death.deadline(), death.originalScreen(), seconds, death.marker()));
+            player.setTag(DEATH, death.withDisplayed(seconds));
             show(player, seconds);
         }
     }
@@ -280,7 +380,7 @@ public final class FieldDeathCountdown {
             player.removeTag(LOGIN);
             return;
         }
-        if (sessions.gameplay(player) != session || player.isDead() || inChallenge.test(player)
+        if (sessions.gameplay(player) != session || player.isDead() || player.hasTag(DEATH) || inChallenge.test(player)
                 || player.getOpenInventory() != null || !recovery.loginReady(player)) return;
         player.removeTag(LOGIN);
         pending.ready().run();
@@ -325,10 +425,14 @@ public final class FieldDeathCountdown {
         var death = player.getTag(DEATH);
         if (death == null) return;
         player.removeTag(DEATH);
+        DeathSpectate.end(player, online);
         if (death.marker() != null) death.marker().close();
         PlayerDeathPresentation.clear(player, online && clearTitle, online && revived);
         if (online) {
             player.setEnableRespawnScreen(death.originalScreen());
+            if (death.locked() && player.getGameMode() == GameMode.SPECTATOR) {
+                player.setGameMode(death.originalMode());
+            }
         }
     }
 }
