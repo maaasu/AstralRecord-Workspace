@@ -1,36 +1,88 @@
 package dev.astralrecord.server.feature.world.stellaseed;
 
-import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedObelisks.SectorCoord;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedObelisks.SectorNode;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.network.packet.server.ServerPacket;
+import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
-/** 広場東の測量卓。実ブロックも周囲8区画の地図として読み取れるようにする。 */
+/** 広場東の測量卓。西端を固定し、模型の間隔を保ったまま最大 9×9 区画まで拡張する。 */
 final class StellaMapTable {
-    private static final int EAST = 4;
-    private final List<Entity> relief = new ArrayList<>();
-    private List<Target> targets = List.of();
-    private List<Piece> frame = List.of();
+    private static final int MAX_RADIUS = 4;
+    private static final double STEP = .96;
+    private static final double DECK = 1.045;
+    private final Predicate<Player> javaTableReady;
+    private final Map<Player, Projection> viewers = new IdentityHashMap<>();
+    private final Map<View, Projection> projections = new EnumMap<>(View.class);
+    private Layout drawing;
     private List<Site> drawn;
+    private int radius;
     private boolean dirty = true;
 
+    StellaMapTable() {
+        this(player -> false);
+    }
+
+    StellaMapTable(Predicate<Player> javaTableReady) {
+        this.javaTableReady = javaTableReady;
+    }
+
+    synchronized int radius() {
+        return radius;
+    }
+
+    synchronized Pos center(Pos spawn) {
+        return spawn == null ? null : new Pos(3.5 + Math.max(1, radius), spawn.blockY(), .5);
+    }
+
+    synchronized boolean covers(Pos spawn, Point point) {
+        return radius > 0 && contains(spawn, point, radius);
+    }
+
     static boolean contains(Pos spawn, Point point) {
-        if (spawn == null || point.blockY() != spawn.blockY()) return false;
-        int x = Math.abs(point.blockX() - EAST), z = Math.abs(point.blockZ());
-        return x <= 2 && z <= 2 && x + z <= 3;
+        return contains(spawn, point, 1);
+    }
+
+    private static boolean contains(Pos spawn, Point point, int radius) {
+        return spawn != null && point.blockY() == spawn.blockY()
+                && onBase(point.blockX() - (3 + radius), point.blockZ(), radius);
+    }
+
+    private static boolean onBase(int x, int z, int radius) {
+        int edge = radius + 1;
+        return Math.abs(x) <= edge && Math.abs(z) <= edge && Math.abs(x) + Math.abs(z) < 2 * edge;
+    }
+
+    private static int radiusOf(List<Site> sites) {
+        int max = 1;
+        for (Site site : sites) max = Math.max(max, Math.max(Math.abs(site.x), Math.abs(site.z)));
+        return Math.min(MAX_RADIUS, max);
+    }
+
+    private static double scale(int radius) {
+        return (2 * radius + 1) / 3.0;
     }
 
     // 実ブロックの上に置く縮景。中心基準の水平座標、底面の高さと寸法はブロック単位。
@@ -46,19 +98,21 @@ final class StellaMapTable {
     }
 
     synchronized List<Target> targets() {
-        return targets;
+        return drawing == null ? List.of() : drawing.targets;
     }
 
     synchronized List<Piece> frame() {
-        return frame;
+        return drawing == null ? List.of() : drawing.frame;
     }
 
     static List<Base> base(List<Site> sites) {
         List<Base> blocks = new ArrayList<>();
-        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
-            if (Math.abs(x) + Math.abs(z) > 3) continue;
+        int radius = radiusOf(sites);
+        int edge = radius + 1;
+        for (int x = -edge; x <= edge; x++) for (int z = -edge; z <= edge; z++) {
+            if (!onBase(x, z, radius)) continue;
             Block material = Block.DARK_PRISMARINE;
-            if (Math.abs(x) == 2 || Math.abs(z) == 2) {
+            if (Math.abs(x) == edge || Math.abs(z) == edge) {
                 // 中央の踏み段だけ青銅にして、四方の立ち位置を黒石の両脇から区別する。
                 material = (x == 0 || z == 0) ? Block.WAXED_WEATHERED_CUT_COPPER_SLAB
                         : Block.POLISHED_BLACKSTONE_BRICK_SLAB;
@@ -77,9 +131,34 @@ final class StellaMapTable {
     }
 
     synchronized void refresh(Instance instance, Pos spawn, Map<SectorCoord,SectorNode> nodes, long seed) {
-        if (spawn == null || !dirty) return;
+        if (spawn == null) return;
+        if (dirty) update(instance, spawn, nodes, seed);
+        if (drawing == null) return;
+        Pos at = center(spawn);
+        // 境目を往復しても模型一式を再送し続けないよう、近づく時と離れる時に2ブロックの差を持たせる。
+        for (Player player : List.copyOf(viewers.keySet())) {
+            if (!nearby(player, instance, at, 22)) forget(player);
+        }
+        for (Player player : instance.getPlayers()) {
+            if (!nearby(player, instance, at, 20)) continue;
+            View view = BedrockInventoryBridge.isBedrock(player) ? View.BEDROCK
+                    : javaTableReady.test(player) ? View.MODELS : View.BLOCKS;
+            var projection = projections.computeIfAbsent(view, key -> project(key, at));
+            if (viewers.get(player) == projection) continue;
+            forget(player);
+            player.sendPackets(projection.spawn);
+            viewers.put(player, projection);
+        }
+    }
+
+    private static boolean nearby(Player player, Instance instance, Pos at, int range) {
+        return player.isOnline() && player.getInstance() == instance
+                && player.getPosition().distanceSquared(at) <= range * range;
+    }
+
+    private void update(Instance instance, Pos spawn, Map<SectorCoord,SectorNode> nodes, long seed) {
         var sites = new ArrayList<Site>();
-        for (int z = -2; z <= 2; z++) for (int x = -2; x <= 2; x++) {
+        for (int z = -MAX_RADIUS; z <= MAX_RADIUS; z++) for (int x = -MAX_RADIUS; x <= MAX_RADIUS; x++) {
             var node = nodes.get(new SectorCoord(x, z));
             if (node != null) sites.add(new Site(x, z, node.area, node.cleared));
         }
@@ -87,75 +166,176 @@ final class StellaMapTable {
             dirty = false;
             return;
         }
+        int next = radiusOf(sites);
+        if (next > radius) {
+            SectorNode east = nodes.get(new SectorCoord(1, 0));
+            if (east == null) return;
+            var floor = approach(spawn, east.origin, next);
+            // 拡張予定地に人がいれば旧卓と当たり判定を保ち、次の更新で再試行する。
+            for (Player player : instance.getPlayers()) {
+                var box = player.getBoundingBox();
+                if (occupied(spawn, player.getPosition(), box.width(), box.depth(), radius, next, floor)) return;
+            }
+            for (Footing cell : floor) {
+                if (radius == 0 || !onBase(cell.x - 3 - radius, cell.z, radius)) prepare(instance, cell);
+            }
+        }
+        var updated = layout(sites, seed, new ArrayList<>());
+        for (Base b : base(sites)) {
+            int x = 3 + next + b.x;
+            if (!instance.getBlock(x, spawn.blockY(), b.z).compare(b.material)) {
+                instance.setBlock(x, spawn.blockY(), b.z, b.material);
+            }
+        }
         clear();
-        for (Base b : base(sites)) instance.setBlock(EAST + b.x, spawn.blockY(), b.z, b.material);
-        Pos center = new Pos(EAST + .5, spawn.blockY(), .5);
-        var markers = new ArrayList<Marker>();
-        var layout = layout(sites, seed, markers);
-        for (Piece p : layout.parts()) {
-            Entity display = new Entity(EntityType.BLOCK_DISPLAY);
-            display.setNoGravity(true);
-            display.setHasPhysics(false);
-            display.updateViewableRule(player -> !BedrockInventoryBridge.isBedrock(player));
-            display.editEntityMeta(BlockDisplayMeta.class, meta -> {
-                meta.setBlockState(p.material);
-                meta.setScale(new Vec(p.w, p.h, p.d));
-                double c = Math.cos(p.yaw), s = Math.sin(p.yaw);
-                meta.setTranslation(new Vec(p.x - (c * p.w + s * p.d) / 2, p.y, p.z - (c * p.d - s * p.w) / 2));
-                if (p.yaw != 0) meta.setLeftRotation(new float[]{0, (float)Math.sin(p.yaw/2), 0, (float)Math.cos(p.yaw/2)});
-                meta.setViewRange(.45f);
-                meta.setBrightness(12, 15);
-            });
-            relief.add(display);
-            ServerExceptions.observe("StellaMapTable#relief", display.setInstance(instance, center));
-        }
-        for (var marker : markers) {
-            var display = new BedrockPiece(marker);
-            display.setNoGravity(true);
-            display.setHasPhysics(false);
-            display.updateViewableRule(BedrockInventoryBridge::isBedrock);
-            relief.add(display);
-            ServerExceptions.observe("StellaMapTable#bedrock", display.setInstance(instance, center.add(marker.x, 0, marker.z)));
-        }
-        frame = layout.frame();
-        targets = layout.targets();
+        radius = next;
+        drawing = updated;
         drawn = List.copyOf(sites);
         dirty = false;
     }
 
+    private record Footing(int x, int y, int z, Block material) {}
+
+    /** 卓の両側に一列ずつ歩道を確保し、東の星標の台座直前で既存の道へつなぐ。 */
+    private static List<Footing> approach(Pos spawn, Pos east, int radius) {
+        var floor = new ArrayList<Footing>();
+        int edge = 2 * radius + 4;
+        int end = east.blockX() - 3;
+        int rise = east.blockY() - spawn.blockY();
+        for (int x = 2; x < end; x++) for (int z = -radius-2; z <= radius+2; z++) {
+            if (x*x + z*z <= 50) continue; // 広場の床はそのまま使う。
+            int across = Math.abs(east.blockZ() - z);
+            if (x > edge + 1 && across > 1) continue;
+            // 最大時は東縁から台座まで最短2歩。高低差が4段でも外周を曲がって1段ずつ歩ける。
+            int steps = x <= edge ? 0 : Math.max(0, Math.abs(rise) - (end - x) - across);
+            int y = spawn.blockY() - 1 + Integer.signum(rise) * steps;
+            Block top = x > edge && across <= 1 ? (across == 0 ? Block.COARSE_DIRT : Block.GRASS_BLOCK)
+                    : (x + z) % 2 == 0 ? Block.STONE_BRICKS : Block.MOSSY_STONE_BRICKS;
+            floor.add(new Footing(x, y, z, top));
+        }
+        return floor;
+    }
+
+    private static boolean occupied(Pos spawn, Pos p, double width, double depth,
+                                    int previous, int next, List<Footing> floor) {
+        int minX = (int)Math.floor(p.x() - width/2), maxX = (int)Math.floor(p.x() + width/2);
+        int minZ = (int)Math.floor(p.z() - depth/2), maxZ = (int)Math.floor(p.z() + depth/2);
+        for (int x=minX; x<=maxX; x++) for (int z=minZ; z<=maxZ; z++) {
+            if (!onBase(x - 3 - next, z, next)) continue;
+            // 西端は拡張時も同じ高さの半ブロック。人が乗っていても床を変えない。
+            if (previous == 0 || !onBase(x - 3 - previous, z, previous)
+                    || (x != 2 && p.y() < spawn.blockY() + 1)) return true;
+        }
+        for (Footing cell : floor) {
+            if (cell.x >= minX && cell.x <= maxX && cell.z >= minZ && cell.z <= maxZ
+                    && !(previous > 0 && onBase(cell.x - 3 - previous, cell.z, previous))) return true;
+        }
+        return false;
+    }
+
+    private static void prepare(Instance instance, Footing cell) {
+        int x = cell.x, z = cell.z;
+        for (int y = cell.y - 1; y > -64; y--) {
+            Block below = instance.getBlock(x, y, z);
+            if (below.solid() && !below.liquid() && !StellaSeedWorlds.isVegetationOrCanopy(below)) break;
+            instance.setBlock(x, y, z, Block.COBBLESTONE);
+        }
+        instance.setBlock(x, cell.y, z, cell.material);
+        for (int y = cell.y + 1; y <= Math.min(319, cell.y + 6); y++)
+            if (!instance.getBlock(x, y, z).air()) instance.setBlock(x, y, z, Block.AIR);
+    }
+
+    synchronized void forget(Player player) {
+        Projection previous = viewers.remove(player);
+        if (previous != null && player.isOnline()) player.sendPacket(previous.destroy);
+    }
+
     synchronized void clear() {
-        for (var display : relief) if (!display.isRemoved()) display.remove();
-        relief.clear();
-        frame = List.of();
-        targets = List.of();
+        for (Player viewer : List.copyOf(viewers.keySet())) forget(viewer);
+        projections.clear();
+        drawing = null;
+        radius = 0;
         drawn = null;
         dirty = true;
     }
 
-    // Geyser側の測量卓と共有。下位32ビットは表示ごとに一意のエンティティID。
-    record Marker(double x, double z, int kind, boolean cleared, boolean compact, int direction) {
+    // Geyser へ渡す下位32ビットはエンティティID。旧縮尺フラグは0に保ち、半径は44〜45ビットに載せる。
+    record Marker(double x, double z, int kind, boolean cleared, boolean compact, int direction, int radius) {
         UUID id(int entityId) {
             return new UUID(0x415354535354424CL, Integer.toUnsignedLong(entityId) | (long) kind << 32
-                    | (cleared ? 1L << 40 : 0) | (compact ? 1L << 41 : 0) | (long) direction << 42);
+                    | (cleared ? 1L << 40 : 0) | (compact ? 1L << 41 : 0) | (long) direction << 42
+                    | (long) (radius - 1) << 44);
         }
     }
 
-    private static final class BedrockPiece extends Entity {
-        private final Marker marker;
+    private enum View { MODELS, BLOCKS, BEDROCK }
+    private record Projection(List<ServerPacket> spawn, DestroyEntitiesPacket destroy) {}
 
-        BedrockPiece(Marker marker) {
-            super(EntityType.TEXT_DISPLAY);
-            this.marker = marker;
+    // 物理 Entity は登録せず、実際に近くにいる閲覧者の版だけ一度組み立てて共有する。
+    private Projection project(View view, Pos at) {
+        var packets = new ArrayList<ServerPacket>();
+        var ids = new ArrayList<Integer>();
+        switch (view) {
+            case BEDROCK -> {
+                for (Marker marker : drawing.markers) {
+                    var display = new Entity(EntityType.TEXT_DISPLAY);
+                    append(packets, ids, display, marker.id(display.getEntityId()), at.add(marker.x, 0, marker.z));
+                }
+            }
+            case MODELS -> {
+                double factor = scale(radius);
+                item(packets, ids, at, "table", new Vec(factor,1,factor));
+                Vec size = new Vec(STEP,STEP,STEP);
+                item(packets, ids, at.add(0,DECK,0), "hub", size);
+                for (Site site : drawn) {
+                    String name = site.area.id() + (site.cleared ? "_cleared" : "");
+                    item(packets, ids, at.add(site.x*STEP, DECK, site.z*STEP), name, size);
+                }
+                for (Piece link : drawing.links) block(packets, ids, at, link);
+            }
+            case BLOCKS -> {
+                for (Piece piece : drawing.parts) block(packets, ids, at, piece);
+            }
         }
-
-        @Override protected SpawnEntityPacket getSpawnPacket() {
-            var packet = super.getSpawnPacket();
-            return new SpawnEntityPacket(packet.entityId(), marker.id(packet.entityId()), packet.type(),
-                    packet.position(), packet.headRot(), packet.data(), packet.velocity());
-        }
+        return new Projection(List.copyOf(packets), new DestroyEntitiesPacket(ids));
     }
 
-    private record Layout(List<Piece> parts, List<Piece> frame, List<Target> targets) {}
+    private static void item(List<ServerPacket> packets, List<Integer> ids, Pos at, String name, Vec size) {
+        var display = new Entity(EntityType.ITEM_DISPLAY);
+        display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+            meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
+            meta.setItemStack(ItemStack.of(Material.PAPER)
+                    .with(DataComponents.ITEM_MODEL, "astralrecord:stella_map_" + name));
+            meta.setScale(size);
+            meta.setViewRange(.45f);
+            meta.setBrightness(12, 15);
+        });
+        append(packets, ids, display, display.getUuid(), at);
+    }
+
+    private static void block(List<ServerPacket> packets, List<Integer> ids, Pos at, Piece p) {
+        Entity display = new Entity(EntityType.BLOCK_DISPLAY);
+        display.editEntityMeta(BlockDisplayMeta.class, meta -> {
+            meta.setBlockState(p.material);
+            meta.setScale(new Vec(p.w, p.h, p.d));
+            double c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+            meta.setTranslation(new Vec(p.x - (c * p.w + s * p.d) / 2, p.y, p.z - (c * p.d - s * p.w) / 2));
+            if (p.yaw != 0) meta.setLeftRotation(new float[]{0, (float)Math.sin(p.yaw/2), 0, (float)Math.cos(p.yaw/2)});
+            meta.setViewRange(.45f);
+            meta.setBrightness(12, 15);
+        });
+        append(packets, ids, display, display.getUuid(), at);
+    }
+
+    private static void append(List<ServerPacket> packets, List<Integer> ids, Entity display, UUID id, Pos at) {
+        display.setNoGravity(true);
+        ids.add(display.getEntityId());
+        packets.add(new SpawnEntityPacket(display.getEntityId(), id, display.getEntityType(), at, 0, 0, Vec.ZERO));
+        packets.add(display.getMetadataPacket());
+    }
+
+    private record Layout(List<Piece> parts, List<Piece> frame, List<Target> targets,
+                          List<Marker> markers, List<Piece> links) {}
 
     static List<Piece> pieces(List<Site> sites, long seed, List<Marker> markers) {
         return layout(sites, seed, markers).parts();
@@ -165,24 +345,28 @@ final class StellaMapTable {
         var frame = new ArrayList<Piece>();
         var targets = new ArrayList<Target>();
         rim(frame);
-        // 近隣を常に北固定で再現。広くなったら5×5に縮尺を切り替え、表示数は一定に抑える。
-        double step = sites.stream().anyMatch(s -> Math.max(Math.abs(s.x),Math.abs(s.z))>1) ? .59 : .96;
-        boolean compact = step < .9;
-        markers.add(new Marker(0, 0, 0, false, false, 0));
-        var all = new ArrayList<>(sites);
-        all.add(new Site(0,0,null,true));
-        for (Site from : all) {
-            var coord = new SectorCoord(from.x, from.z);
-            var connected = coord.neighbors(seed);
-            for (Site to : all) {
-                if (to.z < from.z || to.z==from.z && to.x<=from.x
-                        || !connected.contains(new SectorCoord(to.x, to.z))) continue;
+        int radius = radiusOf(sites);
+        double factor = scale(radius);
+        frame.replaceAll(p -> new Piece(p.material, p.x*factor,p.y,p.z*factor,p.w*factor,p.h,p.d*factor,p.yaw));
+        int rimSize = frame.size();
+        double step = STEP;
+        markers.add(new Marker(0, 0, 0, false, false, 0, radius));
+        var all = new LinkedHashMap<SectorCoord, Site>();
+        for (Site s : sites) {
+            if (Math.abs(s.x) <= radius && Math.abs(s.z) <= radius) all.put(new SectorCoord(s.x, s.z), s);
+        }
+        all.put(SectorCoord.ORIGIN, new Site(0,0,null,true));
+        for (var entry : all.entrySet()) {
+            Site from = entry.getValue();
+            for (SectorCoord neighbor : entry.getKey().neighbors(seed)) {
+                Site to = all.get(neighbor);
+                if (to == null || to.z < from.z || to.z == from.z && to.x <= from.x) continue;
                 double dx=to.x-from.x, dz=to.z-from.z;
                 int direction = dz==0 ? 0 : dx>0 ? 1 : dx==0 ? 2 : 3;
                 markers.add(new Marker((from.x+to.x)*step/2, (from.z+to.z)*step/2,
-                        from.cleared || to.cleared ? 8 : 9, false, compact, direction));
+                        from.cleared || to.cleared ? 8 : 9, false, false, direction, radius));
                 frame.add(new Piece(from.cleared || to.cleared ? Block.GOLD_BLOCK : Block.EXPOSED_CUT_COPPER,
-                        (from.x+to.x)*step/2,1.045,(from.z+to.z)*step/2,
+                        (from.x+to.x)*step/2,DECK,(from.z+to.z)*step/2,
                         step*Math.hypot(dx,dz),.012,.037,-Math.atan2(dz,dx)));
             }
             var model = new ArrayList<Piece>();
@@ -196,11 +380,12 @@ final class StellaMapTable {
                 case RUINS -> 6;
                 case CRYSTAL_CAVE -> 7;
             };
-            markers.add(new Marker(from.x*step, from.z*step, kind, kind>1 && from.cleared, compact, 0));
+            markers.add(new Marker(from.x*step, from.z*step, kind, kind>1 && from.cleared, false, 0, radius));
         }
         var parts = new ArrayList<>(frame);
         for (Target target : targets) parts.addAll(target.pieces());
-        return new Layout(List.copyOf(parts), List.copyOf(frame), List.copyOf(targets));
+        return new Layout(List.copyOf(parts), List.copyOf(frame), List.copyOf(targets),
+                List.copyOf(markers), List.copyOf(frame.subList(rimSize, frame.size())));
     }
 
     // 統合版のジオメトリ生成でも盤とピンを個別に取り出す。天面 Y=1.045 が縮尺の基準。
