@@ -3,6 +3,7 @@
 .claude/*
 !.claude/settings.json
 .codex/tmp/
+.codex/hooks.json
 
 # IDE and editor metadata
 .idea/

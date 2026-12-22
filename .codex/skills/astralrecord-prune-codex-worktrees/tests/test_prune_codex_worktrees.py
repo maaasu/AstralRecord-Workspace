@@ -261,6 +261,24 @@ class WorktreeCleanupTests(unittest.TestCase):
         self.assertIn("refs/heads/develop", proc.stderr)
         self.assertFalse((self.owned / "WORKTREE_MANAGEMENT.md").exists())
 
+    def test_patch_equivalent_and_in_repo_worktrees_warning(self):
+        patch_wt = self.add_worktree(self.owned / "patch-eq", "codex/patch-eq", commit=self.base)
+        (patch_wt / "tracked" / "patch.txt").write_text("same patch\n", encoding="utf-8")
+        self.git("add", "tracked/patch.txt", cwd=patch_wt)
+        self.git("commit", "-m", "Patch commit", cwd=patch_wt)
+        patch_sha = self.git("rev-parse", "HEAD", cwd=patch_wt).strip()
+        self.git("cherry-pick", patch_sha)
+        self.set_idle_days(patch_wt, 10)
+        (self.repo / ".worktrees").mkdir()
+
+        proc = self.run_cleanup("--execute")
+        self.assert_exit(proc)
+        self.assertEqual(self.values(proc, "PATCH_EQUIVALENT_WORKTREE"), {f"codex/patch-eq | {patch_wt}"})
+        self.assertEqual(self.values(proc, "UNMERGED_WORKTREE"), set())
+        self.assertTrue(patch_wt.is_dir())
+        self.assertIn(".worktrees/", proc.stderr)
+        self.assertIn("PATCH_EQUIVALENT_WORKTREE=1", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

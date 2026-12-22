@@ -20,4 +20,9 @@ if not exist "%ASTRAL_CLEANUP_LOG_DIR%\." (
 
 rem 呼び出し元の作業ツリーを保護できるようにカレントディレクトリを維持する。
 python "%ASTRAL_CLEANUP_REPO%\.codex\skills\astralrecord-prune-codex-worktrees\scripts\prune_codex_worktrees.py" --execute --write-management %* >"%ASTRAL_CLEANUP_LOG_DIR%\worktree-cleanup-latest.log" 2>&1
-exit /b %ERRORLEVEL%
+set "ASTRAL_CLEANUP_EXIT=%ERRORLEVEL%"
+
+rem 警告または失敗がある場合のみ非ブロッキング通知を出す。
+set "ASTRAL_CLEANUP_LOG=%ASTRAL_CLEANUP_LOG_DIR%\worktree-cleanup-latest.log"
+powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "try { $log = $env:ASTRAL_CLEANUP_LOG; $code = [int]$env:ASTRAL_CLEANUP_EXIT; $warns = @(Select-String -LiteralPath $log -Pattern '^(警告:|エラー:)' -Encoding UTF8 -ErrorAction SilentlyContinue); if ($code -ne 0 -or $warns.Count -gt 0) { Add-Type -AssemblyName System.Windows.Forms,System.Drawing | Out-Null; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Warning; $n.BalloonTipTitle = 'AstralRecord Worktree Cleanup'; $msg = if ($code -ne 0) { '削除失敗またはエラーが発生しました。' } else { ($warns[0].Line -replace '^警告:\s*','') }; $n.BalloonTipText = $msg.Substring(0, [Math]::Min(180, $msg.Length)); $n.Visible = $true; $n.ShowBalloonTip(6000); Start-Sleep -Milliseconds 6500; $n.Dispose() } } catch {}"
+exit /b %ASTRAL_CLEANUP_EXIT%
