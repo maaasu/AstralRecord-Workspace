@@ -51,6 +51,7 @@ python "<repo-root>/.codex/skills/astralrecord-prune-codex-worktrees/scripts/pru
 | `NON_GIT_DIRECTORY` | 所有ルートまたは Claude アプリルートに別用途のディレクトリがある。 | 報告し、手動で確認する。 |
 | `DIRTY_WORKTREE` | ブランチ付きの作業ツリーに未コミット差分が残っている。 | 内容を確認して保存、破棄、別コミットを判断する。 |
 | `UNMERGED_WORKTREE` | ブランチ先端が develop 未取り込みで、登録作業ツリーがある。 | 個別完了処理 / リベースするか、明示的に破棄判断する。 |
+| `PATCH_EQUIVALENT_WORKTREE` | develop の祖先ではないが `git cherry` 上は全コミットが取り込み相当。 | 差分確認後に削除・整理を判断する（自動削除はしない）。 |
 | `UNMERGED_BRANCH` | 対象ブランチの先端が develop 未取り込み。 | 個別完了処理、破棄を判断する。 |
 | `DETACHED_WORKTREE` | 未コミット変更、develop 未取り込み、対象外の配置先のいずれかに該当する detached HEAD。 | 作業ツリーの状態を手動で確認する。 |
 | `DETACHED_HEAD_BRANCH` | マージ済みブランチの先端を HEAD がブランチから分離した状態の作業ツリーが保持している。 | ブランチ削除前に HEAD がブランチから分離した状態の作業ツリーを確認する。 |

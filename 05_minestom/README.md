@@ -49,6 +49,8 @@ mvn -f 05_minestom/pom.xml clean verify
 60_tool\deploy\minestom-dev\deploy-dev.bat -BuildOnly
 ```
 
+- `mvn` / JDK 25 が `PATH` にない環境では、`C:\server\AstralRecord-Dev\10_Dev\tools` の `jdk25` / `maven\bin\mvn.cmd` / `-Dmaven.repo.local=...\m2` を使用する（`--offline` 可）。
+
 ### 配布とホットスワップ
 
 - **再起動付き配布・復旧**: [minestom-dev](../60_tool/deploy/minestom-dev/README.md)（復旧は `deploy-dev.bat -RecoverOnly`）

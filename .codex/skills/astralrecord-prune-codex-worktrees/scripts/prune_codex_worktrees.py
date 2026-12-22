@@ -29,6 +29,7 @@ ACTIONS = {
     "NON_GIT_DIRECTORY": "Git 作業ツリー以外のディレクトリ。手動で確認する。",
     "DIRTY_WORKTREE": "未コミットの変更がある。内容を確認して保存・破棄・コミットを判断する。",
     "UNMERGED_WORKTREE": "ブランチの先端が develop に未取り込み。個別の完了処理・リベース・破棄を判断する。",
+    "PATCH_EQUIVALENT_WORKTREE": "develop の祖先ではないが git cherry 上は全コミットが取り込み相当。差分確認後に整理を判断する。",
     "UNMERGED_BRANCH": "develop に未取り込みのブランチ。取り込み状況を確認する。",
     "DETACHED_WORKTREE": "変更あり・未取り込み・削除対象外の配置先のいずれかに当たる detached HEAD。手動で確認する。",
     "DETACHED_HEAD_BRANCH": "ブランチの先端を detached HEAD の作業ツリーが参照している。保持する。",
@@ -108,6 +109,14 @@ def develop_tip(repo: Path) -> str:
 
 def is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
     return git(repo, ["merge-base", "--is-ancestor", ancestor, descendant], check=False).returncode == 0
+
+
+def is_patch_equivalent(repo: Path, head: str, develop: str) -> bool:
+    proc = git(repo, ["cherry", develop, head], check=False)
+    if proc.returncode != 0:
+        return False
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    return bool(lines) and all(line.startswith("-") for line in lines)
 
 
 def worktree_clean(path: Path) -> bool:
@@ -204,7 +213,11 @@ def worktree_category(
     if not worktree_clean(entry.path):
         return "DETACHED_WORKTREE" if entry.detached else "DIRTY_WORKTREE"
     if not entry.head or not is_ancestor(settings.repo, entry.head, develop):
-        return "DETACHED_WORKTREE" if entry.detached else "UNMERGED_WORKTREE"
+        if entry.detached:
+            return "DETACHED_WORKTREE"
+        if entry.head and is_patch_equivalent(settings.repo, entry.head, develop):
+            return "PATCH_EQUIVALENT_WORKTREE"
+        return "UNMERGED_WORKTREE"
     if (now - activity) / 86400 < settings.min_idle_days:
         return "RECENT_WORKTREE"
     return "REMOVABLE_DETACHED_WORKTREE" if entry.detached else "REMOVABLE_WORKTREE"
@@ -479,11 +492,21 @@ def main() -> int:
     if args.execute:
         if main_branch != "develop":
             print(f"警告: メインワークスペースの現在のブランチは {main_branch} です。", file=sys.stderr)
+        if (repo / ".worktrees").exists():
+            print("警告: リポジトリ内に .worktrees/ ディレクトリが存在します。配置規約を確認してください。", file=sys.stderr)
         try:
             if not worktree_clean(repo):
                 print("警告: メインワークスペースに未コミットの変更があります。", file=sys.stderr)
         except (GitError, OSError) as exc:
             print(f"警告: メインワークスペースの変更を確認できません: {exc}", file=sys.stderr)
+        stale_counts = {
+            cat: len(categories[cat])
+            for cat in ("DIRTY_WORKTREE", "UNMERGED_WORKTREE", "PATCH_EQUIVALENT_WORKTREE", "UNREGISTERED_PATH")
+            if categories[cat]
+        }
+        if stale_counts:
+            summary = ", ".join(f"{k}={v}" for k, v in stale_counts.items())
+            print(f"警告: 要確認の作業ツリーがあります ({summary})。", file=sys.stderr)
 
         result = cleanup(settings, categories)
         print_values("PRUNED_METADATA", result.pruned)
