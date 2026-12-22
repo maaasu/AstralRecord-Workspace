@@ -145,6 +145,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final MessageCatalog messages;
     private final Predicate<Player> javaPackReady;
     private final Predicate<Player> tablePackReady;
+    private final Predicate<Player> bedrockTableV3Ready;
+    private final StellaMapViewState.Store viewStore;
     private final RegistryKey<Biome> stellaBiome;
     private final ExecutorService loader = Executors.newVirtualThreadPerTaskExecutor();
     private final Map<UUID, UserWorld> byOwner = new ConcurrentHashMap<>();
@@ -174,23 +176,35 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         challenges.connectHost(this);
     }
 
+    /** 管理者コマンドによる一括攻略／視点先攻略の結果。 */
+    public record ClearResult(int clearedCount, int newlyUnlockedCount, int totalCleared, int totalUnlocked, String message) {}
+
     public StellaSeedWorlds(
             Path serverRoot, Worlds worlds, PlayerSessions sessions,
             MessageCatalog messages, Predicate<Player> javaPackReady) {
-        this(serverRoot, worlds, sessions, messages, javaPackReady, player -> false);
+        this(serverRoot, worlds, sessions, messages, javaPackReady, player -> false, player -> false);
     }
 
     public StellaSeedWorlds(
             Path serverRoot, Worlds worlds, PlayerSessions sessions,
             MessageCatalog messages, Predicate<Player> javaPackReady, Predicate<Player> tablePackReady) {
+        this(serverRoot, worlds, sessions, messages, javaPackReady, tablePackReady, player -> false);
+    }
+
+    public StellaSeedWorlds(
+            Path serverRoot, Worlds worlds, PlayerSessions sessions,
+            MessageCatalog messages, Predicate<Player> javaPackReady, Predicate<Player> tablePackReady,
+            Predicate<Player> bedrockTableV3Ready) {
         Path runtimeRoot = Objects.requireNonNull(serverRoot).resolve("runtime");
         this.terraDataFolder = runtimeRoot.resolve("terra");
         this.userDataFolder = runtimeRoot.resolve("stella-seed");
+        this.viewStore = new StellaMapViewState.Store(this.userDataFolder);
         this.worlds = Objects.requireNonNull(worlds);
         this.sessions = Objects.requireNonNull(sessions);
         this.messages = Objects.requireNonNull(messages);
         this.javaPackReady = Objects.requireNonNull(javaPackReady);
         this.tablePackReady = Objects.requireNonNull(tablePackReady);
+        this.bedrockTableV3Ready = Objects.requireNonNull(bedrockTableV3Ready);
         this.stellaBiome = registerStellaSeedBiome();
         scanPersistedOwners();
         var interval = TaskSchedule.tick(TICK_INTERVAL);
@@ -213,6 +227,19 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         return worldOf(instance) != null;
     }
 
+    /** 指定インスタンスのステラシード所有者 UUID を返す（ステラシード外は null）。 */
+    UUID ownerOf(Instance instance) {
+        UserWorld world = worldOf(instance);
+        return world == null ? null : world.ownerUserId;
+    }
+
+    String ownerName(UUID ownerUserId) {
+        if (ownerUserId == null) return "";
+        UserWorld loaded = byOwner.get(ownerUserId);
+        if (loaded != null && loaded.ownerName != null) return loaded.ownerName;
+        return persistedOwners.getOrDefault(ownerUserId, ownerUserId.toString().substring(0, 8));
+    }
+
     boolean isMapTable(Instance instance, Point block) {
         var world = worldOf(instance);
         return world != null && world.ready && !world.disposed && world.table.covers(world.spawn, block);
@@ -224,9 +251,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         int radius = world.table.radius();
         if (radius == 0) return false;
         var center = world.table.center(world.spawn);
-        double extent = radius + 1.5;
+        double extent = StellaMapTable.FIXED_RADIUS + 1.5;
         var pos = player.getPosition();
-        // 半径が広がっても縁に近づいたところで通常の操作リーチを戻す。実際の選択は視線の距離で制限。
         return pos.distanceSquared(Math.clamp(pos.x(), center.x() - extent, center.x() + extent),
                 center.y() + 1, Math.clamp(pos.z(), center.z() - extent, center.z() + extent)) <= 7 * 7;
     }
@@ -244,21 +270,76 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     private boolean seesModels(Player player) {
-        // Java 版は未適用でもブロック模型を表示する。統合版は対応パックの通知が来るまで実台だけを使う。
-        return !BedrockInventoryBridge.isBedrock(player) || tablePackReady.test(player);
+        return !BedrockInventoryBridge.isBedrock(player) || bedrockTableV3Ready.test(player);
+    }
+
+    StellaMapViewState.ViewSnapshot viewSnapshot(Player player) {
+        UserWorld world = worldOf(player.getInstance());
+        if (world == null || !world.ready || world.disposed) return null;
+        StellaMapViewState view = world.viewOf(player.getUuid());
+        return view.snapshot(world.bounds());
+    }
+
+    boolean applyTableControl(Player player, StellaMapViewState.ControlAction action) {
+        UserWorld world = worldOf(player.getInstance());
+        if (!canUseMap(player, world) || !seesModels(player)) return false;
+        StellaMapViewState view = world.viewOf(player.getUuid());
+        StellaMapViewState.Bounds bounds = world.bounds();
+        boolean changed = switch (action) {
+            case PAN_NORTH -> view.pan(0, -1, bounds);
+            case PAN_SOUTH -> view.pan(0, 1, bounds);
+            case PAN_EAST -> view.pan(1, 0, bounds);
+            case PAN_WEST -> view.pan(-1, 0, bounds);
+            case ZOOM_IN -> view.zoomIn(bounds);
+            case ZOOM_OUT -> view.zoomOut(bounds);
+            case FIT_ALL -> view.fitAll(bounds);
+            case HOME -> {
+                view.centerOn(world.location(player.getPosition()), bounds);
+                yield true;
+            }
+        };
+        if (changed) {
+            viewStore.saveIfDirty(world.ownerUserId);
+            world.refreshViewerTable(player);
+        }
+        return changed;
+    }
+
+    boolean zoomIntoCluster(Player player, StellaMapTable.Target cluster) {
+        UserWorld world = worldOf(player.getInstance());
+        if (!canUseMap(player, world) || !seesModels(player) || !cluster.isCluster()) return false;
+        StellaMapViewState view = world.viewOf(player.getUuid());
+        double avgX = 0, avgZ = 0;
+        for (SectorCoord c : cluster.cluster()) {
+            avgX += c.x();
+            avgZ += c.z();
+        }
+        avgX /= cluster.cluster().size();
+        avgZ /= cluster.cluster().size();
+        boolean changed = view.zoomInto(avgX, avgZ, world.bounds());
+        if (changed) {
+            viewStore.saveIfDirty(world.ownerUserId);
+            world.refreshViewerTable(player);
+        }
+        return changed;
     }
 
     /** HUD は案内のみ。選択時には今表示している縮景とそのワールドの進捗を再照合する。 */
     boolean useModel(Player player, StellaMapTable.Target model) {
         UserWorld world = worldOf(player.getInstance());
         if (player.getOpenInventory() != null || !canUseMap(player, world) || !seesModels(player)
-                || world.table.targets().stream().noneMatch(current -> current == model)) return false;
+                || world.table.targets(player).stream().noneMatch(current -> current == model)) return false;
         var session = sessions.get(player);
         MapInfo map = world.mapInfo(player.getUuid());
         MapNode node = map.node(model);
         if (node == null || session == null || node.area() == null) return false;
         var route = StellaSeedAtlas.route(map, node, world.location(player.getPosition()));
-        return navigate(player, session, session.characterGeneration, world, route.goal(), route.travel());
+        boolean started = navigate(player, session, session.characterGeneration, world, route.goal(), route.travel());
+        if (started) {
+            world.viewOf(player.getUuid()).select(node.sector(), false, world.bounds());
+            viewStore.saveIfDirty(world.ownerUserId);
+        }
+        return started;
     }
 
     private void updateTableHint(Player player, UserWorld world) {
@@ -269,8 +350,28 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             return;
         }
         aim.outline(player, world.table.center(world.spawn));
+        if (aim.isControl()) {
+            var snap = world.viewOf(id).snapshot(world.bounds());
+            String detail = switch (aim.control().action()) {
+                case ZOOM_IN -> snap.zoom() == StellaMapViewState.ZoomLevel.ULTRA_CLOSE
+                        ? "最大倍率中" : snap.zoom().zoomIn().label() + "へ";
+                case ZOOM_OUT -> snap.zoom() == StellaMapViewState.ZoomLevel.FIT_ALL
+                        ? "最小倍率中" : snap.zoom().zoomOut().label() + "へ";
+                case PAN_NORTH, PAN_SOUTH, PAN_EAST, PAN_WEST -> snap.panStep() + "区画移動";
+                case FIT_ALL -> world.bounds().fitSpan() + "×" + world.bounds().fitSpan();
+                case HOME -> "現在地を中心に表示";
+            };
+            world.tableHints.put(id, StellaSeedAtlas.tableHud(player, aim.control().action().label(), detail));
+            return;
+        }
         if (aim.opensMap()) {
-            world.tableHints.put(id, StellaSeedAtlas.tableHud(player, "中央広場", "地図を開く"));
+            var snap = world.viewOf(id).snapshot(world.bounds());
+            world.tableHints.put(id, StellaSeedAtlas.tableHud(player, "中央広場 [" + snap.shortLabel() + "]", "地図を開く"));
+            return;
+        }
+        if (aim.model().isCluster()) {
+            int n = aim.model().cluster().size();
+            world.tableHints.put(id, StellaSeedAtlas.tableHud(player, n + " エリア集合", "この地域を拡大"));
             return;
         }
         MapInfo map = world.mapInfo(id);
@@ -280,7 +381,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             return;
         }
         var route = StellaSeedAtlas.route(map, node, world.location(player.getPosition()));
-        world.tableHints.put(id, StellaSeedAtlas.tableHud(player, node.name(), route.action()));
+        String modSummary = StellaSectorMeta.summary(node.modifiers());
+        String label = modSummary.isEmpty() ? node.name() : node.name() + "・" + modSummary;
+        world.tableHints.put(id, StellaSeedAtlas.tableHud(player, label, route.action()));
     }
 
     /** HUD の位置表示向けにステラシードの地名を返す。 */
@@ -292,7 +395,14 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     /** GUI・手持ち地図・広場の地図台が共用する北固定の表示データ。広場だけ area が null。 */
     record MapNode(int x, int z, Pos position, StellaSeedArea area, boolean cleared, boolean selected,
-                   List<SectorCoord> neighbors) {
+                   List<SectorCoord> neighbors, List<StellaSectorMeta.Modifier> modifiers) {
+        MapNode(int x, int z, Pos position, StellaSeedArea area, boolean cleared, boolean selected,
+                List<SectorCoord> neighbors) {
+            this(x, z, position, area, cleared, selected, neighbors, List.of());
+        }
+        MapNode {
+            modifiers = modifiers == null ? List.of() : List.copyOf(modifiers);
+        }
         SectorCoord sector() { return new SectorCoord(x, z); }
         String name() { return area == null ? "中央広場" : area.displayName(); }
     }
@@ -341,36 +451,81 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         var session = sessions.get(player);
         if (session == null) return false;
         long generation = session.characterGeneration;
+        StellaMapViewState view = world.viewOf(player.getUuid());
         return new StellaSeedAtlas(player, () -> world.location(player.getPosition()),
                 () -> canUseMap(player, world) && sessions.isCurrent(player, session)
                         && session.characterGeneration == generation ? world.mapInfo(player.getUuid()) : null,
-                (goal, travel) -> navigate(player, session, generation, world, goal, travel)).open();
+                view,
+                (goal, travel) -> navigate(player, session, generation, world, goal, travel),
+                () -> {
+                    viewStore.saveIfDirty(world.ownerUserId);
+                    world.refreshViewerTable(player);
+                }).open();
     }
 
     private boolean navigate(Player player, PlayerSessions.Session session, long generation, UserWorld world,
                              SectorCoord goal, SectorCoord travel) {
         if (!canUseMap(player, world) || !sessions.isCurrent(player, session)
                 || session.characterGeneration != generation) return false;
-        if (goal != null && !world.obelisks.containsKey(goal)) return false;
+        if (goal != null && !world.unlockedSectors.contains(goal)) return false;
         if (travel == null) {
             if (player.getOpenInventory() != null) player.closeInventory();
             world.setDestination(player.getUuid(), goal);
+            world.viewOf(player.getUuid()).select(goal, false, world.bounds());
+            viewStore.saveIfDirty(world.ownerUserId);
             return true;
         }
         if (!world.clearedSectors.contains(travel)) return false;
-        SectorNode node = world.obelisks.get(travel);
-        Pos destination = travel.equals(SectorCoord.ORIGIN) ? world.spawn : node == null ? null : node.returnPos;
         var instance = world.instance;
-        if (destination == null || instance == null || !instance.isChunkLoaded(destination.chunkX(), destination.chunkZ())
-                || !instance.getBlock(destination.sub(0, 1, 0)).solid()
-                || !instance.getBlock(destination).air() || !instance.getBlock(destination.add(0, 1, 0)).air()) return false;
+        if (instance == null) return false;
+        Pos immediate = travel.equals(SectorCoord.ORIGIN) ? world.spawn
+                : world.obelisks.get(travel) == null ? null : world.obelisks.get(travel).returnPos;
+        if (immediate != null && instance.isChunkLoaded(immediate.chunkX(), immediate.chunkZ())
+                && isSafeLanding(instance, immediate)) {
+            var move = StellaSeedTransfer.begin(player, sessions, world.ownerUserId, success -> {
+                if (success) {
+                    world.setDestination(player.getUuid(), goal);
+                    world.viewOf(player.getUuid()).select(goal != null ? goal : travel, false, world.bounds());
+                    viewStore.saveIfDirty(world.ownerUserId);
+                }
+            });
+            if (move == null) return false;
+            if (player.getOpenInventory() != null) player.closeInventory();
+            transferInto(player, move, world, immediate, false);
+            return true;
+        }
+        // 遠方のクリア済み星標はチャンク未読込でもオンデマンドで読み込んで安全にファストトラベルする。
         var move = StellaSeedTransfer.begin(player, sessions, world.ownerUserId, success -> {
-            if (success) world.setDestination(player.getUuid(), goal);
+            if (success) {
+                world.setDestination(player.getUuid(), goal);
+                world.viewOf(player.getUuid()).select(goal != null ? goal : travel, false, world.bounds());
+                viewStore.saveIfDirty(world.ownerUserId);
+            }
         });
         if (move == null) return false;
         if (player.getOpenInventory() != null) player.closeInventory();
-        transferInto(player, move, world, destination, false);
+        ensureSectorLoadedAsync(world, travel).whenComplete((node, failure) ->
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (closed || world.disposed || !move.permitted() || world.instance != instance) {
+                        move.finish(false);
+                        return;
+                    }
+                    Pos dest = travel.equals(SectorCoord.ORIGIN) ? world.spawn : node == null ? null : node.returnPos;
+                    if (failure != null || dest == null || !isSafeLanding(instance, dest)) {
+                        move.finish(false);
+                        sendSystem(player, Component.text("移動先の安全を確認できなかったため、テレポートを中止しました。", NamedTextColor.RED));
+                        return;
+                    }
+                    transferInto(player, move, world, dest, false);
+                }));
         return true;
+    }
+
+    private static boolean isSafeLanding(Instance instance, Pos pos) {
+        return instance.isChunkLoaded(pos.chunkX(), pos.chunkZ())
+                && instance.getBlock(pos.sub(0, 1, 0)).solid()
+                && !instance.getBlock(pos).solid()
+                && !instance.getBlock(pos.add(0, 1, 0)).solid();
     }
 
     /** ステラシード内にいるプレイヤーを即座に拠点へ帰還させる（/stellaseed return 等の非常帰還導線）。 */
@@ -494,20 +649,247 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         return newlyUnlocked.size();
     }
 
+    private CompletableFuture<SectorNode> ensureSectorLoadedAsync(UserWorld world, SectorCoord sector) {
+        InstanceContainer instance = world.instance;
+        if (instance == null || world.disposed) {
+            return CompletableFuture.completedFuture(null);
+        }
+        if (SectorCoord.ORIGIN.equals(sector)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        SectorNode existing = world.obelisks.get(sector);
+        if (existing != null && isSectorFullyGenerated(world, sector)) {
+            return CompletableFuture.completedFuture(existing);
+        }
+        return world.inFlightLoads.computeIfAbsent(sector, key -> {
+            List<CompletableFuture<Chunk>> loads = new ArrayList<>();
+            CompletableFuture<SectorNode> result = new CompletableFuture<>();
+            try {
+                for (int cx = sector.minChunkX() - 1; cx <= sector.maxChunkX() + 1; cx++) {
+                    for (int cz = sector.minChunkZ() - 1; cz <= sector.maxChunkZ() + 1; cz++) {
+                        long ck = BoundedTerraGenerator.chunkKey(cx, cz);
+                        if (!world.generatedChunks.contains(ck) && instance.isChunkLoaded(cx, cz)
+                                && !isChunkOccupied(instance, cx, cz)) {
+                            instance.unloadChunk(cx, cz);
+                        }
+                        if (!instance.isChunkLoaded(cx, cz) || !world.generatedChunks.contains(ck)) {
+                            loads.add(instance.loadChunk(cx, cz));
+                        }
+                    }
+                }
+                CompletableFuture<Void> all = CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new));
+                ServerExceptions.observe("StellaSeedWorlds#loadSector:" + world.ownerUserId + ":" + sector.serialize(), all);
+                all.whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    try {
+                        if (failure != null || closed || world.disposed || world.instance != instance) {
+                            world.loadRetryAfter.put(sector, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
+                            result.complete(null);
+                            return;
+                        }
+                        if (world.generator != null) world.generator.clearCache();
+                        syncBarrierWalls(world);
+                        ensureObelisksForUnlockedSectors(world, true);
+                        SectorNode built = world.obelisks.get(sector);
+                        if (built == null) world.loadRetryAfter.put(sector, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
+                        else world.loadRetryAfter.remove(sector);
+                        result.complete(built);
+                    } finally {
+                        world.inFlightLoads.remove(sector);
+                    }
+                }));
+            } catch (RuntimeException syncFailure) {
+                world.inFlightLoads.remove(sector);
+                world.loadRetryAfter.put(sector, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
+                ServerExceptions.report("StellaSeedWorlds#loadSectorSync:" + world.ownerUserId + ":" + sector.serialize(), syncFailure);
+                result.complete(null);
+            }
+            return result;
+        });
+    }
+
+    private static boolean isChunkOccupied(Instance instance, int cx, int cz) {
+        for (Player p : instance.getPlayers()) {
+            Pos pos = p.getPosition();
+            if (Math.abs(pos.chunkX() - cx) <= 1 && Math.abs(pos.chunkZ() - cz) <= 1) return true;
+        }
+        return false;
+    }
+
+    /** 管理者コマンド: 指定数の未攻略エリアを最前線から順に攻略済みにする（チャンクは全読込せず即時反映）。 */
+    public ClearResult clearAreasCount(UUID ownerUserId, int count) {
+        if (ownerUserId == null) return new ClearResult(0, 0, 0, 0, "対象が見つかりません。");
+        int targetCount = Math.clamp(count, 1, 2000);
+        AtomicLong ownerLock = ownerGeneration(ownerUserId);
+        List<SectorCoord> clearedNow = new ArrayList<>();
+        List<SectorCoord> newlyUnlocked = new ArrayList<>();
+        int totalCleared;
+        int totalUnlocked;
+        UserWorld loaded;
+        synchronized (ownerLock) {
+            loaded = byOwner.get(ownerUserId);
+            if (loaded == null && !persistedSeeds.containsKey(ownerUserId)) {
+                return new ClearResult(0, 0, 0, 0, "対象のステラシードデータが存在しません。");
+            }
+            long seed = loaded != null ? loaded.seed : persistedSeeds.get(ownerUserId);
+            Set<SectorCoord> unlockedSet = new LinkedHashSet<>(loaded != null ? loaded.unlockedSectors
+                    : persistedUnlocked.getOrDefault(ownerUserId, Set.of()));
+            Set<SectorCoord> clearedSet = new LinkedHashSet<>(loaded != null ? loaded.clearedSectors
+                    : persistedCleared.getOrDefault(ownerUserId, Set.of()));
+            if (clearedSet.add(SectorCoord.ORIGIN)) unlockedSet.add(SectorCoord.ORIGIN);
+            if (unlockedSet.size() <= 1) unlockedSet.addAll(SectorCoord.ORIGIN.neighbors(seed));
+
+            for (int i = 0; i < targetCount; i++) {
+                // 常に現在解放済みの未攻略エリアから原点に近い順（深さ優先度低）で選ぶ。
+                SectorCoord next = null;
+                int bestDepth = Integer.MAX_VALUE;
+                for (SectorCoord c : unlockedSet) {
+                    if (SectorCoord.ORIGIN.equals(c) || clearedSet.contains(c)) continue;
+                    int d = c.depth();
+                    if (d < bestDepth || (d == bestDepth && (next == null || c.x() < next.x()
+                            || (c.x() == next.x() && c.z() < next.z())))) {
+                        bestDepth = d;
+                        next = c;
+                    }
+                }
+                if (next == null) break;
+                clearedSet.add(next);
+                clearedNow.add(next);
+                for (SectorCoord neighbor : next.neighbors(seed)) {
+                    if (unlockedSet.add(neighbor)) newlyUnlocked.add(neighbor);
+                }
+            }
+            totalCleared = Math.max(0, clearedSet.size() - 1);
+            totalUnlocked = Math.max(0, unlockedSet.size() - 1);
+            String ownerName = loaded != null ? loaded.ownerName
+                    : persistedOwners.getOrDefault(ownerUserId, ownerUserId.toString().substring(0, 8));
+            savePersistedOwner(ownerUserId, ownerName, seed, unlockedSet, clearedSet);
+            if (loaded != null && !loaded.disposed) {
+                loaded.clearedSectors.addAll(clearedSet);
+                loaded.unlockedSectors.addAll(unlockedSet);
+            }
+        }
+        if (loaded != null && !loaded.disposed && loaded.ready && loaded.instance != null) {
+            final UserWorld targetWorld = loaded;
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                if (closed || targetWorld.disposed) return;
+                for (SectorCoord c : clearedNow) {
+                    SectorNode node = targetWorld.obelisks.get(c);
+                    if (node != null) node.markCleared();
+                }
+                if (!newlyUnlocked.isEmpty()) {
+                    expandLoadedWorldForSectors(targetWorld, newlyUnlocked);
+                } else {
+                    targetWorld.invalidateMap();
+                }
+            });
+        }
+        String msg = clearedNow.size() + " エリアを攻略済みにしました（新規解放 " + newlyUnlocked.size()
+                + " / 合計攻略 " + totalCleared + " / 解放 " + totalUnlocked + "）。";
+        return new ClearResult(clearedNow.size(), newlyUnlocked.size(), totalCleared, totalUnlocked, msg);
+    }
+
+    /** 管理者コマンド: 視点先のエリア（測量卓の模型・星標・地形）を攻略済みにする。 */
+    public ClearResult clearLookedArea(Player actor) {
+        if (actor == null || !actor.isOnline()) return new ClearResult(0, 0, 0, 0, "プレイヤーが見つかりません。");
+        UserWorld world = worldOf(actor.getInstance());
+        if (world == null || !world.ready || world.disposed) {
+            return new ClearResult(0, 0, 0, 0, "ステラシード内で実行してください。");
+        }
+        SectorCoord target = null;
+        // 1) 測量卓の模型に照準を合わせている場合。
+        StellaTableAim aim = tableAim(actor, actor.getPosition());
+        if (aim != null && aim.model() != null && !aim.model().isCluster() && !aim.model().hub()) {
+            target = aim.model().sector();
+        }
+        // 2) ワールド内の星標・地面を視線レイキャスト（最大 256 ブロック）。
+        if (target == null) {
+            Pos eye = actor.getPosition().add(0, actor.getEyeHeight(), 0);
+            Vec dir = eye.direction();
+            double bestDist = 256.0;
+            for (SectorNode node : world.obelisks.values()) {
+                Vec to = node.origin.add(0, 2.2, 0).asVec().sub(eye);
+                double proj = to.dot(dir);
+                if (proj < 0 || proj > bestDist) continue;
+                double perpSq = to.sub(dir.mul(proj)).lengthSquared();
+                if (perpSq <= 3.2 * 3.2) {
+                    bestDist = proj;
+                    target = node.sector;
+                }
+            }
+            if (target == null) {
+                var instance = world.instance;
+                for (double dist = 1.5; dist <= 256.0; dist += 1.0) {
+                    Pos p = eye.add(dir.mul(dist));
+                    if (!instance.isChunkLoaded(p.chunkX(), p.chunkZ())) continue;
+                    if (!instance.getBlock(p).air() && !isVegetationOrCanopy(instance.getBlock(p))) {
+                        if (world.table.covers(world.spawn, p.withY(world.spawn.y()))) continue;
+                        SectorCoord sc = SectorCoord.ofBlock(p.blockX(), p.blockZ());
+                        if (!SectorCoord.ORIGIN.equals(sc)) target = sc;
+                        break;
+                    }
+                }
+            }
+        }
+        if (target == null) {
+            return new ClearResult(0, 0, 0, 0, "視点先に攻略可能なエリアが見つかりません。測量卓の模型か星標に照準を合わせてください。");
+        }
+        if (SectorCoord.ORIGIN.equals(target)) {
+            return new ClearResult(0, 0, 0, 0, "中央広場は攻略対象外です。");
+        }
+        if (!world.unlockedSectors.contains(target)) {
+            return new ClearResult(0, 0, 0, 0, "区画 (" + target.x() + ", " + target.z() + ") はまだ未解放です。");
+        }
+        if (world.clearedSectors.contains(target)) {
+            return new ClearResult(0, 0, 0, 0, "区画 (" + target.x() + ", " + target.z() + ") は既に攻略済みです。");
+        }
+        int unlocked = onSectorCleared(world.ownerUserId, world.generation, target.x(), target.z());
+        int totalCleared = Math.max(0, world.clearedSectors.size() - 1);
+        int totalUnlocked = Math.max(0, world.unlockedSectors.size() - 1);
+        String name = world.areaOf(target).displayName();
+        return new ClearResult(1, unlocked, totalCleared, totalUnlocked,
+                name + " (" + target.x() + ", " + target.z() + ") を攻略済みにしました（新規解放 " + unlocked
+                        + " / 合計攻略 " + totalCleared + "）。");
+    }
+
     private void expandLoadedWorldForSectors(UserWorld world, List<SectorCoord> newlyUnlocked) {
         InstanceContainer instance = world.instance;
         if (instance == null || world.disposed) return;
 
-        // 新規解放セクターと隣接 1 チャンク余白のうち、まだ Terra 生成されていないチャンクを洗い出す。
-        Set<Long> chunksToGenerate = new LinkedHashSet<>();
+        // オンラインのプレイヤーから 2 区画以内の新規解放のみ即時生成し、遠方はオンデマンドに任せる。
+        List<SectorCoord> nearby = new ArrayList<>();
+        var players = instance.getPlayers();
         for (SectorCoord sector : newlyUnlocked) {
+            for (Player p : players) {
+                SectorCoord here = world.location(p.getPosition());
+                if (Math.abs(sector.x() - here.x()) <= 2 && Math.abs(sector.z() - here.z()) <= 2) {
+                    nearby.add(sector);
+                    break;
+                }
+            }
+        }
+        world.table.notifyUnlocked(newlyUnlocked);
+        world.invalidateMap();
+
+        if (nearby.isEmpty()) {
+            for (Player viewer : List.copyOf(players)) {
+                if (!viewer.isOnline()) continue;
+                viewer.playSound(Sound.sound(Key.key("minecraft:block.beacon.power_select"),
+                        Sound.Source.AMBIENT, 0.75f, 1.25f), Sound.Emitter.self());
+                sendSystem(viewer, Component.text(
+                        "新たに " + newlyUnlocked.size() + " か所の星標が解放されました。",
+                        NamedTextColor.GOLD));
+            }
+            return;
+        }
+
+        Set<Long> chunksToGenerate = new LinkedHashSet<>();
+        for (SectorCoord sector : nearby) {
             for (int cx = sector.minChunkX() - 1; cx <= sector.maxChunkX() + 1; cx++) {
                 for (int cz = sector.minChunkZ() - 1; cz <= sector.maxChunkZ() + 1; cz++) {
                     long key = BoundedTerraGenerator.chunkKey(cx, cz);
                     if (!world.generatedChunks.contains(key)) {
                         chunksToGenerate.add(key);
-                        // 未解放時に空チャンクとしてメモリへ載っていた場合はアンロードして再生成させる。
-                        if (instance.isChunkLoaded(cx, cz)) {
+                        if (instance.isChunkLoaded(cx, cz) && !isChunkOccupied(instance, cx, cz)) {
                             instance.unloadChunk(cx, cz);
                         }
                     }
@@ -537,7 +919,6 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             }
             for (Player viewer : List.copyOf(instance.getPlayers())) {
                 if (!viewer.isOnline()) continue;
-                // 再生成チャンクを既存滞在プレイヤーへ明示再送し、移動なしでも即座に地形を見えるようにする。
                 int viewCx = viewer.getPosition().chunkX();
                 int viewCz = viewer.getPosition().chunkZ();
                 for (Chunk chunk : refreshedChunks) {
@@ -618,6 +999,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             }
             persistedUnlocked.remove(ownerUserId);
             persistedCleared.remove(ownerUserId);
+            viewStore.deleteOwner(ownerUserId);
             Path metaFile = userMetaFile(ownerUserId);
             try {
                 if (Files.deleteIfExists(metaFile)) {
@@ -773,6 +1155,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 world.setDestination(id, null);
                 world.tableHints.remove(id);
                 world.table.forget(player);
+                viewStore.saveIfDirty(world.ownerUserId);
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
                     portal.forget(player, false);
@@ -913,10 +1296,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     created.progressPercent = 100;
                     created.phaseLabel = "準備完了";
                     created.ready = true;
-                    // initializeWorld 実行中に onSectorCleared で追加された未生成セクターやクリア済み表示があれば後追いで反映する。
+                    // initializeWorld 実行中に onSectorCleared で追加された未生成セクターのうち近傍のみ後追い反映する。
                     List<SectorCoord> missing = new ArrayList<>();
                     for (SectorCoord sector : created.unlockedSectors) {
-                        if (!SectorCoord.ORIGIN.equals(sector)
+                        if (!SectorCoord.ORIGIN.equals(sector) && Math.abs(sector.x()) <= 1 && Math.abs(sector.z()) <= 1
                                 && (!created.obelisks.containsKey(sector) || !isSectorFullyGenerated(created, sector))) {
                             missing.add(sector);
                         }
@@ -1003,8 +1386,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             byInstance.put(instance, world);
         }
 
-        // 解放済みセクター群（＋外周1チャンク余白）を先読みして地形とスポーン高さを確定させる。
-        Set<Long> initialChunks = world.requiredChunks();
+        // 初期広場と直近の解放済みセクター（|x|,|z| <= 1）だけを先読みし、遠方はオンデマンド生成に任せる。
+        Set<Long> initialChunks = world.requiredInitialChunks();
         int totalChunks = Math.max(1, initialChunks.size());
         world.totalInitialChunks.set(totalChunks);
         world.phaseLabel = "チャンクを読み込み中...";
@@ -1043,6 +1426,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             world.returnPortal = createdPortal;
         }
         ensureObelisksForUnlockedSectors(world, false);
+        SectorNode eastNode = world.obelisks.get(new SectorCoord(1, 0));
+        world.table.ensureBasePlaced(instance, world.spawn, eastNode == null ? null : eastNode.origin);
         attachInstanceListeners(world, instance);
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             ReturnPortal portal = world.returnPortal;
@@ -1250,14 +1635,15 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     /**
-     * 解放済みセクター群の外周だけを差分更新で BARRIER 封鎖し、新たに隣接解放された辺の BARRIER は元ブロックへ復元する。
-     * メモリ節約のため非空気の元ブロック（水・草花等）のみ保持し、空気は復元時に Block.AIR へ戻す。
+     * ロード済みチャンクを持つ解放済みセクターの外周だけを差分更新で BARRIER 封鎖し、
+     * 新たに隣接解放された辺の BARRIER は元ブロックへ復元する。
      */
     private static void syncBarrierWalls(UserWorld world) {
         InstanceContainer instance = world.instance;
         if (instance == null) return;
         Set<Long> desiredColumns = new HashSet<>();
         for (SectorCoord sector : world.unlockedSectors) {
+            if (!instance.isChunkLoaded(sector.centerBlockX() >> 4, sector.centerBlockZ() >> 4)) continue;
             int minX = sector.minBlockX();
             int maxX = sector.maxBlockX();
             int minZ = sector.minBlockZ();
@@ -1285,12 +1671,13 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         }
 
         // 差分1: 開拓で不要になった境界列だけ BARRIER を解除して元ブロック（未記録時は AIR）へ復元する。
+        // 未読込チャンクの列は削除せず残し、次回読込時に確実に解除する。
         for (long colKey : List.copyOf(world.sealedColumns)) {
             if (desiredColumns.contains(colKey)) continue;
-            world.sealedColumns.remove(colKey);
             int x = (int) (colKey >> 32);
             int z = (int) colKey;
             if (!instance.isChunkLoaded(x >> 4, z >> 4)) continue;
+            world.sealedColumns.remove(colKey);
             for (int y = MIN_Y; y < MAX_Y; y++) {
                 BlockVec bv = new BlockVec(x, y, z);
                 Block savedNonAir = world.sealedNonAirBlocks.remove(bv);
@@ -1505,8 +1892,19 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 if (portal != null) {
                     portal.tick(players);
                 }
+                // プレイヤーに近い星標のみ更新し、遠方の 1,000 エリアを毎 tick 走査しない。
                 for (SectorNode node : world.obelisks.values()) {
-                    node.tick(players, gateInteractions);
+                    boolean nearAny = false;
+                    for (Player p : players) {
+                        if (Math.abs(p.getPosition().x() - node.origin.x()) <= 44
+                                && Math.abs(p.getPosition().z() - node.origin.z()) <= 44) {
+                            nearAny = true;
+                            break;
+                        }
+                    }
+                    if (nearAny || node.activeGate != null) {
+                        node.tick(players, gateInteractions);
+                    }
                 }
                 for (Player player : players) {
                     if (!player.isOnline() || player.isRemoved() || player.isDead()) continue;
@@ -1516,16 +1914,30 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                         notifyUndergroundRescue(player);
                         continue;
                     }
+                    // 歩いた先の未読込の解放済み区画を裏で先行読み込みする（失敗時は短時間バックオフ）。
+                    SectorCoord here = world.location(player.getPosition());
+                    for (SectorCoord adj : here.cardinalNeighbors()) {
+                        if (world.unlockedSectors.contains(adj) && !SectorCoord.ORIGIN.equals(adj)
+                                && !world.obelisks.containsKey(adj) && !world.inFlightLoads.containsKey(adj)) {
+                            Long retryAfter = world.loadRetryAfter.get(adj);
+                            if (retryAfter == null || now >= retryAfter) {
+                                ensureSectorLoadedAsync(world, adj);
+                            }
+                        }
+                    }
                     emitNearBoundaryParticles(world, player);
                     updateTableHint(player, world);
                     SectorCoord goal = world.destinations.get(player.getUuid());
                     if (goal != null) {
-                        SectorNode target = world.obelisks.get(goal);
-                        if (target == null || player.getPosition().distanceSquared(target.origin) < 3.5 * 3.5) {
+                        SectorNode loadedTarget = world.obelisks.get(goal);
+                        Pos targetPos = loadedTarget != null ? loadedTarget.origin
+                                : new Pos(goal.centerBlockX() + 0.5, spawnPos.y(), goal.centerBlockZ() + 0.5);
+                        if (player.getPosition().distanceSquared(targetPos) < 3.5 * 3.5 && loadedTarget != null) {
                             world.setDestination(player.getUuid(), null);
                             GuiSound.SUCCESS.play(player);
                         } else {
-                            StellaSeedAtlas.guide(player, target);
+                            StellaSeedArea area = world.areaOf(goal);
+                            StellaSeedAtlas.guide(player, targetPos, area.particleRgb());
                         }
                     }
                     if (BedrockInventoryBridge.isBedrock(player)) {
@@ -1587,12 +1999,17 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         Set<BlockVec> desired = new HashSet<>();
         int maxDist = BEDROCK_WALL_LOCAL_SPAN + 4;
 
-        for (SectorCoord sector : world.unlockedSectors) {
-            int minX = sector.minBlockX();
-            int maxX = sector.maxBlockX();
-            int minZ = sector.minBlockZ();
-            int maxZ = sector.maxBlockZ();
-            if (px < minX - maxDist || px > maxX + maxDist || pz < minZ - maxDist || pz > maxZ + maxDist) continue;
+        // プレイヤー周辺の限られた区画座標だけを O(1) 判定で走査する。
+        SectorCoord minSec = SectorCoord.ofBlock(px - maxDist, pz - maxDist);
+        SectorCoord maxSec = SectorCoord.ofBlock(px + maxDist, pz + maxDist);
+        for (int sx = minSec.x(); sx <= maxSec.x(); sx++) {
+            for (int sz = minSec.z(); sz <= maxSec.z(); sz++) {
+                SectorCoord sector = new SectorCoord(sx, sz);
+                if (!world.unlockedSectors.contains(sector)) continue;
+                int minX = sector.minBlockX();
+                int maxX = sector.maxBlockX();
+                int minZ = sector.minBlockZ();
+                int maxZ = sector.maxBlockZ();
             if (!world.unlockedSectors.contains(new SectorCoord(sector.x() + 1, sector.z()))
                     && Math.abs((maxX + 1) - px) <= maxDist) {
                 collectWallColumn(world, instance, maxX + 1,
@@ -1617,6 +2034,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                         Math.max(minX - 1, px - BEDROCK_WALL_LOCAL_SPAN),
                         Math.min(maxX + 1, px + BEDROCK_WALL_LOCAL_SPAN), false, baseY, desired);
             }
+        }
         }
 
         Set<BlockVec> previous = bedrockFakeWalls.computeIfAbsent(player.getUuid(), ignored -> new HashSet<>());
@@ -1684,6 +2102,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         }
         world.clearTable();
         world.obelisks.clear();
+        viewStore.flushAndDropOwner(world.ownerUserId);
         if (instance == null) return 0;
         byInstance.remove(instance, world);
 
@@ -1757,6 +2176,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         }
         world.clearTable();
         world.obelisks.clear();
+        viewStore.flushAndDropOwner(world.ownerUserId);
         if (instance != null) {
             byInstance.remove(instance, world);
             if (instance.getPlayers().isEmpty() || closed) {
@@ -1976,9 +2396,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     private final class UserWorld {
-        final StellaMapTable table = new StellaMapTable(tablePackReady);
+        final StellaMapTable table = new StellaMapTable(tablePackReady, bedrockTableV3Ready);
         volatile Entity tableReceiver;
-        int receiverRadius;
         final Map<UUID, List<ChallengeHud.Row>> tableHints = new ConcurrentHashMap<>();
         final UUID ownerUserId;
         volatile String ownerName;
@@ -1988,9 +2407,16 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         final Set<SectorCoord> clearedSectors = ConcurrentHashMap.newKeySet();
         final Set<Long> generatedChunks = ConcurrentHashMap.newKeySet();
         final Map<SectorCoord, SectorNode> obelisks = new ConcurrentHashMap<>();
+        final Map<SectorCoord, CompletableFuture<SectorNode>> inFlightLoads = new ConcurrentHashMap<>();
+        final Map<SectorCoord, Long> loadRetryAfter = new ConcurrentHashMap<>();
+        final Map<SectorCoord, StellaSeedArea> sectorAreas = new ConcurrentHashMap<>();
+        final Map<SectorCoord, List<StellaSectorMeta.Modifier>> sectorModifiers = new ConcurrentHashMap<>();
         final Map<UUID, SectorCoord> destinations = new ConcurrentHashMap<>();
         private final Map<UUID, MapInfo> markedMaps = new HashMap<>();
         private MapInfo sharedMap;
+        private StellaMapViewState.Bounds cachedBounds = StellaMapViewState.Bounds.EMPTY;
+        private boolean boundsDirty = true;
+        private boolean tableDataDirty = true;
         final Set<Long> sealedColumns = ConcurrentHashMap.newKeySet();
         final Map<BlockVec, Block> sealedNonAirBlocks = new ConcurrentHashMap<>();
         final CompletableFuture<Void> readyFuture = new CompletableFuture<>();
@@ -2020,19 +2446,66 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         }
 
         SectorCoord location(Pos pos) {
-            // 最大盤の東端は隣の区画へはみ出すが、卓上で操作するプレイヤーは広場にいる。
             return table.covers(spawn, pos.withY(spawn.y())) ? SectorCoord.ORIGIN : SectorCoord.ofBlock(pos.blockX(), pos.blockZ());
         }
 
-        void refreshTable() {
-            table.refresh(instance, spawn, obelisks, seed);
-            int radius = table.radius();
-            if (radius == 0) return; // 拡張予定地に人がいる場合、まだ盤そのものが無いことがある。
-            if (tableReceiver == null || tableReceiver.isRemoved() || receiverRadius != radius) {
-                if (tableReceiver != null && !tableReceiver.isRemoved()) tableReceiver.remove();
-                tableReceiver = StellaTableAim.mount(instance, table.center(spawn), radius);
-                receiverRadius = radius;
+        synchronized StellaMapViewState.Bounds bounds() {
+            if (boundsDirty) {
+                cachedBounds = StellaMapViewState.Bounds.of(unlockedSectors);
+                boundsDirty = false;
             }
+            return cachedBounds;
+        }
+
+        StellaSeedArea areaOf(SectorCoord sector) {
+            if (SectorCoord.ORIGIN.equals(sector)) return null;
+            SectorNode loaded = obelisks.get(sector);
+            if (loaded != null) return loaded.area;
+            return sectorAreas.computeIfAbsent(sector, s -> {
+                BiomeProvider bp = biomeProvider;
+                int wx = s.x() * AREA_SAMPLE_STRIDE + (offsetChunkX << 4);
+                int wz = s.z() * AREA_SAMPLE_STRIDE + (offsetChunkZ << 4);
+                return StellaSeedArea.resolveForSector(bp, seed, wx, wz, SEA_LEVEL, s.x(), s.z());
+            });
+        }
+
+        StellaMapViewState viewOf(UUID viewerId) {
+            return viewStore.getOrCreate(ownerUserId, viewerId, seed, unlockedSectors, bounds());
+        }
+
+        synchronized void ensureTableData() {
+            if (!tableDataDirty) return;
+            var sites = new ArrayList<StellaMapTable.Site>(unlockedSectors.size() + 1);
+            sites.add(new StellaMapTable.Site(0, 0, null, true, sectorModifiers.getOrDefault(SectorCoord.ORIGIN, List.of())));
+            for (SectorCoord s : unlockedSectors) {
+                if (SectorCoord.ORIGIN.equals(s)) continue;
+                sites.add(new StellaMapTable.Site(
+                        s.x(), s.z(), areaOf(s), clearedSectors.contains(s),
+                        sectorModifiers.getOrDefault(s, List.of())));
+            }
+            table.updateData(sites, seed);
+            tableDataDirty = false;
+        }
+
+        void refreshTable() {
+            SectorNode east = obelisks.get(new SectorCoord(1, 0));
+            table.ensureBasePlaced(instance, spawn, east == null ? null : east.origin);
+            ensureTableData();
+            table.pruneDistant(instance, spawn);
+            for (Player player : instance.getPlayers()) {
+                refreshViewerTable(player);
+            }
+            if (table.radius() > 0 && (tableReceiver == null || tableReceiver.isRemoved())) {
+                tableReceiver = StellaTableAim.mount(instance, table.center(spawn));
+            }
+        }
+
+        void refreshViewerTable(Player player) {
+            if (disposed || spawn == null || instance == null) return;
+            ensureTableData();
+            StellaMapViewState.ViewSnapshot snap = viewOf(player.getUuid()).snapshot(bounds());
+            SectorCoord here = location(player.getPosition());
+            table.refreshViewer(player, instance, spawn, snap, here, player.getPosition().yaw(), seed);
         }
 
         void clearTable() {
@@ -2046,6 +2519,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
         synchronized void invalidateMap() {
             table.invalidate();
+            tableDataDirty = true;
+            boundsDirty = true;
             sharedMap = null;
             markedMaps.clear();
         }
@@ -2057,14 +2532,23 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         }
 
         synchronized MapInfo mapInfo(UUID playerId) {
-            // 地図を持ったまま動いても、解放・攻略・目的地の変更時まで同一の地図を使う。
+            // 全解放済み区画を（未読込の遠方も含めて）メタデータのみで即座に構築する。
             if (sharedMap == null || !sharedMap.name().equals(ownerName)) {
-                List<MapNode> nodes = new ArrayList<>(obelisks.size() + 1);
-                nodes.add(new MapNode(0, 0, spawn, null, true, false, SectorCoord.ORIGIN.neighbors(seed)));
-                obelisks.values().stream()
-                        .sorted(Comparator.comparingInt((SectorNode n) -> n.sector.z()).thenComparingInt(n -> n.sector.x()))
-                        .forEach(n -> nodes.add(new MapNode(n.sector.x(), n.sector.z(), n.origin, n.area,
-                                n.cleared, false, n.sector.neighbors(seed))));
+                List<MapNode> nodes = new ArrayList<>(unlockedSectors.size() + 1);
+                Pos hubPos = spawn == null ? Pos.ZERO : spawn;
+                nodes.add(new MapNode(0, 0, hubPos, null, true, false,
+                        SectorCoord.ORIGIN.neighbors(seed),
+                        sectorModifiers.getOrDefault(SectorCoord.ORIGIN, List.of())));
+                List<SectorCoord> sorted = new ArrayList<>(unlockedSectors);
+                sorted.remove(SectorCoord.ORIGIN);
+                sorted.sort(Comparator.comparingInt(SectorCoord::z).thenComparingInt(SectorCoord::x));
+                for (SectorCoord s : sorted) {
+                    SectorNode loaded = obelisks.get(s);
+                    Pos pos = loaded != null ? loaded.origin
+                            : new Pos(s.centerBlockX() + 0.5, hubPos.y(), s.centerBlockZ() + 0.5);
+                    nodes.add(new MapNode(s.x(), s.z(), pos, areaOf(s), clearedSectors.contains(s), false,
+                            s.neighbors(seed), sectorModifiers.getOrDefault(s, List.of())));
+                }
                 sharedMap = new MapInfo(ownerUserId, ownerName, List.copyOf(nodes));
                 markedMaps.clear();
             }
@@ -2072,22 +2556,30 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             if (goal == null) return sharedMap;
             return markedMaps.computeIfAbsent(playerId, ignored -> new MapInfo(ownerUserId, ownerName,
                     sharedMap.nodes().stream().map(n -> n.x() == goal.x() && n.z() == goal.z()
-                            ? new MapNode(n.x(), n.z(), n.position(), n.area(), n.cleared(), true, n.neighbors()) : n).toList()));
+                            ? new MapNode(n.x(), n.z(), n.position(), n.area(), n.cleared(), true, n.neighbors(), n.modifiers()) : n).toList()));
         }
 
+        /** O(1): 指定チャンク（±1 チャンク余白込み）と重なる解放済みセクターがあるか判定する。 */
         boolean isChunkAllowed(int cx, int cz) {
-            for (SectorCoord sector : unlockedSectors) {
-                if (cx >= sector.minChunkX() - 1 && cx <= sector.maxChunkX() + 1
-                        && cz >= sector.minChunkZ() - 1 && cz <= sector.maxChunkZ() + 1) {
-                    return true;
+            int minBx = (cx - 1) << 4;
+            int maxBx = ((cx + 1) << 4) + 15;
+            int minBz = (cz - 1) << 4;
+            int maxBz = ((cz + 1) << 4) + 15;
+            SectorCoord min = SectorCoord.ofBlock(minBx, minBz);
+            SectorCoord max = SectorCoord.ofBlock(maxBx, maxBz);
+            for (int sx = min.x(); sx <= max.x(); sx++) {
+                for (int sz = min.z(); sz <= max.z(); sz++) {
+                    if (unlockedSectors.contains(new SectorCoord(sx, sz))) return true;
                 }
             }
             return false;
         }
 
-        Set<Long> requiredChunks() {
+        /** 初回生成時は広場と直近の区画（|x|,|z| <= 1）のみを先読みする。 */
+        Set<Long> requiredInitialChunks() {
             Set<Long> result = new LinkedHashSet<>();
             for (SectorCoord sector : unlockedSectors) {
+                if (Math.abs(sector.x()) > 1 || Math.abs(sector.z()) > 1) continue;
                 for (int cx = sector.minChunkX() - 1; cx <= sector.maxChunkX() + 1; cx++) {
                     for (int cz = sector.minChunkZ() - 1; cz <= sector.maxChunkZ() + 1; cz++) {
                         result.add(BoundedTerraGenerator.chunkKey(cx, cz));
@@ -2101,14 +2593,17 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             return unlockedSectors.contains(SectorCoord.ofBlock(bx, bz));
         }
 
+        /** O(1): 座標の周囲 margin 内に解放済み区画が含まれるか判定する。 */
         boolean isWithinUnlockedWithMargin(double x, double z, double margin) {
-            for (SectorCoord sector : unlockedSectors) {
-                double minX = sector.minBlockX() - margin;
-                double maxX = sector.maxBlockX() + 1.0 + margin;
-                double minZ = sector.minBlockZ() - margin;
-                double maxZ = sector.maxBlockZ() + 1.0 + margin;
-                if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
-                    return true;
+            int minBx = (int) Math.floor(x - margin);
+            int maxBx = (int) Math.floor(x + margin);
+            int minBz = (int) Math.floor(z - margin);
+            int maxBz = (int) Math.floor(z + margin);
+            SectorCoord min = SectorCoord.ofBlock(minBx, minBz);
+            SectorCoord max = SectorCoord.ofBlock(maxBx, maxBz);
+            for (int sx = min.x(); sx <= max.x(); sx++) {
+                for (int sz = min.z(); sz <= max.z(); sz++) {
+                    if (unlockedSectors.contains(new SectorCoord(sx, sz))) return true;
                 }
             }
             return false;

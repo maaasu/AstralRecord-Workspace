@@ -159,16 +159,18 @@ def texture_tiles(pieces):
 
 def dimensions(part):
     name, x, y, z, w, h, d, yaw = part
+    deg = math.degrees(yaw)
     turns = yaw / (math.pi / 2)
-    if not math.isclose(turns, round(turns), abs_tol=1e-6):
-        raise ValueError(f"直角以外の回転には個別変換が必要です {part}")
-    if round(turns) % 2:
-        w, d = d, w
-    return name, x, y, z, w, h, d
+    if math.isclose(turns, round(turns), abs_tol=1e-6):
+        if round(turns) % 2:
+            w, d = d, w
+        return name, x, y, z, w, h, d, 0.0
+    # ダイヤ形操作部品・最前線ピンの 45° 回転はモデル回転属性としてそのまま保持する。
+    return name, x, y, z, w, h, d, deg
 
 
 def cube(part, offsets):
-    name, x, y, z, w, h, d = dimensions(part)
+    name, x, y, z, w, h, d, deg = dimensions(part)
     # Bedrock は X の向きが逆。縮尺変更の支点を模型の底面に置く。
     start = [round(16 * v, 6) for v in (-x - w / 2, y, z - d / 2)]
     size = [round(16 * v, 6) for v in (w, h, d)]
@@ -177,7 +179,11 @@ def cube(part, offsets):
     uv.update({side: {"uv": [u + 16, v + 16], "uv_size": [-16, -16]} for side in ("up", "down")})
     if name == "sculk" and w > 3 and d > 3:
         uv["up"] = {"uv": [DIAL, DIAL], "uv_size": [-DIAL, -DIAL]}
-    return {"origin": start, "size": size, "uv": uv}
+    item = {"origin": start, "size": size, "uv": uv}
+    if abs(deg) > 1e-4:
+        item["pivot"] = [round(16 * (-x), 6), round(16 * y, 6), round(16 * z, 6)]
+        item["rotation"] = [0, round(deg, 4), 0]
+    return item
 
 
 def geometry(pieces, offsets):
@@ -204,7 +210,7 @@ def geometry(pieces, offsets):
 
 
 def java_element(part, offsets, table):
-    name, x, y, z, w, h, d = dimensions(part)
+    name, x, y, z, w, h, d, deg = dimensions(part)
     # 模型は天板上面、卓は足元を基点にする。卓はモデル座標の上限に収めるため半寸で格納。
     size = 8 if table else 16
     # Piece の X/Z は中心、Y は底面。上端は必ず底面 + 高さから計算する。
@@ -220,6 +226,10 @@ def java_element(part, offsets, table):
         faces["up"]["uv"] = [0, 0, 8, 8]
     element = {"from": point(x - w / 2, bottom, z - d / 2),
                "to": point(x + w / 2, bottom + h, z + d / 2), "faces": faces}
+    if abs(deg) > 1e-4:
+        # Java モデルの回転角度は ±45° / ±22.5° にスナップ。
+        snapped = round(deg / 22.5) * 22.5
+        element["rotation"] = {"origin": point(x, bottom, z), "axis": "y", "angle": snapped}
     if name == "sea_lantern":
         element.update({"shade": False, "light_emission": 15})
     return element
@@ -231,7 +241,7 @@ def check_placement(model, parts, table):
     if fixed["rotation"] != [0, 180, 0]:
         raise ValueError("ItemDisplayRenderer の Y 軸半回転を補正してください")
     for part, element in zip(parts, model["elements"], strict=True):
-        _, x, y, z, w, h, d = dimensions(part)
+        _, x, y, z, w, h, d, _ = dimensions(part)
         low, high = [[(p - 8) * scale / 16 for p, scale in zip(element[k], fixed["scale"])]
                      for k in ("from", "to")]
         actual = ((low[0] + high[0]) / 2, low[1] + (0 if table else SURFACE), (low[2] + high[2]) / 2,
@@ -242,8 +252,8 @@ def check_placement(model, parts, table):
 
 def java_models(pieces, offsets):
     for name, bones in pieces.items():
-        if name.endswith("_route"):
-            continue  # 線はJava側の可変長BlockDisplay。
+        if name.endswith("_route") or name.startswith("dot_") or name == "cluster":
+            continue  # 線・広域ドット・クラスタはJava側の可変サイズBlockDisplay。
         for cleared in ([False, True] if "gold" in bones else [False]):
             model = "stella_map_" + name + ("_cleared" if cleared else "")
             table = name == "table"

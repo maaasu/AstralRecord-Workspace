@@ -115,6 +115,7 @@ public sealed class ResourcePacksControllerTests : IDisposable
     [InlineData("stellaMapTable", null, null)]
     [InlineData("stellaMapTable", "null", null)]
     [InlineData("stellaMapTable", "\"1\"", "1")]
+    [InlineData("stellaMapTable", "\"2\"", "2")]
     [InlineData("skillCastHud", null, null)]
     [InlineData("skillCastHud", "null", null)]
     [InlineData("skillCastHud", "\"1\"", "1")]

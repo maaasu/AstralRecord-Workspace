@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.world.stellaseed;
 
+import static net.minestom.server.command.builder.arguments.ArgumentType.Integer;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
@@ -25,11 +26,14 @@ import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
 
 /**
- * ステラシード領域への管理テレポートおよびデータ削除コマンド（/stellaseed, /ss, /ステラシード）。
- * サブコマンドと対象プレイヤー・UUID のタブ補完を提供する。
+ * ステラシード領域の管理コマンド（/stellaseed, /ss, /ステラシード）。
+ * return / tp / delete / clear &lt;count&gt; [&lt;player|uuid&gt;] / clear target を提供し、全引数にタブ補完を実装する。
  */
 public final class StellaSeedCommands {
-    private static final String USAGE = "/stellaseed return | /stellaseed tp [<player|uuid>] | /stellaseed delete <player|uuid>";
+    private static final String USAGE =
+            "/stellaseed return | /stellaseed tp [<player|uuid>] | /stellaseed delete <player|uuid> "
+                    + "| /stellaseed clear <1-2000> [<player|uuid>] | /stellaseed clear target";
+    private static final List<String> CLEAR_COUNT_SUGGESTIONS = List.of("1", "5", "10", "50", "100", "500", "1000");
 
     private record ResolvedOwner(UUID userId, String displayName) {}
 
@@ -63,16 +67,31 @@ public final class StellaSeedCommands {
 
     private Command buildCommand() {
         var command = new Command("stellaseed", "ss", "ステラシード");
-        // 管理者・ビルダーのほか、ステラシード内にいる通常プレイヤーも /stellaseed return を利用できるようにする。
         command.setCondition((sender, input) ->
                 (sender instanceof Player p && worlds.isStellaSeed(p.getInstance()))
                         || access.conditionBuilder(true).canUse(sender, input));
         command.setDefaultExecutor((sender, context) -> sendUsage(sender));
 
-        var tpTarget = targetArgument(false);
-        var deleteTarget = targetArgument(true);
+        var tpTarget = targetArgument("tp", false);
+        var deleteTarget = targetArgument("delete", true);
+        var clearTarget = targetArgument("clear", true);
+        var clearCount = Integer("count").between(1, 2000);
+        clearCount.setSuggestionCallback((sender, context, suggestion) -> {
+            if (!(sender instanceof ConsoleSender) && (!(sender instanceof Player p) || !access.maySuggest(p))) return;
+            if (!matchesSubcommand(context.getInput(), "clear")) return;
+            String input = suggestion.getInput();
+            boolean trailingEmpty = input.endsWith("\0") || input.endsWith(" ");
+            String prefix = trailingEmpty ? "" : input.substring(input.lastIndexOf(' ') + 1).replace("\0", "");
+            if (input.endsWith("\0")) suggestion.setLength(0);
+            for (String candidate : CLEAR_COUNT_SUGGESTIONS) {
+                if (candidate.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(candidate));
+            }
+            if ("target".startsWith(prefix.toLowerCase(Locale.ROOT))) {
+                suggestion.addEntry(new SuggestionEntry("target"));
+            }
+        });
 
-        // /stellaseed return（ステラシード内からいつでも拠点へ安全帰還できる非常導線）
+        // /stellaseed return
         net.minestom.server.command.builder.condition.CommandCondition returnCondition = (sender, input) ->
                 (sender instanceof Player p && (input != null || worlds.isStellaSeed(p.getInstance())))
                         || (input != null && sender instanceof ConsoleSender);
@@ -90,12 +109,10 @@ public final class StellaSeedCommands {
             }
         }, Literal("return"));
 
-        // コンソール候補には tp を出さないが、実行時は専用メッセージを返す。
+        // /stellaseed tp [<player|uuid>]
         net.minestom.server.command.builder.condition.CommandCondition tpCondition = (sender, input) ->
                 (sender instanceof Player p && (input != null || access.maySuggestBuilder(p)))
                         || (input != null && sender instanceof ConsoleSender);
-
-        // /stellaseed tp（自分のステラシードへ移動）
         command.addConditionalSyntax(tpCondition, (sender, context) -> {
             if (!GameCommands.hasTokenCount(context, 2)) {
                 sendUsage(sender);
@@ -107,8 +124,6 @@ public final class StellaSeedCommands {
             }
             access.runBuilder(actor, session -> executeTeleport(actor, "@s"));
         }, Literal("tp"));
-
-        // /stellaseed tp <player|uuid>（@s リテラル分岐で Brigadier 上の赤字を防ぐ）
         command.addConditionalSyntax(tpCondition, (sender, context) -> {
             if (!GameCommands.hasTokenCount(context, 3)) {
                 sendUsage(sender);
@@ -142,7 +157,7 @@ public final class StellaSeedCommands {
             if (sender instanceof Player actor) {
                 access.run(actor, session -> executeDelete(actor, "@s"));
             } else if (sender instanceof ConsoleSender) {
-                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> executeDelete(sender, "@s"));
+                sendSystem(sender, Component.text("コンソールからは @s を使用できません。", NamedTextColor.RED));
             }
         }, Literal("delete"), Literal("@s"));
         command.addConditionalSyntax(access.condition(true), (sender, context) -> {
@@ -158,7 +173,89 @@ public final class StellaSeedCommands {
             }
         }, Literal("delete"), deleteTarget);
 
+        // /stellaseed clear target（視点先のエリアを攻略済みにする）
+        command.addConditionalSyntax(access.condition(true), (sender, context) -> {
+            if (!GameCommands.hasTokenCount(context, 3)) {
+                sendUsage(sender);
+                return;
+            }
+            if (!(sender instanceof Player actor)) {
+                sendSystem(sender, Component.text("コンソールからは /stellaseed clear target を実行できません。", NamedTextColor.RED));
+                return;
+            }
+            access.run(actor, session -> {
+                var result = worlds.clearLookedArea(actor);
+                sendSystem(actor, Component.text(result.message(),
+                        result.clearedCount() > 0 ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+            });
+        }, Literal("clear"), Literal("target"));
+
+        // /stellaseed clear <1-2000>（現在いるワールド、または自分のステラシード）
+        command.addConditionalSyntax(access.condition(true), (sender, context) -> {
+            if (!GameCommands.hasTokenCount(context, 3)) {
+                sendUsage(sender);
+                return;
+            }
+            int count = context.get(clearCount);
+            if (sender instanceof Player actor) {
+                access.run(actor, session -> executeClearCount(actor, count, null));
+            } else {
+                sendSystem(sender, Component.text("コンソール実行時は対象プレイヤーまたは UUID を指定してください。", NamedTextColor.RED));
+            }
+        }, Literal("clear"), clearCount);
+
+        // /stellaseed clear <1-2000> <player|uuid>
+        command.addConditionalSyntax(access.condition(true), (sender, context) -> {
+            if (!GameCommands.hasTokenCount(context, 4)) {
+                sendUsage(sender);
+                return;
+            }
+            int count = context.get(clearCount);
+            if (sender instanceof Player actor) {
+                access.run(actor, session -> executeClearCount(actor, count, "@s"));
+            } else {
+                sendSystem(sender, Component.text("コンソールからは @s を使用できません。", NamedTextColor.RED));
+            }
+        }, Literal("clear"), clearCount, Literal("@s"));
+        command.addConditionalSyntax(access.condition(true), (sender, context) -> {
+            if (!GameCommands.hasTokenCount(context, 4)) {
+                sendUsage(sender);
+                return;
+            }
+            int count = context.get(clearCount);
+            String rawTarget = context.get(clearTarget);
+            if (sender instanceof Player actor) {
+                access.run(actor, session -> executeClearCount(actor, count, rawTarget));
+            } else if (sender instanceof ConsoleSender) {
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> executeClearCount(sender, count, rawTarget));
+            }
+        }, Literal("clear"), clearCount, clearTarget);
+
         return command;
+    }
+
+    private void executeClearCount(CommandSender sender, int count, String rawTarget) {
+        ResolvedOwner target;
+        if (rawTarget == null) {
+            if (!(sender instanceof Player actor)) {
+                sendSystem(sender, Component.text("対象プレイヤーを指定してください。", NamedTextColor.RED));
+                return;
+            }
+            UUID currentOwner = worlds.ownerOf(actor.getInstance());
+            target = currentOwner != null
+                    ? new ResolvedOwner(currentOwner, worlds.ownerName(currentOwner))
+                    : new ResolvedOwner(actor.getUuid(), actor.getUsername());
+        } else {
+            target = resolveOwner(sender, rawTarget);
+        }
+        if (target == null) {
+            sendSystem(sender, Component.text("指定されたプレイヤーまたは UUID が見つかりません: " + rawTarget,
+                    NamedTextColor.RED));
+            return;
+        }
+        StellaSeedWorlds.ClearResult result = worlds.clearAreasCount(target.userId(), count);
+        sendSystem(sender, Component.text(target.displayName() + ": " + result.message(),
+                result.clearedCount() > 0 ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
     }
 
     private void executeTeleport(Player actor, String rawTarget) {
@@ -232,20 +329,20 @@ public final class StellaSeedCommands {
         }
     }
 
-    private ArgumentWord targetArgument(boolean deleteSubcommand) {
+    private ArgumentWord targetArgument(String subcommand, boolean adminOnly) {
         ArgumentWord arg = Word("target");
         arg.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!canSuggest(sender, deleteSubcommand)) return;
-            if (!matchesSubcommand(context.getInput(), deleteSubcommand ? "delete" : "tp")) return;
-            suggestTargets(sender, suggestion, deleteSubcommand);
+            if (!canSuggest(sender, adminOnly)) return;
+            if (!matchesSubcommand(context.getInput(), subcommand)) return;
+            suggestTargets(sender, suggestion, adminOnly);
         });
         return arg;
     }
 
-    private boolean canSuggest(CommandSender sender, boolean deleteSubcommand) {
-        if (sender instanceof ConsoleSender) return deleteSubcommand;
+    private boolean canSuggest(CommandSender sender, boolean adminOnly) {
+        if (sender instanceof ConsoleSender) return adminOnly;
         if (!(sender instanceof Player player)) return false;
-        return deleteSubcommand ? access.maySuggest(player) : access.maySuggestBuilder(player);
+        return adminOnly ? access.maySuggest(player) : access.maySuggestBuilder(player);
     }
 
     private static boolean matchesSubcommand(String rawInput, String expected) {
@@ -256,7 +353,7 @@ public final class StellaSeedCommands {
         return tokens.length >= 2 && expected.equalsIgnoreCase(tokens[1]);
     }
 
-    private void suggestTargets(CommandSender sender, Suggestion suggestion, boolean deleteSubcommand) {
+    private void suggestTargets(CommandSender sender, Suggestion suggestion, boolean preferKnownOwners) {
         String input = suggestion.getInput();
         boolean trailingEmpty = input.endsWith("\0") || input.endsWith(" ");
         String prefix = trailingEmpty ? "" : input.substring(input.lastIndexOf(' ') + 1).replace("\0", "");
@@ -269,8 +366,7 @@ public final class StellaSeedCommands {
         if (sender instanceof Player) {
             candidates.add("@s");
         }
-        if (deleteSubcommand) {
-            // delete は既存データのある所有者を優先提示し、オンラインプレイヤーも続けて提示する。
+        if (preferKnownOwners) {
             for (StellaSeedWorlds.KnownOwner owner : worlds.knownOwners()) {
                 candidates.add(owner.name());
             }

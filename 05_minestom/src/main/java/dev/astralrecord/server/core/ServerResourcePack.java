@@ -418,7 +418,7 @@ public final class ServerResourcePack {
                 "4".equals(ringLabel) ? sha1 : "",
                 versionOneSha1(published, "orbRemotePanel", sha1),
                 versionOneSha1(published, "statusSheetPanel", sha1),
-                versionOneSha1(published, "stellaMapTable", sha1));
+                "2".equals(property(published, "stellaMapTable")) ? sha1 : "");
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {

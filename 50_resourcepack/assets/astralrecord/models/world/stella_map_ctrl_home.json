@@ -1,0 +1,68 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "atlas": "astralrecord:item/world/stella_map_table",
+    "particle": "#atlas"
+  },
+  "display": {
+    "fixed": {
+      "rotation": [0, 180, 0],
+      "scale": [1, 1, 1]
+    }
+  },
+  "elements": [
+    {
+      "from": [3.8, 8.816, 3.8],
+      "to": [12.2, 9.424, 12.2],
+      "faces": {
+        "north": {"uv": [10.0, 10.0, 11.0, 11.0], "texture": "#atlas"},
+        "east": {"uv": [10.0, 10.0, 11.0, 11.0], "texture": "#atlas"},
+        "south": {"uv": [10.0, 10.0, 11.0, 11.0], "texture": "#atlas"},
+        "west": {"uv": [10.0, 10.0, 11.0, 11.0], "texture": "#atlas"},
+        "up": {"uv": [10.0, 10.0, 11.0, 11.0], "texture": "#atlas"},
+        "down": {"uv": [10.0, 10.0, 11.0, 11.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [4.64, 9.424, 4.64],
+      "to": [11.36, 10.096, 11.36],
+      "faces": {
+        "north": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "down": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [5.5808, 10.096, 5.5808],
+      "to": [10.4192, 10.64, 10.4192],
+      "faces": {
+        "north": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"}
+      },
+      "rotation": {
+        "origin": [8.0, 10.096, 8.0],
+        "axis": "y",
+        "angle": 45.0
+      }
+    },
+    {
+      "from": [6.5216, 10.64, 6.5216],
+      "to": [9.4784, 11.728, 9.4784],
+      "faces": {
+        "north": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "east": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "south": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "west": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "up": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "down": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"}
+      }
+    }
+  ]
+}

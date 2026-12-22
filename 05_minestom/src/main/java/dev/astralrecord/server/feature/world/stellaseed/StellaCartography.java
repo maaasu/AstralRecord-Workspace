@@ -60,11 +60,11 @@ public final class StellaCartography {
 
     public StellaCartography(StellaSeedWorlds worlds, StellaSeedChallenges challenges,
                              PlayerSessions sessions, MasterData masters, Consumer<Player> closeActionRing) {
-        this.worlds=worlds;
-        this.challenges=challenges;
-        this.sessions=sessions;
-        this.masters=masters;
-        this.closeActionRing=closeActionRing;
+        this.worlds = worlds;
+        this.challenges = challenges;
+        this.sessions = sessions;
+        this.masters = masters;
+        this.closeActionRing = closeActionRing;
     }
 
     public void register() {
@@ -75,14 +75,14 @@ public final class StellaCartography {
             if (e.getEntity() instanceof Player player) leave(player, true);
         });
         events.addListener(PlayerUseItemEvent.class, e -> {
-            if (!e.isCancelled() && e.getHand()==PlayerHand.MAIN && use(e.getPlayer())) e.setCancelled(true);
+            if (!e.isCancelled() && e.getHand() == PlayerHand.MAIN && use(e.getPlayer())) e.setCancelled(true);
         });
         events.addListener(PlayerHandAnimationEvent.class, e -> {
-            if (!e.isCancelled() && e.getHand()==PlayerHand.MAIN && use(e.getPlayer())) e.setCancelled(true);
+            if (!e.isCancelled() && e.getHand() == PlayerHand.MAIN && use(e.getPlayer())) e.setCancelled(true);
         });
         events.addListener(PlayerBlockInteractEvent.class, e -> {
-            if (e.isCancelled() || e.getHand()!=PlayerHand.MAIN) return;
-            if (useTable(e.getPlayer(),e.getBlockPosition(),e.getCursorPosition())
+            if (e.isCancelled() || e.getHand() != PlayerHand.MAIN) return;
+            if (useTable(e.getPlayer(), e.getBlockPosition(), e.getCursorPosition())
                     || !e.isBlockingItemUse() && use(e.getPlayer())) {
                 e.setBlockingItemUse(true);
                 e.setCancelled(true);
@@ -90,7 +90,7 @@ public final class StellaCartography {
         });
     }
 
-    /** 実ブロックに視線が当たらない上段の縮景も、通常攻撃・リングの入力判定より先に受け取る。 */
+    /** 実ブロックに視線が当たらない上段の縮景・操作部品も、通常攻撃・リングの入力判定より先に受け取る。 */
     public void tablePacket(PlayerPacketEvent event) {
         if (event.isCancelled()) return;
         var player = event.getPlayer();
@@ -130,13 +130,23 @@ public final class StellaCartography {
         if (hit == null && !(cursor == null ? BlockReach.isVisibleBlock(player, block)
                 : BlockReach.canInteractBlock(player, block, cursor))) return true;
         if (recentTableUse(player)) return true;
-        // タップ・打撃とその直後の手振りをまとめ、同じ入力で携帯用の地図を開かない。
         player.setTag(TABLE_UNTIL, player.getAliveTicks() + 6L);
-        // 案内だけの場合は転送も画面遷移も起きない。リングの選択と保留中のブロック使用をここで取り消す。
         closeActionRing.accept(player);
         hide(player, true);
-        if (hit == null || hit.opensMap()) {
+        if (hit != null && hit.isControl()) {
+            if (worlds.applyTableControl(player, hit.control().action())) {
+                GuiSound.PAGE.play(player);
+            } else {
+                GuiSound.DENY.play(player);
+            }
+        } else if (hit == null || hit.opensMap()) {
             if (!worlds.openMap(player)) GuiSound.DENY.play(player);
+        } else if (hit.model().isCluster()) {
+            if (worlds.zoomIntoCluster(player, hit.model())) {
+                GuiSound.PAGE.play(player);
+            } else {
+                GuiSound.DENY.play(player);
+            }
         } else if (worlds.useModel(player, hit.model())) {
             GuiSound.CONFIRM.play(player);
         } else {
@@ -151,162 +161,166 @@ public final class StellaCartography {
     }
 
     private boolean held(Player player) {
-        if (player.isDead() || player.getGameMode()==GameMode.SPECTATOR || StellaSeedTransfer.isLoading(player))
+        if (player.isDead() || player.getGameMode() == GameMode.SPECTATOR || StellaSeedTransfer.isLoading(player))
             return false;
-        var session=sessions.gameplay(player);
-        if (session==null || session.character==null) return false;
-        var item=session.character.hotbar().get(player.getHeldSlot()+1);
-        if (item==null || !item.matches(player.getItemInMainHand())) return false;
-        var definitions=session.inventoryDefinitions==null ? masters.snapshot() : session.inventoryDefinitions;
-        var master=definitions.item(item.id());
-        if (master==null || !master.has("equipment") || !master.get("equipment").isJsonObject()) return false;
-        var equipment=master.getAsJsonObject("equipment");
+        var session = sessions.gameplay(player);
+        if (session == null || session.character == null) return false;
+        var item = session.character.hotbar().get(player.getHeldSlot() + 1);
+        if (item == null || !item.matches(player.getItemInMainHand())) return false;
+        var definitions = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
+        var master = definitions.item(item.id());
+        if (master == null || !master.has("equipment") || !master.get("equipment").isJsonObject()) return false;
+        var equipment = master.getAsJsonObject("equipment");
         return equipment.has("tag") && equipment.get("tag").isJsonPrimitive()
                 && "STELLA_MAP".equals(equipment.get("tag").getAsString());
     }
 
     private boolean use(Player player) {
-        if (player.getOpenInventory()!=null || !held(player)) return false;
+        if (player.getOpenInventory() != null || !held(player)) return false;
         if (recentTableUse(player)) return true;
-        hide(player,true);
+        hide(player, true);
         if (worlds.openMap(player)) return true;
-        var info=challenges.mapInfo(player);
-        if (info==null) return false;
-        var survey=survey(player,info.token());
-        showRunMenu(player,info,survey);
+        var info = challenges.mapInfo(player);
+        if (info == null) return false;
+        var survey = survey(player, info.token());
+        showRunMenu(player, info, survey);
         return true;
     }
 
     private static StellaMapRaster.Survey survey(Player player, UUID token) {
-        var survey=player.getTag(SURVEY);
-        if (survey==null || !survey.token.equals(token)) {
-            survey=new StellaMapRaster.Survey(token);
-            player.setTag(SURVEY,survey);
+        var survey = player.getTag(SURVEY);
+        if (survey == null || !survey.token.equals(token)) {
+            survey = new StellaMapRaster.Survey(token);
+            player.setTag(SURVEY, survey);
         }
         return survey;
     }
 
     private void tick(Player player) {
-        if (player.getAliveTicks()%5!=0) return;
-        var instance=player.getInstance();
-        boolean atlas=worlds.isStellaSeed(instance);
-        var info=atlas ? null : challenges.mapInfo(player);
-        if (!atlas && info==null) return;
-        StellaMapRaster.Survey survey=null;
-        if (info!=null && !player.isDead() && player.getGameMode()!=GameMode.SPECTATOR) {
-            survey=survey(player,info.token());
-            survey.walk(instance,player.getPosition());
+        if (player.getAliveTicks() % 5 != 0) return;
+        var instance = player.getInstance();
+        boolean atlas = worlds.isStellaSeed(instance);
+        var info = atlas ? null : challenges.mapInfo(player);
+        if (!atlas && info == null) return;
+        StellaMapRaster.Survey survey = null;
+        if (info != null && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR) {
+            survey = survey(player, info.token());
+            survey.walk(instance, player.getPosition());
         }
-        boolean sneaking=player.isSneaking();
-        boolean pressed=sneaking && !Boolean.TRUE.equals(player.getTag(SNEAK));
-        if (pressed) player.setTag(SNEAK,true);
+        boolean sneaking = player.isSneaking();
+        boolean pressed = sneaking && !Boolean.TRUE.equals(player.getTag(SNEAK));
+        if (pressed) player.setTag(SNEAK, true);
         else if (!sneaking && player.hasTag(SNEAK)) player.removeTag(SNEAK);
-        if (player.getOpenInventory()!=null || !held(player)) {
-            hide(player,true);
+        if (player.getOpenInventory() != null || !held(player)) {
+            hide(player, true);
             return;
         }
         if (pressed && use(player)) return;
-        var party=instance.getPlayers().stream().filter(other -> other!=player && other.getGameMode()!=GameMode.SPECTATOR)
+        var party = instance.getPlayers().stream()
+                .filter(other -> other != player && other.getGameMode() != GameMode.SPECTATOR)
                 .map(Player::getPosition).toList();
         if (atlas) {
-            var map=worlds.mapInfo(player);
-            if (map!=null) display(player,StellaMapRaster.atlas(map,player.getPosition(),party).pixels);
-        } else if (survey!=null) display(player,survey.draw(info,player.getPosition(),party).pixels);
+            var map = worlds.mapInfo(player);
+            var view = worlds.viewSnapshot(player);
+            if (map != null) display(player, StellaMapRaster.atlas(map, view, player.getPosition(), party).pixels);
+        } else if (survey != null) {
+            display(player, survey.draw(info, player.getPosition(), party).pixels);
+        }
     }
 
     static List<ChallengeHud.Row> withSurvey(Player player, StellaSeedChallenges.MapInfo info, List<ChallengeHud.Row> rows) {
-        var survey=player.getTag(SURVEY);
-        if (survey==null || info==null || !survey.token.equals(info.token())) return rows;
-        var result=new ArrayList<>(rows);
-        long elapsed=TimeUnit.NANOSECONDS.toSeconds(System.nanoTime()-survey.started);
-        var point=info.exit()!=null ? info.exit() : survey.returning ? survey.next(player.getPosition(),info.entry()) : info.entry();
-        result.add(new ChallengeHud.Row(new ChallengeHud.Cell("経過", "%d:%02d".formatted(elapsed/60,elapsed%60),ChallengeHud.Tone.WHITE)));
-        if (point!=null) result.add(new ChallengeHud.Row(new ChallengeHud.Cell(
-                survey.returning && info.exit()==null ? "帰り道" : "帰還口",
-                StellaSeedAtlas.description(player.getPosition(),point), ChallengeHud.Tone.GOLD)));
+        var survey = player.getTag(SURVEY);
+        if (survey == null || info == null || !survey.token.equals(info.token())) return rows;
+        var result = new ArrayList<>(rows);
+        long elapsed = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - survey.started);
+        var point = info.exit() != null ? info.exit() : survey.returning ? survey.next(player.getPosition(), info.entry()) : info.entry();
+        result.add(new ChallengeHud.Row(new ChallengeHud.Cell("経過", "%d:%02d".formatted(elapsed / 60, elapsed % 60), ChallengeHud.Tone.WHITE)));
+        if (point != null) result.add(new ChallengeHud.Row(new ChallengeHud.Cell(
+                survey.returning && info.exit() == null ? "帰り道" : "帰還口",
+                StellaSeedAtlas.description(player.getPosition(), point), ChallengeHud.Tone.GOLD)));
         return List.copyOf(result);
     }
 
     private void showRunMenu(Player player, StellaSeedChallenges.MapInfo info, StellaMapRaster.Survey survey) {
-        var menu=new ActionMenu(InventoryType.CHEST_3_ROW,Component.text("ステラマップ　"+info.area().displayName()));
-        var panel=InventoryMenusPaperArt.icon("panel",ActionMenu.control(ItemStack.of(Material.GRAY_STAINED_GLASS_PANE)
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("ステラマップ　" + info.area().displayName()));
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(ItemStack.of(Material.GRAY_STAINED_GLASS_PANE)
                 .withCustomName(Component.empty())));
-        for (int i=0;i<menu.getSize();i++) menu.setItemStack(i,panel);
-        Pos here=player.getPosition();
-        menu.setItemStack(10,ActionMenu.control(InventoryMenusPaperArt.icon("stella_"+info.area().id(),
-                item(info.area().icon(),info.area().displayName()+"　Tier "+info.tier(),
-                        "討伐数　"+info.defeated()+"体",info.cleared() ? "クリア済み" :
-                        info.boss()==null ? "探索中" : "ボス　"+StellaSeedAtlas.description(here,info.boss())))));
-        menu.button(13,item(Material.FILLED_MAP,"手持ち地図に戻る",
+        for (int i = 0; i < menu.getSize(); i++) menu.setItemStack(i, panel);
+        Pos here = player.getPosition();
+        menu.setItemStack(10, ActionMenu.control(InventoryMenusPaperArt.icon("stella_" + info.area().id(),
+                item(info.area().icon(), info.area().displayName() + "　Tier " + info.tier(),
+                        "討伐数　" + info.defeated() + "体", info.cleared() ? "クリア済み" :
+                                info.boss() == null ? "探索中" : "ボス　" + StellaSeedAtlas.description(here, info.boss())))));
+        menu.button(13, item(Material.FILLED_MAP, "手持ち地図に戻る",
                 "北が上。白い矢印が現在地、水色の点が仲間です。",
-                "通った道が描かれ、別の高さの通路は暗くなります。"),player::closeInventory);
-        var gate=info.exit()!=null ? info.exit() : info.entry();
-        if (gate!=null) menu.button(16,item(Material.COMPASS,
-                info.exit()!=null ? "クリア後の帰還口" : survey.returning ? "通常の案内に戻す" : "帰り道を表示する",
-                "帰還口　"+StellaSeedAtlas.description(here,gate),
-                info.exit()!=null ? "ボス広場の水色の印へ" : "足跡をたどって黄色の印へ"),()->{
-                    var live=challenges.mapInfo(player);
-                    if (live==null || !live.token().equals(info.token()) || !held(player)) return;
-                    if (!live.cleared()) survey.returning=!survey.returning;
-                    GuiSound.SELECT.play(player);
-                    player.closeInventory();
-                });
-        if (BedrockInventoryBridge.open(player,menu)!=null) GuiSound.OPEN.play(player);
+                "通った道が描かれ、別の高さの通路は暗くなります。"), player::closeInventory);
+        var gate = info.exit() != null ? info.exit() : info.entry();
+        if (gate != null) menu.button(16, item(Material.COMPASS,
+                info.exit() != null ? "クリア後の帰還口" : survey.returning ? "通常の案内に戻す" : "帰り道を表示する",
+                "帰還口　" + StellaSeedAtlas.description(here, gate),
+                info.exit() != null ? "ボス広場の水色の印へ" : "足跡をたどって黄色の印へ"), () -> {
+            var live = challenges.mapInfo(player);
+            if (live == null || !live.token().equals(info.token()) || !held(player)) return;
+            if (!live.cleared()) survey.returning = !survey.returning;
+            GuiSound.SELECT.play(player);
+            player.closeInventory();
+        });
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 
     private static ItemStack item(Material material, String title, String... lore) {
-        return ItemStack.of(material).withCustomName(Component.text(title,NamedTextColor.AQUA))
-                .withLore(java.util.Arrays.stream(lore).map(s->(Component)Component.text(s,NamedTextColor.GRAY)).toList());
+        return ItemStack.of(material).withCustomName(Component.text(title, NamedTextColor.AQUA))
+                .withLore(java.util.Arrays.stream(lore).map(s -> (Component) Component.text(s, NamedTextColor.GRAY)).toList());
     }
 
-    private static void leave(Player player,boolean restore) {
-        hide(player,restore);
+    private static void leave(Player player, boolean restore) {
+        hide(player, restore);
         if (player.hasTag(SURVEY)) player.removeTag(SURVEY);
         if (player.hasTag(SNEAK)) player.removeTag(SNEAK);
         if (player.hasTag(TABLE_UNTIL)) player.removeTag(TABLE_UNTIL);
     }
 
     public static ServerPacket project(Player player, ServerPacket packet) {
-        var frame=player.getTag(FRAME);
-        if (frame==null || frame.slot!=player.getHeldSlot() || player.getOpenInventory()!=null
+        var frame = player.getTag(FRAME);
+        if (frame == null || frame.slot != player.getHeldSlot() || player.getOpenInventory() != null
                 || !frame.original.equals(player.getItemInMainHand())) return packet;
-        return HotbarProjection.projectSlot(packet,frame.slot,frame.map);
+        return HotbarProjection.projectSlot(packet, frame.slot, frame.map);
     }
 
     private static void hide(Player player, boolean restore) {
-        var frame=player.getTag(FRAME);
-        if (frame==null) return;
+        var frame = player.getTag(FRAME);
+        if (frame == null) return;
         player.removeTag(FRAME);
-        if (restore && player.isOnline()) sendSlot(player,frame.slot,player.getInventory().getItemStack(frame.slot));
+        if (restore && player.isOnline()) sendSlot(player, frame.slot, player.getInventory().getItemStack(frame.slot));
     }
 
     private static void sendSlot(Player player, int slot, ItemStack item) {
-        player.sendPacket(new SetPlayerInventorySlotPacket(PlayerInventoryUtils.convertMinestomSlotToPlayerInventorySlot(slot),item));
+        player.sendPacket(new SetPlayerInventorySlotPacket(PlayerInventoryUtils.convertMinestomSlotToPlayerInventorySlot(slot), item));
     }
 
     private static void display(Player player, byte[] colors) {
-        int slot=player.getHeldSlot();
-        var original=player.getItemInMainHand();
-        var before=player.getTag(FRAME);
-        if (before!=null && (before.slot!=slot || !before.original.equals(original))) {
-            hide(player,true);
-            before=null;
+        int slot = player.getHeldSlot();
+        var original = player.getItemInMainHand();
+        var before = player.getTag(FRAME);
+        if (before != null && (before.slot != slot || !before.original.equals(original))) {
+            hide(player, true);
+            before = null;
         }
-        int left=128,top=128,right=-1,bottom=-1;
-        for (int i=0; i<colors.length; i++) if (before==null || before.colors[i]!=colors[i]) {
-            int x=i%128, z=i/128;
-            left=Math.min(left,x); top=Math.min(top,z);
-            right=Math.max(right,x); bottom=Math.max(bottom,z);
+        int left = 128, top = 128, right = -1, bottom = -1;
+        for (int i = 0; i < colors.length; i++) if (before == null || before.colors[i] != colors[i]) {
+            int x = i % 128, z = i / 128;
+            left = Math.min(left, x); top = Math.min(top, z);
+            right = Math.max(right, x); bottom = Math.max(bottom, z);
         }
-        if (right<left) return;
-        ItemStack map=before==null ? ItemStack.of(Material.FILLED_MAP).with(DataComponents.MAP_ID,MAP_ID)
-                .withCustomName(Component.text("ステラマップ",NamedTextColor.AQUA)) : before.map;
-        player.setTag(FRAME,new Frame(slot,original,map,colors));
-        if (before==null) sendSlot(player,slot,map);
-        int width=right-left+1,height=bottom-top+1;
-        byte[] patch=new byte[width*height];
-        for (int i=0;i<height;i++) System.arraycopy(colors,(top+i)*128+left,patch,i*width,width);
-        player.sendPacket(new MapDataPacket(MAP_ID,(byte)0,true,false,List.of(),
-                new MapDataPacket.ColorContent((byte)width,(byte)height,(byte)left,(byte)top,patch)));
+        if (right < left) return;
+        ItemStack map = before == null ? ItemStack.of(Material.FILLED_MAP).with(DataComponents.MAP_ID, MAP_ID)
+                .withCustomName(Component.text("ステラマップ", NamedTextColor.AQUA)) : before.map;
+        player.setTag(FRAME, new Frame(slot, original, map, colors));
+        if (before == null) sendSlot(player, slot, map);
+        int width = right - left + 1, height = bottom - top + 1;
+        byte[] patch = new byte[width * height];
+        for (int i = 0; i < height; i++) System.arraycopy(colors, (top + i) * 128 + left, patch, i * width, width);
+        player.sendPacket(new MapDataPacket(MAP_ID, (byte) 0, true, false, List.of(),
+                new MapDataPacket.ColorContent((byte) width, (byte) height, (byte) left, (byte) top, patch)));
     }
 }

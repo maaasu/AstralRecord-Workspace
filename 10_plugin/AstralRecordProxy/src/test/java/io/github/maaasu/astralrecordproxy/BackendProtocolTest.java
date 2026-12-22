@@ -26,6 +26,10 @@ class BackendProtocolTest {
             assertEquals("stella_map_table_v2_ready", input.readUTF());
             assertEquals(0, input.available());
         }
+        try (var input = new DataInputStream(new ByteArrayInputStream(BackendProtocol.stellaMapTableV3Ready()))) {
+            assertEquals("stella_map_table_v3_ready", input.readUTF());
+            assertEquals(0, input.available());
+        }
     }
 
     /** 専用TIP経路へ不正な長さや末尾データを転送しないことを検証する。 */

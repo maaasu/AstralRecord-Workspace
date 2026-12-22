@@ -7,13 +7,13 @@
         "piece": {
           "rotation": [
             0,
-            "180 - query.body_y_rotation + query.property('astralrecord:table_direction') * 45",
+            "180 - query.body_y_rotation + (query.property('astralrecord:table_yaw') * 360 / 512)",
             0
           ],
           "scale": [
-            "query.property('astralrecord:table_kind') == 0 ? (2 * query.property('astralrecord:table_radius') + 1) / 3 : (query.property('astralrecord:table_compact') == 1 ? 0.59 : 0.96) * (math.mod(query.property('astralrecord:table_direction'), 2) == 1 ? 1.41421356 : 1)",
-            "query.property('astralrecord:table_kind') >= 8 ? 1 : (query.property('astralrecord:table_kind') == 0 ? 1 : (query.property('astralrecord:table_compact') == 1 ? 0.59 : 0.96))",
-            "query.property('astralrecord:table_kind') >= 8 ? 1 : (query.property('astralrecord:table_kind') == 0 ? (2 * query.property('astralrecord:table_radius') + 1) / 3 : (query.property('astralrecord:table_compact') == 1 ? 0.59 : 0.96))"
+            "query.property('astralrecord:table_scale') / 256",
+            "query.property('astralrecord:table_kind') == 0 || query.property('astralrecord:table_kind') == 8 || query.property('astralrecord:table_kind') == 9 || query.property('astralrecord:table_kind') >= 26 ? 1 : (query.property('astralrecord:table_kind') == 25 ? 1 + query.property('astralrecord:table_variant') * 0.5 : query.property('astralrecord:table_scale') / 256)",
+            "query.property('astralrecord:table_kind') == 8 || query.property('astralrecord:table_kind') == 9 ? 1 : query.property('astralrecord:table_scale') / 256"
           ]
         }
       }

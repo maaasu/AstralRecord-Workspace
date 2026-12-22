@@ -1,0 +1,65 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "atlas": "astralrecord:item/world/stella_map_table",
+    "particle": "#atlas"
+  },
+  "display": {
+    "fixed": {
+      "rotation": [0, 180, 0],
+      "scale": [1, 1, 1]
+    }
+  },
+  "elements": [
+    {
+      "from": [3.52, 8.816, 3.84],
+      "to": [12.48, 9.536, 12.16],
+      "faces": {
+        "north": {"uv": [4.0, 8.0, 5.0, 9.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 8.0, 5.0, 9.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 8.0, 5.0, 9.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 8.0, 5.0, 9.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 8.0, 5.0, 9.0], "texture": "#atlas"},
+        "down": {"uv": [4.0, 8.0, 5.0, 9.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [4.48, 9.536, 5.12],
+      "to": [11.52, 10.112, 10.88],
+      "faces": {
+        "north": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"},
+        "down": {"uv": [0.0, 9.0, 1.0, 10.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [6.08, 9.808, 10.08],
+      "to": [9.92, 10.688, 13.6],
+      "faces": {
+        "north": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 8.0, 13.0, 9.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [6.88, 10.112, 6.88],
+      "to": [9.12, 10.672, 9.12],
+      "faces": {
+        "north": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "down": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"}
+      },
+      "shade": false,
+      "light_emission": 15
+    }
+  ]
+}
