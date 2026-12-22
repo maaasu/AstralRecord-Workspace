@@ -121,14 +121,13 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private static final int TICK_INTERVAL = 5;
     private static final int RETURN_GRACE_TICKS = 20;
     private static final long IDLE_UNLOAD_NANOS = 60_000_000_000L;
-    private static final long NOTICE_COOLDOWN_NANOS = 1_500_000_000L;
+    private static final long NOTICE_COOLDOWN_NANOS = 4_000_000_000L;
     private static final long RETURN_COOLDOWN_NANOS = 2_000_000_000L;
     private static final double RETURN_STEP_RADIUS_SQUARED = 1.25 * 1.25;
     private static final double RETURN_LEAVE_RADIUS_SQUARED = 2.0 * 2.0;
     private static final int BEDROCK_WALL_LOCAL_SPAN = 14;
     private static final int BEDROCK_WALL_HEIGHT = 7;
     private static final int DEFAULT_INITIAL_CHUNKS = 76;
-    private static final String[] LOADING_SPINNERS = {"", ".", "..", "..."};
 
     /** コマンド補完・管理表示向けに保持するステラシード所有者の概要。 */
     public record KnownOwner(UUID userId, String name, boolean loaded) {}
@@ -423,7 +422,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             Pos destination = node != null ? node.returnPos : loaded.spawn;
             PlayerSessions.Session session = sessions.get(player);
             if (session != null) {
-                transferInto(player, session, loaded, destination);
+                transferInto(player, session, loaded, destination, true);
                 return;
             }
         }
@@ -536,7 +535,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         UserWorld existing = byOwner.get(ownerUserId);
         if (existing != null && existing.ready && !existing.disposed && existing.generation == expectedGeneration) {
             existing.ownerName = ownerName != null && !ownerName.isBlank() ? ownerName : existing.ownerName;
-            transferInto(player, session, existing);
+            transferInto(player, session, existing, existing.spawn, true);
             return true;
         }
 
@@ -572,7 +571,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             }
             loading.world = world;
             finishLoading(player, loading, true);
-            transferInto(player, session, world);
+            transferInto(player, session, world, world.spawn, false);
         }));
         return true;
     }
@@ -1256,17 +1255,14 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         Long last = boundaryNoticeCooldown.get(player.getUuid());
         if (last != null && now - last < NOTICE_COOLDOWN_NANOS) return;
         boundaryNoticeCooldown.put(player.getUuid(), now);
-        player.sendActionBar(Component.text("ここから先はまだ解放されていません（隣接エリアをクリアすると解放されます）", NamedTextColor.AQUA));
+        sendSystem(player, Component.text("ここから先はまだ解放されていません（隣接エリアをクリアすると解放されます）", NamedTextColor.AQUA));
         player.playSound(Sound.sound(Key.key("minecraft:block.amethyst_block.chime"),
                 Sound.Source.BLOCK, 0.45f, 1.35f), Sound.Emitter.self());
         player.sendPacket(new ParticlePacket(Particle.END_ROD, at.add(0, 1.2, 0), new Vec(0.45, 0.7, 0.45), 0.02f, 10));
     }
 
-    private void transferInto(Player player, PlayerSessions.Session session, UserWorld world) {
-        transferInto(player, session, world, world.spawn);
-    }
-
-    private void transferInto(Player player, PlayerSessions.Session session, UserWorld world, Pos destination) {
+    private void transferInto(Player player, PlayerSessions.Session session, UserWorld world,
+                              Pos destination, boolean showArrivalTitle) {
         InstanceContainer instance = world.instance;
         if (closed || world.disposed || instance == null || !player.isOnline() || !sessions.isCurrent(player, session)) return;
         Pos spawnPos = world.spawn;
@@ -1291,8 +1287,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     Sound.Source.PLAYER, 0.7f, 1.15f), Sound.Emitter.self());
             player.playSound(Sound.sound(Key.key("minecraft:block.amethyst_block.chime"),
                     Sound.Source.PLAYER, 0.65f, 1.2f), Sound.Emitter.self());
-            player.sendActionBar(Component.text(world.ownerName + " のステラシードへ移動しました",
-                    NamedTextColor.AQUA));
+            if (showArrivalTitle) {
+                player.showTitle(arrivalTitle(world.ownerName));
+            }
             player.refreshCommands();
             if (BedrockInventoryBridge.isBedrock(player)) {
                 syncBedrockFakeWall(world, player);
@@ -1626,7 +1623,6 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         int doneChunks = world == null ? 0 : world.completedChunks.get();
         int totalChunks = world == null ? DEFAULT_INITIAL_CHUNKS : Math.max(1, world.totalInitialChunks.get());
         String phase = world == null ? "準備中..." : world.phaseLabel;
-        String spinner = LOADING_SPINNERS[loading.frame % LOADING_SPINNERS.length];
 
         loading.bossBar.progress(Math.max(0.02f, Math.min(1.0f, percent / 100.0f)));
         loading.bossBar.name(loadingBarTitle(loading.ownerName, loading.firstCreation, phase, percent, doneChunks, totalChunks));
@@ -1638,11 +1634,13 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 .append(Component.text(phase, NamedTextColor.GRAY));
         loading.player.showTitle(Title.title(titleText, subtitleText,
                 Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(250))));
+    }
 
-        String chunkSuffix = doneChunks > 0 ? " (" + Math.min(doneChunks, totalChunks) + "/" + totalChunks + ")" : "";
-        loading.player.sendActionBar(Component.text(
-                loading.ownerName + " のステラシードを読み込み中" + spinner + chunkSuffix,
-                NamedTextColor.AQUA));
+    private static Title arrivalTitle(String ownerName) {
+        return Title.title(
+                Component.text("ステラシード", NamedTextColor.AQUA, TextDecoration.BOLD),
+                Component.text(ownerName + " のステラシードへ移動しました", NamedTextColor.GRAY),
+                Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(900), Duration.ofMillis(400)));
     }
 
     private static Component loadingBarTitle(
@@ -1671,13 +1669,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         if (!player.isOnline()) return;
         player.hideBossBar(expected.bossBar);
         if (succeeded) {
-            player.showTitle(Title.title(
-                    Component.text("ステラシード", NamedTextColor.AQUA, TextDecoration.BOLD),
-                    Component.text(expected.ownerName + " のステラシードへ移動しました", NamedTextColor.GRAY),
-                    Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(900), Duration.ofMillis(400))));
+            player.showTitle(arrivalTitle(expected.ownerName));
         } else {
             player.clearTitle();
-            player.sendActionBar(Component.empty());
         }
     }
 

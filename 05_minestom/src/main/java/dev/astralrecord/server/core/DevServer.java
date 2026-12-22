@@ -233,7 +233,11 @@ public final class DevServer {
     }
 
     private List<ChallengeHud.Row> challengeHudRows(Player player) {
-        return challenges == null ? List.of() : challenges.hudRows(player);
+        if (challenges != null) {
+            var rows = challenges.hudRows(player);
+            if (!rows.isEmpty()) return rows;
+        }
+        return stellaSeedChallenges == null ? List.of() : stellaSeedChallenges.hudRows(player);
     }
 
     private boolean hideQuestHud(Player player) {

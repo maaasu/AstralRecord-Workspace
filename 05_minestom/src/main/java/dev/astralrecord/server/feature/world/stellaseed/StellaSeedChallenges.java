@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
+import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.world.Worlds;
@@ -41,6 +42,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.color.Color;
@@ -195,6 +197,53 @@ public final class StellaSeedChallenges implements AutoCloseable {
         StellaRun run = instance == null ? null : runsByInstance.get(instance);
         if (run == null) return null;
         return run.area.displayName() + " Tier." + run.tier;
+    }
+
+    /**
+     * 挑戦中の進行状況・討伐数・ボス方向／HP を常設 HUD（Java 版固定パネル・統合版サイドバー）の行として返す。
+     * アクションバーを直接上書きすると装備スキル・現在地・クエストガイド等の常設 HUD が点滅するため、必ずこちらへ統合する。
+     */
+    public List<ChallengeHud.Row> hudRows(Player player) {
+        if (player == null) return List.of();
+        Instance instance = player.getInstance();
+        StellaRun run = instance == null ? null : runsByInstance.get(instance);
+        if (run == null || run.disposed) return List.of();
+
+        var rows = new ArrayList<ChallengeHud.Row>(3);
+        rows.add(new ChallengeHud.Row(
+                new ChallengeHud.Cell("ステラシード挑戦", "Tier." + run.tier, ChallengeHud.Tone.GOLD)));
+        String defeated = Integer.toString(run.defeatedEnemies.get());
+        CombatMob boss = run.bossEntity;
+        Pos bossPos = run.bossPos;
+        if (run.cleared.get()) {
+            rows.add(new ChallengeHud.Row(
+                    new ChallengeHud.Cell("クリア完了", null, ChallengeHud.Tone.GOLD),
+                    new ChallengeHud.Cell("討伐", defeated, ChallengeHud.Tone.WHITE)));
+            rows.add(new ChallengeHud.Row(
+                    new ChallengeHud.Cell("ボス広場の帰還ゲートへ", null, ChallengeHud.Tone.WHITE)));
+        } else if (run.bossSpawned && boss != null && !boss.isDead() && !boss.isRemoved()) {
+            int hp = Math.max(0, (int) Math.ceil(boss.currentHealth()));
+            int maxHp = Math.max(1, (int) Math.ceil(boss.maximumHealth()));
+            String bossPlain = PlainTextComponentSerializer.plainText().serialize(run.bossName).strip();
+            if (bossPlain.isEmpty()) bossPlain = "領域ボス";
+            rows.add(new ChallengeHud.Row(
+                    new ChallengeHud.Cell("ボス交戦中", null, ChallengeHud.Tone.RED),
+                    new ChallengeHud.Cell("HP", hp + "/" + maxHp, ChallengeHud.Tone.RED)));
+            rows.add(new ChallengeHud.Row(
+                    new ChallengeHud.Cell(bossPlain, null, ChallengeHud.Tone.WHITE)));
+        } else if (bossPos != null) {
+            double dx = bossPos.x() - player.getPosition().x();
+            double dz = bossPos.z() - player.getPosition().z();
+            int distance = (int) Math.round(Math.hypot(dx, dz));
+            String direction = cardinalDirection(dx, dz);
+            rows.add(new ChallengeHud.Row(
+                    new ChallengeHud.Cell("討伐", defeated, ChallengeHud.Tone.WHITE),
+                    new ChallengeHud.Cell("ボス", direction + " 約" + distance + "m", ChallengeHud.Tone.GOLD)));
+        } else {
+            rows.add(new ChallengeHud.Row(
+                    new ChallengeHud.Cell("討伐", defeated, ChallengeHud.Tone.WHITE)));
+        }
+        return List.copyOf(rows);
     }
 
     public boolean isInteraction(Entity entity) {
@@ -534,11 +583,6 @@ public final class StellaSeedChallenges implements AutoCloseable {
                 if (clearPortal != null) {
                     clearPortal.tick(players, run.ticks);
                 }
-
-                // アクションバーに進行状況とボス方向を案内する。
-                if (run.ticks % 10 == 0) {
-                    renderActionBar(run, players);
-                }
             } catch (RuntimeException failure) {
                 ServerExceptions.report("StellaSeedChallenges#tick:" + run.runToken, failure);
             }
@@ -724,31 +768,6 @@ public final class StellaSeedChallenges implements AutoCloseable {
                     clearPortal.mountInteraction();
                 }
             });
-        }
-    }
-
-    private void renderActionBar(StellaRun run, List<Player> players) {
-        for (Player player : players) {
-            if (run.cleared.get()) {
-                player.sendActionBar(Component.text(
-                        "クリア完了！ ボス広場の帰還ゲートからステラシードへ戻れます", NamedTextColor.GOLD));
-            } else if (run.bossSpawned && run.bossEntity != null && !run.bossEntity.isDead()) {
-                int hp = (int) Math.ceil(run.bossEntity.currentHealth());
-                int maxHp = (int) Math.ceil(run.bossEntity.maximumHealth());
-                player.sendActionBar(Component.text("ボス交戦中: ", NamedTextColor.LIGHT_PURPLE)
-                        .append(run.bossName)
-                        .append(Component.text(" (HP " + hp + "/" + maxHp + ")", NamedTextColor.WHITE)));
-            } else if (run.bossPos != null) {
-                double dx = run.bossPos.x() - player.getPosition().x();
-                double dz = run.bossPos.z() - player.getPosition().z();
-                int distance = (int) Math.round(Math.hypot(dx, dz));
-                String direction = cardinalDirection(dx, dz);
-                player.sendActionBar(Component.text(
-                        run.area.displayName() + " Tier." + run.tier
-                                + "  |  討伐: " + run.defeatedEnemies.get()
-                                + "  |  ボス方向: " + direction + " 約" + distance + "m",
-                        NamedTextColor.AQUA));
-            }
         }
     }
 

@@ -420,7 +420,7 @@ public final class CombatDisplay {
         state.nextHudTick = 0;
     }
 
-    /** スクリプトからのActionBar通知をHUDへ統合し、サイドバー等が上書き消去されるのを防ぐ。 */
+    /** スクリプトからの一時通知をHUD中央の詳細欄へ統合し、常設HUDの上書き・点滅を防ぐ（アクションバー通知の正規入口）。 */
     public static void showScriptActionBar(Player player, Component message) {
         if (player == null || !player.isOnline()) return;
         State state = player.getTag(STATE);

@@ -209,7 +209,8 @@ public final class DeathSpectate {
         List<Player> candidates = refreshCandidates(state, true);
         player.sendPacket(new HeldItemChangePacket((byte) SELF_SLOT));
         if (!candidates.isEmpty() && messages != null) {
-            player.sendActionBar(messages.component(state.language, "death_spectate_hint"));
+            // 観戦中も CombatDisplay がアクションバーで固定 HUD を描くため、チャットへ案内する。
+            player.sendMessage(messages.component(state.language, "death_spectate_hint"));
         }
     }
 
@@ -376,7 +377,7 @@ public final class DeathSpectate {
         }
         GuiSound.SELECT.play(player);
         if (state.messages != null) {
-            player.sendActionBar(state.messages.component(state.language, "death_spectate_viewing_member",
+            player.sendMessage(state.messages.component(state.language, "death_spectate_viewing_member",
                     Component.text(target.getUsername())));
         }
     }
@@ -392,7 +393,7 @@ public final class DeathSpectate {
         }
         player.sendPacket(new HeldItemChangePacket((byte) SELF_SLOT));
         if (state.messages != null && messageKey != null) {
-            player.sendActionBar(state.messages.component(state.language, messageKey));
+            player.sendMessage(state.messages.component(state.language, messageKey));
         }
     }
 
