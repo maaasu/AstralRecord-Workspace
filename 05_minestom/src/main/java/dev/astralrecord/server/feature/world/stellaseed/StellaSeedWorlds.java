@@ -1637,7 +1637,14 @@ public final class StellaSeedWorlds implements AutoCloseable {
             }
 
             @Override public com.dfsek.terra.api.entity.Entity spawnEntity(double x, double y, double z, com.dfsek.terra.api.entity.EntityType entityType) { return null; }
-            @Override public BlockEntity getBlockEntity(int x, int y, int z) { return null; }
+            @Override public BlockEntity getBlockEntity(int x, int y, int z) {
+                return new StellaSeedBlockEntity(
+                        x,
+                        y,
+                        z,
+                        () -> (Block) getBlockState(x, y, z).getHandle(),
+                        updated -> setBlockState(x, y, z, StellaSeedTerraPlatform.wrapBlock(updated), false));
+            }
             @Override public ChunkGenerator getGenerator() { return terraGenerator; }
             @Override public BiomeProvider getBiomeProvider() { return biomeProvider; }
             @Override public ConfigPack getPack() { return pack; }
@@ -1652,7 +1659,14 @@ public final class StellaSeedWorlds implements AutoCloseable {
             @Override public void setBlockState(int x, int y, int z, BlockState data, boolean physics) {}
             @Override public com.dfsek.terra.api.entity.Entity spawnEntity(double x, double y, double z, com.dfsek.terra.api.entity.EntityType entityType) { return null; }
             @Override public BlockState getBlockState(int x, int y, int z) { return cachedBlock(x - (offsetChunkX << 4), y, z - (offsetChunkZ << 4)); }
-            @Override public BlockEntity getBlockEntity(int x, int y, int z) { return null; }
+            @Override public BlockEntity getBlockEntity(int x, int y, int z) {
+                return new StellaSeedBlockEntity(
+                        x,
+                        y,
+                        z,
+                        () -> (Block) getBlockState(x, y, z).getHandle(),
+                        updated -> setBlockState(x, y, z, StellaSeedTerraPlatform.wrapBlock(updated), false));
+            }
             @Override public ChunkGenerator getGenerator() { return terraGenerator; }
             @Override public BiomeProvider getBiomeProvider() { return biomeProvider; }
             @Override public ConfigPack getPack() { return pack; }
