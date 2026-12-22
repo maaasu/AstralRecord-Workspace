@@ -8,6 +8,7 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.item.AdminItemCatalog.Entry;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -36,7 +37,7 @@ import net.minestom.server.tag.Tag;
 /** 公開済みのアイテムから取得する品を選ぶ、管理者用の一覧と絞り込み画面。 */
 public final class ItemAdminMenu {
     private static final int CONTENT = 45;
-    private static final int PREVIOUS = 45, GUIDE = 49, BACK = 49, NEXT = 53;
+    private static final int PREVIOUS = 45, GUIDE = 49, BACK = 49, MODE = 50, NEXT = 53;
     private static final Tag<Displayed> DISPLAYED = Tag.Transient("astralrecord.item_admin_page");
     private static final List<Choice> RARITIES = List.of(
             new Choice("common", "コモン", Material.QUARTZ),
@@ -66,7 +67,7 @@ public final class ItemAdminMenu {
 
     private record Choice(String value, String label, Material icon) {}
     private record Listed(Entry entry, String rarity, List<String> tags, int stackSize) {}
-    private record Displayed(List<Listed> items, BiConsumer<Entry, Integer> grant) {}
+    private record Displayed(List<Listed> items, GuiQuantityMode mode, BiConsumer<Entry, Integer> grant) {}
     private record Page<T>(int index, int total, List<T> entries) {}
 
     private final Player player;
@@ -74,6 +75,7 @@ public final class ItemAdminMenu {
     private final String language;
     private final List<Listed> items;
     private final BiConsumer<Entry, Integer> grant;
+    private GuiQuantityMode quantityMode = GuiQuantityMode.ONE;
     private final EnumMap<Filter, Choice> selected = new EnumMap<>(Filter.class);
 
     private ItemAdminMenu(Player player, MessageCatalog messages, String language, List<Entry> items,
@@ -106,12 +108,7 @@ public final class ItemAdminMenu {
         if (slot >= 0 && slot < page.items().size()) {
             event.setCancelled(true);
             Listed item = page.items().get(slot);
-            int amount = switch (event.getClick()) {
-                case Click.Left ignored -> 1;
-                case Click.Right ignored -> Math.ceilDiv(item.stackSize(), 2);
-                case Click.LeftShift ignored -> item.stackSize();
-                default -> 0;
-            };
+            int amount = (int) page.mode().resolve(event.getClick(), item.stackSize(), item.stackSize());
             if (amount > 0) {
                 GuiSound.SELECT.play(player);
                 page.grant().accept(item.entry(), amount);
@@ -132,7 +129,8 @@ public final class ItemAdminMenu {
             var icon = ItemAppearance.displayStack(model, item.id(), name, size, false, false,
                     BedrockInventoryBridge.isBedrock(player));
             var lore = new ArrayList<>(icon.get(DataComponents.LORE, List.of()));
-            lore.add(text("item_admin_grant", Component.text(1), Component.text(Math.ceilDiv(size, 2)),
+            int leftAmount = (int) quantityMode.resolve(size, size);
+            lore.add(text("item_admin_grant", Component.text(leftAmount), Component.text(Math.ceilDiv(size, 2)),
                     Component.text(size)));
             menu.setItemStack(slot, icon.withLore(lore));
         }
@@ -146,6 +144,10 @@ public final class ItemAdminMenu {
             menu.button(filter.slot, icon, () -> showChoices(filter, choices(filter), 0, page.index(), GuiSound.SELECT));
         }
         menu.setItemStack(GUIDE, control(Material.PAPER, text("item_admin_guide"), text("item_admin_guide_steps")));
+        menu.button(MODE, quantityMode.button(messages, language, false), () -> {
+            quantityMode = quantityMode.next(false);
+            showItems(page.index(), GuiSound.TOGGLE);
+        });
         if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
@@ -208,7 +210,7 @@ public final class ItemAdminMenu {
         Arrays.fill(items, InventoryMenusPaperArt.icon("panel",
                 control(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "))));
         menu.copyContents(items);
-        menu.setTag(DISPLAYED, new Displayed(displayed, grant));
+        menu.setTag(DISPLAYED, new Displayed(displayed, quantityMode, grant));
         return menu;
     }
 

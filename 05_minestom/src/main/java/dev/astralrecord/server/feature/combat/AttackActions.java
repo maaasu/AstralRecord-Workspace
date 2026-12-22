@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import net.minestom.server.coordinate.Point;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -81,6 +83,7 @@ public final class AttackActions {
     private Predicate<Player> extraHand = player -> false;
     private Predicate<Player> leftClick = player -> false;
     private Consumer<Player> onAttack = player -> {};
+    private BiPredicate<Player, Point> blockInteract = (player, block) -> false;
     private PrepareSkill prepareSkill = (player, weapon, slot, eye, active) -> AttackSkill.NONE;
     private volatile NormalAttackTelemetry telemetry;
 
@@ -100,6 +103,11 @@ public final class AttackActions {
     }
 
     public void prepareSkill(PrepareSkill prepareSkill) { this.prepareSkill = prepareSkill; }
+
+    /** 宝箱など左クリック／タップでも操作したいブロックを、通常攻撃より先に処理する。 */
+    public void blockInteract(BiPredicate<Player, Point> handler) {
+        this.blockInteract = handler == null ? (player, block) -> false : handler;
+    }
 
     public AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages, HitListener hits) {
@@ -136,6 +144,12 @@ public final class AttackActions {
             case ClientPlayerActionPacket action -> {
                 switch (action.status()) {
                     case STARTED_DIGGING, CHANGED_DIGGING_DIRECTION, FINISHED_DIGGING, CANCELLED_DIGGING -> {
+                        if (action.status() == ClientPlayerActionPacket.Status.STARTED_DIGGING
+                                && blockInteract.test(player, action.blockPosition())) {
+                            event.setCancelled(true);
+                            restoreBlock(player, player.getInstance(), action);
+                            return;
+                        }
                         Selection selection = selected(player, session);
                         if (selection == null) return;
                         event.setCancelled(true);

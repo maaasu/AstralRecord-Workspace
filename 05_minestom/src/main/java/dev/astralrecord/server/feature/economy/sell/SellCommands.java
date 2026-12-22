@@ -10,6 +10,7 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
 import dev.astralrecord.server.shared.item.ItemAppearance;
@@ -54,6 +55,7 @@ public final class SellCommands {
         public final MasterData.Snapshot definitions;
         public final Map<UUID, Long> selected = new LinkedHashMap<>();
         public boolean submitting;
+        public GuiQuantityMode quantityMode = GuiQuantityMode.ONE;
         public Map<Integer, UUID> projectedBag = Map.of();
 
         public Draft(View inventory, MasterData.Snapshot definitions) {
@@ -144,8 +146,7 @@ public final class SellCommands {
             int stackLimit = icon.maxStackSize();
             menu.buttonClick(i - first, icon, click -> {
                 if (draft.submitting || !player.getInventory().getCursorItem().isAir()) return;
-                long requested = click instanceof Click.RightShift ? selected
-                        : units(click, Math.min(selected, stackLimit), stackLimit);
+                long requested = draft.quantityMode.resolve(click, selected, stackLimit);
                 if (requested <= 0) return;
                 set(draft, row.id(), selected - Math.min(selected, requested));
                 GuiSound.SELECT.play(player);
@@ -179,6 +180,12 @@ public final class SellCommands {
                 message(player, "sell_stage_pick_one"), message(player, "sell_stage_pick_stack"),
                 message(player, "sell_stage_pick_all"), message(player, "sell_stage_pick_half"), value,
                 message(player, "sell_stage_guide_confirm"))).with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
+        menu.button(47, draft.quantityMode.button(api.messages(), settlement.language(player), true), () -> {
+            if (draft.submitting) return;
+            draft.quantityMode = draft.quantityMode.next();
+            GuiSound.TOGGLE.play(player);
+            showItems(player, draft, current, true);
+        });
         ItemStack proceed = chosen.isEmpty()
                 ? InventoryMenusPaperArt.icon("close", control(Material.BARRIER,
                         message(player, "sell_stage_close"), message(player, "sell_stage_close_help")))
@@ -269,7 +276,9 @@ public final class SellCommands {
         String refusal = SellSettlement.refusal(draft.inventory, row, draft.definitions.item(row.itemId()));
         if (refusal != null) { GuiSound.DENY.play(player); tell(player, refusal); return; }
 
-        boolean sameItems = click instanceof Click.RightShift && row.instanceId() == null;
+        boolean sameItems = (click instanceof Click.RightShift
+                || click instanceof Click.Left && draft.quantityMode == GuiQuantityMode.ALL)
+                && row.instanceId() == null;
         if (sameItems) {
             for (var match : draft.inventory.entries()) {
                 if (match.instanceId() == null && Objects.equals(row.itemId(), match.itemId())
@@ -281,7 +290,7 @@ public final class SellCommands {
             long remaining = row.quantity() - current;
             int limit = projected == null ? player.getInventory().getItemStack(slot).maxStackSize()
                     : item(player, draft, row, row.quantity()).maxStackSize();
-            long amount = click instanceof Click.RightShift ? remaining : units(click, limit, limit);
+            long amount = draft.quantityMode.resolve(click, remaining, limit);
             if (amount <= 0 || remaining <= 0) return;
             set(draft, row.id(), current + Math.min(amount, remaining));
         }

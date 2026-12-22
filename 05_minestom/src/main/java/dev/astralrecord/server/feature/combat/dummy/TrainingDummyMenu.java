@@ -76,6 +76,11 @@ final class TrainingDummyMenu {
             GuiSound.SELECT.play(player);
             change.accept(Change.SHIELD_UP);
         });
+        menu.button(25, InventoryMenusPaperArt.icon("decrease",
+                item(Material.RED_CONCRETE, text("dummy_shield_down_button"), "dummy_shield_down_click")), () -> {
+            GuiSound.SELECT.play(player);
+            change.accept(Change.SHIELD_DOWN);
+        });
         menu.setTag(SHIFT, () -> {
             GuiSound.SELECT.play(player);
             change.accept(Change.SHIELD_DOWN);

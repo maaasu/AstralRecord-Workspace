@@ -6,6 +6,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -22,6 +23,9 @@ public final class CurrencyCommands {
     private record Page(View view, Runnable refresh) {}
 
     private static final Tag<Page> PAGE = Tag.Transient("astralrecord.currency_menu");
+    private static final Tag<GuiQuantityMode> QTY_MODE = Tag.Transient("astralrecord.currency_qty_mode");
+    private static final Tag<CurrencyMenus.ExchangeMode> EXCHANGE_MODE =
+            Tag.Transient("astralrecord.currency_exchange_mode");
     private final EconomySettlement economy;
     private final CurrencyMenus menus;
     private final AstralApi api;
@@ -59,6 +63,12 @@ public final class CurrencyCommands {
             var session = sessions.get(player);
             var menu = menus.list(economy.language(player), view, economy.definitions(player), page,
                     session != null && session.guiPackReady, BedrockInventoryBridge.isBedrock(player), back != null,
+                    quantityMode(player),
+                    () -> {
+                        player.setTag(QTY_MODE, quantityMode(player).next());
+                        GuiSound.TOGGLE.play(player);
+                        list(player, page, back, false);
+                    },
                     target -> {
                         GuiSound.PAGE.play(player);
                         list(player, target, back, false);
@@ -107,9 +117,11 @@ public final class CurrencyCommands {
         var entry = inventories.storageSource(player, event.getSlot());
         if (!isCurrency(entry)) return true;
         var shown = player.getInventory().getItemStack(event.getSlot());
-        long amount = TrashActions.amount(event.getClick(), shown.amount(), shown.maxStackSize());
+        GuiQuantityMode mode = quantityMode(player);
+        long amount = mode.resolve(event.getClick(), shown.amount(), shown.maxStackSize());
         if (amount == 0) return true;
-        boolean all = event.getClick() instanceof Click.RightShift;
+        boolean all = event.getClick() instanceof Click.RightShift
+                || event.getClick() instanceof Click.Left && mode == GuiQuantityMode.ALL;
         economy.local(player, page.view(), (current, operation) -> GoldCurrency.deposit(current, entry.id(), amount, all, operation),
                 () -> {
                     GuiSound.SUCCESS.play(player);
@@ -139,12 +151,28 @@ public final class CurrencyCommands {
         exchange(player, true, reachable);
     }
 
+    private static GuiQuantityMode quantityMode(Player player) {
+        GuiQuantityMode mode = player.getTag(QTY_MODE);
+        return mode == null ? GuiQuantityMode.ONE : mode;
+    }
+
+    private static CurrencyMenus.ExchangeMode exchangeMode(Player player) {
+        CurrencyMenus.ExchangeMode mode = player.getTag(EXCHANGE_MODE);
+        return mode == null ? CurrencyMenus.ExchangeMode.UP_ONE : mode;
+    }
+
     private void exchange(Player player, boolean initial, BooleanSupplier reachable) {
         if (!reachable.getAsBoolean()) return;
         var pageRequest = BedrockInventoryBridge.watchPageRequest(player);
         economy.read(player, view -> {
             if (!pageRequest.getAsBoolean() || !reachable.getAsBoolean()) return;
             var menu = menus.exchange(economy.language(player), view, economy.definitions(player),
+                    exchangeMode(player),
+                    () -> {
+                        player.setTag(EXCHANGE_MODE, exchangeMode(player).next());
+                        GuiSound.TOGGLE.play(player);
+                        exchange(player, false, reachable);
+                    },
                     (opened, source, up, all) -> economy.local(player, view,
                             (current, id) -> GoldCurrency.exchange(current, source, up, all, id),
                             () -> {

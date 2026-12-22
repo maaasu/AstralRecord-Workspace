@@ -67,8 +67,28 @@ public final class PlayerSettingMenu {
     private final boolean hud;
     private final Runnable returnAction;
     private static final Tag<Runnable> REFRESH = Tag.Transient("astralrecord.settings_refresh");
+    private enum PercentMode {
+        UP_10("増加 +10%", 10),
+        DOWN_10("減少 -10%", -10),
+        UP_1("増加 +1%", 1),
+        DOWN_1("減少 -1%", -1);
+
+        final String label;
+        final int delta;
+
+        PercentMode(String label, int delta) {
+            this.label = label;
+            this.delta = delta;
+        }
+
+        PercentMode next() {
+            var values = values();
+            return values[(ordinal() + 1) % values.length];
+        }
+    }
     private final ActionMenu menu;
     private final Map<PlayerSettingKey, String> draft = new EnumMap<>(PlayerSettingKey.class);
+    private PercentMode percentMode = PercentMode.UP_10;
     private boolean confirmingZero;
 
     public PlayerSettingMenu(Player player, Session session, PlayerSettingActions settings, PlayerMenus navigation, boolean hud, Runnable returnAction) {
@@ -217,6 +237,24 @@ public final class PlayerSettingMenu {
         }
         menu.setItemStack(47, icon(Material.WRITABLE_BOOK, "setting_save_guide", msg("P_6819"),
                 List.of(msg("P_5328"), msg("P_6830"))));
+        ItemStack percentToggle = icon(Material.COMPARATOR, "settings",
+                Component.text("％調整モード: ", NamedTextColor.GOLD)
+                        .append(Component.text(percentMode.label, NamedTextColor.YELLOW))
+                        .decoration(TextDecoration.ITALIC, false),
+                List.of(
+                        Component.text("クリックで切替（+10% → -10% → +1% → -1%）", NamedTextColor.GRAY)
+                                .decoration(TextDecoration.ITALIC, false),
+                        Component.text("Java版補助: 右=-10% / Shift+左=-1% / Shift+右=+1%", NamedTextColor.DARK_GRAY)
+                                .decoration(TextDecoration.ITALIC, false)));
+        if (percentMode != PercentMode.UP_10) {
+            percentToggle = percentToggle.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        }
+        button(48, percentToggle, () -> {
+            GuiSound.TOGGLE.play(player);
+            percentMode = percentMode.next();
+            draw();
+            BedrockInventoryBridge.refresh(player, menu);
+        });
         boolean back = hud || returnAction != null;
         button(49, InventoryMenusPaperArt.navigation(back ? "back" : "close",
                 ItemStack.of(hud ? Material.COMPARATOR : back ? Material.PLAYER_HEAD : Material.BARRIER)
@@ -337,7 +375,9 @@ public final class PlayerSettingMenu {
         lore.add(changed ? msg("P_5329", Component.text(key.label(saved)), Component.text(key.label(chosen)))
                 : msg("P_5396", Component.text(key.label(saved))).color(color));
         if (key.isPercentage()) {
-            lore.add(Component.text("左クリック: -10% / 右クリック: +10%（Shiftで1%刻み）", NamedTextColor.GRAY)
+            lore.add(Component.text("左クリック: " + percentMode.label + "（下部ボタンで切替）", NamedTextColor.GRAY)
+                    .decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("Java版補助: 右=-10% / Shift+左=-1% / Shift+右=+1%", NamedTextColor.DARK_GRAY)
                     .decoration(TextDecoration.ITALIC, false));
         } else {
             lore.add(msg(key == DAMAGE_NUMBER_SIZE ? "P_5397" : key == PARTICLE_DENSITY ? "P_6826" : "P_6825"));
@@ -360,7 +400,14 @@ public final class PlayerSettingMenu {
                     if (click instanceof Click.LeftShift) next = String.valueOf(Math.max(key.minValue(), cur - 1));
                     else if (click instanceof Click.RightShift) next = String.valueOf(Math.min(key.maxValue(), cur + 1));
                     else if (click instanceof Click.Right) next = key.previous(chosen);
-                    else next = key.next(chosen);
+                    else {
+                        int delta = percentMode.delta;
+                        if (Math.abs(delta) == 1) {
+                            next = String.valueOf(Math.clamp(cur + delta, key.minValue(), key.maxValue()));
+                        } else {
+                            next = delta > 0 ? key.next(chosen) : key.previous(chosen);
+                        }
+                    }
                     if (session.settings.value(key).equals(next)) draft.remove(key);
                     else draft.put(key, next);
                     button(entry);

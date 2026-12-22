@@ -25,6 +25,7 @@ import dev.astralrecord.server.feature.inventory.storage.service.StorageService.
 import dev.astralrecord.server.feature.inventory.storage.service.StorageService.View;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -73,6 +74,7 @@ public final class StorageMenus {
 
     private static final Tag<Screen> SCREEN = Tag.Transient("astralrecord.storage_screen");
     private static final Tag<Options> PREFERENCES = Tag.Transient("astralrecord.storage_preferences");
+    private static final Tag<GuiQuantityMode> QUANTITY_MODE = Tag.Transient("astralrecord.storage_qty_mode");
 
     private final Dispatch dispatch;
     private final NativeSource nativeSource;
@@ -196,7 +198,7 @@ public final class StorageMenus {
         }
         if (cancelled || screen.pending.get() || !open.current()) return true;
 
-        Amount amount = amount(event.getClick());
+        Amount amount = amount(event.getClick(), quantityMode(screen.player));
         int slot = event.getSlot();
         if (slot < 0) return true;
         if (amount == null) {
@@ -213,8 +215,6 @@ public final class StorageMenus {
                 List<Row> shown = screen.contents.rows().items();
                 if (slot < shown.size()) move(open, shown.get(slot).entry(), amount);
                 else GuiSound.DENY.play(screen.player);
-            } else if (screen.contents != null && slot == GUIDE) {
-                GuiSound.DENY.play(screen.player);
             } else if (slot < SIZE && !screen.controls.isEmpty()) {
                 boolean plainClick = amount == Amount.ONE || amount == Amount.HALF;
                 (plainClick ? GuiSound.DUMMY : GuiSound.DENY).play(screen.player);
@@ -240,9 +240,23 @@ public final class StorageMenus {
         saveOnClose.accept(screen.player);
     }
 
+    private static GuiQuantityMode quantityMode(Player player) {
+        GuiQuantityMode mode = player.getTag(QUANTITY_MODE);
+        return mode == null ? GuiQuantityMode.ONE : mode;
+    }
+
     static Amount amount(Click click) {
+        return amount(click, GuiQuantityMode.ONE);
+    }
+
+    static Amount amount(Click click, GuiQuantityMode mode) {
         return switch (click) {
-            case Click.Left ignored -> Amount.ONE;
+            case Click.Left ignored -> switch (mode) {
+                case ONE -> Amount.ONE;
+                case HALF -> Amount.HALF;
+                case STACK -> Amount.STACK;
+                case ALL -> Amount.ALL;
+            };
             case Click.Right ignored -> Amount.HALF;
             case Click.LeftShift ignored -> Amount.STACK;
             case Click.RightShift ignored -> Amount.ALL;
@@ -344,14 +358,22 @@ public final class StorageMenus {
                 showChoices(screen, filter, filter.choices(tags), 0);
             });
         }
-        menu.setItemStack(GUIDE, InventoryMenusPaperArt.icon("guide",
-                control(Material.KNOWLEDGE_BOOK, "ストレージガイド", NamedTextColor.YELLOW,
-                        text("下の所持品クリックで収納", NamedTextColor.GRAY),
-                        text("上の一覧クリックで取り出し", NamedTextColor.GRAY),
-                        text("左: 1個 / 右: 半分", NamedTextColor.GRAY),
-                        text("Shift+左: 1スタック / Shift+右: 全部", NamedTextColor.GRAY),
+        GuiQuantityMode mode = quantityMode(player);
+        ItemStack guideIcon = InventoryMenusPaperArt.icon("guide",
+                control(Material.KNOWLEDGE_BOOK, "操作数量: " + mode.japaneseLabel() + "（ガイド）", NamedTextColor.YELLOW,
+                        text("クリックでこのボタンの操作数量を切替", NamedTextColor.GOLD),
+                        text("1個 → 半分 → 1スタック → 全部", NamedTextColor.GRAY),
+                        text("下の所持品クリックで収納 / 上クリックで取り出し", NamedTextColor.GRAY),
+                        text("Java版補助: 右=半分 / Shift+左=1スタック / Shift+右=全部", NamedTextColor.DARK_GRAY),
                         text("容量: 最大 " + listing.view().maxPages() + "ページ", NamedTextColor.AQUA)))
-                .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
+                .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item");
+        menu.setItemStack(GUIDE, mode == GuiQuantityMode.ONE ? guideIcon
+                : guideIcon.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true));
+        screen.controls.put(GUIDE, () -> {
+            player.setTag(QUANTITY_MODE, quantityMode(player).next());
+            GuiSound.TOGGLE.play(player);
+            showList(player, packReady, visit, listing, rows.index());
+        });
         show(player, menu);
     }
 
