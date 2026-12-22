@@ -821,7 +821,18 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         return experience <= 0 ? 0 : Math.max(1, Math.round(experience * Math.max(.1, 1 - gap * .05) * ratePercent / 100d));
     }
 
+    /** 開拓記録の所有者とは独立に、同じ挑戦に入場した各キャラクターへ討伐分を精算する。 */
+    public void stellaDefeated(CombatMob mob, Player recipient) {
+        if (!isCurrent(recipient) || !mob.inChallenge() || mob.getInstance() == null
+                || recipient.getInstance() != mob.getInstance()) return;
+        settleMobDefeat(mob, recipient, true);
+    }
+
     private void settleFieldDefeat(CombatMob mob, Player recipient) {
+        settleMobDefeat(mob, recipient, false);
+    }
+
+    private void settleMobDefeat(CombatMob mob, Player recipient, boolean stella) {
         UUID owner = account(recipient);
         if (owner == null) return;
         var session = sessions.get(recipient);
@@ -833,13 +844,20 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         long gold = 0;
         List<ChallengeLoot.Reward> items = List.of();
         boolean idle = afk.isAfk(recipient);
-        var presentation = idle ? null : defeatNotice(recipient, mob.getInstance(), mob, false);
+        var presentation = idle ? null : defeatNotice(recipient, mob.getInstance(), mob, stella);
         if (!idle) {
             var random = ThreadLocalRandom.current();
             var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
             exp = FieldDefeatRewards.experience(mob.experience(), character.level(), mob.mobLevel(), rates.expPercent());
-            gold = mob.rollFieldGold(random);
-            items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
+            if (stella) {
+                // 挑戦用の個体はフィールド用の抽選表を持たない。ダンジョンと同じ共有表を使う。
+                var drops = mob.drops();
+                gold = rollGold(drops, random);
+                items = catalog.roll(drops, rates.luck(), rates.dropPercent(), random);
+            } else {
+                gold = mob.rollFieldGold(random);
+                items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
+            }
         }
         progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold, presentation);
     }

@@ -40,6 +40,7 @@ import net.minestom.server.sound.SoundEvent;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import dev.astralrecord.server.feature.challenge.dungeon.CartographHeldDisplay;
+import dev.astralrecord.server.feature.world.stellaseed.StellaCartography;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingPresentation;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.DialogMenus;
@@ -138,7 +139,7 @@ public final class HudPlayer extends Player {
                         PlayerSettingPresentation.render(this,
                                 DeathSpectate.project(this,
                                         SkillInventoryOverlay.project(this, HotbarProjection.project(this,
-                                                CartographHeldDisplay.project(this, original)))))));
+                                                CartographHeldDisplay.project(this, StellaCartography.project(this, original))))))));
                 if (rendered != original) packet = rendered;
             }
         }

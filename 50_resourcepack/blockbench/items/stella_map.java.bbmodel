@@ -1,0 +1,4297 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "stella_map",
+  "parent": "",
+  "java_block_version": "26.3",
+  "ambientocclusion": true,
+  "front_gui_light": false,
+  "visible_box": [
+    1,
+    1,
+    0
+  ],
+  "variable_placeholders": "",
+  "multi_file_ruleset": "",
+  "variable_placeholder_buttons": [],
+  "unhandled_root_fields": {},
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "仔牛革の裏表紙",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        2.75,
+        1.75,
+        6.23
+      ],
+      "to": [
+        13.25,
+        14.25,
+        6.85
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        2.75,
+        1.75,
+        6.23
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            22,
+            0,
+            44,
+            26
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "64b24402-ed72-4a41-9576-2f9382b52d85"
+    },
+    {
+      "name": "羊皮紙の折り丁",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        2.95,
+        2,
+        6.825
+      ],
+      "to": [
+        13.05,
+        14,
+        8.875
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        2.95,
+        2,
+        6.825
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            26,
+            28,
+            42,
+            44
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            26,
+            28,
+            42,
+            44
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            26,
+            28,
+            42,
+            44
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "b50c327f-2cf0-4e9f-bf13-986d46598316"
+    },
+    {
+      "name": "縫い込んだ星図",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        2.75,
+        1.75,
+        8.805
+      ],
+      "to": [
+        13.25,
+        14.25,
+        9.455
+      ],
+      "autouv": 0,
+      "color": 2,
+      "origin": [
+        2.75,
+        1.75,
+        8.805
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            22,
+            26
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "c5907881-d0a6-4469-aa5a-239f040e4ee9"
+    },
+    {
+      "name": "巻き芯の革覆い",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        2.515,
+        1.89,
+        6.275
+      ],
+      "to": [
+        3.365,
+        14.11,
+        9.545
+      ],
+      "autouv": 0,
+      "color": 3,
+      "origin": [
+        2.515,
+        1.89,
+        6.275
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            10,
+            54,
+            20
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            10,
+            54,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            10,
+            54,
+            20
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            10,
+            54,
+            20
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            10,
+            54,
+            20
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            10,
+            54,
+            20
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "5385d230-d8f8-46ee-a680-0486eda039f0"
+    },
+    {
+      "name": "巻き地図・芯",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.58,
+        1.38,
+        6.625
+      ],
+      "to": [
+        3.3,
+        14.62,
+        9.475
+      ],
+      "autouv": 0,
+      "color": 4,
+      "origin": [
+        1.58,
+        1.38,
+        6.625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            20,
+            64,
+            30
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            20,
+            64,
+            30
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            20,
+            64,
+            30
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            20,
+            64,
+            30
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            28,
+            47,
+            34,
+            53
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            28,
+            47,
+            34,
+            53
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "3044fe88-e050-461f-a562-3dd9d3bafd9f"
+    },
+    {
+      "name": "巻き地図・外周",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.315,
+        1.48,
+        7.03
+      ],
+      "to": [
+        3.525,
+        14.52,
+        9.07
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        1.315,
+        1.48,
+        7.03
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "680c02c3-97d1-449a-9f77-ec633957a55b"
+    },
+    {
+      "name": "巻き地図・継ぎ目",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        2.365,
+        1.57,
+        9.43
+      ],
+      "to": [
+        2.915,
+        14.43,
+        9.73
+      ],
+      "autouv": 0,
+      "color": 6,
+      "origin": [
+        2.365,
+        1.57,
+        9.43
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            30,
+            54,
+            40
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "de33c27a-2b51-4cfa-8d6b-1f12ac65bf6d"
+    },
+    {
+      "name": "巻き地図・地の留め帯",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.13,
+        3.16,
+        6.34
+      ],
+      "to": [
+        3.67,
+        4.64,
+        9.86
+      ],
+      "autouv": 0,
+      "color": 7,
+      "origin": [
+        1.13,
+        3.16,
+        6.34
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "b034b7bd-ad20-4985-b54f-74c63ac079d6"
+    },
+    {
+      "name": "巻き地図・地の帯金",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.09,
+        3.52,
+        6.29
+      ],
+      "to": [
+        3.71,
+        4.28,
+        9.93
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        1.09,
+        3.52,
+        6.29
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "ed777e55-aae2-4e8c-9d84-f633a9dcd8b4"
+    },
+    {
+      "name": "巻き地図・地の接ぎ金",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        2.88,
+        3.51,
+        9.315
+      ],
+      "to": [
+        4.52,
+        4.29,
+        9.705
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        2.88,
+        3.51,
+        9.315
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "3792f700-0bda-4635-ace4-c3aa6fdee0c1"
+    },
+    {
+      "name": "地の小口金",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        11.47,
+        1.66,
+        6.08
+      ],
+      "to": [
+        13.35,
+        3.28,
+        9.68
+      ],
+      "autouv": 0,
+      "color": 2,
+      "origin": [
+        11.47,
+        1.66,
+        6.08
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "b9f63f6f-02ab-49fa-bdb4-72331aa4aa9d"
+    },
+    {
+      "name": "地の角飾り",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        11.91,
+        2.075,
+        9.57
+      ],
+      "to": [
+        12.85,
+        2.925,
+        9.89
+      ],
+      "autouv": 0,
+      "color": 3,
+      "origin": [
+        11.91,
+        2.075,
+        9.57
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "c38047f5-ecc7-4f05-b67f-5c7f964f8191"
+    },
+    {
+      "name": "地の鋲",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        12.14,
+        2.275,
+        9.85
+      ],
+      "to": [
+        12.62,
+        2.725,
+        10.03
+      ],
+      "autouv": 0,
+      "color": 4,
+      "origin": [
+        12.14,
+        2.275,
+        9.85
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "8ac00add-590d-4806-b7fa-6e19045fa2ab"
+    },
+    {
+      "name": "地の定規",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        4.31,
+        1.73,
+        9.28
+      ],
+      "to": [
+        11.79,
+        2.21,
+        9.6
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        4.31,
+        1.73,
+        9.28
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "ae59aeb6-ca18-4cc5-9927-c1afb998c3d7"
+    },
+    {
+      "name": "方位盤の地留め",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.47,
+        2.76,
+        9.46
+      ],
+      "to": [
+        8.89,
+        3.48,
+        10.2
+      ],
+      "autouv": 0,
+      "color": 6,
+      "origin": [
+        7.47,
+        2.76,
+        9.46
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "3816c9dd-032b-44b7-8968-2e297b6eeb15"
+    },
+    {
+      "name": "巻き地図・天の留め帯",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.13,
+        11.36,
+        6.34
+      ],
+      "to": [
+        3.67,
+        12.84,
+        9.86
+      ],
+      "autouv": 0,
+      "color": 7,
+      "origin": [
+        1.13,
+        11.36,
+        6.34
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "f153da84-93ff-41bb-b2d3-5048519eacf1"
+    },
+    {
+      "name": "巻き地図・天の帯金",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.09,
+        11.72,
+        6.29
+      ],
+      "to": [
+        3.71,
+        12.48,
+        9.93
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        1.09,
+        11.72,
+        6.29
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "3a3bfe4c-3081-41d2-81ca-11031b27e4de"
+    },
+    {
+      "name": "巻き地図・天の接ぎ金",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        2.88,
+        11.71,
+        9.315
+      ],
+      "to": [
+        4.52,
+        12.49,
+        9.705
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        2.88,
+        11.71,
+        9.315
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "1783ea21-87a1-4a87-803c-13aa2c9adc3f"
+    },
+    {
+      "name": "天の小口金",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        11.47,
+        12.72,
+        6.08
+      ],
+      "to": [
+        13.35,
+        14.34,
+        9.68
+      ],
+      "autouv": 0,
+      "color": 2,
+      "origin": [
+        11.47,
+        12.72,
+        6.08
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "7eacb597-14b8-4d20-b9e6-e4e11bd4b63e"
+    },
+    {
+      "name": "天の角飾り",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        11.91,
+        13.075,
+        9.57
+      ],
+      "to": [
+        12.85,
+        13.925,
+        9.89
+      ],
+      "autouv": 0,
+      "color": 3,
+      "origin": [
+        11.91,
+        13.075,
+        9.57
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "4f0ab0e1-80f5-40a7-8341-3f1c372954ca"
+    },
+    {
+      "name": "天の鋲",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        12.14,
+        13.275,
+        9.85
+      ],
+      "to": [
+        12.62,
+        13.725,
+        10.03
+      ],
+      "autouv": 0,
+      "color": 4,
+      "origin": [
+        12.14,
+        13.275,
+        9.85
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "66d7052d-4662-45b9-a1a6-46a0629cea1b"
+    },
+    {
+      "name": "天の定規",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        4.31,
+        13.79,
+        9.28
+      ],
+      "to": [
+        11.79,
+        14.27,
+        9.6
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        4.31,
+        13.79,
+        9.28
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "6cc102f5-8d36-4202-88db-5e382ce82875"
+    },
+    {
+      "name": "方位盤の天留め",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.47,
+        12.52,
+        9.46
+      ],
+      "to": [
+        8.89,
+        13.24,
+        10.2
+      ],
+      "autouv": 0,
+      "color": 6,
+      "origin": [
+        7.47,
+        12.52,
+        9.46
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "f6289281-df8e-46c4-8873-a65d5f213681"
+    },
+    {
+      "name": "留め革",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        12.26,
+        6.45,
+        5.99
+      ],
+      "to": [
+        13.84,
+        9.55,
+        9.81
+      ],
+      "autouv": 0,
+      "color": 7,
+      "origin": [
+        12.26,
+        6.45,
+        5.99
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            10,
+            64,
+            20
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "c0eb04a5-50c1-45c1-8f1a-2626052b663c"
+    },
+    {
+      "name": "留め金",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        12.67,
+        6.615,
+        9.685
+      ],
+      "to": [
+        14.09,
+        9.385,
+        10.175
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        12.67,
+        6.615,
+        9.685
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "7f862012-3ed9-4552-a10d-95303fac7baf"
+    },
+    {
+      "name": "留め金の七宝",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        12.985,
+        7.19,
+        10.105
+      ],
+      "to": [
+        13.755,
+        8.81,
+        10.415
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        12.985,
+        7.19,
+        10.105
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            20,
+            54,
+            30
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            20,
+            54,
+            30
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            20,
+            54,
+            30
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            20,
+            54,
+            30
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            20,
+            54,
+            30
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            20,
+            54,
+            30
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "058e193f-1611-427e-bee1-74d45d6679c7"
+    },
+    {
+      "name": "栞紐・切れ込み",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        10.275,
+        0.73,
+        7.69
+      ],
+      "to": [
+        11.005,
+        2.19,
+        8.07
+      ],
+      "autouv": 0,
+      "color": 2,
+      "origin": [
+        10.275,
+        0.73,
+        7.69
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            40,
+            64,
+            50
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            40,
+            64,
+            50
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            40,
+            64,
+            50
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            40,
+            64,
+            50
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            40,
+            64,
+            50
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            40,
+            64,
+            50
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "b4f1364a-db9c-4935-bdc8-1b4315d8c4c5"
+    },
+    {
+      "name": "栞紐・先端",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        9.53,
+        0.08,
+        7.69
+      ],
+      "to": [
+        10.31,
+        2.2,
+        8.07
+      ],
+      "autouv": 0,
+      "color": 3,
+      "origin": [
+        9.53,
+        0.08,
+        7.69
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "037785ee-dbcc-4ba0-9372-a412a93fde2d"
+    },
+    {
+      "name": "方位盤・基部",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        3.875,
+        4.45,
+        9.42
+      ],
+      "to": [
+        12.485,
+        11.55,
+        10.04
+      ],
+      "autouv": 0,
+      "color": 4,
+      "origin": [
+        3.875,
+        4.45,
+        9.42
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "7e0e67f1-a5d1-40ef-99fa-a7f4f40e5dc2"
+    },
+    {
+      "name": "方位盤・上下縁",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        4.855,
+        3.635,
+        9.41
+      ],
+      "to": [
+        11.505,
+        12.365,
+        10.07
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        4.855,
+        3.635,
+        9.41
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "ec12d1ef-e869-4fec-b587-6bd1dc67e8f2"
+    },
+    {
+      "name": "方位盤・胴",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        3.465,
+        5.41,
+        9.52
+      ],
+      "to": [
+        12.895,
+        10.59,
+        10.56
+      ],
+      "autouv": 0,
+      "color": 6,
+      "origin": [
+        3.465,
+        5.41,
+        9.52
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "8076058e-4e4b-4f82-b690-f3aa1446e4e7"
+    },
+    {
+      "name": "方位盤・天頂",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        5.59,
+        3.285,
+        9.51
+      ],
+      "to": [
+        10.77,
+        12.715,
+        10.57
+      ],
+      "autouv": 0,
+      "color": 7,
+      "origin": [
+        5.59,
+        3.285,
+        9.51
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "9fa3dbd6-9244-438c-b5f3-cefa3fca49fb"
+    },
+    {
+      "name": "方位盤・象限",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        4.25,
+        4.07,
+        9.505
+      ],
+      "to": [
+        12.11,
+        11.93,
+        10.495
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        4.25,
+        4.07,
+        9.505
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            0,
+            54,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "68c13b69-e654-4aa1-b660-2de780b8f7e0"
+    },
+    {
+      "name": "方位盤・横目盛",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        3.405,
+        7.385,
+        10.035
+      ],
+      "to": [
+        4.255,
+        8.615,
+        10.585
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        3.405,
+        7.385,
+        10.035
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "1607886b-bd6a-4a53-bf58-fead8384a893"
+    },
+    {
+      "name": "方位盤・真鍮側の手留め",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        3.77,
+        7.685,
+        10.46
+      ],
+      "to": [
+        5.33,
+        8.315,
+        10.72
+      ],
+      "autouv": 0,
+      "color": 2,
+      "origin": [
+        3.77,
+        7.685,
+        10.46
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "58825089-09f2-4039-b690-382e642aa9ab"
+    },
+    {
+      "name": "方位盤・横目盛",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        12.105,
+        7.385,
+        10.035
+      ],
+      "to": [
+        12.955,
+        8.615,
+        10.585
+      ],
+      "autouv": 0,
+      "color": 3,
+      "origin": [
+        12.105,
+        7.385,
+        10.035
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "c9321c5f-8b6f-497d-9a62-9d3eb9464eaf"
+    },
+    {
+      "name": "方位盤・真鍮側の手留め",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        11.03,
+        7.685,
+        10.46
+      ],
+      "to": [
+        12.59,
+        8.315,
+        10.72
+      ],
+      "autouv": 0,
+      "color": 4,
+      "origin": [
+        11.03,
+        7.685,
+        10.46
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "f3fd57bb-b2ac-430c-b418-9917a6e30700"
+    },
+    {
+      "name": "青緑の方位板",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        3.5,
+        3.32,
+        10.64
+      ],
+      "to": [
+        12.86,
+        12.68,
+        10.7
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        3.5,
+        3.32,
+        10.64
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            29,
+            24,
+            52
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "south": {
+          "uv": [
+            1,
+            29,
+            24,
+            52
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "uuid": "97ab9016-2bec-4afb-bb67-bed70cf408a0"
+    },
+    {
+      "name": "朱針・肩",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.47,
+        8.645,
+        10.66
+      ],
+      "to": [
+        8.89,
+        9.955,
+        10.98
+      ],
+      "autouv": 0,
+      "color": 6,
+      "origin": [
+        7.47,
+        8.645,
+        10.66
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "41fe6ba6-0271-4694-ad6e-12834f7aaba1"
+    },
+    {
+      "name": "朱針・中",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.725,
+        9.915,
+        10.64
+      ],
+      "to": [
+        8.635,
+        10.665,
+        10.96
+      ],
+      "autouv": 0,
+      "color": 7,
+      "origin": [
+        7.725,
+        9.915,
+        10.64
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "8043dc81-57aa-4f04-8b5d-22873ae2093b"
+    },
+    {
+      "name": "朱針・先",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.955,
+        10.62,
+        10.66
+      ],
+      "to": [
+        8.405,
+        11.32,
+        10.94
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        7.955,
+        10.62,
+        10.66
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            40,
+            54,
+            50
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "06340430-614a-4213-8138-fe6546f0e000"
+    },
+    {
+      "name": "白針・肩",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.47,
+        6.045,
+        10.66
+      ],
+      "to": [
+        8.89,
+        7.355,
+        10.98
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        7.47,
+        6.045,
+        10.66
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "070e7c6a-bdda-4f6b-86f4-835f4e6bfde7"
+    },
+    {
+      "name": "白針・中",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.725,
+        5.335,
+        10.64
+      ],
+      "to": [
+        8.635,
+        6.085,
+        10.96
+      ],
+      "autouv": 0,
+      "color": 2,
+      "origin": [
+        7.725,
+        5.335,
+        10.64
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "5e8c54b9-e206-4106-8588-7e954a8dded0"
+    },
+    {
+      "name": "白針・先",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.955,
+        4.68,
+        10.66
+      ],
+      "to": [
+        8.405,
+        5.38,
+        10.94
+      ],
+      "autouv": 0,
+      "color": 3,
+      "origin": [
+        7.955,
+        4.68,
+        10.66
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            44,
+            50,
+            54,
+            60
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "edddf4ec-6cf0-4734-819f-e5bd4aea48d2"
+    },
+    {
+      "name": "回転軸・覆い",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.345,
+        7.185,
+        10.685
+      ],
+      "to": [
+        9.015,
+        8.815,
+        11.215
+      ],
+      "autouv": 0,
+      "color": 4,
+      "origin": [
+        7.345,
+        7.185,
+        10.685
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            0,
+            64,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "76df5027-4608-428b-928f-a6db33e5bbb4"
+    },
+    {
+      "name": "回転軸・金環",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.5,
+        7.35,
+        11.025
+      ],
+      "to": [
+        8.86,
+        8.65,
+        11.455
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        7.5,
+        7.35,
+        11.025
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            50,
+            64,
+            60
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "b95efd8b-ba2e-481f-88f5-c250d94c6a67"
+    },
+    {
+      "name": "回転軸・七宝",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        7.76,
+        7.58,
+        11.35
+      ],
+      "to": [
+        8.6,
+        8.42,
+        11.71
+      ],
+      "autouv": 0,
+      "color": 6,
+      "origin": [
+        7.76,
+        7.58,
+        11.35
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            54,
+            30,
+            64,
+            40
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            30,
+            64,
+            40
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            30,
+            64,
+            40
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            54,
+            30,
+            64,
+            40
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            54,
+            30,
+            64,
+            40
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            30,
+            64,
+            40
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "0f9ec824-fd4d-48af-90ce-41bbd7486520"
+    }
+  ],
+  "groups": [],
+  "outliner": [
+    "64b24402-ed72-4a41-9576-2f9382b52d85",
+    "b50c327f-2cf0-4e9f-bf13-986d46598316",
+    "c5907881-d0a6-4469-aa5a-239f040e4ee9",
+    "5385d230-d8f8-46ee-a680-0486eda039f0",
+    "3044fe88-e050-461f-a562-3dd9d3bafd9f",
+    "680c02c3-97d1-449a-9f77-ec633957a55b",
+    "de33c27a-2b51-4cfa-8d6b-1f12ac65bf6d",
+    "b034b7bd-ad20-4985-b54f-74c63ac079d6",
+    "ed777e55-aae2-4e8c-9d84-f633a9dcd8b4",
+    "3792f700-0bda-4635-ace4-c3aa6fdee0c1",
+    "b9f63f6f-02ab-49fa-bdb4-72331aa4aa9d",
+    "c38047f5-ecc7-4f05-b67f-5c7f964f8191",
+    "8ac00add-590d-4806-b7fa-6e19045fa2ab",
+    "ae59aeb6-ca18-4cc5-9927-c1afb998c3d7",
+    "3816c9dd-032b-44b7-8968-2e297b6eeb15",
+    "f153da84-93ff-41bb-b2d3-5048519eacf1",
+    "3a3bfe4c-3081-41d2-81ca-11031b27e4de",
+    "1783ea21-87a1-4a87-803c-13aa2c9adc3f",
+    "7eacb597-14b8-4d20-b9e6-e4e11bd4b63e",
+    "4f0ab0e1-80f5-40a7-8341-3f1c372954ca",
+    "66d7052d-4662-45b9-a1a6-46a0629cea1b",
+    "6cc102f5-8d36-4202-88db-5e382ce82875",
+    "f6289281-df8e-46c4-8873-a65d5f213681",
+    "c0eb04a5-50c1-45c1-8f1a-2626052b663c",
+    "7f862012-3ed9-4552-a10d-95303fac7baf",
+    "058e193f-1611-427e-bee1-74d45d6679c7",
+    "b4f1364a-db9c-4935-bdc8-1b4315d8c4c5",
+    "037785ee-dbcc-4ba0-9372-a412a93fde2d",
+    "7e0e67f1-a5d1-40ef-99fa-a7f4f40e5dc2",
+    "ec12d1ef-e869-4fec-b587-6bd1dc67e8f2",
+    "8076058e-4e4b-4f82-b690-f3aa1446e4e7",
+    "9fa3dbd6-9244-438c-b5f3-cefa3fca49fb",
+    "68c13b69-e654-4aa1-b660-2de780b8f7e0",
+    "1607886b-bd6a-4a53-bf58-fead8384a893",
+    "58825089-09f2-4039-b690-382e642aa9ab",
+    "c9321c5f-8b6f-497d-9a62-9d3eb9464eaf",
+    "f3fd57bb-b2ac-430c-b418-9917a6e30700",
+    "97ab9016-2bec-4afb-bb67-bed70cf408a0",
+    "41fe6ba6-0271-4694-ad6e-12834f7aaba1",
+    "8043dc81-57aa-4f04-8b5d-22873ae2093b",
+    "06340430-614a-4213-8138-fe6546f0e000",
+    "070e7c6a-bdda-4f6b-86f4-835f4e6bfde7",
+    "5e8c54b9-e206-4106-8588-7e954a8dded0",
+    "edddf4ec-6cf0-4734-819f-e5bd4aea48d2",
+    "76df5027-4608-428b-928f-a6db33e5bbb4",
+    "b95efd8b-ba2e-481f-88f5-c250d94c6a67",
+    "0f9ec824-fd4d-48af-90ce-41bbd7486520"
+  ],
+  "textures": [
+    {
+      "name": "stella_map.png",
+      "path": "",
+      "folder": "item/custom",
+      "namespace": "astralrecord",
+      "id": "surface",
+      "group": "",
+      "scope": 0,
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "particle": true,
+      "use_as_default": false,
+      "layers_enabled": false,
+      "sync_to_project": "",
+      "file_format": "png",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "wrap_mode": "limited",
+      "pbr_channel": "color",
+      "fps": 7,
+      "force_translucent": false,
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "frame_order": "",
+      "frame_interpolate": false,
+      "visible": true,
+      "internal": true,
+      "saved": false,
+      "uuid": "76e6d7a7-4fcb-4518-ba2b-cdee68c3e172",
+      "source": "data:image/png;base64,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"
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        -42,
+        12
+      ],
+      "translation": [
+        0,
+        1.5,
+        1
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        -42,
+        12
+      ],
+      "translation": [
+        0,
+        1.5,
+        1
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        12,
+        -22,
+        15
+      ],
+      "translation": [
+        -0.6,
+        3.15,
+        -0.3
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        12,
+        -22,
+        15
+      ],
+      "translation": [
+        -0.6,
+        3.15,
+        -0.3
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "gui": {
+      "rotation": [
+        10,
+        -32,
+        -12
+      ]
+    },
+    "fixed": {
+      "scale": [
+        0.87,
+        0.87,
+        0.87
+      ]
+    }
+  }
+}

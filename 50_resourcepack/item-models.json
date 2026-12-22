@@ -2160,6 +2160,13 @@
       "custom_model_data": 220476,
       "java_virtual_trident": false,
       "java_gui_sprite": true
+    },
+    {
+      "id": "stella_map",
+      "base_item": "minecraft:compass",
+      "custom_model_data": 220477,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
     }
   ]
 }

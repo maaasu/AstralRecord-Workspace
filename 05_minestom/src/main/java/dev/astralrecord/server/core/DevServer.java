@@ -138,6 +138,7 @@ import dev.astralrecord.server.feature.world.buildticket.BuildCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuilderSessionState;
 import dev.astralrecord.server.feature.world.buildticket.TemporaryWorlds;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedChallenges;
+import dev.astralrecord.server.feature.world.stellaseed.StellaCartography;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedCommands;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedPortals;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedWorlds;
@@ -238,6 +239,8 @@ public final class DevServer {
             var rows = challenges.hudRows(player);
             if (!rows.isEmpty()) return rows;
         }
+        if (stellaSeedWorlds != null && stellaSeedWorlds.isStellaSeed(player.getInstance()))
+            return stellaSeedWorlds.hudRows(player);
         return stellaSeedChallenges == null ? List.of() : stellaSeedChallenges.hudRows(player);
     }
 
@@ -342,6 +345,7 @@ public final class DevServer {
         // キー操作メニューの操作中の入力は、ブロック入力の制限を含む他のどの処理よりも先に止める。
         InputSeat.registerPacketGate();
         DeathSpectate.registerPacketGate();
+        StellaSeedWorlds.registerPacketGate();
         BlockReach.registerPacketLimit();
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
@@ -852,6 +856,8 @@ public final class DevServer {
         stellaSeedChallenges = new StellaSeedChallenges(root, api::readMaster, worlds, sessions,
                 stellaMessages, this::playerDefense, stellaPortalPack);
         stellaSeedWorlds.connectChallenges(stellaSeedChallenges);
+        var stellaMap = new StellaCartography(stellaSeedWorlds, stellaSeedChallenges, sessions, masters);
+        stellaMap.register();
         stellaSeedPortals = new StellaSeedPortals(worlds, sessions, party, stellaSeedWorlds, stellaMessages, stellaPortalPack);
         StellaSeedCommands.register(stellaSeedWorlds, stellaSeedPortals, sessions, stellaMessages, adminAccess);
         new SpawnWorldMenus(worlds, sessions, api.messages())
@@ -887,6 +893,7 @@ public final class DevServer {
                 party, adminAccess, channel.boosts, guide, afk,
                 player -> ServerResourcePack.javaReceptionDisplayReady(player, packFeatures), messagesWithFallback);
         challenges.telemetry(telemetry);
+        stellaSeedChallenges.onDefeat(challenges::stellaDefeated);
         party.challengePartyGuard(challenges::partyMutationBlocked);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         challenges.enableChallengeCountdownBedrockPack(challengeBedrockPack::ready);
@@ -895,8 +902,9 @@ public final class DevServer {
         challenges.enableDungeonClearSound(player -> ServerResourcePack.javaDungeonClearSoundReady(player, packFeatures),
                 challengeBedrockPack::dungeonClearReady);
         challenges.enableDungeonReturnPortal(player -> ServerResourcePack.javaDungeonReturnPortalReady(player, packFeatures));
-        attacks.blockInteract(challenges::attackDungeonBlock);
-        skills.connectChallenges(challenges);
+        attacks.blockInteract((player, point) -> stellaMap.useTable(player, point, null)
+                || challenges.attackDungeonBlock(player, point));
+        skills.connectChallenges(challenges, stellaMap);
         challenges.onRevivalComplete(skills::refillAfterFieldDeath);
         challenges.onRestRecover(player -> skills.restoreFromNpc(player, "休息の場"));
         bundles.registerBlockInteraction();
@@ -992,7 +1000,7 @@ public final class DevServer {
         PerfCommands.register(perf, adminAccess, messagesWithFallback);
         BlockEntitySupport.registerPlacement();
         BlockReach.register(player -> gatherings.holdsAuthorizedPlacementTool(player)
-                || challenges.hasDungeonBlockInReach(player));
+                || challenges.hasDungeonBlockInReach(player) || stellaSeedWorlds.nearMapTable(player));
         var scheduler = MinecraftServer.getSchedulerManager();
         scheduler.buildShutdownTask(contentReload::close);
         scheduler.buildShutdownTask(spawnerDisplays::close);

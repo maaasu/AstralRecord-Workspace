@@ -715,6 +715,13 @@ public final class Worlds {
         return worldTransfer.move(player, target.instance(), position == null ? target.spawn() : position, target.spawn(), guard);
     }
 
+    /** 一時インスタンスはワールド ID を持たないため、入場権限と破棄状態を呼び出し側で再検証する。 */
+    public CompletableFuture<Void> moveToInstanceGuarded(Player player, InstanceContainer destination,
+                                                           Pos position, Pos respawn,
+                                                           java.util.function.BooleanSupplier permitted) {
+        return worldTransfer.move(player, destination, position, respawn, permitted);
+    }
+
     /** 同じワールドのテレポーター向け。許可条件を移動直前に確認し、死亡時の復帰先は変更しない。 */
     public CompletableFuture<Void> moveWithinWorldGuarded(Player player, String world, Pos position,
                                                            java.util.function.BooleanSupplier permitted) {

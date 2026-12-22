@@ -6,6 +6,8 @@ Java版と統合版へ同じ32×32 RGBA PNGを出力します。メインメニ�
 
 元PNGと同梱の `License.txt` は `kenney-pixel-adventure/` に保存しています。`stone-tile-pixels.json` は元PNGを非補間で読み取った設計用画素表です。原アーカイブと選択ファイルのSHA-256、取得日、使用範囲、改変内容は `provenance.json` に記録しています。CC0では改変・再配布・商用利用が認められ、クレジットは必須ではありません。両配布パックの `NOTICE-GUI.txt` に任意の出典表示を収録します。
 
+ステラマップの地形6種は `scripts/generators/generate-gui-assets.py` の `stella_*` にある浮島の原画を使います。各役割名は `stella_` と `StellaSeedArea.id()` をつなぎ、台帳の基本素材は同じエリアの `icon()` に合わせます。
+
 ## 再生成と確認
 
 Python標準ライブラリだけで再生成できます。フォント、外部画像処理パッケージ、ネット接続は不要です。`50_resourcepack/` から実行します。

@@ -85,6 +85,8 @@ public final class AstralRecordGeyserExtension implements Extension {
     private DungeonReturnPortalEntity dungeonReturnPortals;
     private CustomEntityDefinition stellaSeedPortalDefinition;
     private StellaSeedPortalEntity stellaSeedPortals;
+    private CustomEntityDefinition stellaMapTableDefinition;
+    private StellaMapTableEntity stellaMapTables;
     private HeldWeaponModelDisplay heldWeaponModels;
 
     @Subscribe
@@ -124,6 +126,8 @@ public final class AstralRecordGeyserExtension implements Extension {
         var stellaPortalDefinition = StellaSeedPortalEntity.definition();
         event.register(stellaPortalDefinition);
         stellaSeedPortalDefinition = stellaPortalDefinition;
+        stellaMapTableDefinition = StellaMapTableEntity.definition();
+        event.register(stellaMapTableDefinition);
         selenea.register(event);
         nyxeron.register(event);
         var phoenix = CustomEntityDefinition.of(Identifier.of("astralrecord", "archmage_phoenix"));
@@ -163,6 +167,9 @@ public final class AstralRecordGeyserExtension implements Extension {
         }
         if (stellaSeedPortalDefinition != null) {
             stellaSeedPortals = StellaSeedPortalEntity.registerProperties(event, stellaSeedPortalDefinition.identifier());
+        }
+        if (stellaMapTableDefinition != null) {
+            stellaMapTables = StellaMapTableEntity.registerProperties(event, stellaMapTableDefinition.identifier());
         }
     }
 
@@ -490,6 +497,17 @@ public final class AstralRecordGeyserExtension implements Extension {
                 event.setCancelled(true);
             } else {
                 event.definition(dungeonReturnPortalDefinition);
+                event.preSpawnConsumer(entity -> properties.initialize(entity, frame));
+            }
+            return;
+        }
+        if (StellaMapTableEntity.isMarker(event.uuid())) {
+            var properties = stellaMapTables;
+            var frame = StellaMapTableEntity.decode(event.uuid(), event.entityId());
+            if (frame == null || properties == null || !damagePacks.stellaMapTableReady(event.connection())) {
+                event.setCancelled(true);
+            } else {
+                event.definition(stellaMapTableDefinition);
                 event.preSpawnConsumer(entity -> properties.initialize(entity, frame));
             }
             return;
