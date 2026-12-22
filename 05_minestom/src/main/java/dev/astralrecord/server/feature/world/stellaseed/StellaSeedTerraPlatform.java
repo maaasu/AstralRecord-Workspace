@@ -52,10 +52,13 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
     private static final String STELLA_PACK_ID = "STELLA_SEED";
     private static final String FALLBACK_PACK_ID = "OVERWORLD";
     private static final String PACK_VERSION_ENTRY = ".stella-seed-pack-version";
-    private static final String PACK_VERSION = "v2-scale035-land065-nocaves";
+    private static final String PACK_VERSION = "v3-scale035-land065-nocaves-lite";
     private static final Pattern PACK_ID_PATTERN = Pattern.compile("(?m)^id:\\s*OVERWORLD\\b");
     private static final Pattern CAVE_FEATURES_PATTERN =
             Pattern.compile("(?m)^[ \\t]*-[ \\t]*(?:CAVE_ENTRANCES|CAVE_CARVERS)[ \\t]*\\r?\\n?");
+    // 地下・構造物スクリプトなど地表から見えない重い生成ステージを除外し、1人分の生成で MSPT が跳ね上がるのを防ぐ。
+    private static final Set<String> SKIPPED_STAGES = Set.of(
+            "global-preprocessors", "structures", "ores", "deposits", "underwater-flora");
 
     private final File dataFolder;
     private final WorldHandle worldHandle = new Minestom26WorldHandle();
@@ -102,6 +105,7 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
                         if ("pack.yml".equals(name)) {
                             String yaml = readUtf8(source.getInputStream(entry));
                             String patched = PACK_ID_PATTERN.matcher(yaml).replaceFirst("id: " + STELLA_PACK_ID);
+                            patched = stripHeavyStages(patched);
                             out.write(patched.getBytes(StandardCharsets.UTF_8));
                         } else if ("customization.yml".equals(name)) {
                             String yaml = readUtf8(source.getInputStream(entry));
@@ -162,6 +166,35 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
         result = replaceYamlScalar(result, "precipitation-scale", "0.50");
         result = replaceYamlScalar(result, "variation-scale", "0.65");
         return result;
+    }
+
+    private static String stripHeavyStages(String yaml) {
+        StringBuilder out = new StringBuilder(yaml.length());
+        String[] lines = yaml.split("\\r?\\n", -1);
+        boolean inStages = false;
+        boolean skippingEntry = false;
+        for (String line : lines) {
+            if (!inStages) {
+                out.append(line).append('\n');
+                if (line.strip().equals("stages:")) inStages = true;
+                continue;
+            }
+            if (!line.isEmpty() && !Character.isWhitespace(line.charAt(0)) && !line.startsWith("#")) {
+                inStages = false;
+                skippingEntry = false;
+                out.append(line).append('\n');
+                continue;
+            }
+            String trimmed = line.strip();
+            if (trimmed.startsWith("- id:")) {
+                String id = trimmed.substring(5).strip();
+                skippingEntry = SKIPPED_STAGES.contains(id);
+            }
+            if (!skippingEntry) {
+                out.append(line).append('\n');
+            }
+        }
+        return out.toString();
     }
 
     private static String replaceYamlScalar(String yaml, String key, String value) {
