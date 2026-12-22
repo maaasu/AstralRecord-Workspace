@@ -1,7 +1,7 @@
 {
   "ambientocclusion": false,
   "textures": {
-    "0": "astralrecord:item/mob_telegraph_lane"
+    "0": "astralrecord:item/mob_telegraph_beam_air"
   },
   "elements": [
     {

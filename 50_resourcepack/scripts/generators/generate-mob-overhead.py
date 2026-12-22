@@ -75,6 +75,10 @@ TELEGRAPHS = (
     "mob_telegraph_wedge_fill",
 )
 TELEGRAPH_3D_TEXTURES = (
+    "mob_telegraph_beam_air",
+    "mob_telegraph_beam_air_fill",
+    "mob_telegraph_sphere_air",
+    "mob_telegraph_sphere_air_fill",
     "mob_telegraph_box_face",
     "mob_telegraph_box_fill",
 )
@@ -89,6 +93,8 @@ TELEGRAPH_3D_MODELS = (
     "mob_telegraph_cylinder_fill",
 )
 PULSE = (0.72, 0.86, 1.0, 0.86)
+# Minecraft's item/entity translucent shaders discard fragments with alpha < 0.1 (~26/255).
+AIR_MIN_ALPHA = 28
 DANGER_RIM, DANGER_EDGE, DANGER_BODY = (255, 112, 64), (255, 80, 48), (230, 56, 36)
 CHARGE = (255, 196, 92)
 
@@ -332,6 +338,10 @@ def generate():
         "mob_telegraph_ring_border": animated([ring_border(pulse) for pulse in PULSE]),
         "mob_telegraph_wedge": animated([wedge(pulse) for pulse in PULSE]),
         "mob_telegraph_wedge_fill": wedge_fill(),
+        "mob_telegraph_beam_air": animated([beam_air(pulse) for pulse in PULSE]),
+        "mob_telegraph_beam_air_fill": beam_air_fill(),
+        "mob_telegraph_sphere_air": animated([sphere_air(pulse) for pulse in PULSE]),
+        "mob_telegraph_sphere_air_fill": sphere_air_fill(),
         "mob_telegraph_box_face": animated([box_face(pulse) for pulse in PULSE]),
         "mob_telegraph_box_fill": box_fill(),
     }
@@ -350,14 +360,14 @@ def generate():
             outputs[ITEM_TEXTURES / f"{tex_name}.png.mcmeta"] = json.dumps(
                 {"animation": {"frametime": 3, "interpolate": True}}, indent=1) + "\n"
     models_3d = {
-        "mob_telegraph_beam": beam_model("mob_telegraph_lane"),
-        "mob_telegraph_beam_fill": beam_model("mob_telegraph_lane_fill"),
-        "mob_telegraph_sphere": sphere_model("mob_telegraph_circle"),
-        "mob_telegraph_sphere_fill": sphere_model("mob_telegraph_circle_fill"),
+        "mob_telegraph_beam": beam_model("mob_telegraph_beam_air"),
+        "mob_telegraph_beam_fill": beam_model("mob_telegraph_beam_air_fill"),
+        "mob_telegraph_sphere": sphere_model("mob_telegraph_sphere_air"),
+        "mob_telegraph_sphere_fill": sphere_model("mob_telegraph_sphere_air_fill"),
         "mob_telegraph_cuboid": cuboid_model("mob_telegraph_box_face"),
         "mob_telegraph_cuboid_fill": cuboid_model("mob_telegraph_box_fill"),
-        "mob_telegraph_cylinder": cylinder_model("mob_telegraph_circle", "mob_telegraph_lane"),
-        "mob_telegraph_cylinder_fill": cylinder_model("mob_telegraph_circle_fill", "mob_telegraph_lane_fill"),
+        "mob_telegraph_cylinder": cylinder_model("mob_telegraph_sphere_air", "mob_telegraph_beam_air"),
+        "mob_telegraph_cylinder_fill": cylinder_model("mob_telegraph_sphere_air_fill", "mob_telegraph_beam_air_fill"),
     }
     for name in TELEGRAPH_3D_MODELS:
         outputs[MODELS / f"{name}.json"] = json.dumps(models_3d[name], indent=2) + "\n"
@@ -502,19 +512,61 @@ def wedge_fill():
     return image
 
 
-def box_face(pulse):
-    """Translucent 3D cuboid face with bright glowing perimeter on all 4 edges."""
+def beam_air(pulse):
+    """High-transparency 3D beam/cylinder wall texture with a hollow interior to avoid layered opacity."""
+    image = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    pixels = image.load()
+    for x in range(32):
+        side = min(x, 31 - x)
+        if side <= 1:
+            colour = (*DANGER_RIM, max(AIR_MIN_ALPHA, round(78 * pulse)))
+        elif side == 2:
+            colour = (*DANGER_EDGE, max(AIR_MIN_ALPHA, round(42 * pulse)))
+        else:
+            continue
+        for y in range(32):
+            pixels[x, y] = colour
+    return image
+
+
+def beam_air_fill():
+    """High-transparency fill for 3D crossed-plane beams and cylinder walls."""
     image = Image.new("RGBA", (32, 32))
+    pixels = image.load()
+    for x in range(32):
+        side = min(x, 31 - x)
+        alpha = 56 if side <= 1 else AIR_MIN_ALPHA
+        for y in range(32):
+            pixels[x, y] = (*CHARGE, alpha)
+    return image
+
+
+def sphere_air(pulse):
+    """High-transparency 3D sphere/cylinder cap ring with a clear interior."""
+    def shade(radius):
+        if radius >= .9:
+            return (*DANGER_RIM, max(AIR_MIN_ALPHA, round(86 * pulse)))
+        if radius >= .84:
+            return (*DANGER_EDGE, max(AIR_MIN_ALPHA, round(44 * pulse)))
+        return None
+    return disc(64, shade)
+
+
+def sphere_air_fill():
+    return disc(64, lambda radius: (*CHARGE, 60 if radius >= .9 else AIR_MIN_ALPHA))
+
+
+def box_face(pulse):
+    """High-transparency 3D cuboid face with subtle glowing perimeter and clear interior."""
+    image = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
     px = image.load()
     for y in range(32):
         for x in range(32):
             edge = min(x, 31 - x, y, 31 - y)
             if edge <= 1:
-                px[x, y] = (*DANGER_RIM, round(230 * pulse))
+                px[x, y] = (*DANGER_RIM, max(AIR_MIN_ALPHA, round(84 * pulse)))
             elif edge == 2:
-                px[x, y] = (*DANGER_EDGE, round(135 * pulse))
-            else:
-                px[x, y] = (*DANGER_BODY, round(54 * pulse))
+                px[x, y] = (*DANGER_EDGE, max(AIR_MIN_ALPHA, round(44 * pulse)))
     return image
 
 
@@ -524,7 +576,7 @@ def box_fill():
     for y in range(32):
         for x in range(32):
             edge = min(x, 31 - x, y, 31 - y)
-            px[x, y] = (*CHARGE, 175 if edge <= 1 else 86)
+            px[x, y] = (*CHARGE, 58 if edge <= 1 else AIR_MIN_ALPHA)
     return image
 
 
