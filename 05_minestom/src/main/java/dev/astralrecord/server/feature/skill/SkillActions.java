@@ -81,6 +81,7 @@ import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.event.player.PlayerRespawnEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.inventory.AbstractInventory;
@@ -309,6 +310,9 @@ public final class SkillActions {
 
     public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerPacketEvent.class, event -> {
+            if (stellaMap != null) stellaMap.tablePacket(event);
+        });
         ring.register(events, event -> (stellaMap != null && stellaMap.useTable(
                 event.getPlayer(), event.getBlockPosition(), event.getCursorPosition()))
                 || challenges != null && challenges.useDungeonBlock(event));

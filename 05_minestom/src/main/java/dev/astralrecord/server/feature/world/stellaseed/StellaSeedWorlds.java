@@ -213,7 +213,54 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     public boolean nearMapTable(Player player) {
         UserWorld world = worldOf(player.getInstance());
         if (world == null || !world.ready || world.disposed || world.spawn == null) return false;
-        return player.getPosition().distanceSquared(world.spawn.add(4, 0, 0)) <= 9 * 9;
+        return player.getPosition().distanceSquared(world.tableCenter()) <= 9 * 9;
+    }
+
+    boolean isTableReceiver(Player player, int entityId) {
+        UserWorld world = worldOf(player.getInstance());
+        Entity receiver = world == null ? null : world.tableReceiver;
+        return receiver != null && !receiver.isRemoved() && receiver.getEntityId() == entityId;
+    }
+
+    StellaTableAim tableAim(Player player, Pos view) {
+        UserWorld world = worldOf(player.getInstance());
+        if (player.getOpenInventory() != null || !nearMapTable(player) || !canUseMap(player, world)) return null;
+        return StellaTableAim.trace(player, view, world.tableCenter(), world.table);
+    }
+
+    /** HUD は案内のみ。選択時には今表示している縮景とそのワールドの進捗を再照合する。 */
+    boolean useModel(Player player, StellaMapTable.Target model) {
+        UserWorld world = worldOf(player.getInstance());
+        if (player.getOpenInventory() != null || !canUseMap(player, world)
+                || world.table.targets().stream().noneMatch(current -> current == model)) return false;
+        var session = sessions.get(player);
+        MapInfo map = world.mapInfo(player.getUuid());
+        MapNode node = map.node(model);
+        if (node == null || session == null || node.area() == null) return false;
+        var route = StellaSeedAtlas.route(map, node, player.getPosition());
+        return navigate(player, session, session.characterGeneration, world, route.goal(), route.travel());
+    }
+
+    private void updateTableHint(Player player, UserWorld world) {
+        StellaTableAim aim = tableAim(player, player.getPosition());
+        UUID id = player.getUuid();
+        if (aim == null) {
+            world.tableHints.remove(id);
+            return;
+        }
+        aim.outline(player, world.tableCenter());
+        if (aim.opensMap()) {
+            world.tableHints.put(id, StellaSeedAtlas.tableHud("中央広場", "地図を開く"));
+            return;
+        }
+        MapInfo map = world.mapInfo(id);
+        MapNode node = map.node(aim.model());
+        if (node == null) {
+            world.tableHints.remove(id);
+            return;
+        }
+        var route = StellaSeedAtlas.route(map, node, player.getPosition());
+        world.tableHints.put(id, StellaSeedAtlas.tableHud(node.name(), route.action()));
     }
 
     /** HUD の位置表示向けにステラシードの地名を返す。 */
@@ -230,7 +277,14 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         String name() { return area == null ? "中央広場" : area.displayName(); }
     }
 
-    record MapInfo(UUID owner, String name, List<MapNode> nodes) {}
+    record MapInfo(UUID owner, String name, List<MapNode> nodes) {
+        MapNode node(StellaMapTable.Target target) {
+            for (MapNode node : nodes) {
+                if (node.x() == target.x() && node.z() == target.z()) return node;
+            }
+            return null;
+        }
+    }
 
     MapInfo mapInfo(Player player) {
         UserWorld world = worldOf(player.getInstance());
@@ -245,12 +299,18 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         SectorNode current = world.obelisks.get(here);
         SectorCoord goal = world.destinations.get(player.getUuid());
         SectorNode target = goal == null ? null : world.obelisks.get(goal);
-        return StellaSeedAtlas.hud(pos, current, target, world.clearedSectors.size() - 1, world.unlockedSectors.size() - 1);
+        var rows = StellaSeedAtlas.hud(pos, current, target, world.clearedSectors.size() - 1, world.unlockedSectors.size() - 1);
+        var hint = world.tableHints.get(player.getUuid());
+        if (hint == null || !canUseMap(player, world) || player.getOpenInventory() != null) return rows;
+        var result = new ArrayList<>(rows);
+        result.addAll(hint);
+        return List.copyOf(result);
     }
 
     private boolean canUseMap(Player player, UserWorld world) {
         return !closed && world != null && world.ready && !world.disposed && player.isOnline() && !player.isDead()
-                && player.getInstance() == world.instance && currentGeneration(world.ownerUserId) == world.generation
+                && player.getGameMode() != GameMode.SPECTATOR && player.getInstance() == world.instance
+                && currentGeneration(world.ownerUserId) == world.generation
                 && !StellaSeedTransfer.isLoading(player) && !loadingSessions.containsKey(player.getUuid())
                 && sessions.worldManagementReady(player);
     }
@@ -264,25 +324,33 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         return new StellaSeedAtlas(player,
                 () -> canUseMap(player, world) && sessions.isCurrent(player, session)
                         && session.characterGeneration == generation ? world.mapInfo(player.getUuid()) : null,
-                (goal, travel) -> {
-                    if (!canUseMap(player, world) || !sessions.isCurrent(player, session)
-                            || session.characterGeneration != generation) return false;
-                    if (goal != null && !world.obelisks.containsKey(goal)) return false;
-                    Pos destination = null;
-                    if (travel != null) {
-                        if (!world.clearedSectors.contains(travel)) return false;
-                        SectorNode node = world.obelisks.get(travel);
-                        destination = travel.equals(SectorCoord.ORIGIN) ? world.spawn : node == null ? null : node.returnPos;
-                        if (destination == null || !world.instance.isChunkLoaded(destination.chunkX(), destination.chunkZ())
-                                || !world.instance.getBlock(destination.sub(0, 1, 0)).solid()
-                                || !world.instance.getBlock(destination).air()
-                                || !world.instance.getBlock(destination.add(0, 1, 0)).air()) return false;
-                    }
-                    player.closeInventory();
-                    world.setDestination(player.getUuid(), goal);
-                    if (destination != null) transferInto(player, session, world, destination, false);
-                    return true;
-                }).open();
+                (goal, travel) -> navigate(player, session, generation, world, goal, travel)).open();
+    }
+
+    private boolean navigate(Player player, PlayerSessions.Session session, long generation, UserWorld world,
+                             SectorCoord goal, SectorCoord travel) {
+        if (!canUseMap(player, world) || !sessions.isCurrent(player, session)
+                || session.characterGeneration != generation) return false;
+        if (goal != null && !world.obelisks.containsKey(goal)) return false;
+        if (travel == null) {
+            if (player.getOpenInventory() != null) player.closeInventory();
+            world.setDestination(player.getUuid(), goal);
+            return true;
+        }
+        if (!world.clearedSectors.contains(travel)) return false;
+        SectorNode node = world.obelisks.get(travel);
+        Pos destination = travel.equals(SectorCoord.ORIGIN) ? world.spawn : node == null ? null : node.returnPos;
+        var instance = world.instance;
+        if (destination == null || instance == null || !instance.isChunkLoaded(destination.chunkX(), destination.chunkZ())
+                || !instance.getBlock(destination.sub(0, 1, 0)).solid()
+                || !instance.getBlock(destination).air() || !instance.getBlock(destination.add(0, 1, 0)).air()) return false;
+        var move = StellaSeedTransfer.begin(player, sessions, world.ownerUserId, success -> {
+            if (success) world.setDestination(player.getUuid(), goal);
+        });
+        if (move == null) return false;
+        if (player.getOpenInventory() != null) player.closeInventory();
+        transferInto(player, move, world, destination, false);
+        return true;
     }
 
     /** ステラシード内にいるプレイヤーを即座に拠点へ帰還させる（/stellaseed return 等の非常帰還導線）。 */
@@ -683,6 +751,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             enterCooldown.remove(id);
             for (UserWorld world : byOwner.values()) {
                 world.setDestination(id, null);
+                world.tableHints.remove(id);
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
                     portal.forget(player, false);
@@ -1243,6 +1312,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             if (event.getEntity() instanceof Player player) {
                 // 実際に別ワールドへ離脱したタイミングでだけ視覚キャッシュを片付ける。
                 world.setDestination(player.getUuid(), null);
+                world.tableHints.remove(player.getUuid());
                 bedrockFakeWalls.remove(player.getUuid());
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
@@ -1332,13 +1402,6 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         player.sendPacket(new ParticlePacket(Particle.END_ROD, at.add(0, 1.2, 0), new Vec(0.45, 0.7, 0.45), 0.02f, 10));
     }
 
-    private void transferInto(Player player, PlayerSessions.Session session, UserWorld world,
-                              Pos destination, boolean showArrivalTitle) {
-        if (!sessions.isCurrent(player, session)) return;
-        var transfer = StellaSeedTransfer.begin(player, sessions, world.ownerUserId, success -> {});
-        if (transfer != null) transferInto(player, transfer, world, destination, showArrivalTitle);
-    }
-
     private void transferInto(Player player, StellaSeedTransfer transfer, UserWorld world,
                               Pos target, boolean showArrivalTitle) {
         InstanceContainer instance = world.instance;
@@ -1364,7 +1427,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 player.showTitle(arrivalTitle(world.ownerName));
             }
             if (entering && target.sameBlock(world.spawn)) {
-                sendSystem(player, Component.text("広場の東にある測量卓をクリックまたはタップすると、星標の地図を開けます。"
+                sendSystem(player, Component.text("広場の東にある測量卓の模型を選ぶと星標へ移動・案内します。中央の印で地図を開けます。"
                         + "携帯用のステラマップは雑貨店で購入できます。", NamedTextColor.AQUA));
             }
             player.refreshCommands();
@@ -1414,7 +1477,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 }
                 world.lastOccupiedNanos = now;
                 synchronized (world) {
-                    if (!world.disposed) world.table.refresh(instance, world.spawn, world.obelisks, world.seed);
+                    if (!world.disposed) world.refreshTable();
                 }
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
@@ -1432,6 +1495,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                         continue;
                     }
                     emitNearBoundaryParticles(world, player);
+                    updateTableHint(player, world);
                     SectorCoord goal = world.destinations.get(player.getUuid());
                     if (goal != null) {
                         SectorNode target = world.obelisks.get(goal);
@@ -1596,7 +1660,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         for (SectorNode node : List.copyOf(world.obelisks.values())) {
             node.destroyAll(obeliskInteractions, gateInteractions);
         }
-        world.table.clear();
+        world.clearTable();
         world.obelisks.clear();
         if (instance == null) return 0;
         byInstance.remove(instance, world);
@@ -1669,7 +1733,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         for (SectorNode node : List.copyOf(world.obelisks.values())) {
             node.destroyAll(obeliskInteractions, gateInteractions);
         }
-        world.table.clear();
+        world.clearTable();
         world.obelisks.clear();
         if (instance != null) {
             byInstance.remove(instance, world);
@@ -1891,6 +1955,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     private final class UserWorld {
         final StellaMapTable table = new StellaMapTable();
+        volatile Entity tableReceiver;
+        final Map<UUID, List<ChallengeHud.Row>> tableHints = new ConcurrentHashMap<>();
         final UUID ownerUserId;
         volatile String ownerName;
         final long generation;
@@ -1928,6 +1994,22 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             this.seed = seed;
             this.unlockedSectors.addAll(initialUnlocked);
             this.clearedSectors.addAll(initialCleared);
+        }
+
+        Pos tableCenter() { return spawn.add(4, 0, 0).withView(0f, 0f); }
+
+        void refreshTable() {
+            table.refresh(instance, spawn, obelisks, seed);
+            if (tableReceiver == null) tableReceiver = StellaTableAim.mount(instance, tableCenter());
+        }
+
+        void clearTable() {
+            table.clear();
+            tableHints.clear();
+            if (tableReceiver != null) {
+                tableReceiver.remove();
+                tableReceiver = null;
+            }
         }
 
         synchronized void invalidateMap() {

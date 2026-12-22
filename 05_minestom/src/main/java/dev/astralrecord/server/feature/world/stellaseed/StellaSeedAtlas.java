@@ -137,31 +137,47 @@ final class StellaSeedAtlas {
                 center = focus;
                 show(GuiSound.PAGE);
             });
+            var route = route(info, focused, player.getPosition());
             if (focused.selected()) {
                 menu.button(51, icon("cancel", Material.RED_CONCRETE, "案内をやめる"), () -> apply(null, null));
-            } else if (focused.area() != null) {
+            } else if (focused.area() != null && route.via() != null) {
                 menu.button(51, icon("guide", Material.KNOWLEDGE_BOOK, "ここまで案内", focused.name(),
                         description(player.getPosition(), focused.position())), () -> apply(focused.sector(), null));
             } else {
                 menu.setItemStack(51, panel);
             }
-            // 未攻略なら最寄りの攻略済み地点から徒歩。未攻略の台座を直接の転送先にはしない。
-            var via = focused.cleared() ? focused : info.nodes().stream()
-                    .filter(n -> n.cleared() && focused.neighbors().contains(n.sector()))
-                    .min(Comparator.comparingDouble(n -> n.position().distanceSquared(focused.position())))
-                    .orElse(nodes.get(SectorCoord.ORIGIN));
-            menu.button(52, icon("confirm", Material.LIME_CONCRETE,
-                    focused.cleared() ? "ここへ移動" : "近くまで移動して案内",
-                    "移動先　" + via.name() + "（無料）",
-                    focused.cleared() ? "クリア済みの場所へ移動します。"
-                            : "到着後　" + focused.name() + "まで" + description(via.position(), focused.position())),
-                    () -> apply(focused.cleared() ? null : focused.sector(), via.sector()));
+            var action = route.via() == null
+                    ? icon("guide", Material.KNOWLEDGE_BOOK, route.action(), focused.name(),
+                            description(player.getPosition(), focused.position()))
+                    : icon("confirm", Material.LIME_CONCRETE, route.action(),
+                        "移動先　" + route.via().name() + "（無料）",
+                        focused.cleared() ? "クリア済みの場所へ移動します。"
+                                : "到着後　" + focused.name() + "まで" + description(route.via().position(), focused.position()));
+            menu.button(52, action, () -> apply(route.goal(), route.travel()));
         }
         menu.button(53, icon("close", Material.BARRIER, "地図を閉じる"), () -> {
             GuiSound.CLOSE.play(player);
             player.closeInventory();
         });
         return menu;
+    }
+
+    record Route(SectorCoord goal, MapNode via) {
+        SectorCoord travel() { return via == null ? null : via.sector(); }
+        String action() {
+            if (goal == null) return "ここへ移動";
+            return via == null ? "ここから案内" : "近くまで移動して案内";
+        }
+    }
+
+    /** GUI と測量卓で同じ移動先を使う。未攻略の台座そのものには転送しない。 */
+    static Route route(MapInfo info, MapNode focused, Pos position) {
+        if (focused.cleared()) return new Route(null, focused);
+        MapNode via = info.nodes().stream().filter(MapNode::cleared)
+                .min(Comparator.comparingDouble(n -> n.position().distanceSquared(focused.position())))
+                .orElse(info.nodes().getFirst());
+        SectorCoord here = SectorCoord.ofBlock(position.blockX(), position.blockZ());
+        return new Route(focused.sector(), here.equals(via.sector()) ? null : via);
     }
 
     private void apply(SectorCoord goal, SectorCoord travel) {
@@ -239,6 +255,11 @@ final class StellaSeedAtlas {
         return List.of(count, here,
                 new Row(new Cell("目的地", goal.area.displayName() + " T" + goal.sector.recommendedTier(), Tone.GOLD)),
                 new Row(new Cell("方角", description(pos, goal.origin), Tone.WHITE)));
+    }
+
+    static List<Row> tableHud(String name, String action) {
+        return List.of(new Row(new Cell("測量卓", name, Tone.GOLD)),
+                new Row(new Cell("選択", action, Tone.WHITE)));
     }
 
     /** 案内は本人だけに送り、遠距離でも足元に進行方向を出す。 */

@@ -26,12 +26,18 @@ import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerHandAnimationEvent;
+import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.network.packet.client.play.ClientAttackPacket;
+import net.minestom.server.network.packet.client.play.ClientInteractEntityPacket;
+import net.minestom.server.network.packet.client.play.ClientPunchPacket;
+import net.minestom.server.network.packet.client.play.ClientUseItemPacket;
 import net.minestom.server.network.packet.server.ServerPacket;
+import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
 import net.minestom.server.network.packet.server.play.MapDataPacket;
 import net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket;
 import net.minestom.server.tag.Tag;
@@ -43,6 +49,7 @@ public final class StellaCartography {
     private static final Tag<Frame> FRAME = Tag.Transient("astralrecord.stella_map");
     private static final Tag<StellaMapRaster.Survey> SURVEY = Tag.Transient("astralrecord.stella_survey");
     private static final Tag<Boolean> SNEAK = Tag.Transient("astralrecord.stella_map_sneak");
+    private static final Tag<Long> TABLE_UNTIL = Tag.Transient("astralrecord.stella_map_table_until");
     private record Frame(int slot, ItemStack original, ItemStack map, byte[] colors) {}
     private final StellaSeedWorlds worlds;
     private final StellaSeedChallenges challenges;
@@ -80,14 +87,62 @@ public final class StellaCartography {
         });
     }
 
+    /** 実ブロックに視線が当たらない上段の縮景も、通常攻撃・リングの入力判定より先に受け取る。 */
+    public void tablePacket(PlayerPacketEvent event) {
+        if (event.isCancelled()) return;
+        var player = event.getPlayer();
+        switch (event.getPacket()) {
+            case ClientAttackPacket attack when worlds.isTableReceiver(player, attack.targetId()) -> {
+                event.setCancelled(true);
+                useTable(player, player.getPosition(), null, null);
+            }
+            case ClientInteractEntityPacket interact when worlds.isTableReceiver(player, interact.targetId()) -> {
+                event.setCancelled(true);
+                if (interact.hand() == PlayerHand.MAIN) useTable(player, player.getPosition(), null, null);
+            }
+            case ClientPunchPacket ignored -> {
+                if (useTable(player, player.getPosition(), null, null)) event.setCancelled(true);
+            }
+            case ClientUseItemPacket use when use.hand() == PlayerHand.MAIN -> {
+                if (useTable(player, player.getPosition().withView(use.yaw(), use.pitch()), null, null)) {
+                    event.setCancelled(true);
+                    player.sendPacket(new AcknowledgeBlockChangePacket(use.sequence()));
+                }
+            }
+            default -> { }
+        }
+    }
+
     public boolean useTable(Player player, Point block, Point cursor) {
-        if (!worlds.isMapTable(player.getInstance(), block)) return false;
-        if (player.getOpenInventory()==null && !StellaSeedTransfer.isLoading(player)
-                && (cursor==null ? BlockReach.isVisibleBlock(player,block) : BlockReach.canInteractBlock(player,block,cursor))) {
-            hide(player,true);
-            worlds.openMap(player);
+        return useTable(player, player.getPosition(), block, cursor);
+    }
+
+    private boolean useTable(Player player, Pos view, Point block, Point cursor) {
+        if (!worlds.nearMapTable(player)) return false;
+        boolean base = block != null && worlds.isMapTable(player.getInstance(), block);
+        if (player.getOpenInventory() != null || player.isDead() || player.getGameMode() == GameMode.SPECTATOR
+                || StellaSeedTransfer.isLoading(player)) return base;
+        var hit = worlds.tableAim(player, view);
+        if (hit == null && !base) return false;
+        if (hit == null && !(cursor == null ? BlockReach.isVisibleBlock(player, block)
+                : BlockReach.canInteractBlock(player, block, cursor))) return true;
+        if (recentTableUse(player)) return true;
+        // タップ・打撃とその直後の手振りをまとめ、同じ入力で携帯用の地図を開かない。
+        player.setTag(TABLE_UNTIL, player.getAliveTicks() + 6L);
+        hide(player, true);
+        if (hit == null || hit.opensMap()) {
+            if (!worlds.openMap(player)) GuiSound.DENY.play(player);
+        } else if (worlds.useModel(player, hit.model())) {
+            GuiSound.CONFIRM.play(player);
+        } else {
+            GuiSound.DENY.play(player);
         }
         return true;
+    }
+
+    private static boolean recentTableUse(Player player) {
+        Long until = player.getTag(TABLE_UNTIL);
+        return until != null && player.getAliveTicks() < until;
     }
 
     private boolean held(Player player) {
@@ -107,6 +162,7 @@ public final class StellaCartography {
 
     private boolean use(Player player) {
         if (player.getOpenInventory()!=null || !held(player)) return false;
+        if (recentTableUse(player)) return true;
         hide(player,true);
         if (worlds.openMap(player)) return true;
         var info=challenges.mapInfo(player);
@@ -202,6 +258,7 @@ public final class StellaCartography {
         hide(player,restore);
         if (player.hasTag(SURVEY)) player.removeTag(SURVEY);
         if (player.hasTag(SNEAK)) player.removeTag(SNEAK);
+        if (player.hasTag(TABLE_UNTIL)) player.removeTag(TABLE_UNTIL);
     }
 
     public static ServerPacket project(Player player, ServerPacket packet) {
