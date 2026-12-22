@@ -53,6 +53,7 @@ import net.minestom.server.event.Event;
 import net.minestom.server.event.EventDispatcher;
 import net.minestom.server.event.ListenerHandle;
 import net.minestom.server.event.EventNode;
+import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.EntityTracker;
@@ -218,6 +219,9 @@ public final class CombatMob extends EntityCreature {
         movement.setBaseValue(groundMovementSpeed(movement.getBaseValue(), definition.behavior()) * speedScale);
         getNavigator().setNodeGenerator(MobGroundPath::new);
         getNavigator().setNodeFollower(() -> new MobGroundPath.Follower(this));
+        // Minestom 既定の entity.generic.hurt は Geyser で random.hurt（旧スティーブ被弾音）になり、
+        // Java 版でも二重再生になるため無効化し、MobHurtPresentation からモブ固有の被弾音を両版へ送る。
+        eventNode().addListener(EntityDamageEvent.class, event -> event.setSound(null));
         heal();
     }
 

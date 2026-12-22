@@ -33,7 +33,9 @@ import net.minestom.server.network.packet.server.play.DamageEventPacket;
 import net.minestom.server.network.packet.server.play.EntityAttributesPacket;
 import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
 import net.minestom.server.network.packet.server.play.EntityStatusPacket;
+import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.network.packet.server.play.UpdateHealthPacket;
+import net.minestom.server.sound.SoundEvent;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import dev.astralrecord.server.feature.challenge.dungeon.CartographHeldDisplay;
@@ -172,8 +174,15 @@ public final class HudPlayer extends Player {
         return new EntityMetaDataPacket(metadata.entityId(), entries);
     }
 
-    /** 統合版ではモブ被弾イベントがプレイヤー旧ダメージ音として再生されるため、プレイヤー以外の被弾通知を止める。 */
+    /**
+     * 統合版では非プレイヤーの被弾通知で二重再生や意図しない被弾音が起きないよう抑止する。
+     * Geyser で旧スティーブ被弾音（random.hurt）へ変換される entity.generic.hurt もここで遮断する。
+     */
     private boolean suppressBedrockMobHurt(ServerPacket packet) {
+        if (packet instanceof SoundEffectPacket sound) {
+            return sound.soundEvent() != null
+                    && SoundEvent.ENTITY_GENERIC_HURT.key().equals(sound.soundEvent().key());
+        }
         int entityId;
         if (packet instanceof DamageEventPacket damage) {
             entityId = damage.targetEntityId();
