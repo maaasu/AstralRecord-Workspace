@@ -100,8 +100,16 @@ public final class ServerRecords implements AutoCloseable {
     }
 
     public void start() {
-        task = MinecraftServer.getSchedulerManager().buildTask(this::refresh)
+        task = MinecraftServer.getSchedulerManager().buildTask(this::scheduledRefresh)
                 .delay(TaskSchedule.tick(1)).repeat(TaskSchedule.seconds(interval)).schedule();
+    }
+
+    private void scheduledRefresh() {
+        if (view.snapshot() != null && MinecraftServer.process() != null) {
+            var connections = MinecraftServer.getConnectionManager();
+            if (connections != null && connections.getOnlinePlayers().isEmpty()) return;
+        }
+        refresh();
     }
 
     public synchronized void refresh() {

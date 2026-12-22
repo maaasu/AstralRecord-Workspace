@@ -13,6 +13,8 @@ import com.dfsek.terra.api.world.info.WorldProperties;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import dev.astralrecord.server.ServerExceptions;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -37,6 +39,7 @@ final class StellaTerraGenerator implements Generator {
     static final int CACHE_MIN_Y = 32;
     static final int CACHE_MAX_Y = 224;
     private static final int CACHE_HEIGHT = CACHE_MAX_Y - CACHE_MIN_Y;
+    private static final int MAX_CHAR_STATE_ID = 0xFFFE;
 
     // サーバー全体で同時 Terra チャンク生成数を上限固定し、メイン tick スレッドの CPU 枯渇（MSPT スパイク）を防ぐ。
     private static final int MAX_CONCURRENT_TERRA =
@@ -55,8 +58,43 @@ final class StellaTerraGenerator implements Generator {
     private final RegistryKey<Biome> openBiome;
     private final BiPredicate<Integer, Integer> chunkAllowed;
     private final Set<Long> generatedChunks;
-    private final LoadingCache<Long, Block[]> chunkCache;
+    private final LoadingCache<Long, CachedChunk> chunkCache;
     private final ServerWorld virtualWorld;
+
+    /**
+     * 通常ブロックは char[] (stateId + 1) で保持して GC 参照走査とヒープ消費を抑えつつ、
+     * NBT や BlockHandler を持つ特殊ブロック（スポナー等）だけは疎マップで完全保持する。
+     */
+    private static final class CachedChunk {
+        final char[] stateIds = new char[16 * CACHE_HEIGHT * 16];
+        Map<Integer, Block> specialBlocks;
+
+        void set(int idx, Block block) {
+            if (block == null || block.air()) {
+                stateIds[idx] = 0;
+                if (specialBlocks != null) specialBlocks.remove(idx);
+                return;
+            }
+            int stateId = block.stateId();
+            if (block.hasNbt() || block.handler() != null || stateId < 0 || stateId > MAX_CHAR_STATE_ID) {
+                stateIds[idx] = 0;
+                if (specialBlocks == null) specialBlocks = new HashMap<>(4);
+                specialBlocks.put(idx, block);
+            } else {
+                stateIds[idx] = (char) (stateId + 1);
+                if (specialBlocks != null) specialBlocks.remove(idx);
+            }
+        }
+
+        Block get(int idx) {
+            if (specialBlocks != null) {
+                Block special = specialBlocks.get(idx);
+                if (special != null) return special;
+            }
+            int encoded = stateIds[idx];
+            return encoded == 0 ? null : Block.fromStateId(encoded - 1);
+        }
+    }
 
     StellaTerraGenerator(
             StellaSeedTerraPlatform platform, ConfigPack pack, ChunkGenerator terraGenerator,
@@ -75,7 +113,7 @@ final class StellaTerraGenerator implements Generator {
         this.chunkAllowed = chunkAllowed;
         this.generatedChunks = generatedChunks;
         this.chunkCache = Caffeine.newBuilder()
-                .maximumSize(64)
+                .maximumSize(128)
                 .expireAfterAccess(20, TimeUnit.SECONDS)
                 .build(this::generateBaseChunk);
         this.virtualWorld = new VirtualServerWorld();
@@ -113,27 +151,30 @@ final class StellaTerraGenerator implements Generator {
         if (!allowed) {
             return;
         }
-        generatedChunks.add(chunkKey(cx, cz));
+        long key = chunkKey(cx, cz);
+        generatedChunks.add(key);
         int minY = Math.max(CACHE_MIN_Y, unit.absoluteStart().blockY());
         int maxY = Math.min(CACHE_MAX_Y, unit.absoluteEnd().blockY());
-        Block[] blocks;
-        TERRA_PERMITS.acquireUninterruptibly();
-        try {
-            blocks = chunkCache.get(chunkKey(cx, cz));
-        } finally {
-            TERRA_PERMITS.release();
+        CachedChunk cached = chunkCache.getIfPresent(key);
+        if (cached == null) {
+            TERRA_PERMITS.acquireUninterruptibly();
+            try {
+                cached = chunkCache.get(key);
+            } finally {
+                TERRA_PERMITS.release();
+            }
         }
-        if (blocks == null) return;
+        if (cached == null) return;
         var setter = unit.modifier();
         int baseX = cx << 4;
         int baseZ = cz << 4;
-        synchronized (blocks) {
+        synchronized (cached) {
             for (int x = 0; x < 16; x++) {
                 int wx = baseX + x;
                 for (int z = 0; z < 16; z++) {
                     int wz = baseZ + z;
                     for (int y = minY; y < maxY; y++) {
-                        Block block = blocks[index(x, y, z)];
+                        Block block = cached.get(index(x, y, z));
                         if (block != null && !block.air()) {
                             setter.setBlock(wx, y, wz, block);
                         }
@@ -158,17 +199,17 @@ final class StellaTerraGenerator implements Generator {
         });
     }
 
-    private Block[] generateBaseChunk(long key) {
+    private CachedChunk generateBaseChunk(long key) {
         int cx = (int) (key >> 32);
         int cz = (int) key;
-        Block[] blocks = new Block[16 * CACHE_HEIGHT * 16];
+        CachedChunk cached = new CachedChunk();
         ProtoChunk proto = new ProtoChunk() {
             @Override public int getMaxHeight() { return MAX_Y; }
 
             @Override
             public void setBlock(int x, int y, int z, BlockState blockState) {
                 if (x < 0 || x >= 16 || z < 0 || z >= 16 || y < CACHE_MIN_Y || y >= CACHE_MAX_Y) return;
-                blocks[index(x, y, z)] = (Block) blockState.getHandle();
+                cached.set(index(x, y, z), (Block) blockState.getHandle());
             }
 
             @Override
@@ -179,14 +220,14 @@ final class StellaTerraGenerator implements Generator {
                 if (y < CACHE_MIN_Y) {
                     return StellaSeedTerraPlatform.wrapBlock(Block.STONE);
                 }
-                Block b = blocks[index(x, y, z)];
+                Block b = cached.get(index(x, y, z));
                 return b == null ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapBlock(b);
             }
 
-            @Override public Object getHandle() { return blocks; }
+            @Override public Object getHandle() { return cached; }
         };
         terraGenerator.generateChunkData(proto, props, biomeProvider, cx + offsetChunkX, cz + offsetChunkZ);
-        return blocks;
+        return cached;
     }
 
     private static int index(int x, int y, int z) {
@@ -198,11 +239,11 @@ final class StellaTerraGenerator implements Generator {
         if (worldY < CACHE_MIN_Y) return StellaSeedTerraPlatform.wrapBlock(Block.STONE);
         int cx = worldX >> 4;
         int cz = worldZ >> 4;
-        Block[] blocks = chunkCache.get(chunkKey(cx, cz));
-        if (blocks == null) return platform.getWorldHandle().air();
+        CachedChunk cached = chunkCache.get(chunkKey(cx, cz));
+        if (cached == null) return platform.getWorldHandle().air();
         Block b;
-        synchronized (blocks) {
-            b = blocks[index(worldX & 15, worldY, worldZ & 15)];
+        synchronized (cached) {
+            b = cached.get(index(worldX & 15, worldY, worldZ & 15));
         }
         return b == null ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapBlock(b);
     }
@@ -275,10 +316,10 @@ final class StellaTerraGenerator implements Generator {
             }
             Block block = (Block) data.getHandle();
             setter.setBlock(localX, y, localZ, block);
-            Block[] blocks = chunkCache.getIfPresent(chunkKey(localX >> 4, localZ >> 4));
-            if (blocks != null) {
-                synchronized (blocks) {
-                    blocks[index(localX & 15, y, localZ & 15)] = block;
+            CachedChunk cached = chunkCache.getIfPresent(chunkKey(localX >> 4, localZ >> 4));
+            if (cached != null) {
+                synchronized (cached) {
+                    cached.set(index(localX & 15, y, localZ & 15), block);
                 }
             }
         }
@@ -321,10 +362,10 @@ final class StellaTerraGenerator implements Generator {
             int localX = x - (offsetChunkX << 4);
             int localZ = z - (offsetChunkZ << 4);
             if (y < CACHE_MIN_Y || y >= CACHE_MAX_Y) return;
-            Block[] blocks = chunkCache.getIfPresent(chunkKey(localX >> 4, localZ >> 4));
-            if (blocks != null) {
-                synchronized (blocks) {
-                    blocks[index(localX & 15, y, localZ & 15)] = (Block) data.getHandle();
+            CachedChunk cached = chunkCache.getIfPresent(chunkKey(localX >> 4, localZ >> 4));
+            if (cached != null) {
+                synchronized (cached) {
+                    cached.set(index(localX & 15, y, localZ & 15), (Block) data.getHandle());
                 }
             }
         }

@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -142,12 +144,21 @@ public final class SpawnerDisplays implements AutoCloseable {
                                     boolean emitParticles) {
         var instance = player.getInstance();
         Pos position = player.getPosition();
-        List<Site> selected = sites.stream()
-                .filter(site -> site.instance() == instance && site.material().block() != null)
-                .filter(site -> site.center().distanceSquared(position) <= BLOCK_DISTANCE_SQUARED)
-                .filter(site -> instance.isChunkLoaded(site.center()))
-                .sorted(Comparator.comparingDouble(site -> site.center().distanceSquared(position)))
-                .distinct().limit(MAX_BLOCKS).toList();
+        var candidates = new ArrayList<Site>();
+        for (int i = 0; i < sites.size(); i++) {
+            Site site = sites.get(i);
+            if (site.instance() != instance || site.material().block() == null) continue;
+            if (site.center().distanceSquared(position) > BLOCK_DISTANCE_SQUARED) continue;
+            if (!instance.isChunkLoaded(site.center())) continue;
+            candidates.add(site);
+        }
+        if (candidates.size() > 1) {
+            candidates.sort(Comparator.comparingDouble(site -> site.center().distanceSquared(position)));
+        }
+        Set<Site> selected = new LinkedHashSet<>(Math.min(MAX_BLOCKS, candidates.size()) * 2 + 1);
+        for (int i = 0; i < candidates.size() && selected.size() < MAX_BLOCKS; i++) {
+            selected.add(candidates.get(i));
+        }
         shown.entrySet().removeIf(entry -> {
             if (selected.contains(entry.getKey())) return false;
             entry.getValue().destroy(player);

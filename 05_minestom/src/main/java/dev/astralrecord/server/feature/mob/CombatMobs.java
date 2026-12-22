@@ -69,6 +69,7 @@ public final class CombatMobs implements AutoCloseable {
     private final List<Spawned> manual = new ArrayList<>();
     private final EventNode<Event> placementGuards = EventNode.all("mob-spawner-placements");
     private volatile MobMaster.Snapshot published;
+    private volatile List<SpawnerDisplays.Site> cachedDisplaySites = List.of();
     private volatile MobRegions regions = MobRegions.EMPTY;
     private CompletableFuture<?> reloads = CompletableFuture.completedFuture(null);
     private Task task;
@@ -270,6 +271,7 @@ public final class CombatMobs implements AutoCloseable {
         firstSite = 0;
         replaceSites(updated);
         published = next;
+        cachedDisplaySites = buildDisplaySites(next);
         regions = MobRegions.build(next);
         placementRevision = update.revision();
         publishedPlacementRead = update.readOrder();
@@ -286,14 +288,21 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     public List<SpawnerDisplays.Site> displaySites() {
-        var masters = published;
-        return masters.locations().stream().map(location -> {
+        return cachedDisplaySites;
+    }
+
+    private static List<SpawnerDisplays.Site> buildDisplaySites(MobMaster.Snapshot masters) {
+        var locations = masters.locations();
+        if (locations.isEmpty()) return List.of();
+        var result = new ArrayList<SpawnerDisplays.Site>(locations.size());
+        for (var location : locations) {
             var tool = masters.tools().get(location.template());
             Pos origin = location.origin();
             Pos center = new Pos(origin.blockX() + .5, origin.blockY(), origin.blockZ() + .5);
-            return new SpawnerDisplays.Site(location.instance(), center, tool.material(),
-                    Component.text(tool.label().isBlank() ? "出現対象なし" : tool.label()));
-        }).toList();
+            result.add(new SpawnerDisplays.Site(location.instance(), center, tool.material(),
+                    Component.text(tool.label().isBlank() ? "出現対象なし" : tool.label())));
+        }
+        return List.copyOf(result);
     }
 
     Collection<String> mobIds() { return published.mobs().keySet(); }

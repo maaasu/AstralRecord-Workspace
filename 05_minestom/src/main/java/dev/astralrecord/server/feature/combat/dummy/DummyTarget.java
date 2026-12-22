@@ -78,7 +78,13 @@ final class DummyTarget extends LivingEntity {
     @Override
     public void tick(long time) {
         super.tick(time);
-        if (getAliveTicks() % definition.recoveryTicks() == 0) recover();
+        if (getAliveTicks() % definition.recoveryTicks() == 0) recoverIfDamaged();
+    }
+
+    private synchronized void recoverIfDamaged() {
+        double maxShield = definition.shield() ? definition.shieldMax() : 0d;
+        if (health >= MAX_HEALTH && shield >= maxShield) return;
+        recover();
     }
 
     private synchronized void recover() {

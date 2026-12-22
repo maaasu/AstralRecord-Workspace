@@ -47,7 +47,8 @@ final class CharacterRuntime {
     private final Endpoint api;
     private final String generation, canonical, key;
     private final SkillTreePermissions skillTreePermissions;
-    private Optional<PreviewDefinition> previewDefinition;
+    private final Object previewLock = new Object();
+    private volatile Optional<PreviewDefinition> previewDefinition;
     private record PreviewDefinition(SkillTreeViewPlan plan, SkillTreeViewEvaluation evaluation) {}
     private final long revision;
     private final UUID boot = UUID.randomUUID();
@@ -103,16 +104,24 @@ final class CharacterRuntime {
 
     SkillTreeViewEvaluation.InitialPoints skillTreeInitialPoints() { return skillTreePermissions.initialPoints(); }
 
-    private synchronized Optional<PreviewDefinition> previewDefinition() {
-        if (previewDefinition != null) return previewDefinition;
-        try {
-            var definition = JsonParser.parseString(canonical).getAsJsonObject();
-            var plan = SkillTreeViewPlan.fromCanonicalDefinition(generation, definition);
-            return previewDefinition = SkillTreeViewEvaluation.fromCanonicalDefinition(generation, definition, skillTreePermissions.initialPoints())
-                    .map(evaluation -> new PreviewDefinition(plan, evaluation));
-        } catch (RuntimeException invalid) {
-            ServerExceptions.report("CharacterRuntime#previewDefinition", invalid);
-            return previewDefinition = Optional.empty();
+    private Optional<PreviewDefinition> previewDefinition() {
+        Optional<PreviewDefinition> cached = previewDefinition;
+        if (cached != null) return cached;
+        synchronized (previewLock) {
+            cached = previewDefinition;
+            if (cached != null) return cached;
+            if (server == Server.CLOSED) return Optional.empty();
+            try {
+                var definition = JsonParser.parseString(canonical).getAsJsonObject();
+                var plan = SkillTreeViewPlan.fromCanonicalDefinition(generation, definition);
+                cached = SkillTreeViewEvaluation.fromCanonicalDefinition(generation, definition, skillTreePermissions.initialPoints())
+                        .map(evaluation -> new PreviewDefinition(plan, evaluation));
+            } catch (RuntimeException invalid) {
+                ServerExceptions.report("CharacterRuntime#previewDefinition", invalid);
+                cached = Optional.empty();
+            }
+            previewDefinition = cached;
+            return cached;
         }
     }
 
@@ -532,6 +541,13 @@ final class CharacterRuntime {
         transition(Server.LIVE);
         if (registrationFailed) LOGGER.log(System.Logger.Level.INFO,"再試行でDevの保存セッションを登録しました。");
         if (webServerBoostReadyToReport()) triggerImmediateHeartbeat();
+        // 初回ログイン時の同期パース遅延を避けるため、登録完了後にバックグラウンドで定義評価を予熱する。
+        if (previewDefinition == null) {
+            Thread.ofVirtual().name("skilltree-preview-prewarm").start(ServerExceptions.guarded(
+                    "CharacterRuntime#prewarm", () -> {
+                        if (server != Server.CLOSED) previewDefinition();
+                    }));
+        }
         timer.scheduleWithFixedDelay(ServerExceptions.guarded("CharacterRuntime#heartbeat", this::runScheduledHeartbeat),
                 15, 15, TimeUnit.SECONDS);
     }

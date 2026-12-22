@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.player.hud;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
 import dev.astralrecord.server.feature.mob.MobOverhead;
 import dev.astralrecord.server.feature.mob.scripting.AnimatedEntityModels;
 import dev.astralrecord.server.feature.player.DeathSpectate;
@@ -7,15 +8,27 @@ import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.server.feature.skill.input.HotbarProjection;
 import dev.astralrecord.server.feature.world.WorldChunkRecovery;
 import net.minestom.server.network.ConnectionState;
+import net.minestom.server.network.packet.server.play.ChangeGameStatePacket;
+import net.minestom.server.network.packet.server.play.CloseWindowPacket;
+import net.minestom.server.network.packet.server.play.DamageEventPacket;
+import net.minestom.server.network.packet.server.play.EntityAttributesPacket;
+import net.minestom.server.network.packet.server.play.EntityEquipmentPacket;
+import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
+import net.minestom.server.network.packet.server.play.EntityStatusPacket;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.network.packet.server.play.PlayerAbilitiesPacket;
+import net.minestom.server.network.packet.server.play.SetCursorItemPacket;
+import net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket;
+import net.minestom.server.network.packet.server.play.SetSlotPacket;
+import net.minestom.server.network.packet.server.play.SoundEffectPacket;
+import net.minestom.server.network.packet.server.play.UpdateHealthPacket;
+import net.minestom.server.network.packet.server.play.WindowItemsPacket;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentMap;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Metadata;
 import net.minestom.server.entity.MetadataDef;
@@ -29,13 +42,6 @@ import net.minestom.server.instance.LightingChunk;
 import net.minestom.server.network.packet.server.CachedPacket;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.ServerPacket;
-import net.minestom.server.network.packet.server.play.CloseWindowPacket;
-import net.minestom.server.network.packet.server.play.DamageEventPacket;
-import net.minestom.server.network.packet.server.play.EntityAttributesPacket;
-import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
-import net.minestom.server.network.packet.server.play.EntityStatusPacket;
-import net.minestom.server.network.packet.server.play.SoundEffectPacket;
-import net.minestom.server.network.packet.server.play.UpdateHealthPacket;
 import net.minestom.server.sound.SoundEvent;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
@@ -47,8 +53,9 @@ import dev.astralrecord.server.shared.gui.DialogMenus;
 
 /** 本人向けパケットで、RPGの実HPをバニラHUDのハート1列に換算する（Java版・統合版共通）。 */
 public final class HudPlayer extends Player {
-    private static final Set<CachedPacket> CHUNK_PACKETS =
-            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    // 読み取りは全パケット送信のホットパスのため、同期ロックのない弱キーマップでチャンクキャッシュを識別する。
+    private static final ConcurrentMap<CachedPacket, Boolean> CHUNK_PACKETS =
+            Caffeine.newBuilder().weakKeys().<CachedPacket, Boolean>build().asMap();
     private static final double MAXIMUM_HEART_HUD_HEALTH = 20d;
     private static final EntityAttributesPacket.Property HEART_HUD_MAXIMUM =
             new EntityAttributesPacket.Property(Attribute.MAX_HEALTH, MAXIMUM_HEART_HUD_HEALTH, List.of());
@@ -76,7 +83,7 @@ public final class HudPlayer extends Player {
         // この2実装は生成処理を実行せず固定のキャッシュを返す。独自チャンクの取得処理は呼ばない。
         if (chunk.getClass() != DynamicChunk.class && chunk.getClass() != LightingChunk.class) return;
         if (chunk.getFullDataPacket() instanceof CachedPacket packet) {
-            if (loaded) CHUNK_PACKETS.add(packet);
+            if (loaded) CHUNK_PACKETS.put(packet, Boolean.TRUE);
             else CHUNK_PACKETS.remove(packet);
         }
     }
@@ -112,36 +119,59 @@ public final class HudPlayer extends Player {
     private SendablePacket render(SendablePacket packet) {
         // Minestom 26.3の初期化・属性更新・HP同期はいずれも本人へこの経路で送る。
         if (packet instanceof UpdateHealthPacket health) {
-            packet = new UpdateHealthPacket(heartHudHealth(health.health()), health.food(), health.foodSaturation());
-        } else if (packet instanceof EntityAttributesPacket attributes && attributes.entityId() == getEntityId()) {
-            packet = heartHudAttributes(attributes);
+            return new UpdateHealthPacket(heartHudHealth(health.health()), health.food(), health.foodSaturation());
+        } else if (packet instanceof EntityAttributesPacket attributes) {
+            return attributes.entityId() == getEntityId() ? heartHudAttributes(attributes) : packet;
         } else if (packet instanceof EntityMetaDataPacket metadata && metadata.entityId() == getEntityId()) {
             // 同じプレイヤーの同期メタデータでも、クライアントの現在HPが更新される。
             packet = heartHudMetadata(metadata);
         }
-        if (getPlayerConnection().getServerState() == ConnectionState.PLAY) {
-            // 地形の初回パケット生成は送信スレッドに任せる。ほかのキャッシュはプレイヤー別に描画する。
-            if (packet instanceof CachedPacket cached && CHUNK_PACKETS.contains(cached)) return packet;
-            var original = SendablePacket.extractServerPacket(ConnectionState.PLAY, packet);
-            if (BedrockInventoryBridge.isBedrock(this) && suppressBedrockMobHurt(original)) {
-                return null;
-            }
-            if (original instanceof CloseWindowPacket
-                    && Boolean.TRUE.equals(getTag(DialogMenus.SUPPRESS_CLOSE_WINDOW_PACKET))) {
-                return null;
-            }
-            if (original instanceof ParticlePacket particles) {
-                var rendered = PlayerSettingPresentation.particles(this, particles);
-                if (rendered == null) return null;
-                if (rendered != original) packet = rendered;
-            } else if (original != null) {
-                var rendered = AnimatedEntityModels.project(this, MobOverhead.project(this,
-                        PlayerSettingPresentation.render(this,
-                                DeathSpectate.project(this,
-                                        SkillInventoryOverlay.project(this, HotbarProjection.project(this,
-                                                CartographHeldDisplay.project(this, StellaCartography.project(this, original))))))));
-                if (rendered != original) packet = rendered;
-            }
+        if (getPlayerConnection().getServerState() != ConnectionState.PLAY) {
+            return packet;
+        }
+        // 地形の初回パケット生成は送信スレッドに任せる。
+        if (packet instanceof CachedPacket cached && CHUNK_PACKETS.containsKey(cached)) return packet;
+        ServerPacket original = packet instanceof ServerPacket direct
+                ? direct : SendablePacket.extractServerPacket(ConnectionState.PLAY, packet);
+        if (original == null) return packet;
+
+        // 投影・抑止対象になり得るパケット型だけを分岐し、頻出の移動・チャンク・時刻パケット等は即座に素通しする。
+        if (original instanceof EntityMetaDataPacket) {
+            var rendered = AnimatedEntityModels.project(this, MobOverhead.project(this, original));
+            return rendered != original ? rendered : packet;
+        }
+        if (original instanceof ParticlePacket particles) {
+            var rendered = PlayerSettingPresentation.particles(this, particles);
+            if (rendered == null) return null;
+            return rendered != original ? rendered : packet;
+        }
+        if (original instanceof WindowItemsPacket
+                || original instanceof SetSlotPacket
+                || original instanceof SetPlayerInventorySlotPacket) {
+            var rendered = PlayerSettingPresentation.render(this,
+                    DeathSpectate.project(this,
+                            SkillInventoryOverlay.project(this,
+                                    HotbarProjection.project(this,
+                                            CartographHeldDisplay.project(this,
+                                                    StellaCartography.project(this, original))))));
+            return rendered != original ? rendered : packet;
+        }
+        if (original instanceof EntityEquipmentPacket || original instanceof SetCursorItemPacket) {
+            var rendered = PlayerSettingPresentation.render(this, original);
+            return rendered != original ? rendered : packet;
+        }
+        if (original instanceof SoundEffectPacket
+                || original instanceof DamageEventPacket
+                || original instanceof EntityStatusPacket) {
+            return BedrockInventoryBridge.isBedrock(this) && suppressBedrockMobHurt(original) ? null : packet;
+        }
+        if (original instanceof ChangeGameStatePacket || original instanceof PlayerAbilitiesPacket) {
+            var rendered = DeathSpectate.project(this, original);
+            return rendered != original ? rendered : packet;
+        }
+        if (original instanceof CloseWindowPacket
+                && Boolean.TRUE.equals(getTag(DialogMenus.SUPPRESS_CLOSE_WINDOW_PACKET))) {
+            return null;
         }
         return packet;
     }
@@ -163,9 +193,20 @@ public final class HudPlayer extends Player {
 
     private static EntityAttributesPacket heartHudAttributes(EntityAttributesPacket attributes) {
         var properties = attributes.properties();
-        if (properties.stream().noneMatch(property -> property.attribute() == Attribute.MAX_HEALTH)) return attributes;
-        return new EntityAttributesPacket(attributes.entityId(), properties.stream()
-                .map(property -> property.attribute() == Attribute.MAX_HEALTH ? HEART_HUD_MAXIMUM : property).toList());
+        boolean hasMaxHealth = false;
+        for (int i = 0; i < properties.size(); i++) {
+            if (properties.get(i).attribute() == Attribute.MAX_HEALTH) {
+                hasMaxHealth = true;
+                break;
+            }
+        }
+        if (!hasMaxHealth) return attributes;
+        var updated = new ArrayList<EntityAttributesPacket.Property>(properties.size());
+        for (int i = 0; i < properties.size(); i++) {
+            var property = properties.get(i);
+            updated.add(property.attribute() == Attribute.MAX_HEALTH ? HEART_HUD_MAXIMUM : property);
+        }
+        return new EntityAttributesPacket(attributes.entityId(), updated);
     }
 
     private EntityMetaDataPacket heartHudMetadata(EntityMetaDataPacket metadata) {

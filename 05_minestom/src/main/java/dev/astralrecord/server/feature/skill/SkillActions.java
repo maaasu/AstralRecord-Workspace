@@ -166,6 +166,11 @@ public final class SkillActions {
         private MasterData.Snapshot definitionMasters;
         private SkillLoadout definitionLoadout;
         private final Map<String, PreparedSkill> prepared = new HashMap<>();
+        private Build activePassivesBuild;
+        private SkillLoadout activePassivesLoadout;
+        private Set<String> activePassivesTreeSkills;
+        private int activePassivesSlots = -1;
+        private List<PreparedSkill> activePassivesCache = List.of();
         private SkillLoadout tokenSyncedLoadout;
         private InventoryStore.View tokenSyncedView;
         private CharacterState tokenSyncedCharacter;
@@ -226,7 +231,26 @@ public final class SkillActions {
                 return definition == null ? null : new PreparedSkill(definition, definition.resolve(skill, masters::item), skill.level());
             });
         }
+        public synchronized List<PreparedSkill> cachedActivePassives(
+                Build currentBuild, SkillLoadout currentLoadout, Set<String> currentTreeSkills, int currentSlots,
+                java.util.function.Supplier<List<PreparedSkill>> loader) {
+            if (activePassivesBuild == currentBuild && activePassivesLoadout == currentLoadout
+                    && activePassivesTreeSkills == currentTreeSkills && activePassivesSlots == currentSlots) {
+                return activePassivesCache;
+            }
+            var computed = List.copyOf(loader.get());
+            activePassivesBuild = currentBuild;
+            activePassivesLoadout = currentLoadout;
+            activePassivesTreeSkills = currentTreeSkills;
+            activePassivesSlots = currentSlots;
+            activePassivesCache = computed;
+            return computed;
+        }
     }
+
+    private record DefinitionCache(MasterData.Snapshot masters,
+                                   ConcurrentHashMap<String, java.util.Optional<SkillDefinition>> entries) {}
+    private static volatile DefinitionCache definitionCache;
 
     private record Build(CharacterState character, int slot, MasterData.Snapshot masters, CharacterSkillStats stats) {}
     private record PreparedSkill(SkillDefinition definition, SkillDefinition.Resolved resolved, int level) {}
@@ -994,29 +1018,36 @@ public final class SkillActions {
         if (state.connection.inventory.skillPending()) return List.of();
         var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return List.of();
-        var result = new ArrayList<PreparedSkill>();
-        var seen = new HashSet<String>();
         int passiveSlots = loadout.usablePassiveSlots(state.player);
-        for (int index = 0; index < passiveSlots; index++) {
-            var skill = loadout.learned(loadout.selectedPreset().passive().get(index));
-            if (skill == null || !seen.add(skill.id())) continue;
-            var prepared = checkPassive(state, build, loadout, skill);
-            if (prepared != null) result.add(prepared);
-        }
-        for (var skill : loadout.skills()) {
-            if (skill == null || skill.learnedId() == null || seen.contains(skill.id())) continue;
-            var def = definition(build.masters(), skill.id());
-            if (def == null || !def.passive() || def.bindRequired()) continue;
-            if (!seen.add(skill.id())) continue;
-            var prepared = checkPassive(state, build, loadout, skill);
-            if (prepared != null) result.add(prepared);
-        }
-        return result;
+        Set<String> treeSkills = state.treeSkills;
+        return state.cachedActivePassives(build, loadout, treeSkills, passiveSlots, () -> {
+            var result = new ArrayList<PreparedSkill>();
+            var seen = new HashSet<String>();
+            for (int index = 0; index < passiveSlots; index++) {
+                var skill = loadout.learned(loadout.selectedPreset().passive().get(index));
+                if (skill == null || !seen.add(skill.id())) continue;
+                var prepared = checkPassive(state, build, loadout, skill);
+                if (prepared != null) result.add(prepared);
+            }
+            for (var skill : loadout.skills()) {
+                if (skill == null || skill.learnedId() == null || seen.contains(skill.id())) continue;
+                var def = definition(build.masters(), skill.id());
+                if (def == null || !def.passive() || def.bindRequired()) continue;
+                if (!seen.add(skill.id())) continue;
+                var prepared = checkPassive(state, build, loadout, skill, def);
+                if (prepared != null) result.add(prepared);
+            }
+            return result;
+        });
     }
 
     private PreparedSkill checkPassive(Runtime state, Build build, SkillLoadout loadout, CharacterState.Skill skill) {
+        return checkPassive(state, build, loadout, skill, definition(build.masters(), skill.id()));
+    }
+
+    private PreparedSkill checkPassive(Runtime state, Build build, SkillLoadout loadout, CharacterState.Skill skill,
+                                       SkillDefinition definition) {
         if (!permitted(state, build, skill.id())) return null;
-        var definition = definition(build.masters(), skill.id());
         if (definition == null || !definition.passive() || build.character().level() < definition.requiredLevel()
                 || !definition.meetsStatuses(build.stats().values())) return null;
         return state.prepare(build.masters(), loadout, skill);
@@ -1492,8 +1523,18 @@ public final class SkillActions {
     }
 
     private static SkillDefinition definition(MasterData.Snapshot masters, String id) {
-        var row = id == null ? null : masters.skill(id);
-        return row == null ? null : new SkillDefinition(row);
+        if (masters == null || id == null) return null;
+        // 同一 Snapshot 内ではマスター JSON が不変のため、SkillDefinition をキャッシュして毎回の deepCopy() を避ける。
+        DefinitionCache cache = definitionCache;
+        if (cache == null || cache.masters() != masters) {
+            cache = new DefinitionCache(masters, new ConcurrentHashMap<>());
+            definitionCache = cache;
+        }
+        var found = cache.entries().computeIfAbsent(id, key -> {
+            var row = masters.skill(key);
+            return row == null ? java.util.Optional.empty() : java.util.Optional.of(new SkillDefinition(row));
+        });
+        return found.orElse(null);
     }
 
     private void tick() {
@@ -1514,7 +1555,7 @@ public final class SkillActions {
             state.syncedLoadout();
             Build build = build(player, state);
             SkillBuffs.setAttributeBase(player, build.stats().values());
-            var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
+            var stats = SkillEffects.modifiers(player, build.stats().values());
             state.casting.tick(player, stats);
             footwork(player, state, build, stats);
             if (!player.isSneaking()) {
@@ -1536,7 +1577,7 @@ public final class SkillActions {
         var loadout = state.syncedLoadout();
         var passives = (loadout != null && loadout.selectedPreset().unlocked())
                 ? activePassives(state, build) : List.<PreparedSkill>of();
-        Set<String> currentTickIds = new HashSet<>();
+        Set<String> currentTickIds = null;
         long now = player.getAliveTicks();
         boolean sneaking = player.isSneaking();
         boolean casting = state.casting.isCasting();
@@ -1548,11 +1589,20 @@ public final class SkillActions {
         for (var prepared : passives) {
             String implId = prepared.definition().implementationId();
             if (!dynamic.supportsHook(implId, "onTick")) continue;
+            if (currentTickIds == null) currentTickIds = new HashSet<>(4);
             currentTickIds.add(implId);
             state.activeTickPassives.add(implId);
+            if (dynamic.canSkipIdlePassiveTick(player, implId, sneaking, casting, inSeat)) {
+                continue;
+            }
             var resolved = prepared.resolved();
-            var mergedStats = new HashMap<>(baseStats);
-            resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
+            Map<String, Double> mergedStats;
+            if (resolved.bonuses().isEmpty()) {
+                mergedStats = baseStats;
+            } else {
+                mergedStats = new HashMap<>(baseStats);
+                resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
+            }
             var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
                     resolved.behaviors(), state.casting::recoverEnergy, state.casting::recoverMana, active,
                     build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
@@ -1560,7 +1610,7 @@ public final class SkillActions {
         }
         if (!state.activeTickPassives.isEmpty()) {
             for (String previousId : List.copyOf(state.activeTickPassives)) {
-                if (currentTickIds.contains(previousId)) continue;
+                if (currentTickIds != null && currentTickIds.contains(previousId)) continue;
                 state.activeTickPassives.remove(previousId);
                 var cast = effects.createCast(player, new com.google.gson.JsonObject(), baseStats, Set.of(),
                         state.casting::recoverEnergy, state.casting::recoverMana, active,

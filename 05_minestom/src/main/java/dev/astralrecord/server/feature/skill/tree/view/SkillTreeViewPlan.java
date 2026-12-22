@@ -507,7 +507,12 @@ public final class SkillTreeViewPlan {
     }
 
     private static String nodeId(String value) {
-        if (!value.matches("[0-9]+")) throw invalid("invalid node ID");
+        int len = value.length();
+        if (len == 0) throw invalid("invalid node ID");
+        for (int i = 0; i < len; i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') throw invalid("invalid node ID");
+        }
         return value;
     }
 
