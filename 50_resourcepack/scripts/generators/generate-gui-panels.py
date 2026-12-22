@@ -382,6 +382,146 @@ def panel(rows: int) -> Raster:
     return draw
 
 
+# オーブ遠隔連携パネル（6行チェスト専用）。深い紫×アンティーク金×アメジスト結晶。
+ORB_OUTLINE = "#0b0712"
+ORB_FRAME_TONES = ("#211730", "#181024", "#2c1f40")
+ORB_FRAME_LIGHT, ORB_FRAME_DARK = "#4a3869", "#100a1a"
+ORB_SURFACE_TONES = ("#8e869c", "#867e94", "#968ea5")
+ORB_SURFACE_LIGHT, ORB_SURFACE_SHADE = "#b0a7bf", "#4b4459"
+ORB_WELL_TONES = ("#231b36", "#1c152d", "#2c2244")
+ORB_BAND_TONES = ("#2d2442", "#251d38", "#352b4d")
+ORB_RIBBON, ORB_RIBBON_LIGHT, ORB_RIBBON_DARK, ORB_RIBBON_FOLD = "#441d69", "#643094", "#260e3d", "#331452"
+ORB_SLOT_FACE, ORB_SLOT_SHADE, ORB_SLOT_LIGHT = "#3a314f", "#181324", "#6e618c"
+ORB_INV_SLOT_FACE, ORB_INV_SLOT_SHADE, ORB_INV_SLOT_LIGHT = "#575066", "#272330", "#9e96ad"
+ORB_GEM_DARK, ORB_GEM, ORB_GEM_LIGHT, ORB_GEM_GLINT = "#5a2485", "#9d4edd", "#d19cff", "#f5e3ff"
+ORB_CORNER_COLORS = {"O": ORB_OUTLINE, "g": ORB_GEM, "W": ORB_GEM_GLINT, "G": BRONZE_LIGHT, "D": BRONZE}
+
+
+def orb_gem(draw, x, y, size=2):
+    diamond(draw, x, y, size + 1, ORB_OUTLINE)
+    diamond(draw, x, y, size, BRONZE)
+    if size >= 2:
+        diamond(draw, x, y - 1, size - 1, BRONZE_LIGHT)
+        diamond(draw, x, y, size - 1, ORB_GEM)
+        draw.point((x, y - 1), ORB_GEM_GLINT)
+    else:
+        draw.point((x, y), ORB_GEM)
+        draw.point((x, y - 1), ORB_GEM_GLINT)
+
+
+def orb_slot(draw, x, y, bright_border=True):
+    face = ORB_SLOT_FACE if bright_border else ORB_INV_SLOT_FACE
+    shade = ORB_SLOT_SHADE if bright_border else ORB_INV_SLOT_SHADE
+    light = ORB_SLOT_LIGHT if bright_border else ORB_INV_SLOT_LIGHT
+    draw.rectangle((x - 1, y - 1, x + 16, y + 16), face)
+    draw.line((x - 1, y - 1, x + 15, y - 1), shade)
+    draw.line((x - 1, y - 1, x - 1, y + 15), shade)
+    draw.line((x, y + 16, x + 16, y + 16), light)
+    draw.line((x + 16, y, x + 16, y + 16), light)
+    if bright_border:
+        draw.point((x - 1, y - 1), BRONZE_DARK)
+        draw.point((x + 16, y + 16), BRONZE)
+
+
+def orb_remote_panel() -> Raster:
+    """6-row chest panel themed for unified remote orb access (amethyst + antique gold)."""
+    rows = 6
+    width, height = 176, 114 + 18 * rows
+    draw = Raster(width, height)
+    draw.rectangle((0, 0, width - 1, height - 1), ORB_OUTLINE)
+    stone_surface(draw, (1, 1, width - 2, height - 2), ORB_FRAME_TONES, 907)
+    draw.line((1, 1, width - 2, 1), ORB_FRAME_LIGHT)
+    draw.line((1, 1, 1, height - 2), ORB_FRAME_LIGHT)
+    draw.line((1, height - 2, width - 2, height - 2), ORB_FRAME_DARK)
+    draw.line((width - 2, 1, width - 2, height - 2), ORB_FRAME_DARK)
+    draw.rectangle((4, 4, width - 5, height - 5), ORB_OUTLINE)
+
+    # 下部の標準インベントリ領域（ラベル文字が読みやすい明るめの紫灰石盤面）
+    stone_surface(draw, (5, 126, width - 6, height - 6), ORB_SURFACE_TONES, 919)
+    draw.line((5, 126, width - 6, 126), BRONZE)
+    draw.line((5, 127, width - 6, 127), ORB_SURFACE_LIGHT)
+    draw.line((5, 127, 5, height - 7), ORB_SURFACE_LIGHT)
+    draw.line((6, height - 6, width - 6, height - 6), ORB_SURFACE_SHADE)
+    draw.line((width - 6, 127, width - 6, height - 6), ORB_SURFACE_SHADE)
+
+    # 上部6行領域：深い紫の額縁帯と、中央7x4のオーブ収蔵ウェル
+    stone_surface(draw, (5, 5, width - 6, 125), ORB_BAND_TONES, 929)
+    draw.line((5, 125, width - 6, 125), ORB_OUTLINE)
+    # 装飾ライン（左右の柱・上下の縁取り）
+    draw.rectangle((6, 17, width - 7, 123), BRONZE_DARK)
+    stone_surface(draw, (7, 18, width - 8, 122), ORB_BAND_TONES, 937)
+    # 上辺ヘッダー装飾（1行目の空き領域）
+    draw.line((12, 25, width - 13, 25), BRONZE)
+    draw.line((12, 26, width - 13, 26), ORB_GEM_DARK)
+    for x in (14, 32, 50, 125, 143, 161):
+        draw.point((x, 25), BRONZE_LIGHT)
+        draw.point((x, 26), ORB_GEM)
+    orb_gem(draw, 87, 25, 2)
+    # 下辺ナビゲーション装飾（6行目のボタン間）
+    draw.line((29, 115, 76, 115), BRONZE)
+    draw.line((29, 116, 76, 116), ORB_GEM_DARK)
+    draw.line((99, 115, 146, 115), BRONZE)
+    draw.line((99, 116, 146, 116), ORB_GEM_DARK)
+    for x in (44, 60, 114, 130):
+        diamond(draw, x, 115, 1, ORB_GEM_LIGHT)
+    # 左右の柱のルーン線と鋲
+    for x in (15, 160):
+        draw.line((x, 38, x, 102), BRONZE_DARK)
+        for y in (44, 62, 80, 98):
+            orb_gem(draw, x, y, 1)
+
+    # 中央 7x4 オーブ一覧ウェル（スロット行 1..4, 列 1..7）
+    draw.rectangle((23, 33, 152, 107), ORB_OUTLINE)
+    draw.rectangle((24, 34, 151, 106), BRONZE)
+    draw.line((24, 34, 150, 34), BRONZE_LIGHT)
+    draw.line((24, 34, 24, 105), BRONZE_LIGHT)
+    stone_surface(draw, (25, 35, 150, 105), ORB_WELL_TONES, 947)
+    for row in range(1, 5):
+        for column in range(1, 8):
+            orb_slot(draw, 8 + 18 * column, 18 + 18 * row, bright_border=True)
+    # 下部ナビゲーションスロット（45=前へ, 49=情報/遠隔印, 53=次へ）
+    for column in (0, 4, 8):
+        orb_slot(draw, 8 + 18 * column, 18 + 18 * 5, bright_border=True)
+    # 49番の枠だけ金色のハイライト縁で「遠隔連携インフォ」を強調
+    draw.point((79, 107), BRONZE_LIGHT)
+    draw.point((96, 107), BRONZE_LIGHT)
+    draw.point((79, 124), BRONZE_LIGHT)
+    draw.point((96, 124), BRONZE_LIGHT)
+
+    # タイトル帯（ロイヤルバイオレット＋金ステッチ＋燕尾。文字領域 x=8.. を邪魔しない）
+    left, right, top, bottom = 4, width - 5, 3, 15
+    draw.rectangle((left, top, right, bottom), ORB_OUTLINE)
+    draw.rectangle((left + 1, top + 1, right - 1, bottom - 1), ORB_RIBBON)
+    draw.line((left + 1, top + 1, right - 1, top + 1), ORB_RIBBON_LIGHT)
+    draw.line((left + 1, bottom - 1, right - 1, bottom - 1), ORB_RIBBON_DARK)
+    for x in range(left + 3, right - 3, 4):
+        draw.line((x, top + 1, x + 1, top + 1), STITCH)
+        draw.line((x, bottom - 1, x + 1, bottom - 1), STITCH)
+    middle = (top + bottom) // 2
+    for y in range(top + 1, bottom):
+        depth = max(0, 2 - abs(y - middle))
+        for edge, step in ((left, 1), (right, -1)):
+            draw.point((edge + step, y), ORB_RIBBON_FOLD)
+            for d in range(depth + 1):
+                draw.point((edge + step * d, y), ORB_OUTLINE if d == depth else ORB_FRAME_TONES[0])
+
+    # プレイヤー所持品スロット（標準位置・見やすい暗石枠）
+    bag_top = 31 + 18 * rows
+    for y in (bag_top, bag_top + 18, bag_top + 36, bag_top + 58):
+        for column in range(9):
+            orb_slot(draw, 8 + 18 * column, y, bright_border=False)
+
+    # 四隅の金×アメジスト金具
+    for u, v in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)):
+        x_sign = 1 if u == 0 else -1
+        y_sign = 1 if v == 0 else -1
+        for y, row in enumerate(FANTASY_CORNER):
+            for x, pixel in enumerate(row):
+                if pixel in ORB_CORNER_COLORS:
+                    draw.point((u + x_sign * x, v + y_sign * y), ORB_CORNER_COLORS[pixel])
+    return draw
+
+
 def tooltip_background() -> Raster:
     """アイテム説明の地（濃い紫）。位置と角の落とし方は以前の説明枠と同じ。"""
     draw = Raster(100, 100)
@@ -524,6 +664,15 @@ def assets() -> dict[Path, bytes]:
         pair = chr(0xEA20 + i*2) + chr(0xEA21 + i*2)
         providers.append({"type": "bitmap", "file": f"astralrecord:{texture}",
                           "height": 125, "ascent": 13, "chars": [pair]})
+    orb_remote = orb_remote_panel()
+    result[ROOT / "assets/astralrecord/textures/gui/panel_orb_remote.png"] = png(orb_remote.pixels)
+    providers.append({
+        "type": "bitmap",
+        "file": "astralrecord:gui/panel_orb_remote.png",
+        "height": orb_remote.height,
+        "ascent": 13,
+        "chars": ["\uea26"],
+    })
     result[ROOT / "assets/astralrecord/font/gui.json"] = (
         json.dumps({"providers": providers}, ensure_ascii=True, indent=2) + "\n"
     ).encode("utf-8")

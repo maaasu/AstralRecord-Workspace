@@ -40,7 +40,7 @@ public final class ServerResourcePack {
     public void markApplied(Player player, boolean success) {
         player.setTag(PACK_APPLIED, success);
         player.setTag(APPLIED_SHA1, success ? hash : "");
-        ChestGuiTitle.applied(player, success && guiTheme);
+        ChestGuiTitle.applied(player, success && guiTheme, success && guiTheme && orbRemotePanel);
     }
 
     /** 専用スキル演出は、この接続が対応版を適用済みの場合だけ選ぶ。 */
@@ -163,7 +163,28 @@ public final class ServerResourcePack {
                     String adventurerSkillVisualsSha1, String mobOverheadSha1, String receptionDisplaySha1,
                     String challengePanelSha1, String combatRewardPlaqueSha1, String skillTooltipsSha1,
                     String mobCombatCuesSha1, String mobCombatCuesV3Sha1, String hotbarEmptySlotSha1,
-                    String dungeonReturnPortalSha1, String stellaSeedPortalSha1, String skillCastHudSha1, String hudOpacitySha1) {
+                    String dungeonReturnPortalSha1, String stellaSeedPortalSha1, String skillCastHudSha1,
+                    String hudOpacitySha1, String orbRemotePanelSha1) {
+        public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
+                 int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
+                 boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation,
+                 boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1,
+                 String skillEffectsSha1, String dungeonClearSoundSha1, String campfireRecoverySha1,
+                 String levelUpSoundsSha1, String skillSoundsSha1, String adventurerSkillSoundsSha1,
+                 String skillVisualsSha1, String adventurerSkillVisualsSha1, String mobOverheadSha1,
+                 String receptionDisplaySha1, String challengePanelSha1, String combatRewardPlaqueSha1,
+                 String skillTooltipsSha1, String mobCombatCuesSha1, String mobCombatCuesV3Sha1,
+                 String hotbarEmptySlotSha1, String dungeonReturnPortalSha1, String stellaSeedPortalSha1,
+                 String skillCastHudSha1, String hudOpacitySha1) {
+            this(actionRing, actionRingLabel, actionRingVfx, questTracking, locationHudVersion, profile,
+                    wideCombatMeter, dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation,
+                    morgrasPresentation, seleneaPresentation, fishingRodTipSha1, skillEffectsSha1,
+                    dungeonClearSoundSha1, campfireRecoverySha1, levelUpSoundsSha1, skillSoundsSha1,
+                    adventurerSkillSoundsSha1, skillVisualsSha1, adventurerSkillVisualsSha1, mobOverheadSha1,
+                    receptionDisplaySha1, challengePanelSha1, combatRewardPlaqueSha1, skillTooltipsSha1,
+                    mobCombatCuesSha1, mobCombatCuesV3Sha1, hotbarEmptySlotSha1, dungeonReturnPortalSha1,
+                    stellaSeedPortalSha1, skillCastHudSha1, hudOpacitySha1, "");
+        }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown,
                  boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
@@ -175,13 +196,13 @@ public final class ServerResourcePack {
                     dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation, morgrasPresentation,
                     seleneaPresentation, fishingRodTipSha1, skillEffectsSha1, dungeonClearSoundSha1, campfireRecoverySha1,
                     levelUpSoundsSha1, "", "", "", "", mobOverheadSha1, receptionDisplaySha1, challengePanelSha1,
-                    combatRewardPlaqueSha1, skillTooltipsSha1, mobCombatCuesSha1, "", "", "", "", "", "");
+                    combatRewardPlaqueSha1, skillTooltipsSha1, mobCombatCuesSha1, "", "", "", "", "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, false, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
-                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -195,8 +216,13 @@ public final class ServerResourcePack {
     private final boolean force;
     private final boolean guiTheme;
     private final boolean guiSounds;
+    private final boolean orbRemotePanel;
 
     public ServerResourcePack(JsonObject pack) throws IOException {
+        this(pack, null);
+    }
+
+    public ServerResourcePack(JsonObject pack, Features features) throws IOException {
         URI uri = URI.create(pack.get("url").getAsString());
         String sha1 = pack.get("sha1").getAsString();
         if (!"https".equalsIgnoreCase(uri.getScheme())
@@ -209,6 +235,11 @@ public final class ServerResourcePack {
         force = pack.has("force") && pack.get("force").getAsBoolean();
         guiTheme = !pack.has("gui_theme") || pack.get("gui_theme").getAsBoolean();
         guiSounds = pack.has("gameplay_sounds") && pack.get("gameplay_sounds").getAsBoolean();
+        orbRemotePanel = features != null
+                ? sha1.equalsIgnoreCase(features.orbRemotePanelSha1())
+                : pack.get("published_features") instanceof JsonObject published
+                        && sha1.equalsIgnoreCase(property(published, "sha1"))
+                        && "1".equals(property(published, "orbRemotePanel"));
     }
 
     public void configure(Player player, AstralApi api) {
@@ -332,7 +363,8 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "dungeonReturnPortal", sha1),
                 versionOneSha1(published, "stellaSeedPortal", sha1),
                 versionOneSha1(published, "skillCastHud", sha1),
-                "4".equals(ringLabel) ? sha1 : "");
+                "4".equals(ringLabel) ? sha1 : "",
+                versionOneSha1(published, "orbRemotePanel", sha1));
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {

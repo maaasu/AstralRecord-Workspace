@@ -19,9 +19,11 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.item.component.TooltipDisplay;
 import net.minestom.server.network.packet.server.play.OpenWindowPacket;
+import net.minestom.server.tag.Tag;
 
 /** プレイヤーごとに開く読み取り専用メニュー。表示用アイテムの移動を禁止する。 */
 public final class ActionMenu extends Inventory {
+    private static final Tag<Boolean> ORB_REMOTE_PANEL = Tag.Transient("astralrecord.gui_orb_remote_panel");
     private final Map<Integer, Runnable> buttons = new HashMap<>();
     private final Map<Integer, Runnable> dropButtons = new HashMap<>();
     private final Map<Integer, Consumer<Click>> clickButtons = new HashMap<>();
@@ -49,9 +51,18 @@ public final class ActionMenu extends Inventory {
         }
     }
 
+    public void useOrbRemotePanel() {
+        setTag(ORB_REMOTE_PANEL, Boolean.TRUE);
+    }
+
+    public boolean usesOrbRemotePanel() {
+        return Boolean.TRUE.equals(getTag(ORB_REMOTE_PANEL));
+    }
+
     private void sendWindow(Player player, boolean themed) {
         InventoryType type = getInventoryType();
-        Component title = themed ? ChestGuiTitle.decorate(type, getTitle()) : getTitle();
+        boolean remoteOrb = themed && usesOrbRemotePanel() && ChestGuiTitle.isOrbRemotePanelApplied(player);
+        Component title = themed ? ChestGuiTitle.decorate(type, getTitle(), remoteOrb) : getTitle();
         player.sendPacket(new OpenWindowPacket(getWindowId(), type.getWindowType(), title));
         update(player);
     }
@@ -116,7 +127,8 @@ public final class ActionMenu extends Inventory {
 
     /** 同じ型・タイトルを表示したまま、クリック処理と変化した表示枠を更新する。 */
     public boolean refreshFrom(ActionMenu content) {
-        if (getInventoryType() != content.getInventoryType() || !getTitle().equals(content.getTitle())) return false;
+        if (getInventoryType() != content.getInventoryType() || !getTitle().equals(content.getTitle())
+                || usesOrbRemotePanel() != content.usesOrbRemotePanel()) return false;
         if (this == content) return true;
         buttons.clear();
         buttons.putAll(content.buttons);

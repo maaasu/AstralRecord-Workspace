@@ -486,6 +486,7 @@ function Publish-ResourcePacks {
     $receptionDisplay = $null
     $hotbarEmptySlot = $null
     $skillCastHud = $null
+    $orbRemotePanel = $null
     $dungeonReturnPortal = $null
     $stellaSeedPortal = $null
     $challengeCountdown = $null
@@ -876,6 +877,22 @@ function Publish-ResourcePacks {
             )) {
                 $entry = $archive.GetEntry($skillCastAsset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing skill cast HUD asset in Java pack: $skillCastAsset" }
+            }
+        }
+
+        $orbRemotePanelEntry = $archive.GetEntry('orb-remote-panel-version.txt')
+        if ($null -ne $orbRemotePanelEntry) {
+            if ($orbRemotePanelEntry.Length -ne 1) { throw 'Invalid orb remote panel version marker.' }
+            $reader = [IO.StreamReader]::new($orbRemotePanelEntry.Open())
+            try { $orbRemotePanel = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($orbRemotePanel -cne '1') { throw 'Unsupported orb remote panel version.' }
+            foreach ($orbRemoteAsset in @(
+                'assets/astralrecord/font/gui.json'
+                'assets/astralrecord/textures/gui/panel_orb_remote.png'
+            )) {
+                $entry = $archive.GetEntry($orbRemoteAsset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing orb remote panel asset in Java pack: $orbRemoteAsset" }
             }
         }
 
@@ -1480,6 +1497,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $skillCastHud) {
         $javaManifest.skillCastHud = $skillCastHud
+    }
+    if ($null -ne $orbRemotePanel) {
+        $javaManifest.orbRemotePanel = $orbRemotePanel
     }
     if ($null -ne $dungeonReturnPortal) {
         $javaManifest.dungeonReturnPortal = $dungeonReturnPortal

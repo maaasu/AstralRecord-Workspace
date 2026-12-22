@@ -527,8 +527,8 @@ public final class DevServer {
                 spawnerViewer, navigation.settings.spawnerModes());
         navigation.settings.bind(spawnerDisplays);
         var pack = bootstrap.getAsJsonObject("pack");
-        var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
+        var packs = new ServerResourcePack(pack, packFeatures);
         inventories.menus.enableHotbarEmptySlotPack(
                 player -> ServerResourcePack.javaHotbarEmptySlotReady(player, packFeatures));
         dev.astralrecord.server.shared.gui.DialogMenus.register();

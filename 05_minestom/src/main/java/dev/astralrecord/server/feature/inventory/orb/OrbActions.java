@@ -10,13 +10,11 @@ import dev.astralrecord.server.feature.inventory.orb.OrbRules.Orb;
 import dev.astralrecord.server.feature.inventory.orb.OrbRules.Plan;
 import dev.astralrecord.server.feature.inventory.orb.OrbRules.RuneChoice;
 import dev.astralrecord.server.feature.inventory.orb.OrbRules.Target;
-import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
-import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
@@ -52,7 +50,6 @@ import dev.astralrecord.server.feature.inventory.InventoryActions;
 public final class OrbActions {
     private static final int PREVIOUS = 45, INFO = 49, NEXT = 53, MAX_BATCH = 10;
     private static final Tag<Controls> CONTROLS = Tag.Transient("astralrecord.orb_controls");
-    private static final Tag<GuiQuantityMode> QTY_MODE = Tag.Transient("astralrecord.orb_qty_mode");
     private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
 
     private final AstralApi api;
@@ -84,7 +81,9 @@ public final class OrbActions {
 
     private record Controls(Player owner, Map<Integer, Consumer<Click>> buttons) {}
     private record Page<T>(List<T> entries, int index, int total) {}
-    private record ListedOrb(Orb orb, long quantity, UUID storageEntry) {}
+    private record ListedOrb(Orb orb, long inventoryQuantity, long storageQuantity) {
+        long total() { return OrbPayments.saturatedAdd(inventoryQuantity, storageQuantity); }
+    }
     private record Selection(View view, MasterData.Snapshot masters, Orb orb, int page, int amount, int boost) {}
     private record Applied(Plan plan, OrbRules.Mutation result) {}
 
@@ -95,7 +94,7 @@ public final class OrbActions {
         inventory.readLocal(player, view -> {
             if (!available(player, session) || BedrockInventoryBridge.page(player.getOpenInventory()) != origin) return;
             var definitions = inventory.definitions(session);
-            if (orbItemId == null) showOwned(player, session, view, definitions, false, 0);
+            if (orbItemId == null) showOwned(player, session, view, definitions, 0);
             else start(player, session, view, definitions, orbItemId);
         }, failure -> send(player, session, "inventory_loading"));
     }
@@ -171,126 +170,87 @@ public final class OrbActions {
     }
 
     private void showOwned(Player player, Session session, View view, MasterData.Snapshot definitions,
-                           boolean storage, int requestedPage) {
+                           int requestedPage) {
         boolean remote = OrbPayments.hasRemoteToken(view);
-        String title = storage ? "ストレージ内のオーブ" : "インベントリ内のオーブ";
+        String title = remote ? "オーブ一覧（遠隔連携）" : "インベントリ内のオーブ";
         var menu = menu(player, InventoryType.CHEST_6_ROW, title);
+        if (remote) menu.useOrbRemotePanel();
         var frame = InventoryMenusPaperArt.icon("frame", control(Material.BLACK_STAINED_GLASS_PANE, " "));
         for (int slot = 0; slot < menu.getSize(); slot++) {
             int row = slot / 9;
             int column = slot % 9;
             menu.setItemStack(slot, row == 0 || row == 5 || column == 0 || column == 8 ? frame : ItemStack.AIR);
         }
-        List<ListedOrb> entries = storage ? storageOrbs(view, definitions) : ownedOrbs(view, definitions);
+        List<ListedOrb> entries = listedOrbs(view, definitions, remote);
         var page = page(entries, requestedPage, 28);
         for (int index = 0; index < page.entries().size(); index++) {
             var entry = page.entries().get(index);
             int slot = (index / 7 + 1) * 9 + index % 7 + 1;
-            var shown = item(player, session, entry.orb().master(), entry.quantity(), null);
-            var quantity = Component.text("所持数: " + entry.quantity(), NamedTextColor.AQUA);
-            var guide = storage ? message(session, "P_5991") : entry.orb().type() == OrbRules.Type.ENHANCE_BOOST
-                    ? message(session, "P_5997") : Component.text("クリックで使用", NamedTextColor.GOLD);
-            shown = storage ? append(shown, quantity, guide, message(session, "P_5996")) : append(shown, quantity, guide);
-            if (storage) button(menu, slot, shown,
-                    click -> withdraw(player, session, view, definitions, entry, page.index(), click));
-            else left(menu, slot, shown, () -> start(player, session, view, definitions, entry.orb().id()));
+            long total = entry.total();
+            var shown = item(player, session, entry.orb().master(), total, null);
+            var lines = new ArrayList<Component>();
+            lines.add(Component.text("所持数: " + total, NamedTextColor.AQUA));
+            if (remote) {
+                lines.add(Component.text("内訳: インベントリ " + entry.inventoryQuantity()
+                        + " / ストレージ " + entry.storageQuantity(), NamedTextColor.GRAY));
+            }
+            if (entry.orb().type() == OrbRules.Type.ENHANCE_BOOST) {
+                lines.add(message(session, "P_5997"));
+            } else if (entry.orb().type() == OrbRules.Type.PET_REVIVE && !hasInBag(view, entry.orb().id())) {
+                lines.add(message(session, "pet_revive_bag"));
+            } else {
+                lines.add(Component.text(remote && entry.storageQuantity() > 0
+                        ? "クリックで使用（インベントリ優先）" : "クリックで使用", NamedTextColor.GOLD));
+            }
+            shown = append(shown, lines.toArray(Component[]::new));
+            left(menu, slot, shown, () -> start(player, session, view, definitions, entry.orb().id()));
         }
-        if (storage) {
-            var mode = quantityMode(player);
-            button(menu, 47, mode.button(api.messages(), session.language, true), click -> {
-                player.setTag(QTY_MODE, quantityMode(player).next());
-                GuiSound.TOGGLE.play(player);
-                showOwned(player, session, view, definitions, true, page.index());
-            });
-        }
-        menu.setItemStack(INFO, InventoryMenusPaperArt.icon("inventory", control(Material.CHEST, title,
-                Component.text("ページ: " + (page.index() + 1) + " / " + page.total(), NamedTextColor.GRAY))));
         if (remote) {
-            var toggle = message(session, storage ? "P_5990" : "P_5989");
-            var toggleIcon = ActionMenu.control(ItemStack.of(storage ? Material.CHEST : Material.ENDER_CHEST)
-                    .withCustomName(toggle));
-            left(menu, 51, InventoryMenusPaperArt.icon(storage ? "inventory" : "storage", toggleIcon),
-                    () -> {
-                        GuiSound.TOGGLE.play(player);
-                        showOwned(player, session, view, definitions, !storage, 0);
-                    });
+            menu.setItemStack(INFO, InventoryMenusPaperArt.icon("storage", control(Material.ENDER_CHEST, title,
+                    Component.text("ページ: " + (page.index() + 1) + " / " + page.total(), NamedTextColor.GRAY),
+                    Component.text("インベントリとストレージを一括表示", NamedTextColor.LIGHT_PURPLE),
+                    Component.text("使用時はインベントリを優先して消費", NamedTextColor.DARK_GRAY))));
+        } else {
+            menu.setItemStack(INFO, InventoryMenusPaperArt.icon("inventory", control(Material.CHEST, title,
+                    Component.text("ページ: " + (page.index() + 1) + " / " + page.total(), NamedTextColor.GRAY))));
         }
-        navigation(player, menu, session, page, next -> showOwned(player, session, view, definitions, storage, next));
+        navigation(player, menu, session, page, next -> showOwned(player, session, view, definitions, next));
         show(player, menu);
     }
 
-    private static List<ListedOrb> ownedOrbs(View view, MasterData.Snapshot definitions) {
+    private static boolean hasInBag(View view, String itemId) {
+        return view.entries().stream().anyMatch(row -> itemId.equals(row.itemId()) && "BAG".equals(row.container()));
+    }
+
+    private static List<ListedOrb> listedOrbs(View view, MasterData.Snapshot definitions, boolean includeStorage) {
         var byId = new LinkedHashMap<String, ListedOrb>();
         for (var row : view.entries()) {
             if (!OrbPayments.isNormal(row)) continue;
             var orb = OrbRules.from(definitions.item(row.itemId()));
             if (orb == null) continue;
-            var entry = new ListedOrb(orb, row.quantity(), null);
-            byId.merge(orb.id(), entry, (previous, added) ->
-                    new ListedOrb(previous.orb(), OrbPayments.saturatedAdd(previous.quantity(), added.quantity()), null));
+            byId.merge(orb.id(), new ListedOrb(orb, row.quantity(), 0L), (previous, added) ->
+                    new ListedOrb(previous.orb(),
+                            OrbPayments.saturatedAdd(previous.inventoryQuantity(), added.inventoryQuantity()),
+                            previous.storageQuantity()));
+        }
+        if (includeStorage) {
+            var storage = view.container("STORAGE");
+            if (storage != null && storage.enabled()) {
+                var rows = storage.rows().stream().sorted(Comparator
+                        .comparing(InventoryStore.Entry::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(InventoryStore.Entry::id)).toList();
+                for (var row : rows) {
+                    if (!OrbPayments.isOrbRow(row)) continue;
+                    var orb = OrbRules.from(definitions.item(row.itemId()));
+                    if (orb == null) continue;
+                    byId.merge(orb.id(), new ListedOrb(orb, 0L, row.quantity()), (previous, added) ->
+                            new ListedOrb(previous.orb(),
+                                    previous.inventoryQuantity(),
+                                    OrbPayments.saturatedAdd(previous.storageQuantity(), added.storageQuantity())));
+                }
+            }
         }
         return List.copyOf(byId.values());
-    }
-
-    private static List<ListedOrb> storageOrbs(View view, MasterData.Snapshot definitions) {
-        var storage = view.container("STORAGE");
-        if (storage == null || !storage.enabled() || !OrbPayments.hasRemoteToken(view)) return List.of();
-        var entries = new ArrayList<ListedOrb>();
-        var rows = storage.rows().stream().sorted(Comparator
-                .comparing(InventoryStore.Entry::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(InventoryStore.Entry::id)).toList();
-        for (var row : rows) {
-            if (!OrbPayments.isNormal(row)) continue;
-            var orb = OrbRules.from(definitions.item(row.itemId()));
-            if (orb != null) entries.add(new ListedOrb(orb, row.quantity(), row.id()));
-        }
-        return List.copyOf(entries);
-    }
-
-    private static GuiQuantityMode quantityMode(Player player) {
-        GuiQuantityMode mode = player.getTag(QTY_MODE);
-        return mode == null ? GuiQuantityMode.ONE : mode;
-    }
-
-    private void withdraw(Player player, Session session, View view, MasterData.Snapshot definitions,
-                          ListedOrb entry, int currentPage, Click click) {
-        GuiQuantityMode mode = quantityMode(player);
-        var amount = switch (click) {
-            case Click.Left ignored -> switch (mode) {
-                case ONE -> StorageService.Amount.ONE;
-                case HALF -> StorageService.Amount.HALF;
-                case STACK -> StorageService.Amount.STACK;
-                case ALL -> StorageService.Amount.ALL;
-            };
-            case Click.Right ignored -> StorageService.Amount.HALF;
-            case Click.LeftShift ignored -> StorageService.Amount.STACK;
-            case Click.RightShift ignored -> StorageService.Amount.ALL;
-            default -> null;
-        };
-        if (amount == null) return;
-        if (!OrbPayments.hasRemoteToken(view)) {
-            GuiSound.DENY.play(player);
-            send(player, session, "P_5993");
-            return;
-        }
-        try {
-            var shown = StorageService.view(view, definitions);
-            var moved = StorageService.transfer(shown, UUID.randomUUID(), StorageService.Kind.STORAGE,
-                    entry.storageEntry(), amount);
-            var updated = inventory.mutateLocal(player, view, current -> moved.inventory());
-            inventory.requestSave(player);
-            GuiSound.SELECT.play(player);
-            send(player, session, "P_5995", moved.moved());
-            showOwned(player, session, updated, definitions, true, currentPage);
-        } catch (StorageService.MoveRejected denied) {
-            GuiSound.DENY.play(player);
-            send(player, session, denied.reason() == StorageService.Reason.NO_SPACE ? "P_5992" : "P_5289");
-        } catch (IOException unavailable) {
-            ServerExceptions.report("OrbActions#withdraw", unavailable);
-            GuiSound.DENY.play(player);
-            send(player, session, "P_5290");
-            open(player, null);
-        }
     }
 
     private void showTargets(Player player, Session session, Selection selection) {
@@ -318,7 +278,7 @@ public final class OrbActions {
                 Component.text("クリックしてオーブ一覧へ", NamedTextColor.GRAY));
         left(menu, INFO, orbIcon, () -> {
             GuiSound.SELECT.play(player);
-            showOwned(player, session, selection.view(), selection.masters(), false, 0);
+            showOwned(player, session, selection.view(), selection.masters(), 0);
         });
         if (selection.orb().type().batch()) {
             int max = (int) Math.clamp(owned, 1, MAX_BATCH);
@@ -545,7 +505,7 @@ public final class OrbActions {
         var refreshed = new Selection(updated, selection.masters(), selection.orb(), selection.page(),
                 (int) Math.clamp(selection.amount(), 1, Math.max(1L, remaining)), selection.boost());
         if (remaining > 0 && !targets(player, refreshed).isEmpty()) showTargets(player, session, refreshed);
-        else showOwned(player, session, updated, selection.masters(), false, 0);
+        else showOwned(player, session, updated, selection.masters(), 0);
     }
 
     private static boolean advancesWeaponGuide(Applied operation) {
@@ -695,7 +655,8 @@ public final class OrbActions {
         var current = player.getOpenInventory();
         if (current instanceof ActionMenu display && display == BedrockInventoryBridge.logical(display)
                 && display.hasTag(CONTROLS) && display.getTitle().equals(menu.getTitle())
-                && display.getInventoryType() == menu.getInventoryType()) {
+                && display.getInventoryType() == menu.getInventoryType()
+                && display.usesOrbRemotePanel() == menu.usesOrbRemotePanel()) {
             display.setTag(CONTROLS, menu.getTag(CONTROLS));
             display.copyContents(menu.getItemStacks());
         } else {
