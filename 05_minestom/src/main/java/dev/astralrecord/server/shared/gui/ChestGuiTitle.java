@@ -12,9 +12,11 @@ import net.minestom.server.tag.Tag;
 /** パック適用済みのJavaだけに、旧版と同じ見出し用フォントと段数の絵を送る。 */
 public final class ChestGuiTitle {
     private static final Tag<Boolean> APPLIED = Tag.Boolean("astralrecord:gui_theme_applied").defaultValue(false);
+    private static final Tag<Boolean> ORB_REMOTE_PANEL = Tag.Boolean("astralrecord:orb_remote_panel_applied").defaultValue(false);
     private static final Key FONT = Key.key("astralrecord:gui");
     // 赤い帯の上に置く見出し。キー操作メニューの見出しと同じ色にする。
     private static final TextColor GOLD = TextColor.color(0xffe9a0);
+    private static final String ORB_REMOTE_GLYPH = "\uea26";
 
     private ChestGuiTitle() {}
 
@@ -26,6 +28,19 @@ public final class ChestGuiTitle {
         if (BedrockInventoryBridge.isBedrock(player) || isApplied(player) == active) return;
         player.setTag(APPLIED, active);
         if (player.getOpenInventory() instanceof ActionMenu menu) menu.refreshTitle(player);
+    }
+
+    public static void applied(Player player, boolean active, boolean orbRemote) {
+        if (BedrockInventoryBridge.isBedrock(player)) return;
+        boolean changed = isApplied(player) != active || player.getTag(ORB_REMOTE_PANEL) != orbRemote;
+        if (!changed) return;
+        player.setTag(APPLIED, active);
+        player.setTag(ORB_REMOTE_PANEL, orbRemote);
+        if (player.getOpenInventory() instanceof ActionMenu menu) menu.refreshTitle(player);
+    }
+
+    public static boolean isOrbRemotePanelApplied(Player player) {
+        return isApplied(player) && player.getTag(ORB_REMOTE_PANEL);
     }
 
     static boolean supports(InventoryType type) {
@@ -41,8 +56,14 @@ public final class ChestGuiTitle {
     }
 
     static Component decorate(InventoryType type, Component title) {
+        return decorate(type, title, false);
+    }
+
+    static Component decorate(InventoryType type, Component title, boolean orbRemote) {
         int rows = type.getSize() / 9;
-        String glyphs = "\uea00" + (char) (0xea10 + rows - 1) + "\uea01";
+        String panelGlyph = orbRemote && type == InventoryType.CHEST_6_ROW
+                ? ORB_REMOTE_GLYPH : String.valueOf((char) (0xea10 + rows - 1));
+        String glyphs = "\uea00" + panelGlyph + "\uea01";
         Component panel = Component.text(glyphs, NamedTextColor.WHITE).font(FONT)
                 .decoration(TextDecoration.BOLD, false).decoration(TextDecoration.ITALIC, false);
         return Component.empty().append(panel).append(recolor(title, GOLD));

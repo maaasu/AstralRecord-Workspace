@@ -21,7 +21,7 @@ import java.util.UUID;
 /** オーブ・ゴールド・素材の減算と装備更新を一つの所持品 View にまとめる。 */
 public final class OrbPayments {
     private static final Comparator<Entry> CONSUMPTION_ORDER = Comparator
-            .comparing(Entry::container)
+            .comparingInt((Entry row) -> containerOrder(row.container()))
             .thenComparing(Entry::slot, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(Entry::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Entry::id);
@@ -47,10 +47,27 @@ public final class OrbPayments {
                 && (row.instanceType() == null || row.instanceType().isBlank());
     }
 
-    public static long owned(View view, String item) {
+    public static boolean isOrbRow(Entry row) {
+        return isNormal(row) && "orb".equalsIgnoreCase(row.category());
+    }
+
+    public static long inventoryOwned(View view, String item) {
         return view.entries().stream().filter(OrbPayments::isNormal)
                 .filter(row -> item.equalsIgnoreCase(row.itemId())).mapToLong(Entry::quantity)
                 .reduce(0L, OrbPayments::saturatedAdd);
+    }
+
+    public static long storageOwned(View view, String item) {
+        if (!hasRemoteToken(view)) return 0L;
+        var storage = view.container("STORAGE");
+        if (storage == null || !storage.enabled()) return 0L;
+        return storage.rows().stream().filter(OrbPayments::isOrbRow)
+                .filter(row -> item.equalsIgnoreCase(row.itemId())).mapToLong(Entry::quantity)
+                .reduce(0L, OrbPayments::saturatedAdd);
+    }
+
+    public static long owned(View view, String item) {
+        return saturatedAdd(inventoryOwned(view, item), storageOwned(view, item));
     }
 
     public static boolean hasRemoteToken(View view) {
@@ -67,7 +84,8 @@ public final class OrbPayments {
 
     public static View apply(View view, OrbRules.Plan plan, OrbRules.RuneChoice rune, OrbRules.Mutation mutation)
             throws IOException {
-        var changed = consumeNormal(view, paymentAllocation(view, plan, rune));
+        boolean includeStorage = hasRemoteToken(view);
+        var changed = consumeNormal(view, paymentAllocation(view, plan, rune, includeStorage), includeStorage);
         if (plan.gold() > 0) changed = GoldCurrency.change(changed, -plan.gold(), UUID.randomUUID());
         if (mutation.returnedRune() != null) changed = returnRune(changed, rune);
         return changed.withEquipment(plan.target().id(), mutation.equipment());
@@ -76,15 +94,15 @@ public final class OrbPayments {
     /** 実行時と同じ所持数・素材条件で、状態変化の決済エラーを表示用に調べる。 */
     public static Rejected transitionPaymentDenial(View view, OrbRules.Plan plan) {
         try {
-            paymentAllocation(view, plan, null);
+            paymentAllocation(view, plan, null, hasRemoteToken(view));
             return null;
         } catch (Rejected failure) {
             return failure;
         }
     }
 
-    private static Map<UUID, Long> paymentAllocation(View view, OrbRules.Plan plan, OrbRules.RuneChoice rune)
-            throws Rejected {
+    private static Map<UUID, Long> paymentAllocation(View view, OrbRules.Plan plan, OrbRules.RuneChoice rune,
+                                                     boolean includeStorage) throws Rejected {
         String orb = plan.orb().id();
         if (owned(view, orb) < 1) throw new Rejected("P_5289", 0);
         if (gold(view) < plan.gold()) throw new Rejected("P_5299", plan.gold());
@@ -93,11 +111,18 @@ public final class OrbPayments {
         if (plan.boosts() > 0) needed.merge(OrbRules.BOOST_ITEM, (long) plan.boosts(), Math::addExact);
         if (rune != null && rune.slot() == null) needed.merge(rune.itemId(), 1L, Math::addExact);
         String missing = plan.orb().type() == OrbRules.Type.TRANSCENDENCE ? "P_5291" : "P_5289";
-        var available = view.entries().stream().filter(OrbPayments::isNormal).sorted(CONSUMPTION_ORDER).toList();
+        var sourceRows = new ArrayList<>(view.entries().stream().filter(OrbPayments::isNormal).toList());
+        if (includeStorage) {
+            var storage = view.container("STORAGE");
+            if (storage != null && storage.enabled()) {
+                storage.rows().stream().filter(OrbPayments::isOrbRow).forEach(sourceRows::add);
+            }
+        }
+        sourceRows.sort(CONSUMPTION_ORDER);
         var amounts = new HashMap<UUID, Long>();
         for (var requirement : needed.entrySet()) {
             long remaining = requirement.getValue();
-            for (var row : available) {
+            for (var row : sourceRows) {
                 if (remaining == 0) break;
                 if (!requirement.getKey().equalsIgnoreCase(row.itemId())) continue;
                 long taken = Math.min(row.quantity() - amounts.getOrDefault(row.id(), 0L), remaining);
@@ -109,9 +134,10 @@ public final class OrbPayments {
         return amounts;
     }
 
-    private static View consumeNormal(View view, Map<UUID, Long> amounts) throws IOException {
+    private static View consumeNormal(View view, Map<UUID, Long> amounts, boolean includeStorage) throws IOException {
         var changed = new HashMap<String, Container>();
-        for (String type : List.of("BAG", "HOTBAR")) {
+        var containers = includeStorage ? List.of("BAG", "HOTBAR", "STORAGE") : List.of("BAG", "HOTBAR");
+        for (String type : containers) {
             Container holder = view.container(type);
             if (holder == null || !holder.enabled()) continue;
             var rows = new ArrayList<Entry>();
@@ -127,6 +153,16 @@ public final class OrbPayments {
                     ? InventoryStore.compactBag(rows) : rows));
         }
         return view.withContainers(changed);
+    }
+
+    private static int containerOrder(String container) {
+        if (container == null) return 3;
+        return switch (container) {
+            case "BAG" -> 0;
+            case "HOTBAR" -> 1;
+            case "STORAGE" -> 2;
+            default -> 3;
+        };
     }
 
     private static View returnRune(View view, OrbRules.RuneChoice rune) throws IOException {

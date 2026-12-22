@@ -156,6 +156,19 @@ public sealed class ResourcePacksControllerTests : IDisposable
         Assert.Equal("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", result.Value.Java.Sha1);
     }
 
+    [Fact]
+    public async Task ManifestPreservesOrbRemotePanelCapability()
+    {
+        await WriteManifest("""
+            {"sha1":"0123456789abcdef0123456789abcdef01234567","orbRemotePanel":"1"}
+            """);
+
+        var result = await Controller().GetManifest(CancellationToken.None);
+        Assert.NotNull(result.Value);
+        using var response = JsonDocument.Parse(JsonSerializer.Serialize(result.Value, WebJson));
+        Assert.Equal("1", response.RootElement.GetProperty("java").GetProperty("orbRemotePanel").GetString());
+    }
+
     private async Task WriteManifest(string java)
     {
         var directory = Path.Combine(root, "resource-packs");

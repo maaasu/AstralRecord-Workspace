@@ -473,6 +473,7 @@ Add-PackEntries $java $versionsRoot @(
     'stella-seed-portal-version.txt'
     'hotbar-empty-slot-version.txt'
     'skill-cast-hud-version.txt'
+    'orb-remote-panel-version.txt'
     'mob-overhead-version.txt'
     'player-progress-hud-version.txt'
     'wide-combat-meter-version.txt'
