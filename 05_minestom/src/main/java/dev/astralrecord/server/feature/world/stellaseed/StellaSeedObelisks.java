@@ -265,6 +265,10 @@ final class StellaSeedObelisks {
             if (gate != null) gate.forgetViewer(player);
         }
 
+        synchronized boolean hasActiveVisuals() {
+            return !viewers.isEmpty() || activeGate != null;
+        }
+
         synchronized void destroyAll(Set<Entity> obeliskRegistry, Set<Entity> gateRegistry) {
             closeChallengeGate(gateRegistry);
             if (interaction != null) {

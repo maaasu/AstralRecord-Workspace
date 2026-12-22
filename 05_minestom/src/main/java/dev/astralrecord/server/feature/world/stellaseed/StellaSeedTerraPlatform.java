@@ -9,6 +9,7 @@ import com.dfsek.terra.api.block.BlockType;
 import com.dfsek.terra.api.block.state.BlockState;
 import com.dfsek.terra.api.block.state.properties.Property;
 import com.dfsek.terra.api.config.ConfigPack;
+import com.dfsek.terra.config.pack.ConfigPackImpl;
 import com.dfsek.terra.api.entity.EntityType;
 import com.dfsek.terra.api.event.events.platform.PlatformInitializationEvent;
 import com.dfsek.terra.api.handle.ItemHandle;
@@ -79,6 +80,30 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
                 .or(() -> getConfigRegistry().getByID(FALLBACK_PACK_ID))
                 .or(() -> getConfigRegistry().entries().stream().findFirst())
                 .orElseThrow(() -> new IllegalStateException("Terra の設定パックを読み込めませんでした"));
+    }
+
+    /**
+     * ステラシードで使用する単一パック（StellaSeed.zip、未生成時は Overworld.zip）のみを読み込む。
+     * 未使用の ReimagEND.zip 等をロードしないため起動時間・メモリを削減し、外部パック由来のエラーも抑止する。
+     */
+    @Override
+    protected boolean loadConfigPacks() {
+        getRawConfigRegistry().clear();
+        Path packsDir = dataFolder.toPath().resolve("packs");
+        Path stellaZip = packsDir.resolve("StellaSeed.zip");
+        Path fallbackZip = packsDir.resolve("Overworld.zip");
+        Path target = Files.isRegularFile(stellaZip) ? stellaZip : fallbackZip;
+        if (!Files.isRegularFile(target)) {
+            return super.loadConfigPacks();
+        }
+        try {
+            ConfigPack pack = new ConfigPackImpl(target, this);
+            getRawConfigRegistry().registerChecked(pack.getRegistryKey(), pack);
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            ServerExceptions.report("StellaSeedTerraPlatform#loadConfigPacks:" + target.getFileName(), failure);
+            return super.loadConfigPacks();
+        }
     }
 
     /** 同梱 Overworld.zip から、120〜200 ブロック周期でバイオームが切り替わる STELLA_SEED パックを派生生成する。 */
