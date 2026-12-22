@@ -1,7 +1,6 @@
 package dev.astralrecord.server.feature.mob;
 
 import dev.astralrecord.server.feature.combat.effect.CueAudience;
-import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.sound.Sound;
@@ -17,6 +16,7 @@ final class MobHurtPresentation {
     private static final int RADIUS = 64;
     // エンティティのIDとバニラの被ダメージ音のIDが異なる種類。
     private static final Map<EntityType, SoundEvent> HURT_SOUND_EXCEPTIONS = Map.of(
+            EntityType.ARMOR_STAND, SoundEvent.ENTITY_ARMOR_STAND_HIT,
             EntityType.CAVE_SPIDER, SoundEvent.ENTITY_SPIDER_HURT,
             EntityType.MOOSHROOM, SoundEvent.ENTITY_COW_HURT,
             EntityType.PUFFERFISH, SoundEvent.ENTITY_PUFFER_FISH_HURT,
@@ -32,11 +32,10 @@ final class MobHurtPresentation {
         var position = mob.getPosition();
         var packet = new SoundEffectPacket(sound, Sound.Source.HOSTILE, position, 1f, 1f,
                 ThreadLocalRandom.current().nextLong());
-        // Geyser は既存の被弾通知を統合版の被弾イベントに変換し、統合版側で被ダメージ音が鳴る。
-        // Java 版は音量1の効果音が届く範囲の閲覧者だけに送る。
+        // Minestom 既定の entity.generic.hurt は CombatMob の EntityDamageEvent で止めている。
+        // Geyser はモブ固有の entity.<type>.hurt を統合版の対応サウンドへ変換するため、両版の閲覧者へ送る。
         double range = CueAudience.javaSoundRange(1f);
-        CueAudience.send(CueAudience.viewers(instance, position, range, range,
-                viewer -> !BedrockInventoryBridge.isBedrock(viewer) && mob.isViewer(viewer)), packet);
+        CueAudience.send(CueAudience.viewers(instance, position, range, range, mob::isViewer), packet);
     }
 
     private static SoundEvent hurtSound(EntityType type) {
