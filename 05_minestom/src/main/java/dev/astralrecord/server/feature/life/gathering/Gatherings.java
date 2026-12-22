@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.life.gathering;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.Category;
 import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.ObjectType;
 import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.Spawner;
 import dev.astralrecord.server.feature.life.gathering.GatheringPlacements.Site;
@@ -21,6 +22,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -31,6 +34,8 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.collision.CollisionUtils;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.instance.EntityTracker;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
@@ -44,6 +49,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
@@ -60,6 +66,22 @@ public final class Gatherings implements AutoCloseable {
     private static final int SITES_PER_TICK = 16;
     private static final int COLUMNS_PER_CHECK = 6;
     private static final int BLOCKS_PER_COLUMN = 24;
+    private static final int AMBIENT_INTERVAL_TICKS = 20;
+    private static final int AMBIENT_NODES_PER_PULSE = 12;
+    private static final double EFFECT_RANGE = 48.0d;
+    private static final double SPAWN_SOUND_RANGE = 16.0d;
+    private static final double AMBIENT_RANGE = 24.0d;
+    private static final int SPAWN_ANIM_TICKS = 6;
+    private static final int HIT_PULSE_TICKS = 2;
+    private static final String MODEL_MINING = "astralrecord:gathering_node_mining";
+    private static final String MODEL_HARVESTING = "astralrecord:gathering_node_harvesting";
+    private static final Sound RP_MINING_HIT = Sound.sound(Key.key("astralrecord:gathering.mining.hit"), Sound.Source.BLOCK, 0.45f, 1.0f);
+    private static final Sound RP_MINING_BREAK = Sound.sound(Key.key("astralrecord:gathering.mining.break"), Sound.Source.BLOCK, 0.55f, 1.0f);
+    private static final Sound RP_HARVEST_HIT = Sound.sound(Key.key("astralrecord:gathering.harvesting.hit"), Sound.Source.BLOCK, 0.45f, 1.0f);
+    private static final Sound RP_HARVEST_BREAK = Sound.sound(Key.key("astralrecord:gathering.harvesting.break"), Sound.Source.BLOCK, 0.55f, 1.0f);
+    private static final Sound RP_SPAWN = Sound.sound(Key.key("astralrecord:gathering.spawn"), Sound.Source.BLOCK, 0.28f, 1.0f);
+    private static final Sound VANILLA_SPAWN_MINING = Sound.sound(Key.key("minecraft:block.stone.place"), Sound.Source.BLOCK, 0.22f, 0.85f);
+    private static final Sound VANILLA_SPAWN_HARVEST = Sound.sound(Key.key("minecraft:block.grass.place"), Sound.Source.BLOCK, 0.22f, 1.15f);
     static final Tag<String> SPAWNER_ITEM = Tag.String("astralrecord.gathering_spawner_id");
 
     public record Source(Map<String, JsonObject> gatherings, Map<String, JsonObject> spawners) {}
@@ -85,11 +107,12 @@ public final class Gatherings implements AutoCloseable {
                     && tool.generation() == active.generation();
         }
     }
-    private record Node(Instance instance, Site site, Site source, Entity block, Entity name,
+    private record Node(Instance instance, Site site, Site source, Entity block, Entity name, Entity aura,
                         ObjectType type, GatheringMiningState mining, Map<UUID, HeldTool> contributors) {
         void remove() {
             block.remove();
             name.remove();
+            if (aura != null) aura.remove();
         }
     }
 
@@ -106,6 +129,7 @@ public final class Gatherings implements AutoCloseable {
     private final Map<Site, Node> nodes = new HashMap<>();
     private final Map<Player, MiningSession> previewMiners = new HashMap<>();
     private Function<Player, HeldTool> previewTools;
+    private Predicate<Player> resourcePackReady = player -> false;
     private java.util.function.Consumer<HarvestCompletion> previewCompletions = ignored -> {};
     private final Map<Site, Long> nextCheck = new HashMap<>();
     private Map<String, ObjectType> objects;
@@ -113,6 +137,7 @@ public final class Gatherings implements AutoCloseable {
     private Map<Site, String> placements;
     private List<Site> orderedSites = List.of();
     private int nextSite;
+    private int nextAmbient;
     private long ticks;
     private Task tickTask;
     private Command command;
@@ -161,6 +186,14 @@ public final class Gatherings implements AutoCloseable {
     /** Explicitly configured by the numeric-loopback gate; regular startup does not consume mining input. */
     public synchronized void enableMiningPreview(Function<Player, HeldTool> tools) {
         enableMiningPreview(tools, ignored -> {});
+    }
+
+    /** Java版リソースパック適用済み接続へ、採集物の専用モデル・効果音を配信する。 */
+    public synchronized void enableResourcePack(Predicate<Player> javaPackReady) {
+        this.resourcePackReady = java.util.Objects.requireNonNull(javaPackReady);
+        nodes.values().forEach(node -> {
+            if (node.aura() != null) node.aura().updateViewableRule(this.resourcePackReady);
+        });
     }
 
     synchronized void enableMiningPreview(Function<Player, HeldTool> tools,
@@ -228,24 +261,25 @@ public final class Gatherings implements AutoCloseable {
             return;
         node.contributors().put(player.getUuid(), tool);
         player.swingMainHand();
-        var sound = result.status() == GatheringMiningState.Status.BROKEN ? node.type().broken() : node.type().hit();
-        if (sound != null) {
-            var position = node.site().center();
-            for (Player viewer : node.block().getViewers())
-                viewer.playSound(sound, position.x(), position.y(), position.z());
-            if (!node.block().getViewers().contains(player))
-                player.playSound(sound, position.x(), position.y(), position.z());
-        }
-        if (result.status() != GatheringMiningState.Status.BROKEN) {
+        boolean broken = result.status() == GatheringMiningState.Status.BROKEN;
+        boolean mining = node.type().category() == Category.MINING;
+        var vanillaSound = broken ? node.type().broken() : node.type().hit();
+        var rpSound = broken
+                ? (mining ? RP_MINING_BREAK : RP_HARVEST_BREAK)
+                : (mining ? RP_MINING_HIT : RP_HARVEST_HIT);
+        playNodeSound(node, player, vanillaSound, rpSound, EFFECT_RANGE);
+        if (!broken) {
+            emitHitParticles(node);
+            pulseHitScale(node);
             var gauge = previewHealthGauge(result.remaining(), node.type().maxHealth());
             for (var session : previewMiners.entrySet()) {
                 if (session.getValue().node() == node) previewLabel(session.getKey(), node, gauge);
             }
         }
-        if (result.status() == GatheringMiningState.Status.BROKEN) {
+        if (broken) {
             if (!nodes.remove(node.site(), node)) return;
             previewMiners.entrySet().removeIf(entry -> entry.getValue().node() == node);
-            previewBreakParticles(node);
+            emitBreakParticles(node);
             node.remove();
             var eligible = result.contributions().stream().map(row -> {
                 HeldTool captured = node.contributors().get(row.player());
@@ -260,14 +294,97 @@ public final class Gatherings implements AutoCloseable {
         }
     }
 
-    private static void previewBreakParticles(Node node) {
-        var origin = node.site().center().add(0, .5, 0);
-        var packet = new ParticlePacket(Particle.BLOCK.withBlock(node.type().block()), origin,
-                new Vec(.32, .42, .32), .04f, 18);
-        // Paper sends within 64 blocks; HudPlayer applies each viewer's particle-density setting.
-        node.instance().getEntityTracker().nearbyEntities(origin, 64, EntityTracker.Target.PLAYERS, viewer -> {
-            if (viewer.getPosition().distanceSquared(origin) <= 64 * 64) viewer.sendPacket(packet);
+    private void playNodeSound(Node node, Player actor, Sound vanillaSound, Sound rpSound, double range) {
+        if (vanillaSound == null && rpSound == null) return;
+        var origin = node.site().center();
+        double rangeSq = range * range;
+        var heard = new java.util.HashSet<UUID>();
+        node.instance().getEntityTracker().nearbyEntities(origin, range, EntityTracker.Target.PLAYERS, viewer -> {
+            if (viewer.getPosition().distanceSquared(origin) > rangeSq) return;
+            heard.add(viewer.getUuid());
+            if (vanillaSound != null) viewer.playSound(vanillaSound, origin.x(), origin.y(), origin.z());
+            if (rpSound != null && resourcePackReady.test(viewer))
+                viewer.playSound(rpSound, origin.x(), origin.y(), origin.z());
         });
+        if (actor != null && actor.getInstance() == node.instance() && !heard.contains(actor.getUuid())) {
+            if (vanillaSound != null) actor.playSound(vanillaSound, origin.x(), origin.y(), origin.z());
+            if (rpSound != null && resourcePackReady.test(actor))
+                actor.playSound(rpSound, origin.x(), origin.y(), origin.z());
+        }
+    }
+
+    private void emitSpawnEffects(Node node) {
+        var origin = node.site().center().add(0, .4, 0);
+        boolean mining = node.type().category() == Category.MINING;
+        sendNearbyParticle(node.instance(), origin,
+                new ParticlePacket(Particle.BLOCK.withBlock(node.type().block()), origin,
+                        new Vec(.28, .22, .28), .03f, 8), EFFECT_RANGE);
+        sendNearbyParticle(node.instance(), origin,
+                new ParticlePacket(mining ? Particle.CRIT : Particle.HAPPY_VILLAGER, origin.add(0, .2, 0),
+                        new Vec(.32, .28, .32), .02f, mining ? 6 : 5), EFFECT_RANGE);
+        playNodeSound(node, null, mining ? VANILLA_SPAWN_MINING : VANILLA_SPAWN_HARVEST, RP_SPAWN, SPAWN_SOUND_RANGE);
+    }
+
+    private static void emitHitParticles(Node node) {
+        var origin = node.site().center().add(0, .45, 0);
+        boolean mining = node.type().category() == Category.MINING;
+        sendNearbyParticle(node.instance(), origin,
+                new ParticlePacket(Particle.BLOCK.withBlock(node.type().block()), origin,
+                        new Vec(.24, .28, .24), .04f, 8), EFFECT_RANGE);
+        sendNearbyParticle(node.instance(), origin,
+                new ParticlePacket(mining ? Particle.ELECTRIC_SPARK : Particle.COMPOSTER, origin.add(0, .1, 0),
+                        new Vec(.28, .28, .28), .05f, 3), EFFECT_RANGE);
+    }
+
+    private static void emitBreakParticles(Node node) {
+        var origin = node.site().center().add(0, .5, 0);
+        boolean mining = node.type().category() == Category.MINING;
+        sendNearbyParticle(node.instance(), origin,
+                new ParticlePacket(Particle.BLOCK.withBlock(node.type().block()), origin,
+                        new Vec(.32, .42, .32), .04f, 20), 64);
+        sendNearbyParticle(node.instance(), origin,
+                new ParticlePacket(mining ? Particle.ELECTRIC_SPARK : Particle.HAPPY_VILLAGER, origin.add(0, .15, 0),
+                        new Vec(.4, .38, .4), .04f, mining ? 10 : 8), 64);
+    }
+
+    private static void emitAmbientParticles(Node node) {
+        var origin = node.site().center().add(0, node.type().scale().y() * .55, 0);
+        boolean hasNearby = node.instance().getPlayers().stream()
+                .anyMatch(viewer -> viewer.getPosition().distanceSquared(origin) <= AMBIENT_RANGE * AMBIENT_RANGE);
+        if (!hasNearby) return;
+        boolean mining = node.type().category() == Category.MINING;
+        sendNearbyParticle(node.instance(), origin,
+                new ParticlePacket(mining ? Particle.WAX_OFF : Particle.SPORE_BLOSSOM_AIR, origin,
+                        new Vec(.32, .25, .32), .01f, 2), AMBIENT_RANGE);
+    }
+
+    private static void sendNearbyParticle(Instance instance, Pos origin, ParticlePacket packet, double range) {
+        double rangeSq = range * range;
+        instance.getEntityTracker().nearbyEntities(origin, range, EntityTracker.Target.PLAYERS, viewer -> {
+            if (viewer.getPosition().distanceSquared(origin) <= rangeSq) viewer.sendPacket(packet);
+        });
+    }
+
+    private void pulseHitScale(Node node) {
+        var scale = node.type().scale();
+        var squashed = new Vec(scale.x() * 1.08, scale.y() * 0.86, scale.z() * 1.08);
+        node.block().editEntityMeta(BlockDisplayMeta.class, meta -> {
+            meta.setTransformationInterpolationStartDelta(0);
+            meta.setTransformationInterpolationDuration(HIT_PULSE_TICKS);
+            meta.setScale(squashed);
+            meta.setTranslation(new Vec(-squashed.x() / 2, 0, -squashed.z() / 2));
+        });
+        MinecraftServer.getSchedulerManager().scheduleTask(() -> {
+            synchronized (this) {
+                if (closed || nodes.get(node.site()) != node || !node.block().isActive()) return;
+                node.block().editEntityMeta(BlockDisplayMeta.class, meta -> {
+                    meta.setTransformationInterpolationStartDelta(0);
+                    meta.setTransformationInterpolationDuration(HIT_PULSE_TICKS);
+                    meta.setScale(scale);
+                    meta.setTranslation(new Vec(-scale.x() / 2, 0, -scale.z() / 2));
+                });
+            }
+        }, TaskSchedule.tick(HIT_PULSE_TICKS + 1), TaskSchedule.stop());
     }
 
     private static void previewLabel(Player player, Node node, Component label) {
@@ -485,6 +602,12 @@ public final class Gatherings implements AutoCloseable {
             });
         }
         installPlacements(next);
+        if (next.isEmpty()) {
+            LOG.log(System.Logger.Level.WARNING,
+                    "採集スポナーの配置が0件です。WorldPlacementDB に gathering_spawner を登録してください。");
+        } else {
+            LOG.log(System.Logger.Level.INFO, "採集スポナー配置を読み込みました: " + next.size() + " 件");
+        }
     }
 
     private void installPlacements(Map<Site, String> locations) {
@@ -497,6 +620,15 @@ public final class Gatherings implements AutoCloseable {
         if (closed) return;
         ticks++;
         previewTick();
+        if (ticks % AMBIENT_INTERVAL_TICKS == 0 && !nodes.isEmpty()) {
+            var active = List.copyOf(nodes.values());
+            int count = Math.min(AMBIENT_NODES_PER_PULSE, active.size());
+            if (nextAmbient >= active.size()) nextAmbient = 0;
+            for (int i = 0; i < count; i++) {
+                emitAmbientParticles(active.get(nextAmbient++));
+                if (nextAmbient >= active.size()) nextAmbient = 0;
+            }
+        }
         int remaining = Math.min(SITES_PER_TICK, orderedSites.size());
         while (remaining-- > 0) {
             Site site = orderedSites.get(nextSite++);
@@ -549,14 +681,21 @@ public final class Gatherings implements AutoCloseable {
             if (chunk == null) continue;
             int bottom = (int) Math.max(dimension.minY() + 1, (long) origin.y() - vertical);
             int top = (int) Math.min(dimension.maxY() - 1, (long) origin.y() + vertical);
-            if (top - bottom >= BLOCKS_PER_COLUMN) {
-                top = random.nextInt(bottom + BLOCKS_PER_COLUMN - 1, top + 1);
-                bottom = top - BLOCKS_PER_COLUMN + 1;
-            }
             chunk.lockReadLock();
             try {
                 if (!chunk.isLoaded()) continue;
-                for (int y = top; y >= bottom; y--) {
+                int localX = CoordConversion.globalToSectionRelative(x);
+                int localZ = CoordConversion.globalToSectionRelative(z);
+                int surface = chunk.motionBlockingHeightmap().getHeight(localX, localZ) + 1;
+                int scanTop = top;
+                int scanBottom = bottom;
+                if (scanTop - scanBottom >= BLOCKS_PER_COLUMN) {
+                    // 屋外スポナーは地表付近から、洞窟など天井下のスポナーは配置座標付近から探す。
+                    int anchor = surface >= bottom && surface <= top ? surface : origin.y() + BLOCKS_PER_COLUMN / 2;
+                    scanTop = Math.min(top, anchor);
+                    scanBottom = Math.max(bottom, scanTop - BLOCKS_PER_COLUMN + 1);
+                }
+                for (int y = scanTop; y >= scanBottom; y--) {
                     Block floor = chunk.getBlock(x, y - 1, z);
                     if (!floor.solid() || (!spawner.bases().isEmpty()
                             && spawner.bases().stream().noneMatch(base -> base.key().equals(floor.key())))) continue;
@@ -579,15 +718,19 @@ public final class Gatherings implements AutoCloseable {
         if (site.y() < dimension.minY() || site.y() >= dimension.maxY()) return null;
         var block = new Entity(EntityType.BLOCK_DISPLAY);
         var text = new Entity(EntityType.TEXT_DISPLAY);
+        var aura = new Entity(EntityType.ITEM_DISPLAY);
         block.setNoGravity(true);
         block.setHasPhysics(false);
         text.setNoGravity(true);
         text.setHasPhysics(false);
+        aura.setNoGravity(true);
+        aura.setHasPhysics(false);
         var scale = type.scale();
+        var startScale = new Vec(scale.x() * 0.15, scale.y() * 0.15, scale.z() * 0.15);
         block.editEntityMeta(BlockDisplayMeta.class, meta -> {
             meta.setBlockState(type.block());
-            meta.setScale(scale);
-            meta.setTranslation(new Vec(-scale.x() / 2, 0, -scale.z() / 2));
+            meta.setScale(startScale);
+            meta.setTranslation(new Vec(-startScale.x() / 2, 0, -startScale.z() / 2));
         });
         text.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setText(type.name().colorIfAbsent(NamedTextColor.WHITE));
@@ -595,19 +738,36 @@ public final class Gatherings implements AutoCloseable {
             meta.setShadow(true);
             meta.setScale(new Vec(0.65, 0.65, 0.65));
         });
-        Node node = new Node(instance, site, origin, block, text, type, type.mining(), new HashMap<>());
+        double auraFootprint = Math.max(scale.x(), scale.z()) * 0.95;
+        String auraModel = type.category() == Category.MINING ? MODEL_MINING : MODEL_HARVESTING;
+        aura.editEntityMeta(ItemDisplayMeta.class, meta -> {
+            meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, auraModel));
+            meta.setScale(new Vec(auraFootprint, scale.y() * 0.95, auraFootprint));
+        });
+        // リソースパック未適用・統合版クライアントには専用アイテムを表示しない。
+        aura.updateViewableRule(player -> resourcePackReady.test(player));
+        Node node = new Node(instance, site, origin, block, text, aura, type, type.mining(), new HashMap<>());
         if (previewTools != null) block.setTag(PREVIEW_NODE, node);
         nodes.put(site, node);
         try {
             var blockReady = block.setInstance(instance, site.center());
             var nameReady = text.setInstance(instance, site.center().add(0, scale.y() + 0.25, 0));
-            CompletableFuture.allOf(blockReady, nameReady).whenComplete((ignored, failure) -> {
+            var auraReady = aura.setInstance(instance, site.center().add(0, scale.y() * 0.5, 0));
+            CompletableFuture.allOf(blockReady, nameReady, auraReady).whenComplete((ignored, failure) -> {
                 synchronized (this) {
                     if (failure != null || nodes.get(site) != node) {
                         nodes.remove(site, node);
                         node.remove();
+                        if (failure != null) LOG.log(System.Logger.Level.WARNING, "採集物を配置できませんでした " + site, failure);
+                        return;
                     }
-                    if (failure != null) LOG.log(System.Logger.Level.WARNING, "採集物を配置できませんでした " + site, failure);
+                    block.editEntityMeta(BlockDisplayMeta.class, meta -> {
+                        meta.setTransformationInterpolationStartDelta(0);
+                        meta.setTransformationInterpolationDuration(SPAWN_ANIM_TICKS);
+                        meta.setScale(scale);
+                        meta.setTranslation(new Vec(-scale.x() / 2, 0, -scale.z() / 2));
+                    });
+                    emitSpawnEffects(node);
                 }
             });
         } catch (RuntimeException failure) {

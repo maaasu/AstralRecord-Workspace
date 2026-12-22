@@ -554,5 +554,30 @@
     "sounds": [
       "astralrecord:campfire/recover"
     ]
+  },
+  "gathering.mining.hit": {
+    "sounds": [
+      "astralrecord:gathering/mining_hit"
+    ]
+  },
+  "gathering.mining.break": {
+    "sounds": [
+      "astralrecord:gathering/mining_break"
+    ]
+  },
+  "gathering.harvesting.hit": {
+    "sounds": [
+      "astralrecord:gathering/harvesting_hit"
+    ]
+  },
+  "gathering.harvesting.break": {
+    "sounds": [
+      "astralrecord:gathering/harvesting_break"
+    ]
+  },
+  "gathering.spawn": {
+    "sounds": [
+      "astralrecord:gathering/spawn"
+    ]
   }
 }

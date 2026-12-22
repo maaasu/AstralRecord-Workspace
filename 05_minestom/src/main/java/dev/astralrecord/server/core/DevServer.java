@@ -822,6 +822,7 @@ public final class DevServer {
                 });
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         GameEvents.skillForget(worlds, masters, skills, inventories);
+        gatherings.enableResourcePack(player -> ServerResourcePack.javaGatheringPresentationReady(player, packFeatures));
         gatherings.register(adminAccess::runWorld, placements);
         var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
         GameEvents.combatDynamic(attacks, fishing::get);

@@ -23,7 +23,9 @@ final class GatheringDefinitions {
             LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final long DAY_TICKS = 24_000;
 
-    record ObjectType(String id, Component name, Block block, Vec scale, int level, int maxHealth,
+    enum Category { MINING, HARVESTING }
+
+    record ObjectType(String id, Category category, Component name, Block block, Vec scale, int level, int maxHealth,
                       java.util.Set<String> requiredTools, Sound hit, Sound broken) {
         GatheringMiningState mining() { return new GatheringMiningState(maxHealth, level, requiredTools); }
     }
@@ -74,7 +76,13 @@ final class GatheringDefinitions {
                     if (!tag.isEmpty()) required.add(tag);
                 }
                 var sounds = object(row, "sounds");
-                result.put(id, new ObjectType(id, name, block(string(row, "displayBlock", "stone")), size,
+                String rawCategory = string(row, "category", "").strip().toUpperCase(Locale.ROOT);
+                Category category = switch (rawCategory) {
+                    case "MINING" -> Category.MINING;
+                    case "HARVESTING" -> Category.HARVESTING;
+                    default -> required.contains("PICKAXE") ? Category.MINING : Category.HARVESTING;
+                };
+                result.put(id, new ObjectType(id, category, name, block(string(row, "displayBlock", "stone")), size,
                         integer(row, "level", 1), integer(row, "maxHealth", 1), java.util.Set.copyOf(required),
                         sound(object(sounds, "hit")), sound(object(sounds, "break"))));
             } catch (RuntimeException invalid) {

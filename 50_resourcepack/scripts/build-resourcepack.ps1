@@ -1242,12 +1242,12 @@ foreach ($event in $javaSounds.PSObject.Properties) {
     if ($event.Name -ceq $campfireEvent) {
         continue
     }
-    if ($event.Name -cnotmatch '^gui\.[a-z_]+$|^combat\.attack\.[a-z_]+$|^challenge\.countdown\.[a-z_]+$|^boss\.nyxeron\.[a-z_]+$|^dungeon\.clear$|^level_up\.(player|reincarnation|class)$|^skill\.[a-z0-9_]+\.[a-z0-9_]+$' -or !$event.Value.sounds) {
+    if ($event.Name -cnotmatch '^gui\.[a-z_]+$|^combat\.attack\.[a-z_]+$|^challenge\.countdown\.[a-z_]+$|^boss\.nyxeron\.[a-z_]+$|^dungeon\.clear$|^level_up\.(player|reincarnation|class)$|^skill\.[a-z0-9_]+\.[a-z0-9_]+$|^gathering\.(mining|harvesting)\.(hit|break)$|^gathering\.spawn$' -or !$event.Value.sounds) {
         throw "Invalid gameplay sound event: $($event.Name)"
     }
-    $category = if (($event.Name.StartsWith('gui.') -or $event.Name.StartsWith('challenge.') -or $event.Name.StartsWith('level_up.') -or $event.Name -ceq 'dungeon.clear')) { 'ui' } elseif ($event.Name.StartsWith('boss.')) { 'hostile' } else { 'player' }
+    $category = if (($event.Name.StartsWith('gui.') -or $event.Name.StartsWith('challenge.') -or $event.Name.StartsWith('level_up.') -or $event.Name -ceq 'dungeon.clear')) { 'ui' } elseif ($event.Name.StartsWith('boss.')) { 'hostile' } elseif ($event.Name.StartsWith('gathering.')) { 'block' } else { 'player' }
     $paths = foreach ($sound in $event.Value.sounds) {
-        if ($sound -isnot [string] -or $sound -cnotmatch '^astralrecord:(gui|combat/attack|challenge/countdown|boss/nyxeron)/[a-z0-9_]+$|^astralrecord:dungeon/clear$|^astralrecord:level_up/(player|reincarnation|class)$|^astralrecord:skill/[a-z0-9_]+/[a-z0-9_]+$') {
+        if ($sound -isnot [string] -or $sound -cnotmatch '^astralrecord:(gui|combat/attack|challenge/countdown|boss/nyxeron)/[a-z0-9_]+$|^astralrecord:dungeon/clear$|^astralrecord:level_up/(player|reincarnation|class)$|^astralrecord:skill/[a-z0-9_]+/[a-z0-9_]+$|^astralrecord:gathering/(mining_hit|mining_break|harvesting_hit|harvesting_break|spawn)$') {
             throw "Invalid gameplay sound asset in event: $($event.Name)"
         }
         $path = $sound.Substring('astralrecord:'.Length)
@@ -1376,6 +1376,37 @@ foreach ($entry in @(
 $skillSoundsVersion = $utf8.GetBytes('2')
 $java.Add('skill-sounds-version.txt', $skillSoundsVersion)
 $bedrock.Add('skill-sounds-version.txt', $skillSoundsVersion)
+
+# Advertise gathering visuals and Foley sound support after all assets are validated.
+foreach ($gatheringVisual in @('gathering_node_mining', 'gathering_node_harvesting')) {
+    Add-PackEntries $java $root @(
+        "assets/astralrecord/items/$gatheringVisual.json"
+        "assets/astralrecord/models/gathering/$gatheringVisual.json"
+        "assets/astralrecord/textures/item/gathering/$gatheringVisual.png"
+        "assets/astralrecord/textures/item/gathering/$gatheringVisual.png.mcmeta"
+        "assets/astralrecord/textures/item/gathering/${gatheringVisual}_ring.png"
+        "assets/astralrecord/textures/item/gathering/${gatheringVisual}_ring.png.mcmeta"
+    )
+}
+foreach ($entry in @(
+    @{ Event = 'gathering.mining.hit'; File = 'mining_hit' }
+    @{ Event = 'gathering.mining.break'; File = 'mining_break' }
+    @{ Event = 'gathering.harvesting.hit'; File = 'harvesting_hit' }
+    @{ Event = 'gathering.harvesting.break'; File = 'harvesting_break' }
+    @{ Event = 'gathering.spawn'; File = 'spawn' })) {
+    $sounds = $javaSounds.($entry.Event).sounds
+    if (@($sounds).Count -ne 1 -or $sounds[0] -cne "astralrecord:gathering/$($entry.File)") {
+        throw "Invalid gathering sound event: $($entry.Event)"
+    }
+    $audio = $java["assets/astralrecord/sounds/gathering/$($entry.File).ogg"]
+    if ($audio.Length -lt 40 -or $utf8.GetString($audio, 0, 4) -cne 'OggS' -or
+        $audio[28] -ne 1 -or $utf8.GetString($audio, 29, 6) -cne 'vorbis' -or $audio[39] -ne 1) {
+        throw "Gathering sound must be mono Ogg Vorbis: $($entry.Event)"
+    }
+}
+$gatheringPresentationVersion = $utf8.GetBytes('1')
+$java.Add('gathering-presentation-version.txt', $gatheringPresentationVersion)
+$bedrock.Add('gathering-presentation-version.txt', $gatheringPresentationVersion)
 
 $validationLimitsPath = Join-Path $root '../10_plugin/AstralRecordGeyserExtension/src/main/resources/bedrock-pack-validation.properties'
 if (-not (Test-Path -LiteralPath $validationLimitsPath -PathType Leaf)) {

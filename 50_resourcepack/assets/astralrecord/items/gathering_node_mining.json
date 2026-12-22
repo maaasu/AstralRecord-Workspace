@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "astralrecord:gathering/gathering_node_mining"
+  }
+}
