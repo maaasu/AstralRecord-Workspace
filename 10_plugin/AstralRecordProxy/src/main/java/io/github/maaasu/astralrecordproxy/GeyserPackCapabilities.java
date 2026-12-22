@@ -38,6 +38,10 @@ final class GeyserPackCapabilities {
         return supports(playerId, "hasMobOverhead");
     }
 
+    static boolean hasStellaMapTableV2(UUID playerId) {
+        return supports(playerId, "hasStellaMapTableV2");
+    }
+
     /** 統合版接続でレベルアップ専用音を使えるか照会します。 */
     static boolean hasLevelUpSounds(UUID playerId) {
         return supports(playerId, "hasLevelUpSounds");

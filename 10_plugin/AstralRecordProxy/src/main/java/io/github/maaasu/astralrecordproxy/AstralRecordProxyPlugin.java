@@ -548,6 +548,9 @@ public final class AstralRecordProxyPlugin {
                     if (GeyserPackCapabilities.hasMobOverhead(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.mobOverheadReady());
                     }
+                    if (GeyserPackCapabilities.hasStellaMapTableV2(update.playerId())) {
+                        connection.sendPluginMessage(CHANNEL, BackendProtocol.stellaMapTableReady());
+                    }
                     if (GeyserPackCapabilities.hasLevelUpSounds(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.levelUpSoundsReady());
                     }
