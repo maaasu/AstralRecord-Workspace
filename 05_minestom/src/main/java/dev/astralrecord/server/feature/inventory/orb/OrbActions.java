@@ -16,6 +16,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
@@ -51,6 +52,7 @@ import dev.astralrecord.server.feature.inventory.InventoryActions;
 public final class OrbActions {
     private static final int PREVIOUS = 45, INFO = 49, NEXT = 53, MAX_BATCH = 10;
     private static final Tag<Controls> CONTROLS = Tag.Transient("astralrecord.orb_controls");
+    private static final Tag<GuiQuantityMode> QTY_MODE = Tag.Transient("astralrecord.orb_qty_mode");
     private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
 
     private final AstralApi api;
@@ -193,6 +195,14 @@ public final class OrbActions {
                     click -> withdraw(player, session, view, definitions, entry, page.index(), click));
             else left(menu, slot, shown, () -> start(player, session, view, definitions, entry.orb().id()));
         }
+        if (storage) {
+            var mode = quantityMode(player);
+            button(menu, 47, mode.button(api.messages(), session.language, true), click -> {
+                player.setTag(QTY_MODE, quantityMode(player).next());
+                GuiSound.TOGGLE.play(player);
+                showOwned(player, session, view, definitions, true, page.index());
+            });
+        }
         menu.setItemStack(INFO, InventoryMenusPaperArt.icon("inventory", control(Material.CHEST, title,
                 Component.text("ページ: " + (page.index() + 1) + " / " + page.total(), NamedTextColor.GRAY))));
         if (remote) {
@@ -237,10 +247,21 @@ public final class OrbActions {
         return List.copyOf(entries);
     }
 
+    private static GuiQuantityMode quantityMode(Player player) {
+        GuiQuantityMode mode = player.getTag(QTY_MODE);
+        return mode == null ? GuiQuantityMode.ONE : mode;
+    }
+
     private void withdraw(Player player, Session session, View view, MasterData.Snapshot definitions,
                           ListedOrb entry, int currentPage, Click click) {
+        GuiQuantityMode mode = quantityMode(player);
         var amount = switch (click) {
-            case Click.Left ignored -> StorageService.Amount.ONE;
+            case Click.Left ignored -> switch (mode) {
+                case ONE -> StorageService.Amount.ONE;
+                case HALF -> StorageService.Amount.HALF;
+                case STACK -> StorageService.Amount.STACK;
+                case ALL -> StorageService.Amount.ALL;
+            };
             case Click.Right ignored -> StorageService.Amount.HALF;
             case Click.LeftShift ignored -> StorageService.Amount.STACK;
             case Click.RightShift ignored -> StorageService.Amount.ALL;
@@ -323,6 +344,20 @@ public final class OrbActions {
             var boost = append(item(player, session, blackstone, selection.boost(), null),
                     message(session, "P_5999"), message(session, "P_6000", selection.boost(), available),
                     message(session, "P_6001"));
+            left(menu, 51,
+                    InventoryMenusPaperArt.icon("decrease", control(Material.RED_CONCRETE,
+                            api.messages().text(session.language, "orb_boost_decrease"),
+                            message(session, "orb_boost_decrease_help"))),
+                    () -> {
+                        if (selection.boost() > 0) {
+                            GuiSound.TOGGLE.play(player);
+                            showTargets(player, session, new Selection(selection.view(),
+                                    selection.masters(), selection.orb(), page.index(), selection.amount(),
+                                    selection.boost() - 1));
+                        } else {
+                            GuiSound.DENY.play(player);
+                        }
+                    });
             button(menu, 52, boost, click -> {
                 int selected = switch (click) {
                     case Click.Left ignored -> Math.min(upper, selection.boost() + 1);

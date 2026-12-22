@@ -183,6 +183,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private final Map<UUID, ActionMenu> activeBlessingMenus = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> activeBlessingRooms = new ConcurrentHashMap<>();
     private final Map<UUID, Long> restCooldowns = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> chestCooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, FieldDeathMarker> deathMarkers = new ConcurrentHashMap<>();
     private final Object catalogLock = new Object();
     private volatile String appliedRevision;
@@ -308,18 +309,31 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     /** 報酬と帰還のクリックを、手持ち武器の操作より先に処理する。 */
     public boolean useDungeonBlock(PlayerBlockInteractEvent event) {
-        Player player = event.getPlayer();
+        return interactDungeonBlock(event.getPlayer(), event.getBlockPosition(), event.getBlock(),
+                event.getCursorPosition(), false);
+    }
+
+    /** 左クリック／タップ（採掘開始）でも宝箱や扉・祭壇などを操作できるようにする（統合版対応）。 */
+    public boolean attackDungeonBlock(Player player, Point position) {
+        if (position == null || player.getInstance() == null) return false;
+        var chunk = player.getInstance().getChunkAt(position);
+        if (!ChunkUtils.isLoaded(chunk)) return false;
+        return interactDungeonBlock(player, position, player.getInstance().getBlock(position), null, true);
+    }
+
+    private boolean interactDungeonBlock(Player player, Point position, Block block, Point cursor, boolean attack) {
         Run run = dungeonWithBlockInputs(player);
-        if (run == null) return false;
-        Point position = event.getBlockPosition();
-        boolean reward = run.state() == State.RESULT && event.getBlock().compare(Block.CHEST)
+        if (run == null || position == null || block == null) return false;
+        boolean visible = attack ? BlockReach.isVisibleBlock(player, position)
+                : BlockReach.canInteractBlock(player, position, cursor);
+        boolean reward = run.state() == State.RESULT && block.compare(Block.CHEST)
                 && position.sameBlock(run.rewardPosition()) && rewards.canOpen(player, run);
         Point returnPosition = run.returnPosition();
-        boolean exit = returnPosition != null && event.getBlock().compare(Block.LODESTONE)
+        boolean exit = returnPosition != null && block.compare(Block.LODESTONE)
                 && position.sameBlock(returnPosition);
         if (reward || exit) {
-            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
-                if (reward) rewards.open(player, run);
+            if (visible) {
+                if (reward) openRewardChest(player, run);
                 else if (player.isSneaking()) openCancelFromDrop(player);
                 else runs.returnGate(player);
             }
@@ -329,31 +343,73 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         if (rooms == null) return false;
         Integer gateConn = rooms.gateConnectionAt(position);
         if (gateConn != null) {
-            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+            if (visible) {
                 handleGateInteract(player, run, rooms, gateConn);
             }
             return true;
         }
         Integer restRoom = rooms.restRoomAt(position);
         if (restRoom != null) {
-            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+            if (visible) {
                 handleRestInteract(player, run, restRoom, position);
             }
             return true;
         }
         Integer treasureRoom = rooms.treasureRoomAt(position);
-        if (treasureRoom != null && event.getBlock().compare(Block.CHEST)) {
-            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+        if (treasureRoom != null && block.compare(Block.CHEST)) {
+            if (visible) {
                 handleTreasureInteract(player, run, treasureRoom, position);
             }
             return true;
         }
         Integer altarRoom = rooms.eliteAltarRoomAt(position);
-        if (altarRoom != null && event.getBlock().compare(Block.ENCHANTING_TABLE)) {
-            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+        if (altarRoom != null && block.compare(Block.ENCHANTING_TABLE)) {
+            if (visible) {
                 handleAltarInteract(player, run, altarRoom);
             }
             return true;
+        }
+        return false;
+    }
+
+    private void openRewardChest(Player player, Run run) {
+        if (!acquireChestCooldown(player)) return;
+        rewards.open(player, run);
+    }
+
+    private boolean acquireChestCooldown(Player player) {
+        long now = player.getAliveTicks();
+        Long last = chestCooldowns.get(player.getUuid());
+        if (last != null && now - last < 6L) return false;
+        chestCooldowns.put(player.getUuid(), now);
+        return true;
+    }
+
+    private boolean tryOpenNearestDungeonChest(Player player, Run run) {
+        Pos pos = player.getPosition();
+        var instance = run.instance();
+        if (instance == null) return false;
+        if (run.state() == State.RESULT && run.rewardPosition() != null
+                && rewards.canOpen(player, run)
+                && pos.distanceSquared(run.rewardPosition()) <= 2.5 * 2.5
+                && instance.isChunkLoaded(run.rewardPosition())
+                && instance.getBlock(run.rewardPosition()).compare(Block.CHEST)
+                && BlockReach.isVisibleBlock(player, run.rewardPosition())) {
+            openRewardChest(player, run);
+            return true;
+        }
+        DungeonRooms rooms = runs.dungeonRooms(run);
+        if (rooms == null) return false;
+        for (int roomId : rooms.treasureRoomIds()) {
+            if (runs.isRoomKeyLocked(run, roomId)) continue;
+            Pos chest = rooms.treasureChestPosition(roomId);
+            if (chest != null && pos.distanceSquared(chest) <= 2.5 * 2.5
+                    && instance.isChunkLoaded(chest)
+                    && instance.getBlock(chest).compare(Block.CHEST)
+                    && BlockReach.isVisibleBlock(player, chest)) {
+                handleTreasureInteract(player, run, roomId, chest);
+                return true;
+            }
         }
         return false;
     }
@@ -505,6 +561,9 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                     }
                     if (run.state() == State.RESULT && clearPortals.isInSneakRange(run.id(), player)) {
                         returnThroughClearPortal(run, player);
+                        return;
+                    }
+                    if (tryOpenNearestDungeonChest(player, run)) {
                         return;
                     }
                 }
@@ -1489,6 +1548,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             clearDeathMarker(member.getUuid());
             entryGlow.clear(member);
             restCooldowns.remove(member.getUuid());
+            chestCooldowns.remove(member.getUuid());
             activeBlessingRooms.remove(member.getUuid());
             var blessingMenu = activeBlessingMenus.remove(member.getUuid());
             if (blessingMenu != null && member.getOpenInventory() instanceof ActionMenu open
@@ -1573,13 +1633,14 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     private void handleTreasureInteract(Player player, Run run, int roomId, Point pos) {
+        if (!acquireChestCooldown(player)) return;
         boolean firstOpen = runs.claimTreasure(player, roomId);
         var instance = run.instance();
         if (firstOpen && instance != null) {
-            Pos center = new Pos(pos.x() + 0.5, pos.y() + 0.8, pos.z() + 0.5);
+            Pos center = new Pos(pos.blockX() + 0.5, pos.blockY() + 0.8, pos.blockZ() + 0.5);
             var openSound = Sound.sound(SoundEvent.BLOCK_CHEST_OPEN, Sound.Source.BLOCK, 0.9f, 1.0f);
             var pkt = new ParticlePacket(Particle.TOTEM_OF_UNDYING, center, new Vec(0.4, 0.4, 0.4), 0.1f, 20);
-            var action = new BlockActionPacket(pos, (byte) 1, (byte) 1, Block.CHEST);
+            var action = new BlockActionPacket(new Pos(pos.blockX(), pos.blockY(), pos.blockZ()), (byte) 1, (byte) 1, Block.CHEST);
             for (var viewer : instance.getPlayers()) {
                 if (viewer.getPosition().distanceSquared(center) <= 32 * 32) {
                     viewer.playSound(openSound, center);
@@ -1715,6 +1776,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     @Override public void memberDeparted(Run run, Player player) {
         UUID departedId = player.getUuid();
         restCooldowns.remove(departedId);
+        chestCooldowns.remove(departedId);
         activeBlessingRooms.remove(departedId);
         activeBlessingMenus.remove(departedId);
         // 残存メンバーが開いている祭壇投票GUIの分母・リーダー確定ボタンを最新化する

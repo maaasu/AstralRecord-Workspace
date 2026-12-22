@@ -15,6 +15,7 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.util.LinkedHashMap;
@@ -56,6 +57,8 @@ public final class TradeCommands {
         public final Participant sender, target;
         public final Map<UUID, Item> items = new LinkedHashMap<>();
         public long gold;
+        public int goldMultiplier = 1;
+        public GuiQuantityMode quantityMode = GuiQuantityMode.ONE;
         public GoldInput edit;
         public ActionMenu menu;
         public boolean sending;
@@ -172,10 +175,15 @@ public final class TradeCommands {
         Player player = draft.sender.player();
         if (slot < draft.items.size()) {
             Item item = List.copyOf(draft.items.values()).get(slot);
-            long remaining = item.quantity() - TrashActions.amount(click, item.quantity(), stackLimit(draft, item.entry()));
+            long remaining = item.quantity()
+                    - draft.quantityMode.resolve(click, item.quantity(), stackLimit(draft, item.entry()));
             if (remaining == 0) draft.items.remove(item.entry().id());
             else draft.items.put(item.entry().id(), new Item(item.entry(), remaining));
             GuiSound.SELECT.play(player);
+            show(draft, view);
+        } else if (slot == TradeMenus.MODE) {
+            draft.quantityMode = draft.quantityMode.next();
+            GuiSound.TOGGLE.play(player);
             show(draft, view);
         } else if (slot == TradeMenus.GOLD) {
             long maximum = GoldCurrency.balance(view);
@@ -200,8 +208,15 @@ public final class TradeCommands {
                 GuiSound.CANCEL.play(player);
             }
             draft.edit = null;
+        } else if (slot == TradeMenus.MULT_GOLD) {
+            draft.goldMultiplier = switch (draft.goldMultiplier) {
+                case 1 -> 5;
+                case 5 -> 10;
+                default -> 1;
+            };
+            GuiSound.TOGGLE.play(player);
         } else {
-            GoldInput updated = draft.edit.adjust(slot, click);
+            GoldInput updated = draft.edit.adjust(slot, click, draft.goldMultiplier);
             if (updated.equals(draft.edit)) {
                 if (slot >= TradeMenus.CLEAR && slot <= TradeMenus.MAX && slot != TradeMenus.AMOUNT) {
                     GuiSound.DENY.play(player);
@@ -234,7 +249,7 @@ public final class TradeCommands {
         long selected = previous == null ? 0 : previous.quantity();
         long available = (row.instanceId() == null ? row.quantity() : 1) - selected;
         long free = Math.max(0, TradeMenus.OFFER_SLOTS - occupied) * maximumStack - selected;
-        long extra = Math.min(free, TrashActions.amount(click, available, maximumStack));
+        long extra = Math.min(free, draft.quantityMode.resolve(click, available, maximumStack));
         if (extra <= 0) {
             GuiSound.DENY.play(draft.sender.player());
             return;
@@ -314,8 +329,8 @@ public final class TradeCommands {
         var menu = draft.edit == null
                 ? menus.offer(view, settlement.definitions(player), language, draft.target.name(),
                     draft.items.values(), draft.gold, draft.sending, draft.sender.session().guiPackReady,
-                    BedrockInventoryBridge.isBedrock(player))
-                : menus.gold(language, draft.edit);
+                    BedrockInventoryBridge.isBedrock(player), draft.quantityMode)
+                : menus.gold(language, draft.edit, draft.goldMultiplier);
         if (draft(player) == draft && draft.menu.refreshFrom(menu)) {
             var display = (ActionMenu) player.getOpenInventory();
             if (display != draft.menu) {

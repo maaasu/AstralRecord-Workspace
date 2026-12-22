@@ -8,6 +8,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entr
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.text.NumberFormat;
@@ -30,6 +31,28 @@ import net.minestom.server.item.Material;
 
 /** 通貨の残高一覧と、ゴールドの額面を等価交換する画面。 */
 public final class CurrencyMenus {
+    public enum ExchangeMode {
+        UP_ONE(true, false, "currency_mode_up_one"),
+        UP_ALL(true, true, "currency_mode_up_all"),
+        DOWN_ONE(false, false, "currency_mode_down_one"),
+        DOWN_ALL(false, true, "currency_mode_down_all");
+
+        final boolean up;
+        final boolean all;
+        final String key;
+
+        ExchangeMode(boolean up, boolean all, String key) {
+            this.up = up;
+            this.all = all;
+            this.key = key;
+        }
+
+        ExchangeMode next() {
+            var values = values();
+            return values[(ordinal() + 1) % values.length];
+        }
+    }
+
     @FunctionalInterface public interface Exchange {
         void accept(ActionMenu menu, Denomination source, boolean up, boolean all);
     }
@@ -48,6 +71,14 @@ public final class CurrencyMenus {
 
     public ActionMenu list(String language, View view, MasterData.Snapshot masters, int page,
                            boolean javaPack, boolean bedrock, boolean fromMenu,
+                           IntConsumer navigate, Runnable exchange, Runnable back) {
+        return list(language, view, masters, page, javaPack, bedrock, fromMenu,
+                GuiQuantityMode.ONE, () -> {}, navigate, exchange, back);
+    }
+
+    public ActionMenu list(String language, View view, MasterData.Snapshot masters, int page,
+                           boolean javaPack, boolean bedrock, boolean fromMenu,
+                           GuiQuantityMode quantityMode, Runnable toggleQuantityMode,
                            IntConsumer navigate, Runnable exchange, Runnable back) {
         var balances = balances(view);
         if (!balances.containsKey(Denomination.NUGGET.itemId())) balances.putFirst(Denomination.NUGGET.itemId(), 0L);
@@ -68,6 +99,7 @@ public final class CurrencyMenus {
                 () -> navigate.accept(current - 1));
         pageButton(language, menu, 53, "next", current < last, current + 2, last + 1,
                 () -> navigate.accept(current + 1));
+        menu.button(47, quantityMode.button(messages, language, true), toggleQuantityMode);
         if (GoldCurrency.count(view, Denomination.CORE) > 0) {
             ItemStack icon = button(language, Material.EMERALD, "currency_exchange_title", "currency_exchange_help");
             menu.button(51, icon, exchange);
@@ -102,6 +134,11 @@ public final class CurrencyMenus {
     }
 
     public ActionMenu exchange(String language, View view, MasterData.Snapshot masters, Exchange action, Runnable close) {
+        return exchange(language, view, masters, ExchangeMode.UP_ONE, () -> {}, action, close);
+    }
+
+    public ActionMenu exchange(String language, View view, MasterData.Snapshot masters,
+                               ExchangeMode mode, Runnable toggleMode, Exchange action, Runnable close) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, text(language, "currency_exchange_title"));
         fill(menu);
         menu.setItemStack(4, ActionMenu.control(InventoryMenusPaperArt.navigation("currency",
@@ -112,6 +149,7 @@ public final class CurrencyMenus {
             lore.add(text(language, "currency_value", number(denomination.value())));
             lore.add(text(language, "currency_count", number(GoldCurrency.count(view, denomination))));
             lore.add(Component.empty());
+            lore.add(text(language, "currency_mode_title", text(language, mode.key)).color(NamedTextColor.YELLOW));
             if (denomination.higher() != null) {
                 lore.add(text(language, "currency_up", name(language, masters, denomination.higher().itemId())));
                 lore.add(text(language, "currency_shift_up"));
@@ -124,10 +162,24 @@ public final class CurrencyMenus {
                     .withCustomName(name(language, masters, denomination.itemId())
                             .colorIfAbsent(NamedTextColor.GOLD).decorate(TextDecoration.BOLD))
                     .withLore(lore);
-            menu.buttonClick(10 + denomination.ordinal(), icon, click -> action.accept(menu, denomination,
-                    click instanceof Click.Left || click instanceof Click.LeftShift,
-                    click instanceof Click.LeftShift || click instanceof Click.RightShift));
+            menu.buttonClick(10 + denomination.ordinal(), icon, click -> {
+                boolean up = click instanceof Click.Left ? mode.up : click instanceof Click.LeftShift;
+                boolean all = click instanceof Click.Left ? mode.all
+                        : click instanceof Click.LeftShift || click instanceof Click.RightShift;
+                action.accept(menu, denomination, up, all);
+            });
         }
+        ItemStack modeIcon = InventoryMenusPaperArt.icon("settings",
+                ItemStack.of(Material.COMPARATOR)
+                        .withCustomName(text(language, "currency_mode_title",
+                                text(language, mode.key).color(NamedTextColor.YELLOW))
+                                .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD))
+                        .withLore(List.of(text(language, "currency_mode_cycle"),
+                                text(language, "currency_mode_shortcuts"))));
+        if (mode != ExchangeMode.UP_ONE) {
+            modeIcon = modeIcon.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        }
+        menu.button(20, modeIcon, toggleMode);
         menu.button(22, closeButton(language), close);
         return menu;
     }

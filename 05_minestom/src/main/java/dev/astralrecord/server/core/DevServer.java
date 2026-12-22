@@ -870,6 +870,7 @@ public final class DevServer {
         challenges.enableDungeonClearSound(player -> ServerResourcePack.javaDungeonClearSoundReady(player, packFeatures),
                 challengeBedrockPack::dungeonClearReady);
         challenges.enableDungeonReturnPortal(player -> ServerResourcePack.javaDungeonReturnPortalReady(player, packFeatures));
+        attacks.blockInteract(challenges::attackDungeonBlock);
         skills.connectChallenges(challenges);
         challenges.onRevivalComplete(skills::refillAfterFieldDeath);
         challenges.onRestRecover(player -> skills.restoreFromNpc(player, "休息の場"));

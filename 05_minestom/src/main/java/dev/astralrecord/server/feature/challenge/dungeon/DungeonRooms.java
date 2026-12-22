@@ -581,6 +581,10 @@ public final class DungeonRooms {
         return p == null ? null : new Pos(p.x() + .5, layout.baseY() + 1, p.z() + .5);
     }
 
+    public List<Integer> treasureRoomIds() {
+        return List.copyOf(treasureChests.keySet());
+    }
+
     public List<Pos> specialInteractPositions() {
         List<Pos> list = new ArrayList<>();
         int y = layout.baseY() + 1;

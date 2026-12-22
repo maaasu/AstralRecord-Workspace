@@ -87,6 +87,32 @@ public final class BlockReach {
                 Math.clamp(eye.z(), z, (double) z + 1)) <= reach * reach;
     }
 
+    /** 統合版の非フルブロック（チェスト等）では cursorPosition がずれるため、中心への視線判定へ緩める。 */
+    public static boolean canInteractBlock(Player player, Point block, Point cursor) {
+        if (!BedrockInventoryBridge.isBedrock(player)) return isVisibleClick(player, block, cursor);
+        return isVisibleBlock(player, block);
+    }
+
+    /** 左クリック／タップや統合版でのブロック操作向けに、リーチ内かつ目からブロック中心へ遮蔽物がないかを確認する。 */
+    public static boolean isVisibleBlock(Player player, Point block) {
+        if (!inRange(player, block, BedrockInventoryBridge.isBedrock(player) ? 1.0 : 0.0)) return false;
+        var instance = player.getInstance();
+        var eye = player.getPosition().add(0, player.getEyeHeight(), 0);
+        var chunk = instance == null ? null : instance.getChunkAt(eye);
+        if (!ChunkUtils.isLoaded(chunk)) return false;
+        Vec center = new Vec(block.blockX() + 0.5, block.blockY() + 0.5, block.blockZ() + 0.5);
+        Vec ray = center.sub(eye);
+        double distance = ray.length();
+        if (distance <= 0.0001) return true;
+        // 距離の上限は上の inRange（ブロック最近点基準）で判定済み。ここは遮蔽物確認のみ行う。
+        var trace = CollisionUtils.handlePhysics(instance, chunk, RAY, eye,
+                ray.mul((distance + HIT_MARGIN) / distance), null, true);
+        for (Point hit : trace.collisionShapePositions()) {
+            if (hit != null && hit.sameBlock(block)) return true;
+        }
+        return false;
+    }
+
     /** 視点の更新順に依存せず、目とクリック点の間に別のブロックがないかを確認する。 */
     public static boolean isVisibleClick(Player player, Point block, Point cursor) {
         if (!unitCoordinate(cursor.x()) || !unitCoordinate(cursor.y()) || !unitCoordinate(cursor.z())) return false;

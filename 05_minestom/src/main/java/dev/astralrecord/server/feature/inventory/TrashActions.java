@@ -11,6 +11,7 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
@@ -38,7 +39,7 @@ import dev.astralrecord.server.core.PlayerSessions;
 /** 仮置きの表示と、確定時にだけ行う所持品の破棄を管理する。 */
 public final class TrashActions {
     private static final int PAGE_SIZE = 45;
-    private static final int PREVIOUS = 45, GUIDE = 46, BACK = 49, NEXT = 52, CONFIRM = 53;
+    private static final int PREVIOUS = 45, GUIDE = 46, MODE = 47, BACK = 49, NEXT = 52, CONFIRM = 53;
     private static final int QUESTION = 4, DISPOSE = 12, CANCEL = 14;
     private static final Tag<Page> PAGE = Tag.Transient("astralrecord.trash_page");
     private final AstralApi api;
@@ -62,6 +63,7 @@ public final class TrashActions {
         public View preview;
         public ActionMenu page;
         public int index;
+        public GuiQuantityMode quantityMode = GuiQuantityMode.ONE;
         public boolean iconsPackReady;
         public boolean closed;
 
@@ -126,6 +128,10 @@ public final class TrashActions {
             } else if (slot == NEXT && draft.index + 1 < pages(draft)) {
                 GuiSound.PAGE.play(player);
                 showList(draft, draft.index + 1);
+            } else if (slot == MODE) {
+                draft.quantityMode = draft.quantityMode.next();
+                GuiSound.TOGGLE.play(player);
+                renderList(draft, draft.page);
             } else if (slot == CONFIRM) {
                 if (draft.staged.isEmpty()) {
                     GuiSound.CLOSE.play(player);
@@ -165,8 +171,12 @@ public final class TrashActions {
 
     private void stage(Draft draft, Entry entry, Click click) {
         if (entry == null) return;
-        long count = draft.staged.getOrDefault(entry.id(), 0L) + amount(click, entry.quantity(), stackLimit(draft, entry));
-        update(draft, entry.id(), count);
+        long staged = draft.staged.getOrDefault(entry.id(), 0L);
+        long remaining = entry.quantity() - staged;
+        if (remaining <= 0) return;
+        long add = draft.quantityMode.resolve(click, remaining, stackLimit(draft, entry));
+        if (add <= 0) return;
+        update(draft, entry.id(), staged + Math.min(remaining, add));
     }
 
     private void unstage(Draft draft, int slot, Click click) {
@@ -175,7 +185,7 @@ public final class TrashActions {
         var selection = new ArrayList<>(draft.staged.entrySet()).get(index);
         var entry = draft.base.row(selection.getKey());
         long quantity = selection.getValue();
-        update(draft, entry.id(), quantity - amount(click, quantity, stackLimit(draft, entry)));
+        update(draft, entry.id(), quantity - draft.quantityMode.resolve(click, quantity, stackLimit(draft, entry)));
     }
 
     private void update(Draft draft, UUID id, long count) {
@@ -312,9 +322,10 @@ public final class TrashActions {
                 case NEXT -> navigation(draft, false);
                 case GUIDE -> InventoryMenusPaperArt.icon("guide",
                         button(draft, Material.KNOWLEDGE_BOOK, "trash_guide").withLore(List.of(
-                                text(draft, "trash_guide_left"), text(draft, "trash_guide_shift"),
-                                text(draft, "trash_guide_right"), text(draft, "trash_guide_return"))))
+                                text(draft, "trash_guide_left"), text(draft, "trash_guide_right"),
+                                text(draft, "trash_guide_shift"), text(draft, "trash_guide_return"))))
                         .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item");
+                case MODE -> draft.quantityMode.button(api.messages(), draft.session.language, true);
                 case BACK -> InventoryMenusPaperArt.navigation("back", button(draft, Material.PLAYER_HEAD, "trash_back"));
                 case CONFIRM -> InventoryMenusPaperArt.icon("trash", button(draft, Material.LAVA_BUCKET, "trash_preview"));
                 default -> spacer;

@@ -15,17 +15,21 @@ import dev.astralrecord.server.shared.gui.GuiSound;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.click.Click;
+import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 import dev.astralrecord.server.core.PlayerSessions;
@@ -44,6 +48,8 @@ public final class MarketCommands {
     /** 同じ時刻に参加した接続の確認が同じ周期に集まらないよう、待ち時間に足す最大幅。 */
     private static final long WEB_JITTER_NANOS = TimeUnit.SECONDS.toNanos(10);
     private final ConcurrentHashMap<Player, Context> webInFlight = new ConcurrentHashMap<>();
+    private static final Tag<Integer> PRICE_MULTIPLIER = Tag.Transient("astralrecord.market_price_mult");
+    private static final Tag<Integer> QUANTITY_STEP = Tag.Transient("astralrecord.market_qty_step");
     /** 接続ごとの次回確認時刻。未登録、または別のキャラクター向けの時刻なら次の周期で確認する。 */
     private final ConcurrentHashMap<Player, WebDue> webDue = new ConcurrentHashMap<>();
     private Task webPolling;
@@ -296,6 +302,23 @@ public final class MarketCommands {
                 () -> editPrice(context, view, draft, group + 1));
         control(context, menu, 20, Material.PAPER, "market_minimum",
                 () -> editPrice(context, view, draft.price(draft.selection().minPrice()), group));
+        int mult = priceMultiplier(context.player());
+        var multIcon = InventoryMenusPaperArt.icon("settings",
+                menus.icon(lang, Material.COMPARATOR, "gui_mult_title", Component.text(mult))
+                        .withLore(List.of(menus.text(lang, "gui_mult_cycle"),
+                                menus.text(lang, "gui_mult_shortcuts"))));
+        if (mult != 1) multIcon = multIcon.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        menu.button(21, multIcon, () -> {
+            if (!shown(context, menu)) return;
+            int next = switch (priceMultiplier(context.player())) {
+                case 1 -> 5;
+                case 5 -> 10;
+                default -> 1;
+            };
+            context.player().setTag(PRICE_MULTIPLIER, next);
+            GuiSound.TOGGLE.play(context.player());
+            editPrice(context, view, draft, group);
+        });
         if (draft.quote() != null) control(context, menu, 22, Material.GOLD_NUGGET, "market_suggested",
                 () -> editPrice(context, view, draft.price(draft.quote().suggested()), group));
         var confirm = InventoryMenusPaperArt.icon("confirm", menus.icon(lang, Material.LIME_CONCRETE, "market_price_done"));
@@ -317,7 +340,8 @@ public final class MarketCommands {
                         .withLore(menus.text(lang, "market_price_multiplier")));
         menu.buttonClick(slot, button, click -> {
             if (!shown(context, menu)) return;
-            long multiplier = shift(click) ? 10 : click instanceof Click.Right ? 5 : 1;
+            int selected = priceMultiplier(context.player());
+            long multiplier = shift(click) ? 10 : click instanceof Click.Right ? 5 : selected;
             long delta = step > gap / multiplier ? gap : step * multiplier;
             change.accept(increase ? draft.price() + delta : draft.price() - delta);
         });
@@ -392,7 +416,19 @@ public final class MarketCommands {
     }
 
     private void quantityControls(Context context, ActionMenu menu, long quantity, long max, LongConsumer change) {
-        menu.setItemStack(11, menus.icon(context.language(), Material.HOPPER, "market_quantity", number(quantity), number(max)));
+        String lang = context.language();
+        int step = quantityStep(context.player());
+        var qtyIcon = menus.icon(lang, Material.HOPPER, "market_quantity", number(quantity), number(max))
+                .withLore(List.of(menus.text(lang, "gui_step_current", Component.text(step)),
+                        menus.text(lang, "gui_step_cycle")));
+        if (step != 1) qtyIcon = qtyIcon.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        menu.button(11, qtyIcon, () -> {
+            if (!shown(context, menu)) return;
+            int next = quantityStep(context.player()) == 1 ? 16 : 1;
+            context.player().setTag(QUANTITY_STEP, next);
+            GuiSound.TOGGLE.play(context.player());
+            change.accept(quantity);
+        });
         if (quantity > 1) {
             quantityControl(context, menu, 10, false, quantity, max, change);
             control(context, menu, 9, "decrease", Material.RED_CONCRETE, "market_min_quantity", GuiSound.SELECT,
@@ -410,9 +446,20 @@ public final class MarketCommands {
         var button = menus.quantityButton(context.language(), increase);
         menu.buttonClick(slot, button, click -> {
             if (!shown(context, menu)) return;
-            long delta = shift(click) ? 16 : 1;
+            int step = quantityStep(context.player());
+            long delta = shift(click) ? 16 : step;
             change.accept(Math.clamp(increase ? quantity + delta : quantity - delta, 1, max));
         });
+    }
+
+    private static int priceMultiplier(Player player) {
+        Integer value = player.getTag(PRICE_MULTIPLIER);
+        return value == null ? 1 : value;
+    }
+
+    private static int quantityStep(Player player) {
+        Integer value = player.getTag(QUANTITY_STEP);
+        return value == null ? 1 : value;
     }
 
     private static boolean shift(Click click) {

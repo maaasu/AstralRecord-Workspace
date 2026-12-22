@@ -7,6 +7,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View
 import dev.astralrecord.server.feature.economy.trade.TradeService.Item;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
+import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
@@ -25,8 +26,8 @@ import net.minestom.server.item.Material;
 
 /** 上段に送る内容、下段のバッグ・ホットバーに送信元を表示する。 */
 public final class TradeMenus {
-    public static final int OFFER_SLOTS = 45, BACK = 45, GOLD = 48, SEND = 50, CLOSE = 53;
-    public static final int BACK_GOLD = 21, CONFIRM_GOLD = 23;
+    public static final int OFFER_SLOTS = 45, BACK = 45, MODE = 47, GOLD = 48, SEND = 50, CLOSE = 53;
+    public static final int BACK_GOLD = 21, MULT_GOLD = 22, CONFIRM_GOLD = 23;
     private static final int GUIDE = 46;
     static final int CLEAR = 9, LOWER_STEP = 10, MINUS = 11, HALF = 12, AMOUNT = 13;
     static final int DOUBLE = 14, PLUS = 15, RAISE_STEP = 16, MAX = 17;
@@ -41,8 +42,13 @@ public final class TradeMenus {
     /** 金額編集を確定するまで、送信内容の Gold は変えない。 */
     public record GoldInput(long amount, long maximum, long step) {
         public GoldInput adjust(int slot, Click click) {
-            boolean shift = click instanceof Click.LeftShift || click instanceof Click.RightShift;
-            int multiplier = shift ? 10 : click instanceof Click.Right ? 5 : 1;
+            return adjust(slot, click, 1);
+        }
+
+        public GoldInput adjust(int slot, Click click, int selectedMultiplier) {
+            boolean shortcutShift = click instanceof Click.LeftShift || click instanceof Click.RightShift;
+            boolean shift = shortcutShift || click instanceof Click.Left && selectedMultiplier >= 10;
+            int multiplier = shortcutShift ? 10 : click instanceof Click.Right ? 5 : Math.max(1, selectedMultiplier);
             return switch (slot) {
                 case CLEAR -> new GoldInput(0, maximum, step);
                 case LOWER_STEP -> new GoldInput(amount, maximum, changeStep(false, shift));
@@ -73,6 +79,12 @@ public final class TradeMenus {
 
     public ActionMenu offer(View inventory, MasterData.Snapshot definitions, String language, String target,
                             Collection<Item> items, long gold, boolean sending, boolean javaPack, boolean bedrock) {
+        return offer(inventory, definitions, language, target, items, gold, sending, javaPack, bedrock, GuiQuantityMode.ONE);
+    }
+
+    public ActionMenu offer(View inventory, MasterData.Snapshot definitions, String language, String target,
+                            Collection<Item> items, long gold, boolean sending, boolean javaPack, boolean bedrock,
+                            GuiQuantityMode quantityMode) {
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, text(language, "trade_title", Component.text(target)));
         fill(menu);
         int slot = 0;
@@ -80,6 +92,7 @@ public final class TradeMenus {
         menu.setItemStack(GUIDE, withArt("guide", icon(Material.KNOWLEDGE_BOOK, text(language, "trade_guide"),
                 text(language, "trade_guide_add"), text(language, "trade_guide_remove")))
                 .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
+        menu.setItemStack(MODE, quantityMode.button(messages, language, true));
         menu.setItemStack(GOLD, InventoryMenusPaperArt.navigation("currency", icon(Material.PLAYER_HEAD, text(language, "trade_gold"),
                 text(language, "trade_gold_amount", number(gold)))));
         menu.setItemStack(SEND, sending
@@ -95,6 +108,10 @@ public final class TradeMenus {
     }
 
     public ActionMenu gold(String language, GoldInput input) {
+        return gold(language, input, 1);
+    }
+
+    public ActionMenu gold(String language, GoldInput input, int multiplier) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, text(language, "trade_gold_title"));
         fill(menu);
         Component step = text(language, "trade_gold_step", number(input.step()));
@@ -119,6 +136,12 @@ public final class TradeMenus {
         menu.setItemStack(BACK_GOLD, InventoryMenusPaperArt.navigation("back",
                 icon(Material.CHEST, text(language, "trade_back")
                         .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD), text(language, "gui_back_help"))));
+        ItemStack multButton = withArt("settings", icon(Material.COMPARATOR,
+                text(language, "gui_mult_title", Component.text(multiplier).color(NamedTextColor.YELLOW))
+                        .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
+                text(language, "trade_gold_mult_cycle"), text(language, "gui_mult_shortcuts")));
+        menu.setItemStack(MULT_GOLD, multiplier == 1 ? multButton
+                : multButton.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true));
         menu.setItemStack(CONFIRM_GOLD, withArt("confirm", icon(Material.LIME_CONCRETE,
                 text(language, "trade_confirm_amount"), text(language, "trade_gold_amount", number(input.amount())))));
         return menu;
