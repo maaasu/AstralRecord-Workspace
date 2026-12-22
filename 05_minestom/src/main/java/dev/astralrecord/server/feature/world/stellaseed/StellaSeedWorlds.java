@@ -144,7 +144,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final PlayerSessions sessions;
     private final MessageCatalog messages;
     private final Predicate<Player> javaPackReady;
-    private final Predicate<Player> javaTableReady;
+    private final Predicate<Player> tablePackReady;
     private final RegistryKey<Biome> stellaBiome;
     private final ExecutorService loader = Executors.newVirtualThreadPerTaskExecutor();
     private final Map<UUID, UserWorld> byOwner = new ConcurrentHashMap<>();
@@ -182,7 +182,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     public StellaSeedWorlds(
             Path serverRoot, Worlds worlds, PlayerSessions sessions,
-            MessageCatalog messages, Predicate<Player> javaPackReady, Predicate<Player> javaTableReady) {
+            MessageCatalog messages, Predicate<Player> javaPackReady, Predicate<Player> tablePackReady) {
         Path runtimeRoot = Objects.requireNonNull(serverRoot).resolve("runtime");
         this.terraDataFolder = runtimeRoot.resolve("terra");
         this.userDataFolder = runtimeRoot.resolve("stella-seed");
@@ -190,7 +190,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         this.sessions = Objects.requireNonNull(sessions);
         this.messages = Objects.requireNonNull(messages);
         this.javaPackReady = Objects.requireNonNull(javaPackReady);
-        this.javaTableReady = Objects.requireNonNull(javaTableReady);
+        this.tablePackReady = Objects.requireNonNull(tablePackReady);
         this.stellaBiome = registerStellaSeedBiome();
         scanPersistedOwners();
         var interval = TaskSchedule.tick(TICK_INTERVAL);
@@ -240,19 +240,24 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     StellaTableAim tableAim(Player player, Pos view) {
         UserWorld world = worldOf(player.getInstance());
         if (player.getOpenInventory() != null || !nearMapTable(player) || !canUseMap(player, world)) return null;
-        return StellaTableAim.trace(player, view, world.spawn, world.table);
+        return StellaTableAim.trace(player, view, world.spawn, world.table, seesModels(player));
+    }
+
+    private boolean seesModels(Player player) {
+        // Java 版は未適用でもブロック模型を表示する。統合版は対応パックの通知が来るまで実台だけを使う。
+        return !BedrockInventoryBridge.isBedrock(player) || tablePackReady.test(player);
     }
 
     /** HUD は案内のみ。選択時には今表示している縮景とそのワールドの進捗を再照合する。 */
     boolean useModel(Player player, StellaMapTable.Target model) {
         UserWorld world = worldOf(player.getInstance());
-        if (player.getOpenInventory() != null || !canUseMap(player, world)
+        if (player.getOpenInventory() != null || !canUseMap(player, world) || !seesModels(player)
                 || world.table.targets().stream().noneMatch(current -> current == model)) return false;
         var session = sessions.get(player);
         MapInfo map = world.mapInfo(player.getUuid());
         MapNode node = map.node(model);
         if (node == null || session == null || node.area() == null) return false;
-        var route = StellaSeedAtlas.route(map, node, SectorCoord.ORIGIN);
+        var route = StellaSeedAtlas.route(map, node, world.location(player.getPosition()));
         return navigate(player, session, session.characterGeneration, world, route.goal(), route.travel());
     }
 
@@ -274,7 +279,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             world.tableHints.remove(id);
             return;
         }
-        var route = StellaSeedAtlas.route(map, node, SectorCoord.ORIGIN);
+        var route = StellaSeedAtlas.route(map, node, world.location(player.getPosition()));
         world.tableHints.put(id, StellaSeedAtlas.tableHud(player, node.name(), route.action()));
     }
 
@@ -1971,7 +1976,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     private final class UserWorld {
-        final StellaMapTable table = new StellaMapTable(javaTableReady);
+        final StellaMapTable table = new StellaMapTable(tablePackReady);
         volatile Entity tableReceiver;
         int receiverRadius;
         final Map<UUID, List<ChallengeHud.Row>> tableHints = new ConcurrentHashMap<>();

@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
@@ -55,13 +56,15 @@ public final class StellaCartography {
     private final StellaSeedChallenges challenges;
     private final PlayerSessions sessions;
     private final MasterData masters;
+    private final Consumer<Player> closeActionRing;
 
     public StellaCartography(StellaSeedWorlds worlds, StellaSeedChallenges challenges,
-                             PlayerSessions sessions, MasterData masters) {
+                             PlayerSessions sessions, MasterData masters, Consumer<Player> closeActionRing) {
         this.worlds=worlds;
         this.challenges=challenges;
         this.sessions=sessions;
         this.masters=masters;
+        this.closeActionRing=closeActionRing;
     }
 
     public void register() {
@@ -129,6 +132,8 @@ public final class StellaCartography {
         if (recentTableUse(player)) return true;
         // タップ・打撃とその直後の手振りをまとめ、同じ入力で携帯用の地図を開かない。
         player.setTag(TABLE_UNTIL, player.getAliveTicks() + 6L);
+        // 案内だけの場合は転送も画面遷移も起きない。リングの選択と保留中のブロック使用をここで取り消す。
+        closeActionRing.accept(player);
         hide(player, true);
         if (hit == null || hit.opensMap()) {
             if (!worlds.openMap(player)) GuiSound.DENY.play(player);

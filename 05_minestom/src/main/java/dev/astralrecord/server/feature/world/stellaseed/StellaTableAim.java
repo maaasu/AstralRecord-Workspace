@@ -44,9 +44,10 @@ record StellaTableAim(Target model) {
         return receiver;
     }
 
-    static StellaTableAim trace(Player player, Pos view, Pos spawn, StellaMapTable table) {
+    static StellaTableAim trace(Player player, Pos view, Pos spawn, StellaMapTable table, boolean modelsVisible) {
         Pos eye = view.add(0, player.getEyeHeight(), 0);
         double reach = Attribute.BLOCK_INTERACTION_RANGE.defaultValue() + (BedrockInventoryBridge.isBedrock(player) ? 1 : 0);
+        if (!modelsVisible) return physical(player.getInstance(), eye, eye.direction(), reach, spawn, table, null);
         return trace(player.getInstance(), eye, spawn, reach, table);
     }
 
@@ -91,6 +92,12 @@ record StellaTableAim(Target model) {
         }
 
         // 視線が実ブロックの上を抜けるときは模型だけで判定する。手前に別の壁があれば無効。
+        return physical(instance, eye, direction, first, spawn, table, hit);
+    }
+
+    private static StellaTableAim physical(Instance instance, Pos eye, Vec direction, double first,
+                                           Pos spawn, StellaMapTable table, StellaTableAim hit) {
+        if (instance == null || !Double.isFinite(direction.lengthSquared())) return null;
         var chunk = instance.getChunkAt(eye);
         if (!ChunkUtils.isLoaded(chunk)) return null;
         var ray = CollisionUtils.handlePhysics(instance, chunk, RAY, eye, direction.mul(first), null, true);
