@@ -144,6 +144,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final PlayerSessions sessions;
     private final MessageCatalog messages;
     private final Predicate<Player> javaPackReady;
+    private final Predicate<Player> javaTableReady;
     private final RegistryKey<Biome> stellaBiome;
     private final ExecutorService loader = Executors.newVirtualThreadPerTaskExecutor();
     private final Map<UUID, UserWorld> byOwner = new ConcurrentHashMap<>();
@@ -176,6 +177,12 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     public StellaSeedWorlds(
             Path serverRoot, Worlds worlds, PlayerSessions sessions,
             MessageCatalog messages, Predicate<Player> javaPackReady) {
+        this(serverRoot, worlds, sessions, messages, javaPackReady, player -> false);
+    }
+
+    public StellaSeedWorlds(
+            Path serverRoot, Worlds worlds, PlayerSessions sessions,
+            MessageCatalog messages, Predicate<Player> javaPackReady, Predicate<Player> javaTableReady) {
         Path runtimeRoot = Objects.requireNonNull(serverRoot).resolve("runtime");
         this.terraDataFolder = runtimeRoot.resolve("terra");
         this.userDataFolder = runtimeRoot.resolve("stella-seed");
@@ -183,6 +190,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         this.sessions = Objects.requireNonNull(sessions);
         this.messages = Objects.requireNonNull(messages);
         this.javaPackReady = Objects.requireNonNull(javaPackReady);
+        this.javaTableReady = Objects.requireNonNull(javaTableReady);
         this.stellaBiome = registerStellaSeedBiome();
         scanPersistedOwners();
         var interval = TaskSchedule.tick(TICK_INTERVAL);
@@ -207,13 +215,20 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     boolean isMapTable(Instance instance, Point block) {
         var world = worldOf(instance);
-        return world != null && world.ready && !world.disposed && StellaMapTable.contains(world.spawn, block);
+        return world != null && world.ready && !world.disposed && world.table.covers(world.spawn, block);
     }
 
     public boolean nearMapTable(Player player) {
         UserWorld world = worldOf(player.getInstance());
         if (world == null || !world.ready || world.disposed || world.spawn == null) return false;
-        return player.getPosition().distanceSquared(world.tableCenter()) <= 9 * 9;
+        int radius = world.table.radius();
+        if (radius == 0) return false;
+        var center = world.table.center(world.spawn);
+        double extent = radius + 1.5;
+        var pos = player.getPosition();
+        // 半径が広がっても縁に近づいたところで通常の操作リーチを戻す。実際の選択は視線の距離で制限。
+        return pos.distanceSquared(Math.clamp(pos.x(), center.x() - extent, center.x() + extent),
+                center.y() + 1, Math.clamp(pos.z(), center.z() - extent, center.z() + extent)) <= 7 * 7;
     }
 
     boolean isTableReceiver(Player player, int entityId) {
@@ -225,7 +240,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     StellaTableAim tableAim(Player player, Pos view) {
         UserWorld world = worldOf(player.getInstance());
         if (player.getOpenInventory() != null || !nearMapTable(player) || !canUseMap(player, world)) return null;
-        return StellaTableAim.trace(player, view, world.tableCenter(), world.table);
+        return StellaTableAim.trace(player, view, world.spawn, world.table);
     }
 
     /** HUD は案内のみ。選択時には今表示している縮景とそのワールドの進捗を再照合する。 */
@@ -237,7 +252,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         MapInfo map = world.mapInfo(player.getUuid());
         MapNode node = map.node(model);
         if (node == null || session == null || node.area() == null) return false;
-        var route = StellaSeedAtlas.route(map, node, player.getPosition());
+        var route = StellaSeedAtlas.route(map, node, SectorCoord.ORIGIN);
         return navigate(player, session, session.characterGeneration, world, route.goal(), route.travel());
     }
 
@@ -248,9 +263,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             world.tableHints.remove(id);
             return;
         }
-        aim.outline(player, world.tableCenter());
+        aim.outline(player, world.table.center(world.spawn));
         if (aim.opensMap()) {
-            world.tableHints.put(id, StellaSeedAtlas.tableHud("中央広場", "地図を開く"));
+            world.tableHints.put(id, StellaSeedAtlas.tableHud(player, "中央広場", "地図を開く"));
             return;
         }
         MapInfo map = world.mapInfo(id);
@@ -259,8 +274,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             world.tableHints.remove(id);
             return;
         }
-        var route = StellaSeedAtlas.route(map, node, player.getPosition());
-        world.tableHints.put(id, StellaSeedAtlas.tableHud(node.name(), route.action()));
+        var route = StellaSeedAtlas.route(map, node, SectorCoord.ORIGIN);
+        world.tableHints.put(id, StellaSeedAtlas.tableHud(player, node.name(), route.action()));
     }
 
     /** HUD の位置表示向けにステラシードの地名を返す。 */
@@ -295,7 +310,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         UserWorld world = worldOf(player.getInstance());
         if (world == null || !world.ready || world.disposed) return List.of();
         Pos pos = player.getPosition();
-        SectorCoord here = SectorCoord.ofBlock(pos.blockX(), pos.blockZ());
+        SectorCoord here = world.location(pos);
         SectorNode current = world.obelisks.get(here);
         SectorCoord goal = world.destinations.get(player.getUuid());
         SectorNode target = goal == null ? null : world.obelisks.get(goal);
@@ -321,7 +336,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         var session = sessions.get(player);
         if (session == null) return false;
         long generation = session.characterGeneration;
-        return new StellaSeedAtlas(player,
+        return new StellaSeedAtlas(player, () -> world.location(player.getPosition()),
                 () -> canUseMap(player, world) && sessions.isCurrent(player, session)
                         && session.characterGeneration == generation ? world.mapInfo(player.getUuid()) : null,
                 (goal, travel) -> navigate(player, session, generation, world, goal, travel)).open();
@@ -752,6 +767,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             for (UserWorld world : byOwner.values()) {
                 world.setDestination(id, null);
                 world.tableHints.remove(id);
+                world.table.forget(player);
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
                     portal.forget(player, false);
@@ -1313,6 +1329,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 // 実際に別ワールドへ離脱したタイミングでだけ視覚キャッシュを片付ける。
                 world.setDestination(player.getUuid(), null);
                 world.tableHints.remove(player.getUuid());
+                world.table.forget(player);
                 bedrockFakeWalls.remove(player.getUuid());
                 ReturnPortal portal = world.returnPortal;
                 if (portal != null) {
@@ -1954,8 +1971,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     private final class UserWorld {
-        final StellaMapTable table = new StellaMapTable();
+        final StellaMapTable table = new StellaMapTable(javaTableReady);
         volatile Entity tableReceiver;
+        int receiverRadius;
         final Map<UUID, List<ChallengeHud.Row>> tableHints = new ConcurrentHashMap<>();
         final UUID ownerUserId;
         volatile String ownerName;
@@ -1996,11 +2014,20 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             this.clearedSectors.addAll(initialCleared);
         }
 
-        Pos tableCenter() { return spawn.add(4, 0, 0).withView(0f, 0f); }
+        SectorCoord location(Pos pos) {
+            // 最大盤の東端は隣の区画へはみ出すが、卓上で操作するプレイヤーは広場にいる。
+            return table.covers(spawn, pos.withY(spawn.y())) ? SectorCoord.ORIGIN : SectorCoord.ofBlock(pos.blockX(), pos.blockZ());
+        }
 
         void refreshTable() {
             table.refresh(instance, spawn, obelisks, seed);
-            if (tableReceiver == null) tableReceiver = StellaTableAim.mount(instance, tableCenter());
+            int radius = table.radius();
+            if (radius == 0) return; // 拡張予定地に人がいる場合、まだ盤そのものが無いことがある。
+            if (tableReceiver == null || tableReceiver.isRemoved() || receiverRadius != radius) {
+                if (tableReceiver != null && !tableReceiver.isRemoved()) tableReceiver.remove();
+                tableReceiver = StellaTableAim.mount(instance, table.center(spawn), radius);
+                receiverRadius = radius;
+            }
         }
 
         void clearTable() {

@@ -30,13 +30,13 @@ record StellaTableAim(Target model) {
 
     boolean opensMap() { return model == null || model.x() == 0 && model.z() == 0; }
 
-    static Entity mount(Instance instance, Pos center) {
+    static Entity mount(Instance instance, Pos center, int radius) {
         // 空手で実ブロックに当たらない模型を右クリックしても入力が届くように、天板の上だけを覆う。
         Entity receiver = new Entity(EntityType.INTERACTION);
         receiver.setNoGravity(true);
         receiver.setHasPhysics(false);
         receiver.editEntityMeta(InteractionMeta.class, meta -> {
-            meta.setWidth(3.0f);
+            meta.setWidth(2 * radius + 1);
             meta.setHeight(.85f);
             meta.setResponse(true);
         });
@@ -44,20 +44,35 @@ record StellaTableAim(Target model) {
         return receiver;
     }
 
-    static StellaTableAim trace(Player player, Pos view, Pos center, StellaMapTable table) {
+    static StellaTableAim trace(Player player, Pos view, Pos spawn, StellaMapTable table) {
         Pos eye = view.add(0, player.getEyeHeight(), 0);
         double reach = Attribute.BLOCK_INTERACTION_RANGE.defaultValue() + (BedrockInventoryBridge.isBedrock(player) ? 1 : 0);
-        return trace(player.getInstance(), eye, center, reach, table.targets(), table.frame());
+        return trace(player.getInstance(), eye, spawn, reach, table);
     }
 
-    static StellaTableAim trace(Instance instance, Pos eye, Pos center, double reach, List<Target> targets, List<Piece> frame) {
-        if (targets.isEmpty() || instance == null) return null;
+    static StellaTableAim trace(Instance instance, Pos eye, Pos spawn, double reach, StellaMapTable table) {
+        Pos center;
+        List<Target> targets;
+        List<Piece> frame;
+        synchronized (table) {
+            center = table.center(spawn);
+            targets = table.targets();
+            frame = table.frame();
+        }
+        if (targets.isEmpty() || instance == null || center == null) return null;
         Vec direction = eye.direction();
         Vec local = eye.asVec().sub(center);
         if (!Double.isFinite(direction.lengthSquared()) || !Double.isFinite(local.lengthSquared())) return null;
         double first = reach;
+        double horizontal = direction.x() * direction.x() + direction.z() * direction.z();
         StellaTableAim hit = null;
         for (Target target : targets) {
+            // 拡大後も視線の通らないマスの細かい部品には交差判定を行わない。
+            double dx = target.x() * target.step() - local.x(), dz = target.z() * target.step() - local.z();
+            double t = horizontal < EPSILON ? 0 :
+                    Math.clamp((direction.x() * dx + direction.z() * dz) / horizontal, 0, first);
+            double radius = target.step() * .75;
+            if (Math.hypot(dx - t * direction.x(), dz - t * direction.z()) > radius) continue;
             for (Piece piece : target.pieces()) {
                 double depth = intersect(local, direction, piece);
                 if (depth < first) {
@@ -81,7 +96,7 @@ record StellaTableAim(Target model) {
         var ray = CollisionUtils.handlePhysics(instance, chunk, RAY, eye, direction.mul(first), null, true);
         if (!ray.hasCollision()) return hit;
         for (Point point : ray.collisionShapePositions()) {
-            if (point != null && StellaMapTable.contains(center, point)) return FRAME;
+            if (point != null && table.covers(spawn, point)) return FRAME;
         }
         return null;
     }

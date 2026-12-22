@@ -38,6 +38,7 @@ final class StellaSeedAtlas {
     private static final String[] ARROWS = {"north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west"};
 
     private final Player player;
+    private final Supplier<SectorCoord> location;
     private final Supplier<MapInfo> snapshot;
     private final BiPredicate<SectorCoord, SectorCoord> navigate;
     private final Map<SectorCoord, MapNode> nodes = new HashMap<>();
@@ -46,8 +47,10 @@ final class StellaSeedAtlas {
     private SectorCoord center;
     private SectorCoord focus;
 
-    StellaSeedAtlas(Player player, Supplier<MapInfo> snapshot, BiPredicate<SectorCoord, SectorCoord> navigate) {
+    StellaSeedAtlas(Player player, Supplier<SectorCoord> location, Supplier<MapInfo> snapshot,
+                    BiPredicate<SectorCoord, SectorCoord> navigate) {
         this.player = player;
+        this.location = location;
         this.snapshot = snapshot;
         this.navigate = navigate;
     }
@@ -58,8 +61,7 @@ final class StellaSeedAtlas {
     }
 
     private SectorCoord currentSector() {
-        Pos here = player.getPosition();
-        return SectorCoord.ofBlock(here.blockX(), here.blockZ());
+        return location.get();
     }
 
     private boolean show(GuiSound sound) {
@@ -137,7 +139,7 @@ final class StellaSeedAtlas {
                 center = focus;
                 show(GuiSound.PAGE);
             });
-            var route = route(info, focused, player.getPosition());
+            var route = route(info, focused, here);
             if (focused.selected()) {
                 menu.button(51, icon("cancel", Material.RED_CONCRETE, "案内をやめる"), () -> apply(null, null));
             } else if (focused.area() != null && route.via() != null) {
@@ -171,12 +173,11 @@ final class StellaSeedAtlas {
     }
 
     /** GUI と測量卓で同じ移動先を使う。未攻略の台座そのものには転送しない。 */
-    static Route route(MapInfo info, MapNode focused, Pos position) {
+    static Route route(MapInfo info, MapNode focused, SectorCoord here) {
         if (focused.cleared()) return new Route(null, focused);
         MapNode via = info.nodes().stream().filter(MapNode::cleared)
                 .min(Comparator.comparingDouble(n -> n.position().distanceSquared(focused.position())))
                 .orElse(info.nodes().getFirst());
-        SectorCoord here = SectorCoord.ofBlock(position.blockX(), position.blockZ());
         return new Route(focused.sector(), here.equals(via.sector()) ? null : via);
     }
 
@@ -257,9 +258,9 @@ final class StellaSeedAtlas {
                 new Row(new Cell("方角", description(pos, goal.origin), Tone.WHITE)));
     }
 
-    static List<Row> tableHud(String name, String action) {
+    static List<Row> tableHud(Player player, String name, String action) {
         return List.of(new Row(new Cell("測量卓", name, Tone.GOLD)),
-                new Row(new Cell("選択", action, Tone.WHITE)));
+                new Row(new Cell(BedrockInventoryBridge.isBedrock(player) ? "タップ" : "クリック", action, Tone.WHITE)));
     }
 
     /** 案内は本人だけに送り、遠距離でも足元に進行方向を出す。 */
