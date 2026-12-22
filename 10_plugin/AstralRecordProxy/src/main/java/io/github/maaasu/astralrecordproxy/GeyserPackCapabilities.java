@@ -42,6 +42,10 @@ final class GeyserPackCapabilities {
         return supports(playerId, "hasStellaMapTableV2");
     }
 
+    static boolean hasStellaMapTableV3(UUID playerId) {
+        return supports(playerId, "hasStellaMapTableV3");
+    }
+
     /** 統合版接続でレベルアップ専用音を使えるか照会します。 */
     static boolean hasLevelUpSounds(UUID playerId) {
         return supports(playerId, "hasLevelUpSounds");

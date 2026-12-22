@@ -548,7 +548,9 @@ public final class AstralRecordProxyPlugin {
                     if (GeyserPackCapabilities.hasMobOverhead(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.mobOverheadReady());
                     }
-                    if (GeyserPackCapabilities.hasStellaMapTableV2(update.playerId())) {
+                    if (GeyserPackCapabilities.hasStellaMapTableV3(update.playerId())) {
+                        connection.sendPluginMessage(CHANNEL, BackendProtocol.stellaMapTableV3Ready());
+                    } else if (GeyserPackCapabilities.hasStellaMapTableV2(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.stellaMapTableReady());
                     }
                     if (GeyserPackCapabilities.hasLevelUpSounds(update.playerId())) {

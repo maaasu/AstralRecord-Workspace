@@ -244,6 +244,12 @@ public final class AstralRecordGeyserExtension implements Extension {
             && damagePacks.stellaMapTableReady(connection, 2);
     }
 
+    public boolean hasStellaMapTableV3(UUID playerId) {
+        var connection = geyserApi().connectionByUuid(playerId);
+        return connection != null && stellaMapTables != null && forcesResourcePacks()
+            && damagePacks.stellaMapTableReady(connection, 3);
+    }
+
     /**
      * 現在の統合版接続がレベルアップ音対応のパックを適用済みか確認します。
      *
@@ -512,7 +518,7 @@ public final class AstralRecordGeyserExtension implements Extension {
             var properties = stellaMapTables;
             var frame = StellaMapTableEntity.decode(event.uuid(), event.entityId());
             if (frame == null || properties == null
-                    || !damagePacks.stellaMapTableReady(event.connection(), frame.radius() > 1 ? 2 : 1)) {
+                    || !damagePacks.stellaMapTableReady(event.connection(), frame.requiredPackVersion())) {
                 event.setCancelled(true);
             } else {
                 event.definition(stellaMapTableDefinition);

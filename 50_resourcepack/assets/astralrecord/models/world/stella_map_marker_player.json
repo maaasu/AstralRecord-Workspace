@@ -1,0 +1,41 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "atlas": "astralrecord:item/world/stella_map_table",
+    "particle": "#atlas"
+  },
+  "display": {
+    "fixed": {
+      "rotation": [0, 180, 0],
+      "scale": [1, 1, 1]
+    }
+  },
+  "elements": [
+    {
+      "from": [6.88, 8.32, 5.12],
+      "to": [9.12, 9.12, 10.88],
+      "faces": {
+        "north": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"},
+        "down": {"uv": [4.0, 10.0, 5.0, 11.0], "texture": "#atlas"}
+      },
+      "shade": false,
+      "light_emission": 15
+    },
+    {
+      "from": [5.28, 8.48, 10.08],
+      "to": [10.72, 9.44, 12.96],
+      "faces": {
+        "north": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "east": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "south": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "west": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "up": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"},
+        "down": {"uv": [1.0, 10.0, 2.0, 11.0], "texture": "#atlas"}
+      }
+    }
+  ]
+}

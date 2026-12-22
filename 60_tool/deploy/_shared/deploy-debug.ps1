@@ -966,11 +966,19 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($tableEntry.Open())
             try { $stellaMapTable = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($stellaMapTable -cne '1') { throw 'Unsupported Stella Map table version.' }
+            if ($stellaMapTable -cne '1' -and $stellaMapTable -cne '2') { throw 'Unsupported Stella Map table version.' }
             $assets = @('assets/astralrecord/textures/item/world/stella_map_table.png')
             $models = @('table', 'hub')
             foreach ($area in @('plains', 'forest', 'desert', 'snow', 'ruins', 'crystal_cave')) {
                 $models += @($area, "${area}_cleared")
+                if ($stellaMapTable -ceq '2') {
+                    $models += @("${area}_lod", "${area}_lod_cleared")
+                }
+            }
+            if ($stellaMapTable -ceq '2') {
+                $models += @('marker_player', 'marker_selected', 'marker_frontier',
+                    'ctrl_north', 'ctrl_south', 'ctrl_east', 'ctrl_west',
+                    'ctrl_zoom_in', 'ctrl_zoom_out', 'ctrl_fit_all', 'ctrl_home')
             }
             foreach ($model in $models) {
                 $assets += "assets/astralrecord/items/stella_map_$model.json"

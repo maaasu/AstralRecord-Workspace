@@ -280,30 +280,6 @@
               }
             },
             {
-              "origin": [-1.92, 17.536, 24.4],
-              "size": [3.84, 0.608, 3.2],
-              "uv": {
-                "north": {"uv": [0, 144], "uv_size": [16, 16]},
-                "east": {"uv": [0, 144], "uv_size": [16, 16]},
-                "south": {"uv": [0, 144], "uv_size": [16, 16]},
-                "west": {"uv": [0, 144], "uv_size": [16, 16]},
-                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
-                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
-              }
-            },
-            {
-              "origin": [-1.12, 18.144, 25.12],
-              "size": [2.24, 0.512, 1.76],
-              "uv": {
-                "north": {"uv": [192, 128], "uv_size": [16, 16]},
-                "east": {"uv": [192, 128], "uv_size": [16, 16]},
-                "south": {"uv": [192, 128], "uv_size": [16, 16]},
-                "west": {"uv": [192, 128], "uv_size": [16, 16]},
-                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
-                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
-              }
-            },
-            {
               "origin": [-26.88, 8.0, -23.36],
               "size": [2.88, 8.0, 46.72],
               "uv": {
@@ -553,30 +529,6 @@
                 "west": {"uv": [64, 160], "uv_size": [16, 16]},
                 "up": {"uv": [80, 176], "uv_size": [-16, -16]},
                 "down": {"uv": [80, 176], "uv_size": [-16, -16]}
-              }
-            },
-            {
-              "origin": [-27.6, 17.536, -1.92],
-              "size": [3.2, 0.608, 3.84],
-              "uv": {
-                "north": {"uv": [0, 144], "uv_size": [16, 16]},
-                "east": {"uv": [0, 144], "uv_size": [16, 16]},
-                "south": {"uv": [0, 144], "uv_size": [16, 16]},
-                "west": {"uv": [0, 144], "uv_size": [16, 16]},
-                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
-                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
-              }
-            },
-            {
-              "origin": [-26.88, 18.144, -1.12],
-              "size": [1.76, 0.512, 2.24],
-              "uv": {
-                "north": {"uv": [192, 128], "uv_size": [16, 16]},
-                "east": {"uv": [192, 128], "uv_size": [16, 16]},
-                "south": {"uv": [192, 128], "uv_size": [16, 16]},
-                "west": {"uv": [192, 128], "uv_size": [16, 16]},
-                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
-                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
               }
             },
             {
@@ -832,42 +784,6 @@
               }
             },
             {
-              "origin": [-1.92, 17.536, -27.6],
-              "size": [3.84, 0.608, 3.2],
-              "uv": {
-                "north": {"uv": [0, 144], "uv_size": [16, 16]},
-                "east": {"uv": [0, 144], "uv_size": [16, 16]},
-                "south": {"uv": [0, 144], "uv_size": [16, 16]},
-                "west": {"uv": [0, 144], "uv_size": [16, 16]},
-                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
-                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
-              }
-            },
-            {
-              "origin": [-1.44, 18.144, -27.456],
-              "size": [2.88, 0.8, 2.88],
-              "uv": {
-                "north": {"uv": [16, 160], "uv_size": [16, 16]},
-                "east": {"uv": [16, 160], "uv_size": [16, 16]},
-                "south": {"uv": [16, 160], "uv_size": [16, 16]},
-                "west": {"uv": [16, 160], "uv_size": [16, 16]},
-                "up": {"uv": [32, 176], "uv_size": [-16, -16]},
-                "down": {"uv": [32, 176], "uv_size": [-16, -16]}
-              }
-            },
-            {
-              "origin": [-0.72, 18.352, -28.96],
-              "size": [1.44, 0.56, 1.92],
-              "uv": {
-                "north": {"uv": [16, 160], "uv_size": [16, 16]},
-                "east": {"uv": [16, 160], "uv_size": [16, 16]},
-                "south": {"uv": [16, 160], "uv_size": [16, 16]},
-                "west": {"uv": [16, 160], "uv_size": [16, 16]},
-                "up": {"uv": [32, 176], "uv_size": [-16, -16]},
-                "down": {"uv": [32, 176], "uv_size": [-16, -16]}
-              }
-            },
-            {
               "origin": [24.0, 8.0, -23.36],
               "size": [2.88, 8.0, 46.72],
               "uv": {
@@ -1117,30 +1033,6 @@
                 "west": {"uv": [64, 160], "uv_size": [16, 16]},
                 "up": {"uv": [80, 176], "uv_size": [-16, -16]},
                 "down": {"uv": [80, 176], "uv_size": [-16, -16]}
-              }
-            },
-            {
-              "origin": [24.4, 17.536, -1.92],
-              "size": [3.2, 0.608, 3.84],
-              "uv": {
-                "north": {"uv": [0, 144], "uv_size": [16, 16]},
-                "east": {"uv": [0, 144], "uv_size": [16, 16]},
-                "south": {"uv": [0, 144], "uv_size": [16, 16]},
-                "west": {"uv": [0, 144], "uv_size": [16, 16]},
-                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
-                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
-              }
-            },
-            {
-              "origin": [25.12, 18.144, -1.12],
-              "size": [1.76, 0.512, 2.24],
-              "uv": {
-                "north": {"uv": [192, 128], "uv_size": [16, 16]},
-                "east": {"uv": [192, 128], "uv_size": [16, 16]},
-                "south": {"uv": [192, 128], "uv_size": [16, 16]},
-                "west": {"uv": [192, 128], "uv_size": [16, 16]},
-                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
-                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
               }
             }
           ]
@@ -2407,6 +2299,1716 @@
                 "west": {"uv": [240, 128], "uv_size": [16, 16]},
                 "up": {"uv": [256, 144], "uv_size": [-16, -16]},
                 "down": {"uv": [256, 144], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.plains_lod",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-5.1, 18.22, -5.1],
+              "size": [10.2, 2.0, 10.2],
+              "uv": {
+                "north": {"uv": [112, 144], "uv_size": [16, 16]},
+                "east": {"uv": [112, 144], "uv_size": [16, 16]},
+                "south": {"uv": [112, 144], "uv_size": [16, 16]},
+                "west": {"uv": [112, 144], "uv_size": [16, 16]},
+                "up": {"uv": [128, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [128, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.1, 20.22, -4.1],
+              "size": [5.4, 2.2, 5.4],
+              "uv": {
+                "north": {"uv": [16, 144], "uv_size": [16, 16]},
+                "east": {"uv": [16, 144], "uv_size": [16, 16]},
+                "south": {"uv": [16, 144], "uv_size": [16, 16]},
+                "west": {"uv": [16, 144], "uv_size": [16, 16]},
+                "up": {"uv": [32, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [32, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.forest_lod",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-5.1, 18.22, -5.1],
+              "size": [10.2, 1.6, 10.2],
+              "uv": {
+                "north": {"uv": [112, 144], "uv_size": [16, 16]},
+                "east": {"uv": [112, 144], "uv_size": [16, 16]},
+                "south": {"uv": [112, 144], "uv_size": [16, 16]},
+                "west": {"uv": [112, 144], "uv_size": [16, 16]},
+                "up": {"uv": [128, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [128, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-3.1, 19.82, -3.1],
+              "size": [6.2, 6.2, 6.2],
+              "uv": {
+                "north": {"uv": [32, 144], "uv_size": [16, 16]},
+                "east": {"uv": [32, 144], "uv_size": [16, 16]},
+                "south": {"uv": [32, 144], "uv_size": [16, 16]},
+                "west": {"uv": [32, 144], "uv_size": [16, 16]},
+                "up": {"uv": [48, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [48, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.desert_lod",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-5.1, 18.22, -5.1],
+              "size": [10.2, 1.6, 10.2],
+              "uv": {
+                "north": {"uv": [32, 160], "uv_size": [16, 16]},
+                "east": {"uv": [32, 160], "uv_size": [16, 16]},
+                "south": {"uv": [32, 160], "uv_size": [16, 16]},
+                "west": {"uv": [32, 160], "uv_size": [16, 16]},
+                "up": {"uv": [48, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [48, 176], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.2, 19.82, -4.4],
+              "size": [6.8, 5.2, 6.8],
+              "uv": {
+                "north": {"uv": [0, 160], "uv_size": [16, 16]},
+                "east": {"uv": [0, 160], "uv_size": [16, 16]},
+                "south": {"uv": [0, 160], "uv_size": [16, 16]},
+                "west": {"uv": [0, 160], "uv_size": [16, 16]},
+                "up": {"uv": [16, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.snow_lod",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-5.1, 18.22, -5.1],
+              "size": [10.2, 2.2, 10.2],
+              "uv": {
+                "north": {"uv": [208, 144], "uv_size": [16, 16]},
+                "east": {"uv": [208, 144], "uv_size": [16, 16]},
+                "south": {"uv": [208, 144], "uv_size": [16, 16]},
+                "west": {"uv": [208, 144], "uv_size": [16, 16]},
+                "up": {"uv": [224, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [224, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.8, 20.42, -3.8],
+              "size": [5.6, 5.4, 5.6],
+              "uv": {
+                "north": {"uv": [96, 160], "uv_size": [16, 16]},
+                "east": {"uv": [96, 160], "uv_size": [16, 16]},
+                "south": {"uv": [96, 160], "uv_size": [16, 16]},
+                "west": {"uv": [96, 160], "uv_size": [16, 16]},
+                "up": {"uv": [112, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [112, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ruins_lod",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-5.1, 18.22, -5.1],
+              "size": [10.2, 1.8, 10.2],
+              "uv": {
+                "north": {"uv": [128, 128], "uv_size": [16, 16]},
+                "east": {"uv": [128, 128], "uv_size": [16, 16]},
+                "south": {"uv": [128, 128], "uv_size": [16, 16]},
+                "west": {"uv": [128, 128], "uv_size": [16, 16]},
+                "up": {"uv": [144, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [144, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-4.1, 20.02, -3.3],
+              "size": [8.2, 5.0, 3.6],
+              "uv": {
+                "north": {"uv": [144, 160], "uv_size": [16, 16]},
+                "east": {"uv": [144, 160], "uv_size": [16, 16]},
+                "south": {"uv": [144, 160], "uv_size": [16, 16]},
+                "west": {"uv": [144, 160], "uv_size": [16, 16]},
+                "up": {"uv": [160, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [160, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.crystal_cave_lod",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-5.1, 18.22, -5.1],
+              "size": [10.2, 1.6, 10.2],
+              "uv": {
+                "north": {"uv": [112, 128], "uv_size": [16, 16]},
+                "east": {"uv": [112, 128], "uv_size": [16, 16]},
+                "south": {"uv": [112, 128], "uv_size": [16, 16]},
+                "west": {"uv": [112, 128], "uv_size": [16, 16]},
+                "up": {"uv": [128, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [128, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.3, 19.82, -2.3],
+              "size": [4.6, 7.6, 4.6],
+              "uv": {
+                "north": {"uv": [0, 128], "uv_size": [16, 16]},
+                "east": {"uv": [0, 128], "uv_size": [16, 16]},
+                "south": {"uv": [0, 128], "uv_size": [16, 16]},
+                "west": {"uv": [0, 128], "uv_size": [16, 16]},
+                "up": {"uv": [16, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 144], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-6.1, 16.72, -6.1],
+              "size": [12.2, 1.5, 12.2],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.marker_player",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-1.12, 17.04, -2.88],
+              "size": [2.24, 0.8, 5.76],
+              "uv": {
+                "north": {"uv": [64, 160], "uv_size": [16, 16]},
+                "east": {"uv": [64, 160], "uv_size": [16, 16]},
+                "south": {"uv": [64, 160], "uv_size": [16, 16]},
+                "west": {"uv": [64, 160], "uv_size": [16, 16]},
+                "up": {"uv": [80, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 176], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.72, 17.2, 2.08],
+              "size": [5.44, 0.96, 2.88],
+              "uv": {
+                "north": {"uv": [16, 160], "uv_size": [16, 16]},
+                "east": {"uv": [16, 160], "uv_size": [16, 16]},
+                "south": {"uv": [16, 160], "uv_size": [16, 16]},
+                "west": {"uv": [16, 160], "uv_size": [16, 16]},
+                "up": {"uv": [32, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [32, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.marker_selected",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-8.16, 16.96, -8.16],
+              "size": [16.32, 0.64, 0.96],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-8.16, 16.96, 7.2],
+              "size": [16.32, 0.64, 0.96],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [7.2, 16.96, -7.2],
+              "size": [0.96, 0.64, 14.4],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-8.16, 16.96, -7.2],
+              "size": [0.96, 0.64, 14.4],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.marker_frontier",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-8.0, 16.848, -8.0],
+              "size": [16.0, 0.64, 16.0],
+              "uv": {
+                "north": {"uv": [160, 128], "uv_size": [16, 16]},
+                "east": {"uv": [160, 128], "uv_size": [16, 16]},
+                "south": {"uv": [160, 128], "uv_size": [16, 16]},
+                "west": {"uv": [160, 128], "uv_size": [16, 16]},
+                "up": {"uv": [176, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [176, 144], "uv_size": [-16, -16]}
+              },
+              "pivot": [-0.0, 16.848, 0.0],
+              "rotation": [0, 45.0, 0]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.dot_plains",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.768, 11.52],
+              "uv": {
+                "north": {"uv": [112, 144], "uv_size": [16, 16]},
+                "east": {"uv": [112, 144], "uv_size": [16, 16]},
+                "south": {"uv": [112, 144], "uv_size": [16, 16]},
+                "west": {"uv": [112, 144], "uv_size": [16, 16]},
+                "up": {"uv": [128, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [128, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.992, 11.52],
+              "uv": {
+                "north": {"uv": [112, 144], "uv_size": [16, 16]},
+                "east": {"uv": [112, 144], "uv_size": [16, 16]},
+                "south": {"uv": [112, 144], "uv_size": [16, 16]},
+                "west": {"uv": [112, 144], "uv_size": [16, 16]},
+                "up": {"uv": [128, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [128, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.dot_forest",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.768, 11.52],
+              "uv": {
+                "north": {"uv": [32, 144], "uv_size": [16, 16]},
+                "east": {"uv": [32, 144], "uv_size": [16, 16]},
+                "south": {"uv": [32, 144], "uv_size": [16, 16]},
+                "west": {"uv": [32, 144], "uv_size": [16, 16]},
+                "up": {"uv": [48, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [48, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.992, 11.52],
+              "uv": {
+                "north": {"uv": [32, 144], "uv_size": [16, 16]},
+                "east": {"uv": [32, 144], "uv_size": [16, 16]},
+                "south": {"uv": [32, 144], "uv_size": [16, 16]},
+                "west": {"uv": [32, 144], "uv_size": [16, 16]},
+                "up": {"uv": [48, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [48, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.dot_desert",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.768, 11.52],
+              "uv": {
+                "north": {"uv": [0, 160], "uv_size": [16, 16]},
+                "east": {"uv": [0, 160], "uv_size": [16, 16]},
+                "south": {"uv": [0, 160], "uv_size": [16, 16]},
+                "west": {"uv": [0, 160], "uv_size": [16, 16]},
+                "up": {"uv": [16, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.992, 11.52],
+              "uv": {
+                "north": {"uv": [0, 160], "uv_size": [16, 16]},
+                "east": {"uv": [0, 160], "uv_size": [16, 16]},
+                "south": {"uv": [0, 160], "uv_size": [16, 16]},
+                "west": {"uv": [0, 160], "uv_size": [16, 16]},
+                "up": {"uv": [16, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.dot_snow",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.768, 11.52],
+              "uv": {
+                "north": {"uv": [96, 160], "uv_size": [16, 16]},
+                "east": {"uv": [96, 160], "uv_size": [16, 16]},
+                "south": {"uv": [96, 160], "uv_size": [16, 16]},
+                "west": {"uv": [96, 160], "uv_size": [16, 16]},
+                "up": {"uv": [112, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [112, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.992, 11.52],
+              "uv": {
+                "north": {"uv": [96, 160], "uv_size": [16, 16]},
+                "east": {"uv": [96, 160], "uv_size": [16, 16]},
+                "south": {"uv": [96, 160], "uv_size": [16, 16]},
+                "west": {"uv": [96, 160], "uv_size": [16, 16]},
+                "up": {"uv": [112, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [112, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.dot_ruins",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.768, 11.52],
+              "uv": {
+                "north": {"uv": [144, 160], "uv_size": [16, 16]},
+                "east": {"uv": [144, 160], "uv_size": [16, 16]},
+                "south": {"uv": [144, 160], "uv_size": [16, 16]},
+                "west": {"uv": [144, 160], "uv_size": [16, 16]},
+                "up": {"uv": [160, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [160, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.992, 11.52],
+              "uv": {
+                "north": {"uv": [144, 160], "uv_size": [16, 16]},
+                "east": {"uv": [144, 160], "uv_size": [16, 16]},
+                "south": {"uv": [144, 160], "uv_size": [16, 16]},
+                "west": {"uv": [144, 160], "uv_size": [16, 16]},
+                "up": {"uv": [160, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [160, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.dot_crystal_cave",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.768, 11.52],
+              "uv": {
+                "north": {"uv": [0, 128], "uv_size": [16, 16]},
+                "east": {"uv": [0, 128], "uv_size": [16, 16]},
+                "south": {"uv": [0, 128], "uv_size": [16, 16]},
+                "west": {"uv": [0, 128], "uv_size": [16, 16]},
+                "up": {"uv": [16, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 144], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-8.0, 16.72, -8.0],
+              "size": [16.0, 0.48, 16.0],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.76, 17.2, -5.76],
+              "size": [11.52, 0.992, 11.52],
+              "uv": {
+                "north": {"uv": [0, 128], "uv_size": [16, 16]},
+                "east": {"uv": [0, 128], "uv_size": [16, 16]},
+                "south": {"uv": [0, 128], "uv_size": [16, 16]},
+                "west": {"uv": [0, 128], "uv_size": [16, 16]},
+                "up": {"uv": [16, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 144], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.cluster",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "slate",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-7.2, 16.72, -7.2],
+              "size": [14.4, 0.512, 14.4],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.6, 17.232, -5.6],
+              "size": [11.2, 1.52, 11.2],
+              "uv": {
+                "north": {"uv": [192, 128], "uv_size": [16, 16]},
+                "east": {"uv": [192, 128], "uv_size": [16, 16]},
+                "south": {"uv": [192, 128], "uv_size": [16, 16]},
+                "west": {"uv": [192, 128], "uv_size": [16, 16]},
+                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "gold",
+          "pivot": [0, 16.72, 0],
+          "parent": "piece",
+          "cubes": [
+            {
+              "origin": [-7.2, 16.72, -7.2],
+              "size": [14.4, 0.512, 14.4],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.6, 17.232, -5.6],
+              "size": [11.2, 2.0, 11.2],
+              "uv": {
+                "north": {"uv": [0, 128], "uv_size": [16, 16]},
+                "east": {"uv": [0, 128], "uv_size": [16, 16]},
+                "south": {"uv": [0, 128], "uv_size": [16, 16]},
+                "west": {"uv": [0, 128], "uv_size": [16, 16]},
+                "up": {"uv": [16, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 144], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ctrl_north",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-4.48, 17.536, -4.16],
+              "size": [8.96, 0.72, 8.32],
+              "uv": {
+                "north": {"uv": [64, 128], "uv_size": [16, 16]},
+                "east": {"uv": [64, 128], "uv_size": [16, 16]},
+                "south": {"uv": [64, 128], "uv_size": [16, 16]},
+                "west": {"uv": [64, 128], "uv_size": [16, 16]},
+                "up": {"uv": [80, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-3.52, 18.256, -2.88],
+              "size": [7.04, 0.576, 5.76],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.92, 18.528, -5.6],
+              "size": [3.84, 0.88, 3.52],
+              "uv": {
+                "north": {"uv": [16, 160], "uv_size": [16, 16]},
+                "east": {"uv": [16, 160], "uv_size": [16, 16]},
+                "south": {"uv": [16, 160], "uv_size": [16, 16]},
+                "west": {"uv": [16, 160], "uv_size": [16, 16]},
+                "up": {"uv": [32, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [32, 176], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.12, 18.832, -1.12],
+              "size": [2.24, 0.56, 2.24],
+              "uv": {
+                "north": {"uv": [64, 160], "uv_size": [16, 16]},
+                "east": {"uv": [64, 160], "uv_size": [16, 16]},
+                "south": {"uv": [64, 160], "uv_size": [16, 16]},
+                "west": {"uv": [64, 160], "uv_size": [16, 16]},
+                "up": {"uv": [80, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ctrl_south",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-4.48, 17.536, -4.16],
+              "size": [8.96, 0.72, 8.32],
+              "uv": {
+                "north": {"uv": [64, 128], "uv_size": [16, 16]},
+                "east": {"uv": [64, 128], "uv_size": [16, 16]},
+                "south": {"uv": [64, 128], "uv_size": [16, 16]},
+                "west": {"uv": [64, 128], "uv_size": [16, 16]},
+                "up": {"uv": [80, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-3.52, 18.256, -2.88],
+              "size": [7.04, 0.576, 5.76],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.92, 18.528, 2.08],
+              "size": [3.84, 0.88, 3.52],
+              "uv": {
+                "north": {"uv": [192, 128], "uv_size": [16, 16]},
+                "east": {"uv": [192, 128], "uv_size": [16, 16]},
+                "south": {"uv": [192, 128], "uv_size": [16, 16]},
+                "west": {"uv": [192, 128], "uv_size": [16, 16]},
+                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.12, 18.832, -1.12],
+              "size": [2.24, 0.56, 2.24],
+              "uv": {
+                "north": {"uv": [64, 160], "uv_size": [16, 16]},
+                "east": {"uv": [64, 160], "uv_size": [16, 16]},
+                "south": {"uv": [64, 160], "uv_size": [16, 16]},
+                "west": {"uv": [64, 160], "uv_size": [16, 16]},
+                "up": {"uv": [80, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ctrl_east",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-4.16, 17.536, -4.48],
+              "size": [8.32, 0.72, 8.96],
+              "uv": {
+                "north": {"uv": [64, 128], "uv_size": [16, 16]},
+                "east": {"uv": [64, 128], "uv_size": [16, 16]},
+                "south": {"uv": [64, 128], "uv_size": [16, 16]},
+                "west": {"uv": [64, 128], "uv_size": [16, 16]},
+                "up": {"uv": [80, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.88, 18.256, -3.52],
+              "size": [5.76, 0.576, 7.04],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-5.6, 18.528, -1.92],
+              "size": [3.52, 0.88, 3.84],
+              "uv": {
+                "north": {"uv": [192, 128], "uv_size": [16, 16]},
+                "east": {"uv": [192, 128], "uv_size": [16, 16]},
+                "south": {"uv": [192, 128], "uv_size": [16, 16]},
+                "west": {"uv": [192, 128], "uv_size": [16, 16]},
+                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.12, 18.832, -1.12],
+              "size": [2.24, 0.56, 2.24],
+              "uv": {
+                "north": {"uv": [64, 160], "uv_size": [16, 16]},
+                "east": {"uv": [64, 160], "uv_size": [16, 16]},
+                "south": {"uv": [64, 160], "uv_size": [16, 16]},
+                "west": {"uv": [64, 160], "uv_size": [16, 16]},
+                "up": {"uv": [80, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ctrl_west",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-4.16, 17.536, -4.48],
+              "size": [8.32, 0.72, 8.96],
+              "uv": {
+                "north": {"uv": [64, 128], "uv_size": [16, 16]},
+                "east": {"uv": [64, 128], "uv_size": [16, 16]},
+                "south": {"uv": [64, 128], "uv_size": [16, 16]},
+                "west": {"uv": [64, 128], "uv_size": [16, 16]},
+                "up": {"uv": [80, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.88, 18.256, -3.52],
+              "size": [5.76, 0.576, 7.04],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [2.08, 18.528, -1.92],
+              "size": [3.52, 0.88, 3.84],
+              "uv": {
+                "north": {"uv": [192, 128], "uv_size": [16, 16]},
+                "east": {"uv": [192, 128], "uv_size": [16, 16]},
+                "south": {"uv": [192, 128], "uv_size": [16, 16]},
+                "west": {"uv": [192, 128], "uv_size": [16, 16]},
+                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.12, 18.832, -1.12],
+              "size": [2.24, 0.56, 2.24],
+              "uv": {
+                "north": {"uv": [64, 160], "uv_size": [16, 16]},
+                "east": {"uv": [64, 160], "uv_size": [16, 16]},
+                "south": {"uv": [64, 160], "uv_size": [16, 16]},
+                "west": {"uv": [64, 160], "uv_size": [16, 16]},
+                "up": {"uv": [80, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 176], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ctrl_zoom_in",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-4.0, 17.536, -4.0],
+              "size": [8.0, 0.608, 8.0],
+              "uv": {
+                "north": {"uv": [160, 160], "uv_size": [16, 16]},
+                "east": {"uv": [160, 160], "uv_size": [16, 16]},
+                "south": {"uv": [160, 160], "uv_size": [16, 16]},
+                "west": {"uv": [160, 160], "uv_size": [16, 16]},
+                "up": {"uv": [176, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [176, 176], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-3.2, 18.144, -3.2],
+              "size": [6.4, 0.672, 6.4],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.304, 18.816, -2.304],
+              "size": [4.608, 0.544, 4.608],
+              "uv": {
+                "north": {"uv": [192, 128], "uv_size": [16, 16]},
+                "east": {"uv": [192, 128], "uv_size": [16, 16]},
+                "south": {"uv": [192, 128], "uv_size": [16, 16]},
+                "west": {"uv": [192, 128], "uv_size": [16, 16]},
+                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
+              },
+              "pivot": [-0.0, 18.816, 0.0],
+              "rotation": [0, 45.0, 0]
+            },
+            {
+              "origin": [-1.408, 19.36, -1.408],
+              "size": [2.816, 1.088, 2.816],
+              "uv": {
+                "north": {"uv": [64, 160], "uv_size": [16, 16]},
+                "east": {"uv": [64, 160], "uv_size": [16, 16]},
+                "south": {"uv": [64, 160], "uv_size": [16, 16]},
+                "west": {"uv": [64, 160], "uv_size": [16, 16]},
+                "up": {"uv": [80, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [80, 176], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-0.64, 20.48, -1.92],
+              "size": [1.28, 0.64, 3.84],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-1.92, 20.48, -0.64],
+              "size": [3.84, 0.64, 1.28],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ctrl_zoom_out",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-4.0, 17.536, -4.0],
+              "size": [8.0, 0.608, 8.0],
+              "uv": {
+                "north": {"uv": [160, 160], "uv_size": [16, 16]},
+                "east": {"uv": [160, 160], "uv_size": [16, 16]},
+                "south": {"uv": [160, 160], "uv_size": [16, 16]},
+                "west": {"uv": [160, 160], "uv_size": [16, 16]},
+                "up": {"uv": [176, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [176, 176], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-3.2, 18.144, -3.2],
+              "size": [6.4, 0.672, 6.4],
+              "uv": {
+                "north": {"uv": [240, 128], "uv_size": [16, 16]},
+                "east": {"uv": [240, 128], "uv_size": [16, 16]},
+                "south": {"uv": [240, 128], "uv_size": [16, 16]},
+                "west": {"uv": [240, 128], "uv_size": [16, 16]},
+                "up": {"uv": [256, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [256, 144], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.304, 18.816, -2.304],
+              "size": [4.608, 0.544, 4.608],
+              "uv": {
+                "north": {"uv": [192, 128], "uv_size": [16, 16]},
+                "east": {"uv": [192, 128], "uv_size": [16, 16]},
+                "south": {"uv": [192, 128], "uv_size": [16, 16]},
+                "west": {"uv": [192, 128], "uv_size": [16, 16]},
+                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
+              },
+              "pivot": [-0.0, 18.816, 0.0],
+              "rotation": [0, 45.0, 0]
+            },
+            {
+              "origin": [-1.408, 19.36, -1.408],
+              "size": [2.816, 1.088, 2.816],
+              "uv": {
+                "north": {"uv": [176, 144], "uv_size": [16, 16]},
+                "east": {"uv": [176, 144], "uv_size": [16, 16]},
+                "south": {"uv": [176, 144], "uv_size": [16, 16]},
+                "west": {"uv": [176, 144], "uv_size": [16, 16]},
+                "up": {"uv": [192, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [192, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-0.64, 20.48, -1.92],
+              "size": [1.28, 0.64, 3.84],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ctrl_fit_all",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-4.4, 17.536, -4.4],
+              "size": [8.8, 0.608, 8.8],
+              "uv": {
+                "north": {"uv": [160, 160], "uv_size": [16, 16]},
+                "east": {"uv": [160, 160], "uv_size": [16, 16]},
+                "south": {"uv": [160, 160], "uv_size": [16, 16]},
+                "west": {"uv": [160, 160], "uv_size": [16, 16]},
+                "up": {"uv": [176, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [176, 176], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-3.52, 18.144, -3.52],
+              "size": [7.04, 0.672, 7.04],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.5344, 18.816, -2.5344],
+              "size": [5.0688, 0.544, 5.0688],
+              "uv": {
+                "north": {"uv": [192, 128], "uv_size": [16, 16]},
+                "east": {"uv": [192, 128], "uv_size": [16, 16]},
+                "south": {"uv": [192, 128], "uv_size": [16, 16]},
+                "west": {"uv": [192, 128], "uv_size": [16, 16]},
+                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
+              },
+              "pivot": [-0.0, 18.816, 0.0],
+              "rotation": [0, 45.0, 0]
+            },
+            {
+              "origin": [-1.5488, 19.36, -1.5488],
+              "size": [3.0976, 1.088, 3.0976],
+              "uv": {
+                "north": {"uv": [224, 128], "uv_size": [16, 16]},
+                "east": {"uv": [224, 128], "uv_size": [16, 16]},
+                "south": {"uv": [224, 128], "uv_size": [16, 16]},
+                "west": {"uv": [224, 128], "uv_size": [16, 16]},
+                "up": {"uv": [240, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [240, 144], "uv_size": [-16, -16]}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.astralrecord.stella_map_table.ctrl_home",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "piece",
+          "pivot": [0, 16.72, 0],
+          "cubes": [
+            {
+              "origin": [-4.2, 17.536, -4.2],
+              "size": [8.4, 0.608, 8.4],
+              "uv": {
+                "north": {"uv": [160, 160], "uv_size": [16, 16]},
+                "east": {"uv": [160, 160], "uv_size": [16, 16]},
+                "south": {"uv": [160, 160], "uv_size": [16, 16]},
+                "west": {"uv": [160, 160], "uv_size": [16, 16]},
+                "up": {"uv": [176, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [176, 176], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-3.36, 18.144, -3.36],
+              "size": [6.72, 0.672, 6.72],
+              "uv": {
+                "north": {"uv": [0, 144], "uv_size": [16, 16]},
+                "east": {"uv": [0, 144], "uv_size": [16, 16]},
+                "south": {"uv": [0, 144], "uv_size": [16, 16]},
+                "west": {"uv": [0, 144], "uv_size": [16, 16]},
+                "up": {"uv": [16, 160], "uv_size": [-16, -16]},
+                "down": {"uv": [16, 160], "uv_size": [-16, -16]}
+              }
+            },
+            {
+              "origin": [-2.4192, 18.816, -2.4192],
+              "size": [4.8384, 0.544, 4.8384],
+              "uv": {
+                "north": {"uv": [192, 128], "uv_size": [16, 16]},
+                "east": {"uv": [192, 128], "uv_size": [16, 16]},
+                "south": {"uv": [192, 128], "uv_size": [16, 16]},
+                "west": {"uv": [192, 128], "uv_size": [16, 16]},
+                "up": {"uv": [208, 144], "uv_size": [-16, -16]},
+                "down": {"uv": [208, 144], "uv_size": [-16, -16]}
+              },
+              "pivot": [-0.0, 18.816, 0.0],
+              "rotation": [0, 45.0, 0]
+            },
+            {
+              "origin": [-1.4784, 19.36, -1.4784],
+              "size": [2.9568, 1.088, 2.9568],
+              "uv": {
+                "north": {"uv": [16, 160], "uv_size": [16, 16]},
+                "east": {"uv": [16, 160], "uv_size": [16, 16]},
+                "south": {"uv": [16, 160], "uv_size": [16, 16]},
+                "west": {"uv": [16, 160], "uv_size": [16, 16]},
+                "up": {"uv": [32, 176], "uv_size": [-16, -16]},
+                "down": {"uv": [32, 176], "uv_size": [-16, -16]}
               }
             }
           ]

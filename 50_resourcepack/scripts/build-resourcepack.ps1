@@ -931,14 +931,14 @@ $stellaSeedPortalAnimationFrames = foreach ($frame in 0..31) {
 }
 Add-PackEntries $bedrock $bedrockRoot $stellaSeedPortalAnimationFrames
 $tableModels = @(Get-ChildItem -LiteralPath (Join-Path $root 'assets/astralrecord/models/world') -File -Filter 'stella_map_*.json')
-if ($tableModels.Count -ne 14) { throw 'Expected 14 Stella Map table models.' }
+if ($tableModels.Count -ne 37) { throw "Expected 37 Stella Map table models, found $($tableModels.Count)." }
 foreach ($model in $tableModels) {
     Add-PackEntries $java $root @("assets/astralrecord/items/$($model.Name)", "assets/astralrecord/models/world/$($model.Name)")
 }
 $tableVersionMarker = 'stella-map-table-version.txt'
 $java.Add($tableVersionMarker, [IO.File]::ReadAllBytes((Join-Path $versionsRoot 'stella-map-table-java-version.txt')))
 Add-PackEntries $bedrock $versionsRoot @($tableVersionMarker)
-if ($utf8.GetString($java[$tableVersionMarker]) -cne '1' -or $utf8.GetString($bedrock[$tableVersionMarker]) -cne '2') {
+if ($utf8.GetString($java[$tableVersionMarker]) -cne '2' -or $utf8.GetString($bedrock[$tableVersionMarker]) -cne '3') {
     throw 'Invalid stella map table version marker in resource pack.'
 }
 

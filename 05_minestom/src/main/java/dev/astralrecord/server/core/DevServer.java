@@ -872,7 +872,8 @@ public final class DevServer {
         var stellaMessages = api.messages().withPackagedJapaneseFallback();
         stellaSeedWorlds = new StellaSeedWorlds(root, worlds, sessions, stellaMessages, stellaPortalPack,
                 player -> ServerResourcePack.javaStellaMapTableReady(player, packFeatures)
-                        || challengeBedrockPack.stellaMapTableReady(player));
+                        || challengeBedrockPack.stellaMapTableReady(player),
+                challengeBedrockPack::stellaMapTableV3Ready);
         stellaSeedChallenges = new StellaSeedChallenges(root, api::readMaster, worlds, sessions,
                 stellaMessages, this::playerDefense, stellaPortalPack);
         stellaSeedWorlds.connectChallenges(stellaSeedChallenges);

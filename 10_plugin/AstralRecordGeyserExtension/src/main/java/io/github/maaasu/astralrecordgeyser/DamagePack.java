@@ -175,6 +175,7 @@ record DamagePack(
     static int readStellaMapTableVersion(ZipFile zip) throws IOException {
         if (!STELLA_MAP_TABLE_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present)) return 0;
         String marker = "stella-map-table-version.txt";
+        if (hasVersion(zip, marker, '3')) return 3;
         if (hasVersion(zip, marker, '2')) return 2;
         return hasVersionOne(zip, marker) ? 1 : 0;
     }
