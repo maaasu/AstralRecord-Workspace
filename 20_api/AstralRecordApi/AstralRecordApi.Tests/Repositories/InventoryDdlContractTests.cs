@@ -9,13 +9,12 @@ namespace AstralRecordApi.Tests.Repositories;
 
 public sealed partial class PlayerStateSnapshotRepositoryTests
 {
-    // AR-CODE-010: execute the actual CHECK predicate/filter from the authoritative initial DDL and table definition.
-    [Theory]
-    [InlineData("init.sql")]
-    [InlineData("inventory_entry.md")]
-    public async Task InventoryDdl_AcceptsAuthoritativeEquipmentItemIdsAndRejectsIncompletePairs(string file)
+    // AR-CODE-010: execute the actual CHECK predicate/filter from the authoritative initial DDL (init.sql).
+    // dbo.inventory_entry.md no longer duplicates raw SQL DDL and delegates to init.sql as the single source of truth.
+    [Fact]
+    public async Task InventoryDdl_AcceptsAuthoritativeEquipmentItemIdsAndRejectsIncompletePairs()
     {
-        var ddl = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Ddl", file));
+        var ddl = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Ddl", "init.sql"));
         var predicate = Regex.Match(ddl, @"CONSTRAINT \[CK_inventory_entry_payload\] CHECK \((.*?)\r?\n    \)", RegexOptions.Singleline);
         Assert.True(predicate.Success);
         var filter = Regex.Match(ddl, @"CREATE UNIQUE NONCLUSTERED INDEX \[UX_inventory_entry_inventory_item\].*?WHERE (.*?);", RegexOptions.Singleline);
