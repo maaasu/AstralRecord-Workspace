@@ -77,6 +77,18 @@ public final class LoadedFishingWorld {
             entity.refreshPosition(target);return true;
         }
     }
+    /** 占有検査のみを通過した位置・向きを1回だけEntityへ反映する。 */
+    public boolean placeEntity(Entity entity,Pos target) {
+        synchronized(instance) {
+            if(!finite(target) || entity.isRemoved() || entity.getInstance()!=instance || !space(target,entity.getBoundingBox())) return false;
+            entity.refreshPosition(target);return true;
+        }
+    }
+    /** 足元直下の薄い掃引に床があるか調べる。 */
+    public boolean blockedBelow(Pos position,BoundingBox box) {
+        Move probe=move(position,new Vec(0,-.025,0),box);
+        return probe.blocked() || probe.grounded();
+    }
     public Move advanceEntity(Entity entity,Vec delta) {
         synchronized(instance) {
             Pos start=entity.getPosition();
@@ -123,6 +135,7 @@ public final class LoadedFishingWorld {
         synchronized(instance) { return space(to,box) && move(from, vector(to).sub(vector(from)),box).position().distanceSquared(to)<1e-8; }
     }
     public boolean space(Pos position,BoundingBox box) {
+        if(!finite(position)) return false;
         synchronized(instance) {
             for(int x=(int)Math.floor(position.x()+box.minX()+1e-8);x<=Math.floor(position.x()+box.maxX()-1e-8);x++)
                 for(int y=(int)Math.floor(position.y()+box.minY()+1e-8);y<=Math.floor(position.y()+box.maxY()-1e-8);y++)

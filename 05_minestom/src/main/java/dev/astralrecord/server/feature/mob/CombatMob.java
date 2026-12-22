@@ -394,7 +394,7 @@ public final class CombatMob extends EntityCreature {
             }
         }
         closeManagedFight(null);
-        if (challenge) {
+        if (challenge && fishingCombat == null) {
             SkillConditions.clear(this);
             overhead.close();
             telegraph.dispose();
@@ -612,7 +612,7 @@ public final class CombatMob extends EntityCreature {
         boolean applied = super.damage(damage);
         if (applied && getHealth() < before) {
             MobHurtPresentation.playSound(this);
-            if (!challenge && !isDead()) MobHurtPresentation.play(this);
+            if ((!challenge || fishingCombat != null) && !isDead()) MobHurtPresentation.play(this);
             var fight = managedFight;
             if (fight != null && !isDead()) {
                 double dealt = (before - getHealth()) * nativeScale;
@@ -737,7 +737,12 @@ public final class CombatMob extends EntityCreature {
     }
 
     public void showHealthInBossBar() {
-        healthInBossBar = true;
+        setHealthInBossBar(true);
+    }
+
+    /** 釣り魚の解放後など、途中の状態から通常Mobの頭上HPゲージへ切り替える。 */
+    public void setHealthInBossBar(boolean enabled) {
+        healthInBossBar = enabled;
     }
 
     @Override

@@ -59,7 +59,8 @@ public final class FishingFeedback implements FishingEffects {
         sound(player,player.getPosition(),"entity.fishing_bobber.retrieve",Sound.Source.PLAYER,.55f,1.35f,false);
         if(landing)sound(player,player.getPosition(),"entity.fishing_bobber.retrieve",Sound.Source.PLAYER,1,1.5f,false);
     }
-    @Override public void hurt(Player player,Pos at){sound(player,at,"entity.cod.hurt",Sound.Source.NEUTRAL,.8f,1,true);}
+    // 被弾音は CombatMob の MobHurtPresentation が魚種ごとに再生するため二重再生を避ける。
+    @Override public void hurt(Player player,Pos at){}
     @Override public void flop(Player player,Pos at,boolean land){if(!land)visuals.splash(player,at);sound(player,at,"entity.cod.flop",Sound.Source.NEUTRAL,land?.8f:.3f,land?1:1.2f,true);}
     @Override public void released(Player player){visuals.clear(player);message(player,"P_9705");}
     @Override public void noArea(Player player){message(player,"P_9712");}
