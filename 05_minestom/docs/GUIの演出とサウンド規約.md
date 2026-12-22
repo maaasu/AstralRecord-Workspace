@@ -82,6 +82,20 @@
 - **Dialog → Chest**: `button` / `exitAction` から直接インベントリを開く（`InventoryOpenEvent` で `ClearDialogPacket` を送らず Dialog セッションのみ解除する）。
 - **ゲーム画面へ戻る終了時のみ**: `player.closeInventory()` / `DialogMenus.close` / `buttonAndClose` / `exitClose` / `exitAndClose` を使い、明示的に閉じる。
 
+## アクションバー直接送信の禁止と HUD 振り分け規約
+
+Java 版の常設 HUD（装備スキル・現在地・クエストガイド・ステータス・バフ等）はすべて `CombatDisplay` が単一のアクションバー文字列として統合描画している。各機能が `player.sendActionBar(...)` を直接呼ぶと常設 HUD 全体が上書き・消去され、再送までの間チカチカする。**新規・既存を問わず、各機能から `player.sendActionBar(...)` を直接送信しない。**
+
+| 表示したい情報 | 使用する表示先 | 実装例・接続口 |
+|:--|:--|:--|
+| 挑戦・エリア進行（討伐数・方向・状態等） | 常設 HUD パネル／サイドバー | `ChallengeHud.Row`（`DevServer.challengeHudRows` 経由） |
+| ロード中・ボスの HP・ゲージ | BossBar／Title | `player.showBossBar(...)` / `player.showTitle(...)` |
+| 到着・クリア・イベント演出 | Title | `player.showTitle(...)` |
+| 単発の警告・境界案内・操作ヒント・視点切替 | システムチャット | `sendSystem(...)` / `player.sendMessage(...)` |
+| スクリプトからの一時通知 | `CombatDisplay` 中央詳細欄 | `CombatDisplay.showScriptActionBar(...)` |
+
+- 例外は `CombatDisplay` 本体と、統合版のスキル選択中（`suppressActionBar` により `CombatDisplay` が排他的に譲っている間）の `ActionRing` のみとする。
+
 ## 関連
 
 - リソースパックの効果音仕様: [ボスと演出仕様（効果音）](../../50_resourcepack/docs/ボスと演出仕様.md#効果音)
