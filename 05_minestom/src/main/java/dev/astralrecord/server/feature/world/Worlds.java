@@ -517,6 +517,24 @@ public final class Worlds {
         return mounted != null && "BASE".equalsIgnoreCase(current.types().get(mounted));
     }
 
+    /** ワールド ID または旧名からワールド種別（BASE / HUB / OVERWORLD 等）を返します。未登録なら null。 */
+    public String worldType(String reference) {
+        WorldLayout current = layout;
+        String mounted = current.resolve(reference);
+        return mounted == null ? null : current.types().get(mounted);
+    }
+
+    /** マウントされている拠点ワールド（BASE）の代表 ID を返します。 */
+    public String firstBase() {
+        if (isBase(FIRST_WORLD)) return FIRST_WORLD;
+        WorldLayout current = layout;
+        return current.areas().keySet().stream()
+                .filter(id -> "BASE".equalsIgnoreCase(current.types().get(id)))
+                .sorted()
+                .findFirst()
+                .orElse(null);
+    }
+
     /** 現在マウントされている拠点ワールド（BASE）のインスタンスとワールド ID の対応を返します。 */
     public Map<InstanceContainer, String> baseInstances() {
         WorldLayout current = layout;

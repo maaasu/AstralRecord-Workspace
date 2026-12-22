@@ -2044,5 +2044,22 @@
   "dummy_shield_down_button": "Max Shield -10",
   "dummy_shield_down_click": "Click for -10",
   "orb_boost_decrease": "Boost Stone -1",
-  "orb_boost_decrease_help": "&7Click to reduce boost stones used by 1"
+  "orb_boost_decrease_help": "&7Click to reduce boost stones used by 1",
+  "return_menu_free": "&aFree return to base from here",
+  "return_menu_cost": "&eCost: {0} G (100 × Lv.{1})",
+  "return_menu_denied": "&cYou cannot return from here",
+  "return_denied": "&cYou cannot return to base from this location or state.",
+  "return_failed": "&cFailed to return to base.",
+  "return_insufficient_gold": "&cNot enough gold to return (Required: {0} G).",
+  "return_started": "&bStand still for 3s to return to base (Cost: {0} G).",
+  "return_cancelled_moved": "&eReturn cancelled because you moved.",
+  "return_complete_free": "&aReturned to base.",
+  "return_complete_paid": "&aReturned to base for {0} G.",
+  "return_bossbar": "&bReturning to base… {0}s left",
+  "return_title_countdown": "&bReturning",
+  "return_subtitle_countdown": "&7Do not move ({0}s left)",
+  "return_title_complete": "&aReturned",
+  "return_subtitle_complete": "&7Welcome back to base",
+  "return_title_failed": "&cReturn Cancelled",
+  "return_subtitle_cancelled": "&7Cancelled because you moved"
 }

@@ -34,6 +34,9 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.hotswap.DevHotSwap;
 import dev.astralrecord.server.feature.inventory.gui.ItemProtectionMenus;
 import dev.astralrecord.server.feature.quest.record.AdventureRecordMenus;
+import dev.astralrecord.server.feature.quest.record.RecordVisits;
+import dev.astralrecord.server.feature.world.ReturnPolicy;
+import dev.astralrecord.server.feature.world.ReturnToBaseActions;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.InputSeat;
@@ -914,6 +917,18 @@ public final class DevServer {
         GameCommands.registerPlayerCommand("guide", guide::open);
         var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api, api.messages().withPackagedJapaneseFallback(),
                 tree == null ? null : tree::toggleOverview);
+        var returnPolicy = new ReturnPolicy()
+                .denyWhen(challenges::inChallenge)
+                .allowFreeInstance(stellaSeedWorlds::isStellaSeed)
+                .allowFreeInstance(worlds::isSkillTree)
+                .allowFreeInstance(instance -> RecordVisits.WORLD.equals(worlds.id(instance)));
+        var returnToBase = new ReturnToBaseActions(worlds, sessions, inventories, messagesWithFallback, returnPolicy);
+        navigation.returnToBase(returnToBase::request);
+        inventories.menus.warpDetails((player, language) -> {
+            var session = sessions.get(player);
+            int level = session != null && session.character != null ? session.character.level() : 1;
+            return returnToBase.menuDetails(player, language, level);
+        });
         var classSelection = new ClassSelectionActions(sessions, api, inventories,
                 player -> profiles.load(player, sessions.get(player), false),
                 player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);
@@ -961,6 +976,7 @@ public final class DevServer {
         scheduler.buildShutdownTask(dummies::close);
         scheduler.buildShutdownTask(placements::close);
         scheduler.buildShutdownTask(displays::close);
+        scheduler.buildShutdownTask(returnToBase::close);
         logStartupTime("ゲーム機能とコマンドの初期化が完了しました", gameplayStartedAt);
     }
 

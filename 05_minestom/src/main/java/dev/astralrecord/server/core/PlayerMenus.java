@@ -49,6 +49,7 @@ public final class PlayerMenus {
     private MasterData masters;
     private Worlds worlds;
     private Consumer<Player> skills = player -> {};
+    private Consumer<Player> returnToBase;
     private Consumer<Player> trashMenu;
     private BiConsumer<Player, Runnable> currencyMenu;
     private BiConsumer<Player, String> orbMenu;
@@ -75,6 +76,8 @@ public final class PlayerMenus {
     }
 
     public void skillMenu(Consumer<Player> skills) { this.skills = skills; }
+
+    public void returnToBase(Consumer<Player> returnToBase) { this.returnToBase = returnToBase; }
 
     public void playerInfo(MasterData masters, Worlds worlds, Function<Player, CombatDefense> defense) {
         this.masters = masters;
@@ -135,6 +138,10 @@ public final class PlayerMenus {
             }
             case "adventure" -> {
                 if (adventureRecord != null) adventureRecord.open(player, () -> inventories.openMain(player));
+                else api.messages().sendSystem(player, session.language, "not_implemented");
+            }
+            case "warp" -> {
+                if (returnToBase != null) returnToBase.accept(player);
                 else api.messages().sendSystem(player, session.language, "not_implemented");
             }
             case "orb_list" -> orbMenu.accept(player, null);
