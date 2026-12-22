@@ -442,10 +442,14 @@ public final class SkillCasting {
         if (amount > 0) current.put(type, Math.min(maximum, available(type) + amount));
     }
 
-    public synchronized void cancel(Player player) {
+    public void cancel(Player player) {
+        cancel(player, true);
+    }
+
+    synchronized void cancel(Player player, boolean clearDisplay) {
         Attempt previous = pending;
         if (previous != null) {
-            clearCast(player, true);
+            clearCast(player, clearDisplay);
             previous.completion().accept(Result.FAILED);
         }
     }

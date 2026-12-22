@@ -89,7 +89,7 @@ import net.minestom.server.timer.TaskSchedule;
 public final class StellaSeedChallenges implements AutoCloseable {
     /** 挑戦完了・帰還時のコールバック先（StellaSeedWorlds が実装）。 */
     public interface Host {
-        void onSectorCleared(UUID ownerUserId, long ownerGeneration, int sectorX, int sectorZ);
+        int onSectorCleared(UUID ownerUserId, long ownerGeneration, int sectorX, int sectorZ);
 
         void closeChallengeGate(UUID ownerUserId, int sectorX, int sectorZ, UUID runToken);
 
@@ -269,7 +269,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
             rows.add(new ChallengeHud.Row(
                     new ChallengeHud.Cell("討伐", defeated, ChallengeHud.Tone.WHITE)));
         }
-        return List.copyOf(rows);
+        return StellaCartography.withSurvey(player, mapInfo(player), rows);
     }
 
     public boolean isInteraction(Entity entity) {
@@ -527,12 +527,16 @@ public final class StellaSeedChallenges implements AutoCloseable {
         Pos spawn = run.startPos;
         transfer.move(targetInstance, () -> worlds.moveToInstanceGuarded(player, targetInstance, spawn, spawn,
                 () -> transfer.permitted() && !closed && !run.disposed && !run.cleared.get()
-                        && !run.failed && run.instance == targetInstance), () -> {
+                        && !run.failed && run.instance == targetInstance).thenRun(() -> {
+            // 着地から次の表示更新までの討伐にも、合流した本人の受領資格がある。
+            if (transfer.arrived(targetInstance) && !run.disposed && run.instance == targetInstance)
+                run.members.put(player, transfer.characterGeneration());
+        }), () -> {
             if (closed || run.disposed || run.instance != targetInstance) return;
             run.enteredTicks.put(player.getUuid(), run.ticks);
             run.lastOccupiedNanos = System.nanoTime();
-            run.members.put(player, transfer.characterGeneration());
             onArrival.run();
+            if (run.failed || run.cleared.get()) return;
             if (run.bossBar != null && run.bossSpawned && !run.cleared.get()) {
                 player.showBossBar(run.bossBar);
             }
@@ -784,6 +788,12 @@ public final class StellaSeedChallenges implements AutoCloseable {
         }
         run.activeEnemies.clear();
 
+        Host currentHost = host;
+        int opened = 0;
+        if (currentHost != null) {
+            currentHost.closeChallengeGate(run.ownerUserId, run.sectorX, run.sectorZ, run.runToken);
+            opened = currentHost.onSectorCleared(run.ownerUserId, run.ownerGeneration, run.sectorX, run.sectorZ);
+        }
         InstanceContainer instance = run.instance;
         List<Player> players = instance == null ? List.of() : List.copyOf(instance.getPlayers());
         for (Player player : players) {
@@ -795,14 +805,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
             player.playSound(Sound.sound(Key.key("minecraft:ui.toast.challenge_complete"),
                     Sound.Source.MASTER, 0.9f, 1.0f));
             sendSystem(player, Component.text(
-                    run.area.displayName() + "（Tier." + run.tier + "）をクリアしました。", NamedTextColor.GOLD));
-        }
-
-        // セクター制覇を直ちにステラシード本空間へ反映し、帰還前から隣接セクターの解放を確定する。
-        Host currentHost = host;
-        if (currentHost != null) {
-            currentHost.closeChallengeGate(run.ownerUserId, run.sectorX, run.sectorZ, run.runToken);
-            currentHost.onSectorCleared(run.ownerUserId, run.ownerGeneration, run.sectorX, run.sectorZ);
+                    run.ownerName + " のステラシード　新たに解放した星標 " + opened + " か所", NamedTextColor.GOLD));
         }
 
         // ボス広場へ帰還ゲートを展開する。

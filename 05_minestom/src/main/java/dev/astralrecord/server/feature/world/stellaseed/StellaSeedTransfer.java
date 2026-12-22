@@ -23,6 +23,9 @@ import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.network.packet.client.play.ClientAttackPacket;
+import net.minestom.server.network.packet.client.play.ClientClickWindowPacket;
+import net.minestom.server.network.packet.client.play.ClientClickWindowButtonPacket;
+import net.minestom.server.network.packet.client.play.ClientCreativeInventoryActionPacket;
 import net.minestom.server.network.packet.client.play.ClientHeldItemChangePacket;
 import net.minestom.server.network.packet.client.play.ClientInputPacket;
 import net.minestom.server.network.packet.client.play.ClientInteractEntityPacket;
@@ -34,7 +37,7 @@ import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePack
 import net.minestom.server.network.packet.server.play.HeldItemChangePacket;
 
 /** 生成開始から WorldTransfer が着地を確認するまで、一人につき一件だけ操作を保留する。 */
-final class StellaSeedTransfer {
+public final class StellaSeedTransfer {
     private static final Map<Player, StellaSeedTransfer> pending = new ConcurrentHashMap<>();
     private final Player player;
     private final PlayerSessions sessions;
@@ -69,7 +72,7 @@ final class StellaSeedTransfer {
         return reservation;
     }
 
-    static boolean isLoading(Player player) {
+    public static boolean isLoading(Player player) {
         return player != null && pending.containsKey(player);
     }
 
@@ -88,6 +91,10 @@ final class StellaSeedTransfer {
                 && System.nanoTime() - deadline < 0;
     }
 
+    boolean arrived(Instance target) {
+        return current() && player.getInstance() == target;
+    }
+
     void move(Instance target, Supplier<CompletableFuture<Void>> request, Runnable onArrival) {
         if (!permitted()) {
             finish(false);
@@ -100,7 +107,7 @@ final class StellaSeedTransfer {
                     ServerExceptions.report("StellaSeedTransfer#move:" + player.getUuid(), failure);
                 }
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                    boolean arrived = failure == null && current() && player.getInstance() == target;
+                    boolean arrived = failure == null && arrived(target);
                     if (finish(arrived) && arrived) onArrival.run();
                 });
             });
@@ -112,7 +119,7 @@ final class StellaSeedTransfer {
 
     boolean finish(boolean success) {
         if (!pending.remove(player, this)) return false;
-        if (player.isOnline()) player.clearTitle();
+        if (!success && player.isOnline()) player.clearTitle();
         cleanup.accept(success);
         return true;
     }
@@ -162,6 +169,16 @@ final class StellaSeedTransfer {
             Player player = event.getPlayer();
             if (event.isCancelled() || !isLoading(player)) return;
             switch (event.getPacket()) {
+                case ClientClickWindowPacket ignored -> {
+                    event.setCancelled(true);
+                    player.getInventory().update(player);
+                    if (player.getOpenInventory() != null) player.getOpenInventory().update(player);
+                }
+                case ClientClickWindowButtonPacket ignored -> event.setCancelled(true);
+                case ClientCreativeInventoryActionPacket ignored -> {
+                    event.setCancelled(true);
+                    player.getInventory().update(player);
+                }
                 case ClientAttackPacket ignored -> event.setCancelled(true);
                 case ClientPunchPacket ignored -> event.setCancelled(true);
                 case ClientInteractEntityPacket ignored -> event.setCancelled(true);

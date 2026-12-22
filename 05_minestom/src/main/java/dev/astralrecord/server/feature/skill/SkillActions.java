@@ -6,6 +6,8 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.core.ServerResourcePack;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.challenge.ChallengeActions;
+import dev.astralrecord.server.feature.world.stellaseed.StellaCartography;
+import dev.astralrecord.server.feature.world.stellaseed.StellaSeedTransfer;
 import dev.astralrecord.server.feature.combat.AttackActions;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.CombatDisplay;
@@ -111,6 +113,7 @@ public final class SkillActions {
     private volatile TelemetryListener telemetry;
     private static final AtomicLong CAST_SEQUENCE = new AtomicLong();
     private ChallengeActions challenges;
+    private StellaCartography stellaMap;
     private FieldDeathCountdown fieldDeaths;
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
@@ -276,8 +279,9 @@ public final class SkillActions {
 
     public void guideSignals(SkillSignal signal) { this.signal = signal; }
 
-    public void connectChallenges(ChallengeActions challenges) {
+    public void connectChallenges(ChallengeActions challenges, StellaCartography stellaMap) {
         this.challenges = challenges;
+        this.stellaMap = stellaMap;
         challenges.onSkillRevivePending(this::recordDeath);
     }
 
@@ -305,7 +309,9 @@ public final class SkillActions {
 
     public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
-        ring.register(events, event -> challenges != null && challenges.useDungeonBlock(event));
+        ring.register(events, event -> (stellaMap != null && stellaMap.useTable(
+                event.getPlayer(), event.getBlockPosition(), event.getCursorPosition()))
+                || challenges != null && challenges.useDungeonBlock(event));
         disks.register(events);
         events.addListener(PlayerChangeHeldSlotEvent.class, event -> {
             var state = players.get(event.getPlayer());
@@ -1315,7 +1321,8 @@ public final class SkillActions {
     private boolean cast(Player player, String binding, int weaponSlot, BooleanSupplier holding,
                          Consumer<SkillCasting.Result> completion) {
         Runtime state = current(player);
-        if (state == null || !AttackActions.canFight(player) || player.getOpenInventory() != null) return false;
+        if (state == null || !AttackActions.canFight(player) || StellaSeedTransfer.isLoading(player)
+                || player.getOpenInventory() != null) return false;
         if (state.connection.inventory.skillPending()) return deny(player, state, "request_pending");
         var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return false;
@@ -1326,7 +1333,7 @@ public final class SkillActions {
         Instance world = player.getInstance();
         long activity = state.activity.get();
         BooleanSupplier active = () -> current(player) == state && state.activity.get() == activity
-                && AttackActions.canFight(player) && player.getInstance() == world;
+                && !StellaSeedTransfer.isLoading(player) && AttackActions.canFight(player) && player.getInstance() == world;
 
         if (NORMAL.equals(binding)) {
             if (state.casting.isCasting() || !attacks.castBound(player, weaponSlot)) return false;
@@ -1489,6 +1496,13 @@ public final class SkillActions {
         justDodgeSprite.tick();
         players.forEach((player, state) -> {
             if (!current(player, state, state.connection.character)) return;
+            if (StellaSeedTransfer.isLoading(player)) {
+                // 読み込みを始める直前の詠唱や回避だけを止め、獲得済みのバフは残す。
+                closeActionRing(player);
+                state.casting.cancel(player, false); // 詠唱のタイトルは読み込み案内に切り替わっている。
+                state.footwork.clear();
+                return;
+            }
             if (!AttackActions.canFight(player)) {
                 interrupt(player);
                 return;
