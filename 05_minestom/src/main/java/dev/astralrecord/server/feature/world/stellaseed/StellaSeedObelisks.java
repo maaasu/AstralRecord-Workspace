@@ -554,9 +554,11 @@ final class StellaSeedObelisks {
                         Component.text(node.area.displayName(), node.area.accentColor(), TextDecoration.BOLD))
                 .with(DataComponents.LORE, areaLore)));
 
-        int mobLv = Math.max(1, Math.min(50, 1 + (tier - 1) * 2));
-        int hpPercent = (int) Math.round((1.0 + (tier - 1) * 0.35) * 100);
-        int atkPercent = (int) Math.round((1.0 + (tier - 1) * 0.20) * 100);
+        int mobLv = StellaSeedChallenges.mobLevelForTier(tier);
+        int packMin = StellaSeedChallenges.packMinCountForTier(tier);
+        int packMax = StellaSeedChallenges.packMaxCountForTier(tier);
+        long normalHp = Math.round(StellaSeedChallenges.targetHpForTier(StellaSeedChallenges.CombatRole.NORMAL, tier));
+        long bossHp = Math.round(StellaSeedChallenges.targetHpForTier(StellaSeedChallenges.CombatRole.BOSS, tier));
 
         menu.button(11,
                 ItemStack.of(Material.RED_STAINED_GLASS_PANE)
@@ -573,8 +575,8 @@ final class StellaSeedObelisks {
         menu.setItemStack(13, ActionMenu.control(ItemStack.of(Material.NETHER_STAR)
                 .with(DataComponents.CUSTOM_NAME, Component.text("挑戦難易度: Tier." + tier, NamedTextColor.GOLD, TextDecoration.BOLD))
                 .with(DataComponents.LORE, List.of(
-                        Component.text("推奨モブレベル: Lv." + mobLv, NamedTextColor.WHITE),
-                        Component.text("敵HP倍率: " + hpPercent + "%  /  攻撃倍率: " + atkPercent + "%", NamedTextColor.GRAY),
+                        Component.text("推奨モブレベル: Lv." + mobLv + "（1群 " + packMin + "〜" + packMax + "体）", NamedTextColor.WHITE),
+                        Component.text("基準HP目安: 雑魚 " + normalHp + " (±12%) / ボス " + bossHp + " (±15%)", NamedTextColor.GRAY),
                         Component.text("石版・消費EXP枠: 今後拡張予定", NamedTextColor.DARK_GRAY)))));
 
         menu.button(15,

@@ -91,7 +91,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
     }
 
     private static final int TICK_INTERVAL = 5;
-    private static final int MAX_ACTIVE_ENEMIES_PER_RUN = 34;
+    private static final int MAX_ACTIVE_ENEMIES_PER_RUN = 56;
     private static final double MOB_PACK_TRIGGER_RADIUS_SQUARED = 40.0 * 40.0;
     private static final double BOSS_TRIGGER_RADIUS_SQUARED = 36.0 * 36.0;
     private static final double PORTAL_STEP_RADIUS_SQUARED = 1.35 * 1.35;
@@ -99,6 +99,37 @@ public final class StellaSeedChallenges implements AutoCloseable {
     private static final long IDLE_DISPOSE_NANOS = TimeUnit.SECONDS.toNanos(15);
     private static final long ENTER_COOLDOWN_NANOS = TimeUnit.SECONDS.toNanos(2);
     private static final int PORTAL_GRACE_TICKS = 25;
+    // モブ・ボスの元ステータス格差を吸収するための基準目標ステータス（Tier 1 基準）。
+    // 雑魚は 5〜8 体の群れで爽快になぎ倒せるよう個体を弱めに設定し、ボスは元ステータスの個性比率を ±15% だけ残す。
+    private static final double NORMAL_BASE_HP = 75.0;
+    private static final double NORMAL_BASE_ATK = 11.0;
+    private static final double NORMAL_BASE_DEF = 8.0;
+    private static final double ELITE_BASE_HP = 320.0;
+    private static final double ELITE_BASE_ATK = 20.0;
+    private static final double ELITE_BASE_DEF = 15.0;
+    private static final double BOSS_BASE_HP = 3200.0;
+    private static final double BOSS_BASE_ATK = 42.0;
+    private static final double BOSS_BASE_DEF = 24.0;
+    private static final double BOSS_PERSONALITY_MARGIN = 0.15;
+    private static final double MOB_PERSONALITY_MARGIN = 0.12;
+
+    enum CombatRole {
+        NORMAL(NORMAL_BASE_HP, NORMAL_BASE_ATK, NORMAL_BASE_DEF, MOB_PERSONALITY_MARGIN),
+        ELITE(ELITE_BASE_HP, ELITE_BASE_ATK, ELITE_BASE_DEF, MOB_PERSONALITY_MARGIN),
+        BOSS(BOSS_BASE_HP, BOSS_BASE_ATK, BOSS_BASE_DEF, BOSS_PERSONALITY_MARGIN);
+
+        final double baseHp;
+        final double baseAtk;
+        final double baseDef;
+        final double personalityMargin;
+
+        CombatRole(double baseHp, double baseAtk, double baseDef, double personalityMargin) {
+            this.baseHp = baseHp;
+            this.baseAtk = baseAtk;
+            this.baseDef = baseDef;
+            this.personalityMargin = personalityMargin;
+        }
+    }
 
     private final StellaSeedMapTemplates templates;
     private final MasterData.Source masterSource;
@@ -536,42 +567,44 @@ public final class StellaSeedChallenges implements AutoCloseable {
     private void spawnMobPack(StellaRun run, Pos center) {
         MobSnapshot snapshot = run.mobSnapshot;
         if (snapshot == null || snapshot.enemies().isEmpty()) return;
-        int count = Math.min(3 + (run.tier >= 3 ? 1 : 0), MAX_ACTIVE_ENEMIES_PER_RUN - run.activeEnemies.size());
+        var rng = ThreadLocalRandom.current();
+        int minPack = packMinCountForTier(run.tier);
+        int maxPack = packMaxCountForTier(run.tier);
+        int desiredCount = rng.nextInt(minPack, maxPack + 1);
+        int count = Math.min(desiredCount, MAX_ACTIVE_ENEMIES_PER_RUN - run.activeEnemies.size());
         if (count <= 0) return;
 
         int mobLevel = mobLevelForTier(run.tier);
-        double hpScale = hpScaleForTier(run.tier);
-        double atkScale = attackScaleForTier(run.tier);
-        double defScale = defenseScaleForTier(run.tier);
 
         List<JsonObject> normalPool = resolvePool(snapshot.enemies(), run.area.enemyPool());
         List<JsonObject> elitePool = resolvePool(snapshot.enemies(), run.area.elitePool());
         if (normalPool.isEmpty()) {
             normalPool = List.copyOf(snapshot.enemies().values());
         }
-        var rng = ThreadLocalRandom.current();
         for (int i = 0; i < count; i++) {
             boolean spawnElite = i == 0 && run.tier >= 2 && !elitePool.isEmpty() && rng.nextDouble() < 0.35;
-            JsonObject master = spawnElite
+            JsonObject rawMaster = spawnElite
                     ? elitePool.get(rng.nextInt(elitePool.size()))
                     : normalPool.get(rng.nextInt(normalPool.size()));
-            double angle = (Math.PI * 2.0 * i) / count + rng.nextDouble(0.4);
-            double dist = 1.6 + rng.nextDouble(1.8);
+            CombatRole role = spawnElite ? CombatRole.ELITE : CombatRole.NORMAL;
+            JsonObject normalizedMaster = normalizeMasterForTier(rawMaster, role, run.tier, mobLevel);
+            double angle = (Math.PI * 2.0 * i) / count + rng.nextDouble(0.45);
+            double dist = 1.5 + rng.nextDouble(2.7);
             Pos offsetPos = findNearbyGround(
                     run.instance,
                     center.add(Math.cos(angle) * dist, 0.0, Math.sin(angle) * dist),
                     center);
             try {
                 CombatMob mob = CombatMob.challenge(
-                        master,
+                        normalizedMaster,
                         mobLevel,
                         offsetPos,
                         p -> p.getGameMode() != GameMode.SPECTATOR && p.getInstance() == run.instance && !p.isDead(),
                         playerDefense,
                         null,
-                        hpScale,
-                        atkScale,
-                        defScale,
+                        1.0,
+                        1.0,
+                        1.0,
                         1.0,
                         1.0,
                         0,
@@ -593,28 +626,26 @@ public final class StellaSeedChallenges implements AutoCloseable {
             return;
         }
         long mix = StellaSeedArea.mix(run.runToken.getLeastSignificantBits(), run.sectorX, run.sectorZ);
-        JsonObject bossMaster = snapshot.bosses().get(Math.floorMod(Long.hashCode(mix), snapshot.bosses().size()));
-        int mobLevel = mobLevelForTier(run.tier) + 2;
-        double hpScale = hpScaleForTier(run.tier);
-        double atkScale = attackScaleForTier(run.tier);
-        double defScale = defenseScaleForTier(run.tier);
-        String rawName = bossMaster.has("name") && bossMaster.get("name").isJsonPrimitive()
-                ? bossMaster.get("name").getAsString()
+        JsonObject rawBossMaster = snapshot.bosses().get(Math.floorMod(Long.hashCode(mix), snapshot.bosses().size()));
+        int bossLevel = mobLevelForTier(run.tier) + 2;
+        JsonObject normalizedBoss = normalizeMasterForTier(rawBossMaster, CombatRole.BOSS, run.tier, bossLevel);
+        String rawName = rawBossMaster.has("name") && rawBossMaster.get("name").isJsonPrimitive()
+                ? rawBossMaster.get("name").getAsString()
                 : "ステラシード・ボス";
         Component bossDisplayName = LegacyComponentSerializer.legacyAmpersand().deserialize(rawName.replace('§', '&'));
         run.bossName = bossDisplayName;
 
         try {
             CombatMob boss = CombatMob.challenge(
-                    bossMaster,
-                    mobLevel,
+                    normalizedBoss,
+                    bossLevel,
                     run.bossPos,
                     p -> p.getGameMode() != GameMode.SPECTATOR && p.getInstance() == run.instance && !p.isDead(),
                     playerDefense,
                     null,
-                    hpScale,
-                    atkScale,
-                    defScale,
+                    1.0,
+                    1.0,
+                    1.0,
                     1.0,
                     1.0,
                     0,
@@ -811,20 +842,161 @@ public final class StellaSeedChallenges implements AutoCloseable {
         return result;
     }
 
-    private static int mobLevelForTier(int tier) {
+    static int mobLevelForTier(int tier) {
         return Math.max(1, Math.min(50, 1 + (tier - 1) * 2));
     }
 
-    private static double hpScaleForTier(int tier) {
-        return 1.0 + Math.max(0, tier - 1) * 0.35;
+    static int packMinCountForTier(int tier) {
+        if (tier >= 6) return 7;
+        if (tier >= 3) return 6;
+        return 5;
     }
 
-    private static double attackScaleForTier(int tier) {
-        return 1.0 + Math.max(0, tier - 1) * 0.20;
+    static int packMaxCountForTier(int tier) {
+        if (tier >= 6) return 8;
+        if (tier >= 3) return 7;
+        return 6;
     }
 
-    private static double defenseScaleForTier(int tier) {
-        return 1.0 + Math.max(0, tier - 1) * 0.15;
+    static double targetHpForTier(CombatRole role, int tier) {
+        return Math.round(role.baseHp * Math.pow(1.38, Math.max(0, tier - 1)));
+    }
+
+    static double targetAttackForTier(CombatRole role, int tier) {
+        return Math.round(role.baseAtk * Math.pow(1.22, Math.max(0, tier - 1)));
+    }
+
+    static double targetDefenseForTier(CombatRole role, int tier) {
+        return Math.round(role.baseDef * Math.pow(1.16, Math.max(0, tier - 1)));
+    }
+
+    /**
+     * 任意のモブ／ボスマスターを Tier 基準の目標ステータスへ正規化し、
+     * 元の HP/ATK/DEF の相対バランス（個性）だけを ±15%（雑魚は ±12%）の範囲で残した JSON を返す。
+     * これにより序盤ボス（Lv.5）と今後追加される終盤ボス（Lv.50 等）が同一 Tier で格差なく戦える。
+     */
+    static JsonObject normalizeMasterForTier(JsonObject rawMaster, CombatRole role, int tier, int displayLevel) {
+        JsonObject copy = rawMaster.deepCopy();
+        copy.addProperty("level", displayLevel);
+        // 個別レベル表を除外し、正規化した baseStats が確実にそのまま読み込まれるようにする。
+        copy.remove("levels");
+
+        String styleAttackKey = combatStyleAttackStat(copy);
+        double origHp = readBaseStat(copy, "MAX_HEALTH", role.baseHp);
+        // MobMaster と同じく ATTACK + <style>_ATTACK の合算値を元攻撃力として評価する。
+        double rawGenericAtk = readOptionalBaseStat(copy, "ATTACK");
+        double rawStyleAtk = readOptionalBaseStat(copy, styleAttackKey);
+        double origAtk = (rawGenericAtk + rawStyleAtk) > 0.0 ? (rawGenericAtk + rawStyleAtk) : role.baseAtk;
+        double rawGenericDef = readOptionalBaseStat(copy, "DEFENSE");
+        double rawTypedDefMax = Math.max(readOptionalBaseStat(copy, "MELEE_DEFENSE"),
+                Math.max(readOptionalBaseStat(copy, "RANGED_DEFENSE"), readOptionalBaseStat(copy, "MAGIC_DEFENSE")));
+        double origDef = (rawGenericDef + rawTypedDefMax) > 0.0 ? (rawGenericDef + rawTypedDefMax) : role.baseDef;
+
+        // 各項目の基準比の幾何平均で割ることで総合力の桁差を消し、純粋な配分の偏りだけを抽出する。
+        double rHp = Math.max(0.01, origHp / role.baseHp);
+        double rAtk = Math.max(0.01, origAtk / role.baseAtk);
+        double rDef = Math.max(0.01, origDef / role.baseDef);
+        double geo = Math.cbrt(rHp) * Math.cbrt(rAtk) * Math.cbrt(rDef);
+        if (!Double.isFinite(geo) || geo <= 0.0) geo = 1.0;
+
+        double minFactor = 1.0 - role.personalityMargin;
+        double maxFactor = 1.0 + role.personalityMargin;
+        double pHp = clampFinite(rHp / geo, minFactor, maxFactor);
+        double pAtk = clampFinite(rAtk / geo, minFactor, maxFactor);
+        double pDef = clampFinite(rDef / geo, minFactor, maxFactor);
+
+        double finalHp = Math.max(10.0, Math.round(targetHpForTier(role, tier) * pHp));
+        double finalAtk = Math.max(1.0, Math.round(targetAttackForTier(role, tier) * pAtk));
+        double finalDef = Math.max(1.0, Math.round(targetDefenseForTier(role, tier) * pDef));
+        double defRatio = origDef > 0.0 ? finalDef / origDef : 1.0;
+
+        JsonArray stats = copy.has("baseStats") && copy.get("baseStats").isJsonArray()
+                ? copy.getAsJsonArray("baseStats")
+                : new JsonArray();
+        if (!copy.has("baseStats") || !copy.get("baseStats").isJsonArray()) {
+            copy.add("baseStats", stats);
+        }
+
+        boolean setHp = false;
+        boolean setAtk = false;
+        boolean setDef = false;
+        for (JsonElement element : stats) {
+            if (!element.isJsonObject()) continue;
+            JsonObject row = element.getAsJsonObject();
+            if (!row.has("status") || !row.get("status").isJsonPrimitive()) continue;
+            String status = row.get("status").getAsString().toUpperCase(java.util.Locale.ROOT);
+            switch (status) {
+                case "MAX_HEALTH" -> { row.addProperty("value", finalHp); setHp = true; }
+                case "ATTACK" -> { row.addProperty("value", finalAtk); setAtk = true; }
+                // ATTACK へ一本化して合算値が finalAtk と厳密に一致するようスタイル別攻撃は 0 に正規化する。
+                case "MELEE_ATTACK", "RANGED_ATTACK", "MAGIC_ATTACK" -> row.addProperty("value", 0.0);
+                case "DEFENSE" -> { row.addProperty("value", finalDef); setDef = true; }
+                case "MELEE_DEFENSE", "RANGED_DEFENSE", "MAGIC_DEFENSE" -> {
+                    double cur = readFiniteNumber(row.get("value"));
+                    double scaled = cur > 0.0 ? Math.min(finalDef, Math.round(cur * defRatio)) : 0.0;
+                    row.addProperty("value", scaled);
+                }
+                default -> {}
+            }
+        }
+        if (!setHp) stats.add(statEntry("MAX_HEALTH", finalHp));
+        if (!setAtk) stats.add(statEntry("ATTACK", finalAtk));
+        if (!setDef) stats.add(statEntry("DEFENSE", finalDef));
+        return copy;
+    }
+
+    private static String combatStyleAttackStat(JsonObject master) {
+        if (master.has("ai") && master.get("ai").isJsonObject()) {
+            JsonObject ai = master.getAsJsonObject("ai");
+            if (ai.has("combat") && ai.get("combat").isJsonObject()) {
+                JsonObject combat = ai.getAsJsonObject("combat");
+                if (combat.has("style") && combat.get("style").isJsonPrimitive()) {
+                    String style = combat.get("style").getAsString().toUpperCase(java.util.Locale.ROOT);
+                    if ("RANGED".equals(style)) return "RANGED_ATTACK";
+                    if ("MAGIC".equals(style)) return "MAGIC_ATTACK";
+                }
+            }
+        }
+        return "MELEE_ATTACK";
+    }
+
+    private static double clampFinite(double value, double min, double max) {
+        if (!Double.isFinite(value)) return 1.0;
+        return Math.clamp(value, min, max);
+    }
+
+    private static double readFiniteNumber(JsonElement element) {
+        if (element == null || !element.isJsonPrimitive()) return 0.0;
+        var prim = element.getAsJsonPrimitive();
+        if (!prim.isNumber()) return 0.0;
+        double val = prim.getAsDouble();
+        return Double.isFinite(val) ? val : 0.0;
+    }
+
+    private static double readOptionalBaseStat(JsonObject master, String statusName) {
+        if (!master.has("baseStats") || !master.get("baseStats").isJsonArray()) return 0.0;
+        for (JsonElement element : master.getAsJsonArray("baseStats")) {
+            if (!element.isJsonObject()) continue;
+            JsonObject row = element.getAsJsonObject();
+            if (!row.has("status") || !row.get("status").isJsonPrimitive()) continue;
+            if (statusName.equalsIgnoreCase(row.get("status").getAsString())) {
+                double val = readFiniteNumber(row.get("value"));
+                return val > 0.0 ? val : 0.0;
+            }
+        }
+        return 0.0;
+    }
+
+    private static double readBaseStat(JsonObject master, String statusName, double fallback) {
+        double val = readOptionalBaseStat(master, statusName);
+        return val > 0.0 ? val : fallback;
+    }
+
+    private static JsonObject statEntry(String status, double value) {
+        JsonObject obj = new JsonObject();
+        obj.addProperty("status", status);
+        obj.addProperty("value", value);
+        return obj;
     }
 
     private static Pos findNearbyGround(Instance instance, Pos desired, Pos fallback) {
