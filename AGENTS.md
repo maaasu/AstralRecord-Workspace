@@ -41,6 +41,7 @@
 - 質問・説明・診断・読み取り専用レビューは、変更・commit・build を伴わない限り worktree を作らない。
 - 差分を作る作業は原則 `$astralrecord-code-version-commit-develop` を入口とし、ローカルの専用作業ツリー（branch / git worktree）で実装・検証してローカル `develop` に反映する。既存 task worktree の差分 commit のみなら `$astralrecord-commit-current-diff` を使う。
   - 例外: 指定 filebase の単一ライター直接更新は `$astralrecord-master-data-create-direct` の適用条件を確認する。
+- **メイン作業ツリーを汚さない**: 差分を伴う作業は、変更着手前に必ず専用ブランチと `C:\AstralRecord-Worktrees\<task-slug>` の worktree（リポジトリ内 `.worktrees/` は使わない）を作成する。途中で失敗・中断・ツール不足が起きても、メイン作業ツリー（`develop`）へ未コミット差分を残さず、必ずその worktree 上で停止して状態を報告する。
 - **マージ規則**: ブランチを `develop` に取り込むときは、最新 `develop` へリベースしてから **必ず `git merge --no-ff` でマージコミットを残す**（`--ff-only`・squash 禁止。例外はユーザー明示時のみ）。
 - 並列編集では task ごとに専用 branch / git worktree を使い、作業ツリーを共有しない。
 - 無関係な未コミット差分だけを理由に停止せず、内容とステージ状態を保持して [Git スキルの分離・競合確認](.codex/skills/astralrecord-git-worktree-develop/references/unrelated-changes.md) に従う。
