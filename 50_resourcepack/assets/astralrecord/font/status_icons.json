@@ -1,0 +1,13 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/status_icons.png",
+      "height": 9,
+      "ascent": 8,
+      "chars": [
+        "\ue620\ue621\ue622\ue623\ue624\ue625\ue626"
+      ]
+    }
+  ]
+}

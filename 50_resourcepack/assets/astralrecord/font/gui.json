@@ -98,6 +98,132 @@
       "chars": [
         "\uea26"
       ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_player_0.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea30"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_player_1.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea31"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_player_2.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea32"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_player_3.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea33"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_player_4.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea34"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_player_5.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea35"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_player_6.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea36"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_adventure_0.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea38"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_adventure_1.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea39"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_adventure_2.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea3a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_adventure_3.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea3b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_adventure_4.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea3c"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_adventure_5.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea3d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_status_adventure_6.png",
+      "height": 204,
+      "ascent": 13,
+      "chars": [
+        "\uea3e"
+      ]
     }
   ]
 }
