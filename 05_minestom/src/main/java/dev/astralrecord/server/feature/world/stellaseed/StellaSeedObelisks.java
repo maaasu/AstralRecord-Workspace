@@ -699,10 +699,11 @@ final class StellaSeedObelisks {
     }
 
     private static int findSolidSurfaceY(Instance instance, int x, int z) {
-        for (int y = MAX_Y - 10; y >= MIN_Y + 6; y--) {
+        for (int y = MAX_Y - 10; y >= SEA_LEVEL - 4; y--) {
             Block ground = instance.getBlock(x, y, z);
             if (ground.air()) continue;
             if (ground.liquid()) return Math.max(SEA_LEVEL, y);
+            if (StellaSeedWorlds.isVegetationOrCanopy(ground)) continue;
             if (ground.solid()) return y;
         }
         return SEA_LEVEL + 1;

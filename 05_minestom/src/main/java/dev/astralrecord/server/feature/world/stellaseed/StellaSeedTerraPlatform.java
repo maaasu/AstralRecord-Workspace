@@ -52,8 +52,10 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
     private static final String STELLA_PACK_ID = "STELLA_SEED";
     private static final String FALLBACK_PACK_ID = "OVERWORLD";
     private static final String PACK_VERSION_ENTRY = ".stella-seed-pack-version";
-    private static final String PACK_VERSION = "v1-scale035-land065";
+    private static final String PACK_VERSION = "v2-scale035-land065-nocaves";
     private static final Pattern PACK_ID_PATTERN = Pattern.compile("(?m)^id:\\s*OVERWORLD\\b");
+    private static final Pattern CAVE_FEATURES_PATTERN =
+            Pattern.compile("(?m)^[ \\t]*-[ \\t]*(?:CAVE_ENTRANCES|CAVE_CARVERS)[ \\t]*\\r?\\n?");
 
     private final File dataFolder;
     private final WorldHandle worldHandle = new Minestom26WorldHandle();
@@ -105,6 +107,16 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
                             String yaml = readUtf8(source.getInputStream(entry));
                             String patched = patchCustomizationYaml(yaml);
                             out.write(patched.getBytes(StandardCharsets.UTF_8));
+                        } else if ("biomes/abstract/carving/carving_sampler_template.yml".equals(name)) {
+                            // 3D 洞窟カービングの閾値を上限以上に引き上げ、地表貫通洞窟や地下空洞の生成を抑止する。
+                            String yaml = readUtf8(source.getInputStream(entry));
+                            String patched = replaceYamlScalarIndented(yaml, "carvingThreshold", "1.5");
+                            out.write(patched.getBytes(StandardCharsets.UTF_8));
+                        } else if ("biomes/abstract/base.yml".equals(name)) {
+                            // 地表の洞窟入口・カーバー構造物を除外し、歩行中に縦穴へ落下する事故を防ぐ。
+                            String yaml = readUtf8(source.getInputStream(entry));
+                            String patched = CAVE_FEATURES_PATTERN.matcher(yaml).replaceAll("");
+                            out.write(patched.getBytes(StandardCharsets.UTF_8));
                         } else {
                             try (InputStream in = source.getInputStream(entry)) {
                                 in.transferTo(out);
@@ -154,6 +166,11 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
 
     private static String replaceYamlScalar(String yaml, String key, String value) {
         Pattern pattern = Pattern.compile("(?m)^(" + Pattern.quote(key) + ":\\s*)([^\\s#]+)");
+        return pattern.matcher(yaml).replaceFirst("$1" + value);
+    }
+
+    private static String replaceYamlScalarIndented(String yaml, String key, String value) {
+        Pattern pattern = Pattern.compile("(?m)^([ \\t]*" + Pattern.quote(key) + ":\\s*)([^\\s#]+)");
         return pattern.matcher(yaml).replaceFirst("$1" + value);
     }
 

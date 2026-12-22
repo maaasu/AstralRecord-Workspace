@@ -75,6 +75,7 @@ import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.event.EventFilter;
 import net.minestom.server.event.EventNode;
+import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
@@ -156,6 +157,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final Set<Entity> obeliskInteractions = ConcurrentHashMap.newKeySet();
     private final Set<Entity> gateInteractions = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> boundaryNoticeCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> undergroundRescueCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Set<BlockVec>> bedrockFakeWalls = new ConcurrentHashMap<>();
     private final Map<UUID, Long> enterCooldown = new ConcurrentHashMap<>();
     private final Object platformLock = new Object();
@@ -206,6 +208,23 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         UserWorld world = worldOf(instance);
         if (world == null) return null;
         return new Worlds.HudLocation("ステラシード", world.ownerName + " のステラシード", null);
+    }
+
+    /** ステラシード内にいるプレイヤーを即座に拠点へ帰還させる（/stellaseed return 等の非常帰還導線）。 */
+    public boolean returnPlayerToBase(Player player) {
+        if (closed || player == null || !player.isOnline() || player.isDead()) return false;
+        UserWorld world = worldOf(player.getInstance());
+        if (world == null || world.disposed) return false;
+        ReturnPortal portal = world.returnPortal;
+        if (portal != null && !portal.tryClaimReturn(player.getUuid())) {
+            return true;
+        }
+        // 事前削除せず RemoveEntityFromInstanceEvent で片付ける（移動キャンセル時のゴースト壁防止）。
+        player.playSound(Sound.sound(Key.key("minecraft:entity.enderman.teleport"),
+                Sound.Source.PLAYER, 0.72f, 1.18f), Sound.Emitter.self());
+        var travel = worlds.travel(player, Worlds.FIRST_WORLD);
+        ServerExceptions.observe("StellaSeedWorlds#returnCommand:" + player.getUuid(), travel);
+        return true;
     }
 
     /** 帰還ゲート・星標・挑戦ゲートの操作エンティティかを判定する（AttackActions / ActionRing の優先判定用）。 */
@@ -592,6 +611,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         gateInteractions.clear();
         bedrockFakeWalls.clear();
         boundaryNoticeCooldown.clear();
+        undergroundRescueCooldown.clear();
         enterCooldown.clear();
         loader.shutdownNow();
     }
@@ -605,6 +625,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             if (activeLoading != null) finishLoading(player, activeLoading, false);
             bedrockFakeWalls.remove(id);
             boundaryNoticeCooldown.remove(id);
+            undergroundRescueCooldown.remove(id);
             enterCooldown.remove(id);
             for (UserWorld world : byOwner.values()) {
                 ReturnPortal portal = world.returnPortal;
@@ -862,14 +883,13 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         world.phaseLabel = "星標と帰還ゲートを準備中...";
         world.progressPercent = 96;
 
-        int spawnY = findSafeSurfaceY(instance, 0, 0);
-        ensureSafeLandingPad(instance, 0, spawnY - 1, 0);
-        world.spawn = new Pos(0.5, spawnY, 0.5, 0f, 0f);
+        // 青空直下の地表高さを基準に原点広場（半径7）を一体整地し、
+        // スポーン地点と帰還ゲートを必ず同じ高さ・真正面（5m先）へ配置する。
+        int hubY = Math.max(SEA_LEVEL + 1, findOpenSkySurfaceY(instance, 0, 0));
+        buildOriginHubPlaza(instance, hubY - 1);
+        world.spawn = new Pos(0.5, hubY, 0.5, 180f, 0f);
 
-        int gateZ = -5;
-        int gateY = findSafeSurfaceY(instance, 0, gateZ);
-        ensureSafeLandingPad(instance, 0, gateY - 1, gateZ);
-        Pos returnOrigin = new Pos(0.5, gateY, gateZ + 0.5, 0f, 0f);
+        Pos returnOrigin = new Pos(0.5, hubY, -4.5, 0f, 0f);
         ReturnPortal createdPortal = new ReturnPortal(world, returnOrigin);
         synchronized (world) {
             if (isAborted(world)) return;
@@ -928,53 +948,143 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         return true;
     }
 
-    /** (0, 0) が海や崖にならないよう、Terra ノイズ座標上の陸地オフセットを決定的に探索する。 */
+    /** (0, 0) が海や急崖にならないよう、チャンク内 5 点の陸地・平坦度を評価してオフセットを決定的に探索する。 */
     private static int[] findDryLandOffset(
             StellaSeedTerraPlatform platform, ChunkGenerator generator, BiomeProvider biomeProvider, long seed) {
         WorldProperties props = new SimpleWorldProperties(seed);
-        Block[] columnBuffer = new Block[MAX_Y - MIN_Y];
-        ProtoChunk probe = new ProbeProtoChunk(platform, columnBuffer);
-        for (int attempt = 0; attempt < 48; attempt++) {
-            int offsetX = attempt == 0 ? 0 : ((attempt % 7) - 3) * 16;
-            int offsetZ = attempt == 0 ? 0 : ((attempt / 7) - 3) * 16;
-            java.util.Arrays.fill(columnBuffer, Block.AIR);
+        Block[][] columns = new Block[ProbeProtoChunk.SAMPLE_POINTS.length][MAX_Y - MIN_Y];
+        ProtoChunk probe = new ProbeProtoChunk(platform, columns);
+        int[] bestOffset = {0, 0};
+        int bestScore = Integer.MAX_VALUE;
+        int bestDryCount = 0;
+        for (int attempt = 0; attempt < 81; attempt++) {
+            int offsetX = attempt == 0 ? 0 : ((attempt % 9) - 4) * 16;
+            int offsetZ = attempt == 0 ? 0 : ((attempt / 9) - 4) * 16;
+            for (Block[] col : columns) java.util.Arrays.fill(col, Block.AIR);
             generator.generateChunkData(probe, props, biomeProvider, offsetX, offsetZ);
-            for (int y = MAX_Y - 1; y >= SEA_LEVEL; y--) {
-                Block block = columnBuffer[y - MIN_Y];
-                if (block.air()) continue;
-                if (block.solid() && !block.liquid() && !block.compare(Block.WATER) && !block.compare(Block.LAVA)) {
+
+            int dryCount = 0;
+            int minY = MAX_Y;
+            int maxY = MIN_Y;
+            for (Block[] col : columns) {
+                for (int y = MAX_Y - 1; y >= SEA_LEVEL; y--) {
+                    Block block = col[y - MIN_Y];
+                    if (block.air()) continue;
+                    if (block.solid() && !block.liquid() && !block.compare(Block.WATER) && !block.compare(Block.LAVA)) {
+                        dryCount++;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                    break;
+                }
+            }
+            if (dryCount == columns.length) {
+                int relief = maxY - minY;
+                if (relief <= 6) {
                     return new int[] {offsetX, offsetZ};
                 }
-                break;
+                if (relief < bestScore) {
+                    bestScore = relief;
+                    bestOffset = new int[] {offsetX, offsetZ};
+                }
+            } else if (bestScore == Integer.MAX_VALUE && dryCount > bestDryCount) {
+                bestDryCount = dryCount;
+                bestOffset = new int[] {offsetX, offsetZ};
             }
         }
-        return new int[] {0, 0};
+        return bestOffset;
     }
 
-    private static int findSafeSurfaceY(Instance instance, int x, int z) {
-        for (int y = MAX_Y - 4; y >= MIN_Y + 4; y--) {
-            Block ground = instance.getBlock(x, y, z);
-            if (ground.air() || !ground.solid() || ground.liquid()) continue;
-            if (instance.getBlock(x, y + 1, z).air() && instance.getBlock(x, y + 2, z).air()) {
-                return y + 1;
+    /** 草・花・雪レイヤー・葉・原木など地表本体ではない植生・樹冠ブロックかを判定する。 */
+    static boolean isVegetationOrCanopy(Block block) {
+        if (block == null || block.air() || !block.solid()) return true;
+        if (block.compare(Block.SNOW) || block.compare(Block.MOSS_CARPET)
+                || block.compare(Block.BAMBOO) || block.compare(Block.SHROOMLIGHT)
+                || block.compare(Block.MANGROVE_ROOTS) || block.compare(Block.MUDDY_MANGROVE_ROOTS)) {
+            return true;
+        }
+        String name = block.key().value();
+        return name.endsWith("_leaves") || name.endsWith("_log") || name.endsWith("_wood")
+                || name.endsWith("_stem") || name.endsWith("_hyphae") || name.endsWith("_wart_block")
+                || name.endsWith("_mushroom_block") || name.equals("mushroom_stem")
+                || name.contains("azalea") || name.contains("bee_nest");
+    }
+
+    /**
+     * 青空直下の最上位地表高さを返す。
+     * 草・花・雪レイヤー・木の葉や幹は読み飛ばし、最初に当たった自然地面ブロックで必ず停止するため、
+     * 地下洞窟や天井の下へ潜り込むことはない。
+     */
+    private static int findOpenSkySurfaceY(Instance instance, int x, int z) {
+        for (int y = MAX_Y - 10; y >= SEA_LEVEL - 4; y--) {
+            Block block = instance.getBlock(x, y, z);
+            if (block.air()) continue;
+            if (block.liquid()) {
+                return Math.max(SEA_LEVEL + 1, y + 1);
             }
+            if (isVegetationOrCanopy(block)) continue;
+            return y + 1;
         }
         return SEA_LEVEL + 2;
     }
 
-    private static void ensureSafeLandingPad(Instance instance, int centerX, int floorY, int centerZ) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                int x = centerX + dx;
-                int z = centerZ + dz;
-                Block current = instance.getBlock(x, floorY, z);
-                if (!current.solid() || current.liquid()) {
-                    instance.setBlock(x, floorY, z,
-                            (dx == 0 && dz == 0) ? Block.POLISHED_DEEPSLATE : Block.DEEPSLATE_TILES);
-                }
-                for (int dy = 1; dy <= 3; dy++) {
-                    Block above = instance.getBlock(x, floorY + dy, z);
-                    if (!above.air()) instance.setBlock(x, floorY + dy, z, Block.AIR);
+    /**
+     * スポーン地点 (0, 0) と帰還ゲート (0, -5) を同一高さで収める半径 7 の安全な初期広場を整地する。
+     * 上空は青空まで完全クリアし、下方向は基礎柱を伸ばして浮きを防止、外縁は歩ける段差へならす。
+     */
+    private static void buildOriginHubPlaza(Instance instance, int floorY) {
+        for (int dx = -9; dx <= 9; dx++) {
+            for (int dz = -9; dz <= 9; dz++) {
+                int distSq = dx * dx + dz * dz;
+                if (distSq > 90) continue;
+                if (!instance.isChunkLoaded(dx >> 4, dz >> 4)) continue;
+
+                if (distSq <= 50) {
+                    // 広場本体（半径7）: 同じ高さの床＋下方向基礎＋青空までの完全クリア。
+                    Block floor;
+                    if (distSq <= 4 || (dx == 0 && Math.abs(dz + 5) <= 1)) {
+                        floor = Block.POLISHED_DEEPSLATE;
+                    } else if ((Math.abs(dx) == 5 && dz == 0) || (dx == 0 && Math.abs(dz) == 5)) {
+                        floor = Block.SEA_LANTERN;
+                    } else if (((dx + dz) & 1) == 0) {
+                        floor = Block.STONE_BRICKS;
+                    } else {
+                        floor = Block.MOSSY_STONE_BRICKS;
+                    }
+                    instance.setBlock(dx, floorY, dz, floor);
+                    for (int down = 1; down <= 20; down++) {
+                        int y = floorY - down;
+                        if (y < MIN_Y + 2) break;
+                        Block below = instance.getBlock(dx, y, dz);
+                        if (below.solid() && !below.liquid()) break;
+                        instance.setBlock(dx, y, dz, (down <= 2) ? Block.STONE_BRICKS : Block.COBBLESTONE);
+                    }
+                    for (int y = floorY + 1; y < MAX_Y - 1; y++) {
+                        if (!instance.getBlock(dx, y, dz).air()) {
+                            instance.setBlock(dx, y, dz, Block.AIR);
+                        }
+                    }
+                } else {
+                    // 外縁リング（半径 7〜9.5）: 頭上の木・崖壁を取り払い四方へスムーズに歩けるようにする。
+                    for (int dy = 1; dy <= 6; dy++) {
+                        int y = floorY + dy;
+                        if (y >= MAX_Y - 1) break;
+                        if (!instance.getBlock(dx, y, dz).air()) {
+                            instance.setBlock(dx, y, dz, Block.AIR);
+                        }
+                    }
+                    // 広場すぐ外が深い落ち込みになっている場合は 1 段低いステップを敷いて落下を防ぐ。
+                    Block belowEdge = instance.getBlock(dx, floorY - 1, dz);
+                    if (belowEdge.air() || belowEdge.liquid() || !belowEdge.solid()) {
+                        instance.setBlock(dx, floorY - 1, dz, Block.MOSSY_STONE_BRICKS);
+                        for (int down = 2; down <= 12; down++) {
+                            int y = floorY - down;
+                            if (y < MIN_Y + 2) break;
+                            Block b = instance.getBlock(dx, y, dz);
+                            if (b.solid() && !b.liquid()) break;
+                            instance.setBlock(dx, y, dz, Block.COBBLESTONE);
+                        }
+                    }
                 }
             }
         }
@@ -1060,6 +1170,24 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private void attachInstanceListeners(UserWorld world, InstanceContainer instance) {
         EventNode<InstanceEvent> node = EventNode.type("stella-seed-" + world.ownerUserId, EventFilter.INSTANCE);
         node.addListener(PlayerMoveEvent.class, event -> onMove(world, event));
+        node.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) {
+                // 実際に別ワールドへ離脱したタイミングでだけ視覚キャッシュを片付ける。
+                bedrockFakeWalls.remove(player.getUuid());
+                ReturnPortal portal = world.returnPortal;
+                if (portal != null) {
+                    portal.forget(player, false);
+                }
+                for (SectorNode obelisk : world.obelisks.values()) {
+                    obelisk.forgetViewer(player.getUuid());
+                }
+                if (player.isOnline()) {
+                    MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                        if (player.isOnline()) player.refreshCommands();
+                    });
+                }
+            }
+        });
         instance.eventNode().addChild(node);
     }
 
@@ -1067,8 +1195,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         if (event.isCancelled()) return;
         Player player = event.getPlayer();
         Pos next = event.getNewPosition();
-        if (next.y() < MIN_Y + 2) {
-            event.setNewPosition(world.spawn);
+        Pos spawnPos = world.spawn;
+        if (spawnPos != null && isTrappedUnderground(world, player, next)) {
+            event.setNewPosition(spawnPos);
+            notifyUndergroundRescue(player);
             return;
         }
         // 通常歩行は未解放セクター境界の BARRIER でクライアント衝突する（画面カクつきなし）。
@@ -1083,6 +1213,42 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         if (world.isTouchingLockedEdge(next.x(), next.z(), 0.45)) {
             notifyBoundaryReached(player, next);
         }
+    }
+
+    /** 深い縦穴・地下洞窟へ落ち込んで自力脱出できない状態かを判定する（クリエイティブ／スペクテイターは除外）。 */
+    private static boolean isTrappedUnderground(UserWorld world, Player player, Pos pos) {
+        GameMode mode = player.getGameMode();
+        if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) return false;
+        if (pos.y() < MIN_Y + 4) return true;
+        if (pos.y() < SEA_LEVEL - 14) return true;
+        Pos spawn = world.spawn;
+        InstanceContainer instance = world.instance;
+        if (spawn == null || instance == null) return false;
+        if (pos.y() >= spawn.y() - 18.0) return false;
+        int bx = pos.blockX();
+        int by = pos.blockY();
+        int bz = pos.blockZ();
+        if (!instance.isChunkLoaded(bx >> 4, bz >> 4)) return false;
+        int solidCeilingCount = 0;
+        for (int dy = 3; dy <= 28; dy++) {
+            int checkY = by + dy;
+            if (checkY >= MAX_Y - 1) break;
+            Block overhead = instance.getBlock(bx, checkY, bz);
+            if (!overhead.air() && overhead.solid() && !overhead.liquid() && !isVegetationOrCanopy(overhead)) {
+                if (++solidCeilingCount >= 2) return true;
+            }
+        }
+        return false;
+    }
+
+    private void notifyUndergroundRescue(Player player) {
+        long now = System.nanoTime();
+        Long last = undergroundRescueCooldown.get(player.getUuid());
+        if (last != null && now - last < RETURN_COOLDOWN_NANOS) return;
+        undergroundRescueCooldown.put(player.getUuid(), now);
+        player.playSound(Sound.sound(Key.key("minecraft:entity.enderman.teleport"),
+                Sound.Source.PLAYER, 0.65f, 1.25f), Sound.Emitter.self());
+        sendSystem(player, Component.text("地下や深い穴へ落下したため、初期広場へ戻しました。", NamedTextColor.YELLOW));
     }
 
     private void notifyBoundaryReached(Player player, Pos at) {
@@ -1127,6 +1293,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     Sound.Source.PLAYER, 0.65f, 1.2f), Sound.Emitter.self());
             player.sendActionBar(Component.text(world.ownerName + " のステラシードへ移動しました",
                     NamedTextColor.AQUA));
+            player.refreshCommands();
             if (BedrockInventoryBridge.isBedrock(player)) {
                 syncBedrockFakeWall(world, player);
             }
@@ -1135,21 +1302,17 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     private void returnToBase(UserWorld world, Player player) {
         ReturnPortal portal = world.returnPortal;
-        if (closed || world.disposed || !player.isOnline() || player.isDead()
-                || player.getInstance() != world.instance || portal == null) return;
+        InstanceContainer instance = world.instance;
+        if (closed || world.disposed || instance == null || !player.isOnline() || player.isDead()
+                || player.getInstance() != instance || portal == null) return;
         if (!portal.tryClaimReturn(player.getUuid())) return;
 
-        bedrockFakeWalls.remove(player.getUuid());
-        portal.hide(player, true);
+        // 移動前にゲートを非表示にしない（移動がキャンセル・失敗してもゲートが消えないようにする）。
+        // 失敗時も 2 秒クールダウンを維持し、ゲート内での連続リトライループを防ぐ。
         player.playSound(Sound.sound(Key.key("minecraft:entity.enderman.teleport"),
                 Sound.Source.PLAYER, 0.72f, 1.18f), Sound.Emitter.self());
         var travel = worlds.travel(player, Worlds.FIRST_WORLD);
         ServerExceptions.observe("StellaSeedWorlds#returnToBase:" + player.getUuid(), travel);
-        travel.whenComplete((ignored, failure) -> {
-            if (failure != null) {
-                portal.releaseReturnClaim(player.getUuid());
-            }
-        });
     }
 
     private void tickAll() {
@@ -1178,6 +1341,12 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 }
                 for (Player player : players) {
                     if (!player.isOnline() || player.isRemoved() || player.isDead()) continue;
+                    Pos spawnPos = world.spawn;
+                    if (spawnPos != null && isTrappedUnderground(world, player, player.getPosition())) {
+                        ServerExceptions.observe("StellaSeedWorlds#undergroundRescue", player.teleport(spawnPos));
+                        notifyUndergroundRescue(player);
+                        continue;
+                    }
                     emitNearBoundaryParticles(world, player);
                     if (BedrockInventoryBridge.isBedrock(player)) {
                         syncBedrockFakeWall(world, player);
@@ -1988,27 +2157,37 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     private static final class ProbeProtoChunk implements ProtoChunk {
+        static final int[][] SAMPLE_POINTS = {{8, 8}, {2, 8}, {14, 8}, {8, 2}, {8, 14}};
         private final StellaSeedTerraPlatform platform;
-        private final Block[] column;
+        private final Block[][] columns;
 
-        ProbeProtoChunk(StellaSeedTerraPlatform platform, Block[] column) {
+        ProbeProtoChunk(StellaSeedTerraPlatform platform, Block[][] columns) {
             this.platform = platform;
-            this.column = column;
+            this.columns = columns;
+        }
+
+        private static int sampleIndex(int x, int z) {
+            for (int i = 0; i < SAMPLE_POINTS.length; i++) {
+                if (SAMPLE_POINTS[i][0] == x && SAMPLE_POINTS[i][1] == z) return i;
+            }
+            return -1;
         }
 
         @Override public int getMaxHeight() { return MAX_Y; }
 
         @Override
         public void setBlock(int x, int y, int z, BlockState blockState) {
-            if (x == 0 && z == 0 && y >= MIN_Y && y < MAX_Y) {
-                column[y - MIN_Y] = (Block) blockState.getHandle();
+            int idx = sampleIndex(x, z);
+            if (idx >= 0 && y >= MIN_Y && y < MAX_Y) {
+                columns[idx][y - MIN_Y] = (Block) blockState.getHandle();
             }
         }
 
         @Override
         public BlockState getBlock(int x, int y, int z) {
-            if (x == 0 && z == 0 && y >= MIN_Y && y < MAX_Y) {
-                return StellaSeedTerraPlatform.wrapBlock(column[y - MIN_Y]);
+            int idx = sampleIndex(x, z);
+            if (idx >= 0 && y >= MIN_Y && y < MAX_Y) {
+                return StellaSeedTerraPlatform.wrapBlock(columns[idx][y - MIN_Y]);
             }
             return platform.getWorldHandle().air();
         }
