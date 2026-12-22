@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.Material;
@@ -166,6 +167,13 @@ public enum StellaSeedArea {
     public Block obeliskPane() { return obeliskPane; }
     public int particleRgb() { return particleRgb; }
     public boolean specialNode() { return specialNode; }
+
+    /** 星標とステラマップで共有するエリアの特徴。追加の効果も実際の定義からこの一覧へ集約する。 */
+    List<Component> features() {
+        Component hint = Component.text("シジル傾向　" + sigilHint, NamedTextColor.YELLOW);
+        return specialNode ? List.of(Component.text("特殊エリア", accentColor), hint) : List.of(hint);
+    }
+
     public List<String> enemyPool() { return enemyPool; }
     public List<String> elitePool() { return elitePool; }
 
