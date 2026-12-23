@@ -6,6 +6,7 @@ import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.Objec
 import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.Spawner;
 import dev.astralrecord.server.feature.life.gathering.GatheringPlacements.Site;
 import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -51,6 +52,7 @@ import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.Billboard
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
+import net.minestom.server.entity.metadata.item.ItemEntityMeta;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
@@ -74,6 +76,7 @@ public final class Gatherings implements AutoCloseable {
     private static final int SPAWN_ANIM_TICKS = 6;
     private static final int HIT_PULSE_TICKS = 2;
     private static final int WRONG_TOOL_NOTICE_COOLDOWN_TICKS = 20;
+    private static final double BEDROCK_MARKER_HEIGHT = 0.35d;
     private static final String MODEL_MINING = "astralrecord:gathering_node_mining";
     private static final String MODEL_HARVESTING = "astralrecord:gathering_node_harvesting";
     private static final Sound RP_MINING_HIT = Sound.sound(Key.key("astralrecord:gathering.mining.hit"), Sound.Source.BLOCK, 0.45f, 1.0f);
@@ -114,11 +117,12 @@ public final class Gatherings implements AutoCloseable {
         }
     }
     private record Node(Instance instance, Site site, Site source, Entity block, Entity name, Entity aura,
-                        ObjectType type, GatheringMiningState mining, Map<UUID, HeldTool> contributors) {
+                        Entity marker, ObjectType type, GatheringMiningState mining, Map<UUID, HeldTool> contributors) {
         void remove() {
             block.remove();
             name.remove();
             if (aura != null) aura.remove();
+            if (marker != null) marker.remove();
         }
     }
 
@@ -763,12 +767,15 @@ public final class Gatherings implements AutoCloseable {
         var block = new Entity(EntityType.BLOCK_DISPLAY);
         var text = new Entity(EntityType.TEXT_DISPLAY);
         var aura = new Entity(EntityType.ITEM_DISPLAY);
+        var marker = new Entity(EntityType.ITEM);
         block.setNoGravity(true);
         block.setHasPhysics(false);
         text.setNoGravity(true);
         text.setHasPhysics(false);
         aura.setNoGravity(true);
         aura.setHasPhysics(false);
+        marker.setNoGravity(true);
+        marker.setHasPhysics(false);
         var scale = type.scale();
         var startScale = new Vec(scale.x() * 0.15, scale.y() * 0.15, scale.z() * 0.15);
         block.editEntityMeta(BlockDisplayMeta.class, meta -> {
@@ -792,14 +799,19 @@ public final class Gatherings implements AutoCloseable {
         });
         // リソースパック未適用・統合版クライアントには専用アイテムを表示しない。
         aura.updateViewableRule(player -> resourcePackReady.test(player));
-        Node node = new Node(instance, site, origin, block, text, aura, type, type.mining(), new HashMap<>());
+        // 統合版は BLOCK_DISPLAY の表示に依存せず、非拾得の浮遊アイテムを目印として出す。
+        marker.editEntityMeta(ItemEntityMeta.class, meta -> meta.setItem(ItemStack.of(markerMaterial(type))));
+        marker.updateViewableRule(BedrockInventoryBridge::isBedrock);
+        block.updateViewableRule(player -> !BedrockInventoryBridge.isBedrock(player));
+        Node node = new Node(instance, site, origin, block, text, aura, marker, type, type.mining(), new HashMap<>());
         if (previewTools != null) block.setTag(PREVIEW_NODE, node);
         nodes.put(site, node);
         try {
             var blockReady = block.setInstance(instance, site.center());
             var nameReady = text.setInstance(instance, site.center().add(0, scale.y() + 0.25, 0));
             var auraReady = aura.setInstance(instance, site.center().add(0, scale.y() * 0.5, 0));
-            CompletableFuture.allOf(blockReady, nameReady, auraReady).whenComplete((ignored, failure) -> {
+            var markerReady = marker.setInstance(instance, site.center().add(0, BEDROCK_MARKER_HEIGHT, 0));
+            CompletableFuture.allOf(blockReady, nameReady, auraReady, markerReady).whenComplete((ignored, failure) -> {
                 synchronized (this) {
                     if (failure != null || nodes.get(site) != node) {
                         nodes.remove(site, node);
@@ -823,6 +835,12 @@ public final class Gatherings implements AutoCloseable {
             return null;
         }
         return nodes.get(site) == node ? block.getUuid() : null;
+    }
+
+    private static Material markerMaterial(ObjectType type) {
+        Material material = Material.fromKey(type.block().key());
+        if (material != null && material != Material.AIR) return material;
+        return type.category() == Category.MINING ? Material.RAW_IRON : Material.WHEAT;
     }
 
     private static long saturatedAdd(long now, long interval) {
