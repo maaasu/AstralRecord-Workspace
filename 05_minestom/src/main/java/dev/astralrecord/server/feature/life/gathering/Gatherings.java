@@ -108,6 +108,10 @@ public final class Gatherings implements AutoCloseable {
             return active != null && tool.account().equals(active.account()) && tool.connection().equals(active.connection())
                     && tool.generation() == active.generation();
         }
+
+        boolean sameTool(HeldTool active) {
+            return sameCharacter(active) && tool.miningTool().sameHand(active.miningTool());
+        }
     }
     private record Node(Instance instance, Site site, Site source, Entity block, Entity name, Entity aura,
                         ObjectType type, GatheringMiningState mining, Map<UUID, HeldTool> contributors) {
@@ -208,8 +212,14 @@ public final class Gatherings implements AutoCloseable {
     synchronized boolean previewStart(Player player) {
         if (closed || previewTools == null) return false;
         HeldTool tool = previewTools.apply(player);
-        Node target = tool == null ? null : previewTarget(player);
         MiningSession previous = previewMiners.get(player);
+        Node target;
+        if (previous != null && previous.sameTool(tool) && canContinueMining(player, previous.node())) {
+            // 採掘中の対象をそのまま狙えている間は、手前に新しい採集物が湧いても切り替えない。
+            target = previous.node();
+        } else {
+            target = tool == null ? null : previewTarget(player);
+        }
         if (previous != null && (previous.node() != target || !previous.sameCharacter(tool))) previewStop(player);
         if (target == null) return false;
         var hit = target.mining().start(player.getUuid(), tool.miningTool(), ticks, true);
@@ -252,7 +262,7 @@ public final class Gatherings implements AutoCloseable {
             if (previewMiners.get(player) != current) continue;
             HeldTool tool = previewTools.apply(player);
             Node node = current.node();
-            if (!current.sameCharacter(tool) || nodes.get(node.site()) != node || previewTarget(player) != node) {
+            if (!current.sameCharacter(tool) || !canContinueMining(player, node)) {
                 previewStop(player);
                 continue;
             }
@@ -423,6 +433,19 @@ public final class Gatherings implements AutoCloseable {
                 .append(Component.text(max, NamedTextColor.WHITE));
     }
 
+    private boolean canContinueMining(Player player, Node node) {
+        Instance world = player.getInstance();
+        if (world == null || node.instance() != world || nodes.get(node.site()) != node || !node.block().isActive())
+            return false;
+        Pos eye = player.getPosition().add(0, player.getEyeHeight(), 0);
+        var chunk = world.getChunkAt(eye);
+        if (chunk == null || !chunk.isLoaded()) return false;
+        Vec direction = eye.direction();
+        var trace = CollisionUtils.handlePhysics(world, chunk, RAY, eye, direction.mul(HARVEST_REACH), null, true);
+        double allowed = trace.hasCollision() ? eye.distance(trace.newPosition()) : HARVEST_REACH;
+        return Double.isFinite(rayHitDistance(node, eye, direction, allowed));
+    }
+
     private Node previewTarget(Player player) {
         Instance world = player.getInstance();
         if (world == null) return null;
@@ -437,19 +460,24 @@ public final class Gatherings implements AutoCloseable {
         world.getEntityTracker().nearbyEntities(eye, HARVEST_REACH + 1d, EntityTracker.Target.ENTITIES, entity -> {
             Node node = entity.getTag(PREVIEW_NODE);
             if (node == null || node.instance() != world || nodes.get(node.site()) != node || !entity.isActive()) return;
-            var offset = node.site().center().add(0, .55, 0).sub(eye);
-            double along = direction.dot(offset);
-            double discriminant = along * along - offset.lengthSquared() + HARVEST_RADIUS * HARVEST_RADIUS;
-            if (discriminant < 0) return;
-            double chord = Math.sqrt(discriminant);
-            double entry = Math.max(0, along - chord);
-            if (along + chord < 0 || entry > distance[0]) return;
+            double entry = rayHitDistance(node, eye, direction, distance[0]);
+            if (!Double.isFinite(entry)) return;
             if (entry == distance[0] && nearest[0] != null
                     && entity.getUuid().compareTo(nearest[0].block().getUuid()) >= 0) return;
             nearest[0] = node;
             distance[0] = entry;
         });
         return nearest[0];
+    }
+
+    private static double rayHitDistance(Node node, Pos eye, Vec direction, double maxDistance) {
+        var offset = node.site().center().add(0, .55, 0).sub(eye);
+        double along = direction.dot(offset);
+        double discriminant = along * along - offset.lengthSquared() + HARVEST_RADIUS * HARVEST_RADIUS;
+        if (discriminant < 0) return Double.NaN;
+        double chord = Math.sqrt(discriminant);
+        double entry = Math.max(0, along - chord);
+        return along + chord < 0 || entry > maxDistance ? Double.NaN : entry;
     }
 
     public synchronized List<DisplaySite> displaySites() {
