@@ -1282,7 +1282,9 @@ public final class InventoryStore {
         }
 
         public boolean reloadAfterCommit() {
-            return payload.has("deletedEquipmentInstanceIds") || payload.has("deletedPetInstanceIds");
+            return payload.has("deletedEquipmentInstanceIds")
+                    || payload.has("deletedPetInstanceIds")
+                    || payload.has("deletedStellaItemInstanceIds");
         }
     }
 

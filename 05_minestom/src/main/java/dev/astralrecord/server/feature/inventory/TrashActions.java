@@ -9,6 +9,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Slot
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.feature.world.stellaseed.StellaItemData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiQuantityMode;
@@ -353,9 +354,11 @@ public final class TrashActions {
         var master = row.itemId() == null ? null : draft.masters.item(row.itemId());
         String name = master != null && master.get("name") instanceof com.google.gson.JsonPrimitive label
                 ? label.getAsString() : row.itemId();
-        var stack = ItemAppearance.displayStack(master, row.itemId(), name, staged.getValue(),
-                row.instanceId() != null, draft.session.guiPackReady, BedrockInventoryBridge.isBedrock(draft.player),
-                draft.base.equipmentInstance(row.instanceId()), draft.masters::item, draft.masters::characterClass);
+        var stack = StellaItemData.decorateItemStack(
+                ItemAppearance.displayStack(master, row.itemId(), name, staged.getValue(),
+                        row.instanceId() != null, draft.session.guiPackReady, BedrockInventoryBridge.isBedrock(draft.player),
+                        draft.base.equipmentInstance(row.instanceId()), draft.masters::item, draft.masters::characterClass),
+                row);
         var lore = new ArrayList<>(stack.get(DataComponents.LORE, List.of()));
         lore.add(text(draft, "trash_amount", Component.text(staged.getValue())));
         return stack.withLore(lore);

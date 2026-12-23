@@ -14,5 +14,5 @@ lore:
   - "&7ステラシードの星標にセットして挑戦を開く盤。"
   - "&7中央にセットすると、周囲3枠へステラの種を配置できる。"
   - "&7挑戦開始時に消費され、失敗時も破棄される。"
-unTradeable: false
+unTradeable: true
 unSellable: true
