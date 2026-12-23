@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.skill.tree.view;
 
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.combat.CombatDisplay;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
@@ -93,7 +94,15 @@ public final class SkillTreeDisplays {
                     character.classLevel());
         }
     }
-    public record PointBalance(long classPoints, long passivePoints) {}
+    public record ClassPoint(String classId, String className, long points) {}
+    public record PointBalance(long classPoints, long passivePoints, List<ClassPoint> classLineage) {
+        public PointBalance(long classPoints, long passivePoints) {
+            this(classPoints, passivePoints, List.of());
+        }
+        public PointBalance {
+            classLineage = List.copyOf(classLineage);
+        }
+    }
     public record Evaluated(SkillTreeViewPlan plan, SkillTreeViewPlan.Viewer viewer,
                             SkillTreeViewEvaluation.PointBalances points) {
         public Evaluated(SkillTreeViewPlan plan, SkillTreeViewPlan.Viewer viewer) {
@@ -272,6 +281,23 @@ public final class SkillTreeDisplays {
         return entry == null ? null : entry.pointBalance;
     }
 
+    /** スキルツリーワールド滞在中の未使用 PP と現在クラス〜下位クラスの未使用 CP を HUD 共通行へ整形する。 */
+    public static List<ChallengeHud.Row> hudRows(PointBalance balance) {
+        if (balance == null) return List.of();
+        var rows = new ArrayList<ChallengeHud.Row>(2 + Math.min(6, balance.classLineage().size()));
+        rows.add(new ChallengeHud.Row(new ChallengeHud.Cell("スキルポイント", null, ChallengeHud.Tone.GOLD)));
+        rows.add(new ChallengeHud.Row(new ChallengeHud.Cell("PP",
+                Long.toString(Math.max(0L, balance.passivePoints())), ChallengeHud.Tone.WHITE)));
+        int limit = Math.min(6, balance.classLineage().size());
+        for (int index = 0; index < limit; index++) {
+            var entry = balance.classLineage().get(index);
+            var tone = index == 0 ? ChallengeHud.Tone.GOLD : ChallengeHud.Tone.WHITE;
+            rows.add(new ChallengeHud.Row(new ChallengeHud.Cell(entry.className(),
+                    Math.max(0L, entry.points()) + " CP", tone)));
+        }
+        return List.copyOf(rows);
+    }
+
     public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources,
                              Function<Player, String> language) {
         this(worlds, api, sources, language, () -> null, ignored -> false);
@@ -382,9 +408,7 @@ public final class SkillTreeDisplays {
             if (known.isEmpty()) return;
             entry.loading.hide(player);
             var active = known.get();
-            var nextBalance = active.points() == null ? null
-                    : new PointBalance(active.points().classPointsFor(source.character().classId()),
-                            active.points().passivePoints());
+            var nextBalance = buildPointBalance(active.points(), source.character(), masters.get());
             if (!Objects.equals(entry.pointBalance, nextBalance)) {
                 entry.pointBalance = nextBalance;
                 CombatDisplay.invalidateHud(player);
@@ -1265,6 +1289,25 @@ public final class SkillTreeDisplays {
                     .decoration(TextDecoration.ITALIC, false));
         }
         return dialogIcon('\uE702', "★", NamedTextColor.GOLD, true);
+    }
+
+    private static PointBalance buildPointBalance(SkillTreeViewEvaluation.PointBalances points,
+                                                  CharacterState character, MasterData.Snapshot definitions) {
+        if (points == null) return null;
+        String currentId = character.classId();
+        long currentCp = points.classPointsFor(currentId);
+        var lineage = new ArrayList<ClassPoint>(Math.max(1, points.classLineage().size()));
+        for (var entry : points.classLineage()) {
+            String name = resolveClassName(entry.classId(), definitions);
+            if (name == null || name.isBlank()) name = entry.classId();
+            lineage.add(new ClassPoint(entry.classId(), name, entry.points()));
+        }
+        if (lineage.isEmpty() && currentId != null && !currentId.isBlank()) {
+            String name = resolveClassName(currentId, definitions);
+            if (name == null || name.isBlank()) name = currentId;
+            lineage.add(new ClassPoint(currentId, name, currentCp));
+        }
+        return new PointBalance(currentCp, points.passivePoints(), lineage);
     }
 
     private static String resolveClassName(String classId, MasterData.Snapshot definitions) {
