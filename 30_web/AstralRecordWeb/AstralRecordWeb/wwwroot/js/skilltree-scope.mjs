@@ -1,3 +1,19 @@
+import { nodeEffects } from './skilltree-effects.mjs';
+
+// 初期表示、再取得、別クラスの閲覧で同じ表示項目だけを平文化する。操作に使う ID は保持する。
+const displayFields = new Set(['name', 'displayName', 'label', 'className', 'classDisplayName', 'cpSourceClassName', 'consumedClassName',
+    'requirementText', 'costText', 'stateText', 'blockedReason']);
+const plainText = text => typeof text === 'string' ? text.replace(/[&§](?:x(?:[&§][0-9a-f]){6}|[0-9a-fk-or])/gi, '') : text;
+
+export function parseSkillTreeJson(json) {
+    return JSON.parse(json, (key, value) => {
+        if (key === 'nodes' && Array.isArray(value)) {
+            for (const node of value) node.displayEffects = nodeEffects(node).map(plainText);
+        }
+        return displayFields.has(key) ? plainText(value) : value;
+    });
+}
+
 const normalizeClassId = value => String(value ?? '').trim().toLowerCase();
 
 const conditionClassId = condition => {

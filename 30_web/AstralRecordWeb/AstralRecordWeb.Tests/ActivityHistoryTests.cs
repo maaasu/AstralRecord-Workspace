@@ -132,6 +132,12 @@ public sealed class ActivityHistoryTests
     }
 
     [Fact]
+    public void MinecraftTextFormatter_StripsOnlyRecognizedCodes()
+    {
+        Assert.Equal("メイジ A & B &z", MinecraftTextFormatter.StripCodes("&dメイジ§r A & B &z"));
+    }
+
+    [Fact]
     public void MinecraftTextFormatter_RendersSupportedCodesAndHidesUnsupportedCodes()
     {
         const string source = "&a&l緑太字&r 白 &k難読&m取消&n下線&o斜体 &x&F&F&5&5&5&5RGB §x§0§0§A§A§F§FHEX <script>";

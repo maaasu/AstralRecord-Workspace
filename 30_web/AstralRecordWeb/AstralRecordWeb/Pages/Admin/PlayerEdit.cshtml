@@ -1,5 +1,6 @@
 @page "/admin/players/{userUuid:guid}/accounts/{accountId:guid}/edit"
 @model AstralRecordWeb.Pages.Admin.PlayerEditModel
+@using AstralRecordWeb.Services
 @{ ViewData["Title"] = "プレイヤー状態の管理者編集"; }
 <section class="ar-portal"><div class="container">
     <header class="ar-portal-heading">
@@ -87,8 +88,8 @@
                                 <input asp-for="LevelText" type="number" min="1" max="100" step="1" class="form-control" placeholder="変更しない" /></div>
                             <div class="col-md-6"><label asp-for="ClassId" class="form-label">クラス（現在 @state.ClassId）</label>
                                 <select asp-for="ClassId" class="form-select"><option value="">変更しない</option>
-                                    @foreach (var availableClass in editor.AvailableClasses.OrderBy(x => x.Name))
-                                    { <option value="@availableClass.ClassId">@availableClass.Name (@availableClass.ClassId)</option> }
+                                    @foreach (var availableClass in editor.AvailableClasses.OrderBy(x => MinecraftTextFormatter.StripCodes(x.Name)))
+                                    { <option value="@availableClass.ClassId">@MinecraftTextFormatter.StripCodes(availableClass.Name) (@availableClass.ClassId)</option> }
                                 </select></div>
                         </div>
                         <fieldset class="mb-3"><legend>インベントリ操作</legend>
@@ -96,8 +97,8 @@
                             <select asp-for="InventoryAction" class="form-select mb-2"><option value="NONE">変更しない</option><option value="GRANT">アイテムを付与</option><option value="SET_QUANTITY">既存項目の数量を変更</option><option value="DELETE">既存項目を削除</option></select>
                             <label asp-for="ItemId" class="form-label">付与するアイテム（付与時）</label>
                             <select asp-for="ItemId" class="form-select mb-2"><option value="">選択してください</option>
-                                @foreach (var item in editor.AvailableItems.Where(x => AstralRecordWeb.Pages.Admin.PlayerEditModel.IsGrantableCategory(x.Category)).OrderBy(x => x.Category).ThenBy(x => x.Name))
-                                { <option value="@item.ItemId">@item.Name (@item.ItemId / @item.Category) → バッグ@(item.Category.Equals("EQUIPMENT", StringComparison.OrdinalIgnoreCase) ? "（数量1のみ）" : "")</option> }
+                                @foreach (var item in editor.AvailableItems.Where(x => AstralRecordWeb.Pages.Admin.PlayerEditModel.IsGrantableCategory(x.Category)).OrderBy(x => x.Category).ThenBy(x => MinecraftTextFormatter.StripCodes(x.Name)))
+                                { <option value="@item.ItemId">@MinecraftTextFormatter.StripCodes(item.Name) (@item.ItemId / @item.Category) → バッグ@(item.Category.Equals("EQUIPMENT", StringComparison.OrdinalIgnoreCase) ? "（数量1のみ）" : "")</option> }
                             </select>
                             <label asp-for="InventoryEntryId" class="form-label">既存項目（数量変更・削除時）</label>
                             <select asp-for="InventoryEntryId" class="form-select mb-2"><option value="">選択してください</option>
@@ -119,7 +120,7 @@
                         <h3>@inventory.InventoryType / @inventory.InventoryProfile</h3>
                         @if (inventory.Entries.Count == 0) { <p>項目はありません。</p> }
                         <ul>@foreach (var entry in inventory.Entries.OrderBy(x => x.SlotIndex))
-                        { <li>スロット @entry.SlotIndex: @(entry.DisplayName ?? entry.ResolvedItemId ?? entry.ItemId ?? "不明なアイテム") (@(entry.ResolvedItemId ?? entry.ItemId ?? "ID 不明")) × @entry.Quantity （項目 @entry.InventoryEntryId@if (entry.InstanceId is { } instanceId) { <text> / 個体 @instanceId</text> }）</li> }</ul>
+                        { <li>スロット @entry.SlotIndex: @(entry.DisplayName is { } name ? MinecraftTextFormatter.StripCodes(name) : entry.ResolvedItemId ?? entry.ItemId ?? "不明なアイテム") (@(entry.ResolvedItemId ?? entry.ItemId ?? "ID 不明")) × @entry.Quantity （項目 @entry.InventoryEntryId@if (entry.InstanceId is { } instanceId) { <text> / 個体 @instanceId</text> }）</li> }</ul>
                     }
                 </section>
             }

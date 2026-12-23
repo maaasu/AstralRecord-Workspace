@@ -95,8 +95,17 @@ public static class MinecraftTextFormatter
         {
             if ((text[index] is '&' or '§') && index + 1 < text.Length)
             {
-                index++;
-                continue;
+                var code = char.ToLowerInvariant(text[index + 1]);
+                if (code == 'x' && IsLegacyHexColor(text, index))
+                {
+                    index += 13;
+                    continue;
+                }
+                if (MinecraftColorClass(code) is not null || code is 'k' or 'l' or 'm' or 'n' or 'o')
+                {
+                    index++;
+                    continue;
+                }
             }
 
             builder.Append(text[index]);

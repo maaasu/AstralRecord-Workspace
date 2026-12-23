@@ -1,3 +1,4 @@
+import { parseSkillTreeJson } from './skilltree-scope.mjs';
 import { initializeViewer } from './skilltree-viewer.js';
 import { createDraft, draftContext, settleDraft, directNodeChanges } from './skilltree-draft.mjs';
 import { loadPreferences, savePreferences, createTreeSound } from './skilltree-preferences.mjs';
@@ -10,7 +11,7 @@ if (editor?.querySelector('[data-editor-state]')) {
 }
 
 function startEditor(editor) {
-    let state = JSON.parse(editor.querySelector('[data-editor-state]').textContent);
+    let state = parseSkillTreeJson(editor.querySelector('[data-editor-state]').textContent);
     let viewer = editor.querySelector('[data-skilltree-viewer]');
     if (!viewer) return;
     let selectedId = viewer.getViewState?.().selectedId, sourceClassId = '', selectedStatus = '';
@@ -76,7 +77,7 @@ function startEditor(editor) {
             text('[data-game-target]', '参照先が変更されました。マイページから開き直してください。');
         }
         if (!response.ok || response.redirected) throw new Error(String(response.status));
-        return response.json();
+        return handler === 'State' ? parseSkillTreeJson(await response.text()) : response.json();
     };
     const remember = payload => { try { sessionStorage.setItem(storageKey, JSON.stringify(payload)); } catch { /* The operation id is still held in memory. */ } };
     const forget = () => { try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ } };

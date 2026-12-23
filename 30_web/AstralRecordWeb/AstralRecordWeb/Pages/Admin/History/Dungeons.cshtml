@@ -1,6 +1,7 @@
 @page
 @model AstralRecordWeb.Pages.Admin.History.DungeonsModel
 @using System.Globalization
+@using AstralRecordWeb.Services
 @using AstralRecordWeb.Pages.Admin.History
 @{ ViewData["Title"] = "ダンジョン攻略履歴"; }
 @section Styles { <link rel="stylesheet" href="~/css/history.css" asp-append-version="true" /> }
@@ -37,7 +38,7 @@
                 <details class="ar-history-entry">
                     <summary>
                         <span class="ar-history-entry-main">
-                            <span><span class="ar-history-entry-label">ダンジョン</span>@if (Model.Sort is "fastest" or "slowest") { <span class="ar-history-entry-meta">@(((long)Model.PageNumber - 1) * results.PageSize + index + 1) 位</span> } <strong>@run.DungeonName</strong></span>
+                            <span><span class="ar-history-entry-label">ダンジョン</span>@if (Model.Sort is "fastest" or "slowest") { <span class="ar-history-entry-meta">@(((long)Model.PageNumber - 1) * results.PageSize + index + 1) 位</span> } <strong>@MinecraftTextFormatter.StripCodes(run.DungeonName)</strong></span>
                             <span><span class="ar-history-entry-label">攻略日時（JST）</span><time datetime="@DateTime.SpecifyKind(run.ClearedAt, DateTimeKind.Utc).ToString("O")">@HistoryPageModel.Timestamp(run.ClearedAt)</time></span>
                             <span><span class="ar-history-entry-label">所要時間</span>@HistoryPageModel.Duration(run.DurationSeconds)</span>
                             <span><span class="ar-history-entry-label">参加者</span>@run.Participants.Count.ToString("N0") 人</span>
