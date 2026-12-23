@@ -1500,6 +1500,8 @@
   "P_5725": "&bGathering spawner definition: &f{0}&7 / &f{1}&7 registered location(s)",
   "P_5729": "&aGathering Spawner: &f{0}",
   "P_5734": "&cTool gathering level too low. (Current: Lv.{0} / Required: Lv.{1})",
+  "gathering_wrong_tool_mining": "&cThis is a mining node. Use a pickaxe or another mining tool.",
+  "gathering_wrong_tool_harvesting": "&cThis is a harvesting node. Use a hoe or another harvesting tool.",
   "gathering_usage": "&7Usage: &f/gathering load, /gathering list, /gathering spawn <gatheringId>, /gathering spawner <reload|list|item <spawnerId> [amount]>",
   "gathering_denied": "&cAdministrator permissions are required for this action.",
   "gathering_reload_failed": "&cFailed to load gathering definitions or spawner placements.",

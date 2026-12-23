@@ -20,7 +20,7 @@ final class GatheringMiningState {
         }
     }
     record Contribution(UUID player, UUID equipment) {}
-    enum Status { MISS, LEVEL_REQUIRED, ACTIVE, DAMAGED, BROKEN }
+    enum Status { MISS, TOOL_MISMATCH, LEVEL_REQUIRED, ACTIVE, DAMAGED, BROKEN }
     record Result(Status status, int remaining, List<Contribution> contributions) {}
     private record Mining(Tool tool, long next) {}
 
@@ -88,8 +88,10 @@ final class GatheringMiningState {
     }
 
     private Status checks(Tool tool, boolean reachable) {
-        if (!reachable || tool == null || !tool.usable() || tool.item() == null || tool.item().isBlank()
-                || !tags.isEmpty() && !tags.contains(normalize(tool.tag()))) return Status.MISS;
+        if (!reachable || tool == null || !tool.usable() || tool.item() == null || tool.item().isBlank())
+            return Status.MISS;
+        if (!tags.isEmpty() && !tags.contains(normalize(tool.tag())))
+            return Status.TOOL_MISMATCH;
         return tool.gatheringLevel() < level ? Status.LEVEL_REQUIRED : Status.ACTIVE;
     }
 
