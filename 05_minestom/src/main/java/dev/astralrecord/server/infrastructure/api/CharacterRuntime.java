@@ -37,6 +37,9 @@ final class CharacterRuntime {
         boolean noSavedSkillTree;
         volatile boolean uncertainSkillTreeWrite;
         SkillTreeViewEvaluation.Progress cachedProgress;
+        long viewSequence;
+        long lastUploadedViewVersion = -1L;
+        String lastUploadedProgressKey;
         Lease(UUID owner) {
             this.owner = owner;
             byte[] random = new byte[32];
@@ -49,7 +52,7 @@ final class CharacterRuntime {
     private final SkillTreePermissions skillTreePermissions;
     private final Object previewLock = new Object();
     private volatile Optional<PreviewDefinition> previewDefinition;
-    private record PreviewDefinition(SkillTreeViewPlan plan, SkillTreeViewEvaluation evaluation) {}
+    private record PreviewDefinition(SkillTreeViewPlan plan, SkillTreeViewEvaluation evaluation, JsonObject rawDefinition) {}
     private final long revision;
     private final UUID boot = UUID.randomUUID();
     private final Instant started = Instant.now();
@@ -115,7 +118,7 @@ final class CharacterRuntime {
                 var definition = JsonParser.parseString(canonical).getAsJsonObject();
                 var plan = SkillTreeViewPlan.fromCanonicalDefinition(generation, definition);
                 cached = SkillTreeViewEvaluation.fromCanonicalDefinition(generation, definition, skillTreePermissions.initialPoints())
-                        .map(evaluation -> new PreviewDefinition(plan, evaluation));
+                        .map(evaluation -> new PreviewDefinition(plan, evaluation, definition));
             } catch (RuntimeException invalid) {
                 ServerExceptions.report("CharacterRuntime#previewDefinition", invalid);
                 cached = Optional.empty();
@@ -898,11 +901,70 @@ final class CharacterRuntime {
                 throw rejected;
             }
             renewing.forEach((id,l) -> {
+                boolean renewed;
                 synchronized (l) {
-                    if (!l.closed && l.deadline > start) l.deadline = accepted.contains(id) ? start + LIVE_NANOS : Long.MIN_VALUE;
+                    renewed = !l.closed && l.deadline > start && accepted.contains(id);
+                    if (!l.closed && l.deadline > start) l.deadline = renewed ? start + LIVE_NANOS : Long.MIN_VALUE;
+                }
+                if (renewed) {
+                    try {
+                        publishPlayerViewIfChanged(id, l);
+                    } catch (Exception viewFailure) {
+                        LOGGER.log(System.Logger.Level.WARNING,
+                                "スキルツリーの Web 表示データ送信に失敗しました: account={0}", id);
+                    }
                 }
             });
         }
+    }
+
+    private Optional<JsonObject> buildWebView(Lease lease, boolean online, boolean editEligible) {
+        var definitionOpt = previewDefinition();
+        if (definitionOpt.isEmpty()) return Optional.empty();
+        var progress = lease.cachedProgress;
+        if (progress == null || lease.skillTree == null) return Optional.empty();
+        var def = definitionOpt.get();
+        return def.evaluation()
+                .buildRuntimeViewPayload(progress, lease.skillTree, def.rawDefinition(), serverId, 0L, online, editEligible, null)
+                .map(SkillTreeViewEvaluation.RuntimeViewPayload::view);
+    }
+
+    private void publishPlayerViewIfChanged(UUID account, Lease lease) throws IOException {
+        JsonObject view;
+        long sequence;
+        String progressKey;
+        int stateVersion;
+        boolean changed;
+        synchronized (lease) {
+            if (lease.closed || lease.cachedProgress == null || lease.skillTree == null) return;
+            var viewOpt = buildWebView(lease, true, false);
+            if (viewOpt.isEmpty()) return;
+            view = viewOpt.get();
+            progressKey = view.get("evaluationFingerprint").getAsString();
+            stateVersion = view.get("playerStateVersion").getAsInt();
+            changed = stateVersion != lease.lastUploadedViewVersion || !progressKey.equals(lease.lastUploadedProgressKey);
+            sequence = ++lease.viewSequence;
+        }
+        var body = viewRequest(lease, view, sequence, false);
+        // オンライン判定（RuntimeTtl=45秒）を維持するため、未変更時も view/ack で LastSeenUtc を更新する。
+        String target = changed ? accountPath(account, "view") : accountPath(account, "view/ack");
+        call("PUT", target, body);
+        synchronized (lease) {
+            lease.lastUploadedViewVersion = stateVersion;
+            lease.lastUploadedProgressKey = progressKey;
+        }
+    }
+
+    private JsonObject viewRequest(Lease lease, JsonObject view, long sequence, boolean offlineConfirmed) {
+        var body = session(lease);
+        body.addProperty("viewSequence", sequence);
+        body.addProperty("definitionGenerationId", view.get("definitionGenerationId").getAsString());
+        body.addProperty("playerStateVersion", view.get("playerStateVersion").getAsInt());
+        body.addProperty("evaluationFingerprint", view.get("evaluationFingerprint").getAsString());
+        body.addProperty("editEligible", view.has("editEligible") && view.get("editEligible").getAsBoolean());
+        body.addProperty("offlineConfirmed", offlineConfirmed);
+        body.add("view", view);
+        return body;
     }
 
     void close(UUID account, UUID expected) throws IOException {
@@ -912,11 +974,17 @@ final class CharacterRuntime {
             if (lease.closed) return;
             lease.closed = true;
             try {
-                var body = session(lease);
-                body.addProperty("playerStateVersion",-1);
-                body.addProperty("evaluationFingerprint","");
-                body.addProperty("editEligible",false); body.addProperty("offlineConfirmed",false);
-                body.add("view",new JsonObject());
+                var viewOpt = buildWebView(lease, false, false);
+                final JsonObject body;
+                if (viewOpt.isPresent()) {
+                    body = viewRequest(lease, viewOpt.get(), ++lease.viewSequence, true);
+                } else {
+                    body = session(lease);
+                    body.addProperty("playerStateVersion",-1);
+                    body.addProperty("evaluationFingerprint","");
+                    body.addProperty("editEligible",false); body.addProperty("offlineConfirmed",false);
+                    body.add("view",new JsonObject());
+                }
                 call("POST",accountPath(account,"session-close"),body);
             } finally { leases.remove(account,lease); }
         }
