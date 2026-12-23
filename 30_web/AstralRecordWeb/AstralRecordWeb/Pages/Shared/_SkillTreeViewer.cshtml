@@ -1,5 +1,6 @@
 @model AstralRecordWeb.Models.WebSkillTreeProfileResponse
 @using System.Text.Json
+@using AstralRecordWeb.Services
 @using AstralRecordApi.Models
 @{
     var editable = ViewData["SkillTreeEditor"] as bool? == true;
@@ -20,7 +21,7 @@
     var statusCategories = StatusTypes.All.Values.GroupBy(status => status.DisplayName)
         .ToDictionary(group => group.Key, group => group.First().Category.ToString().ToLowerInvariant());
 }
-<section class="ar-tree-sanctum" data-tree-mode="@(editable ? "edit" : "view")" data-tree-default-class="@defaultClassId" data-tree-default-class-name="@account?.ClassName" aria-labelledby="skilltree-title">
+<section class="ar-tree-sanctum" data-tree-mode="@(editable ? "edit" : "view")" data-tree-default-class="@defaultClassId" data-tree-default-class-name="@MinecraftTextFormatter.StripCodes(account?.ClassName ?? string.Empty)" aria-labelledby="skilltree-title">
     <div data-skilltree-viewer>
         <header class="ar-tree-heading">
             <div class="ar-tree-heading-identity">
@@ -263,6 +264,7 @@
                             <span data-tree-summary-cost></span>
                         </div>
                         <strong data-tree-summary-name></strong>
+                        <span class="ar-tree-kind" data-summary-kind></span>
                         <span class="ar-tree-state-chip" data-tree-summary-state></span>
                         <ul data-tree-summary-effects></ul>
                     </div>
@@ -280,7 +282,7 @@
                     <div class="ar-tree-detail-header">
                         <div class="ar-tree-detail-summary">
                             <div class="ar-tree-relic" data-node-relic><img data-node-icon alt="" hidden /><span class="ar-tree-relic-fallback" data-node-icon-fallback aria-hidden="true">✦</span></div>
-                            <div class="ar-tree-detail-title"><span data-node-type class="ar-tree-point-kind"></span><h3 data-node-name>ノードを選択</h3><span class="ar-tree-state-chip" data-node-state>習得状況と効果を確認できます。</span></div>
+                            <div class="ar-tree-detail-title"><div class="ar-tree-kinds"><span class="ar-tree-kind" data-detail-kind></span><span data-node-type class="ar-tree-point-kind"></span></div><h3 data-node-name>ノードを選択</h3><span class="ar-tree-state-chip" data-node-state>習得状況と効果を確認できます。</span></div>
                         </div>
                         <div class="ar-tree-cost"><span>解放コスト</span><strong data-node-cost>—</strong></div>
                     </div>
@@ -297,7 +299,7 @@
                                 <button type="button" class="ar-tree-primary" data-editor-submit disabled>変更案へ追加</button>
                             </div>
                         }
-                        <section class="ar-tree-detail-section"><h4>得られる効果</h4><ul data-node-effects class="ar-tree-effect-list"></ul></section>
+                        <section class="ar-tree-detail-section ar-tree-effects"><h4>得られる効果</h4><ul data-node-effects class="ar-tree-effect-list"></ul></section>
                         <section class="ar-tree-detail-section"><h4>必要条件</h4><p data-node-requirement></p></section>
                         <section class="ar-tree-detail-section ar-tree-connections"><h4>つながるノード</h4><div data-node-connections></div></section>
                         @if (!editable)
@@ -312,7 +314,7 @@
         <footer class="ar-tree-map-footer">
             <p id="tree-map-instructions"><span class="ar-tree-pointer-help">ドラッグで移動。ホイールで拡大・縮小。@if (editable) { <span data-editor-pointer-actions>左クリックで選択、右クリックで操作を選択。</span> }</span><span class="ar-tree-touch-help">スワイプで移動。ピンチで拡大・縮小。</span><span class="visually-hidden">矢印キーで移動。プラス・マイナスキーで拡大・縮小。</span></p>
         </footer>
-        <details class="ar-tree-accessible"><summary>表示中のノードをテキストで確認</summary><ul data-tree-text-list>@foreach (var n in Model.Nodes) { <li data-tree-text-node="@n.NodeId"><strong>@n.Name</strong> — @(n.IsUnlocked ? "解放済み" : "未解放") / @n.PointType @n.PointCost<br />@n.RequirementText<br />@string.Join(" / ", n.DisplayEffects)</li> }</ul></details>
+        <details class="ar-tree-accessible"><summary>表示中のノードをテキストで確認</summary><ul data-tree-text-list>@foreach (var n in Model.Nodes) { <li data-tree-text-node="@n.NodeId"><strong>@MinecraftTextFormatter.StripCodes(n.Name)</strong> — @(n.IsUnlocked ? "解放済み" : "未解放") / @n.PointType @n.PointCost<br />@MinecraftTextFormatter.StripCodes(n.RequirementText)<br />@string.Join(" / ", n.DisplayEffects.Select(MinecraftTextFormatter.StripCodes))</li> }</ul></details>
     </div>
     @if (editable)
     {

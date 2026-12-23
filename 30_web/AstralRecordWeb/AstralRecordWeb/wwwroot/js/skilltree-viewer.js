@@ -1,15 +1,20 @@
 import { projectNodes, graphBounds, fitCamera, zoomCamera, pinchCamera, wheelZoomFactor, nodeVisualScale, nodeArtScale, nodeDetailLevel, nodeStatus, nodeState, nodeCost, nodeLabelLines } from './skilltree-geometry.mjs';
+import { nodeKind } from './skilltree-effects.mjs';
 import { loadIcon } from './minecraft-icons.mjs';
 import { searchNodes } from './skilltree-draft.mjs';
 import { initializeStarfield } from './skilltree-stars.mjs';
 import { initializeMobileTree } from './skilltree-mobile.mjs';
 import { initializeFullscreen } from './skilltree-fullscreen.mjs';
-import { nodeClassId, inClassScope, mergeClassTree, selectableTreeClasses, classPointUsage } from './skilltree-scope.mjs';
+import { parseSkillTreeJson, nodeClassId, inClassScope, mergeClassTree, selectableTreeClasses, classPointUsage } from './skilltree-scope.mjs';
 
 // Selection never changes player state. The editor submits explicit server-validated operations.
 const ns = 'http://www.w3.org/2000/svg';
 const maxZoom = 2.5;
 const compactLabelWidth = 176;
+const kindLabels = {
+    skill: 'スキル習得', choice: '能力選択', keystone: '特殊ノード',
+    root: '起点', status: 'ステータス', other: '通常ノード',
+};
 const classIndexIntervalMs = 60000;
 const statusMarks = { unlocked: '✓', available: '+', locked: '−', unmet: '!', 'draft-unlock': '↑', 'draft-relock': '↓' };
 const make = (tag, attrs = {}, text) => {
@@ -42,7 +47,7 @@ function remoteClassSource(viewer) {
             const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
                 headers: { Accept: 'application/json', 'X-Game-Revision': host.dataset.gameRevision || '' } });
             if (!response.ok || response.redirected) throw new Error(String(response.status));
-            return await response.json();
+            return parseSkillTreeJson(await response.text());
         } finally { clearTimeout(timeout); }
     };
     return {
@@ -79,13 +84,13 @@ function remoteClassSource(viewer) {
 export function initializeViewer(viewer, viewState) {
     if (viewer.dispose) return;
     let tree;
-    try { tree = JSON.parse(viewer.querySelector('[data-tree-json]').textContent); } catch { return; }
+    try { tree = parseSkillTreeJson(viewer.querySelector('[data-tree-json]').textContent); } catch { return; }
     if (!Array.isArray(tree.nodes) || !tree.nodes.length) return;
     const sanctum = viewer.closest('.ar-tree-sanctum');
     const currentClassId = sanctum.dataset.treeDefaultClass ?? '';
     const remote = remoteClassSource(viewer);
-    const profileClasses = JSON.parse(viewer.querySelector('[data-tree-profile-classes]').textContent);
-    let classPoints = classPointUsage(JSON.parse(viewer.querySelector('[data-tree-class-points]')?.textContent ?? '[]'));
+    const profileClasses = parseSkillTreeJson(viewer.querySelector('[data-tree-profile-classes]').textContent);
+    let classPoints = classPointUsage(parseSkillTreeJson(viewer.querySelector('[data-tree-class-points]')?.textContent ?? '[]'));
     let classPointsKey = JSON.stringify([...classPoints]);
     let classIndex = remote?.index();
     const classChoices = () => {
@@ -99,6 +104,11 @@ export function initializeViewer(viewer, viewState) {
     let scopeClass = rememberedClass && (!remote || rememberedClass === currentClassId || fragment)
         ? rememberedClass : currentClassId;
     tree = mergeClassTree(tree, fragment);
+    const kindOf = node => nodeKind(node, tree.rootNodeId);
+    const renderKind = (element, node) => {
+        element.dataset.kind = kindOf(node);
+        element.textContent = kindLabels[element.dataset.kind];
+    };
     let scopeIds = classes.find(entry => entry.id === scopeClass)?.scopeIds ?? new Set();
     const statusCategories = Object.entries(JSON.parse(viewer.querySelector('[data-tree-status-categories]').textContent))
         .sort(([a], [b]) => b.length - a.length);
@@ -111,8 +121,16 @@ export function initializeViewer(viewer, viewState) {
             const label = document.createElement('span');
             label.dataset.statCategory = category;
             label.textContent = name;
-            item.append(label, text.slice(name.length));
-        } else item.textContent = text;
+            item.append(label);
+            text = text.slice(name.length);
+        }
+        for (const part of text.split(/([+−-]\d[\d,]*(?:\.\d+)?[%％]?)/)) {
+            if (!/^[+−-]\d/.test(part)) { item.append(part); continue; }
+            const amount = document.createElement('strong');
+            amount.className = part.startsWith('+') ? 'ar-tree-gain' : 'ar-tree-loss';
+            amount.textContent = part;
+            item.append(amount);
+        }
         return item;
     };
     const spacingInput = viewer.querySelector('[data-tree-spacing]');
@@ -221,11 +239,12 @@ export function initializeViewer(viewer, viewState) {
         summary.toggleAttribute('data-tree-previewing', node.nodeId !== selectedId);
         summaryCaption.textContent = node.nodeId === selectedId ? '選択中' : 'ノードのプレビュー';
         summaryName.textContent = node.name;
+        renderKind(summary.querySelector('[data-summary-kind]'), node);
         summaryCost.textContent = nodeCost(node);
         renderStateChip(summaryState, node);
         const effects = node.displayEffects ?? [];
         const lines = effects.slice(0, 3);
-        if (!effects.length) lines.push('追加効果なし');
+        if (!effects.length) lines.push('効果の情報がありません');
         if (effects.length > 3) lines.push(`ほか ${effects.length - 3} 件 · 選択して表示`);
         summaryEffects.replaceChildren(...lines.map(effectItem));
     };
@@ -339,7 +358,7 @@ export function initializeViewer(viewer, viewState) {
                 group.setAttribute('transform', `translate(${node.px},${node.py}) scale(${scale})`);
                 const clearance = node.nearest * layoutScale / scale;
                 group.classList.toggle('is-label-compact', clearance < Math.max(256, node.labelExtent + 126));
-                group.classList.toggle('is-crowded', clearance < compactLabelWidth);
+                group.classList.toggle('is-crowded', clearance < Math.max(compactLabelWidth, 190));
             }
             links.forEach(placeEdge);
             paintedVisualScale = artScale;
@@ -415,12 +434,13 @@ export function initializeViewer(viewer, viewState) {
         links.forEach(edge => edge.line.classList.toggle('is-connected', edge.source === selectedId || edge.target === selectedId));
         miniNodes.forEach((point, id) => point.classList.toggle('is-selected', id === selectedId));
         viewer.querySelector('[data-node-name]').textContent = node.name;
+        renderKind(viewer.querySelector('[data-detail-kind]'), node);
         viewer.querySelector('[data-node-type]').textContent = node.pointType === 'CP' ? 'クラスの成長 · CP' : 'プレイヤーの成長 · PP';
         renderStateChip(detailState, node);
         viewer.querySelector('[data-node-requirement]').textContent = node.requirementText || 'クラス・プレイヤーレベルの指定条件なし';
         viewer.querySelector('[data-node-requirement]').classList.toggle('ar-condition-unmet', node.isConditionMet === false);
         viewer.querySelector('[data-node-cost]').textContent = nodeCost(node);
-        effects.replaceChildren(...(node.displayEffects?.length ? node.displayEffects : ['追加効果の指定はありません']).map(effectItem));
+        effects.replaceChildren(...(node.displayEffects?.length ? node.displayEffects : ['効果の情報がありません']).map(effectItem));
         const connections = viewer.querySelector('[data-node-connections]'); connections.replaceChildren();
         const linked = neighbors.get(node.nodeId), hiddenLinks = linked.filter(other => !inScope(other)).length;
         for (const other of linked.filter(inScope)) {
@@ -470,9 +490,10 @@ export function initializeViewer(viewer, viewState) {
     const renderNodeStatus = (group, node) => {
         const status = nodeStatus(node);
         group.dataset.state = status;
-        group.setAttribute('aria-label', `${node.name}、${nodeState(node)}`);
+        const kind = kindLabels[kindOf(node)];
+        group.setAttribute('aria-label', [node.name, kind, nodeState(node), ...node.displayEffects].join('、'));
         group.querySelector('.ar-tree-node-status-mark').textContent = statusMarks[status];
-        group.querySelector('title').textContent = [node.name, nodeState(node), node.requirementText].filter(Boolean).join('\n');
+        group.querySelector('title').textContent = [node.name, kind, nodeState(node), ...node.displayEffects, node.requirementText].filter(Boolean).join('\n');
         miniNodes.get(node.nodeId).dataset.state = status;
     };
     const renderLabel = (label, node) => {
@@ -523,14 +544,36 @@ export function initializeViewer(viewer, viewState) {
         });
         g.append(make('circle', { cx: 32, cy: 32, r: 14, class: 'ar-tree-node-status', 'aria-hidden': 'true' }));
         g.append(make('text', { x: 32, y: 32, class: 'ar-tree-node-status-mark', 'aria-hidden': 'true' }));
+        // 右下の解放状態と重ならないよう、特殊なノードの種類は上辺に置く。
+        const kind = kindOf(node);
+        if (kind !== 'status' && kind !== 'other') {
+            const badge = make('g', { class: 'ar-tree-map-kind', 'data-kind': kind, 'aria-hidden': 'true' });
+            const width = kindLabels[kind].length * 14 + 14;
+            badge.append(make('rect', { x: -width / 2, y: -55, width, height: 22, rx: 4 }),
+                make('text', { y: -44 }, kindLabels[kind]));
+            g.append(badge);
+        }
         const label = make('g', { class: 'ar-tree-node-label', 'aria-hidden': 'true' });
         renderLabel(label, node);
         g.append(label);
         const compact = make('g', { class: 'ar-tree-node-compact-label', 'aria-hidden': 'true' });
-        compact.append(make('rect', { x: -compactLabelWidth / 2, y: 61, width: compactLabelWidth, height: 51, rx: 4 }));
+        compact.append(make('rect', { x: -compactLabelWidth / 2, y: 61, width: compactLabelWidth, height: node.displayEffects.length ? 71 : 51, rx: 4 }));
         const nameChars = Array.from(node.name);
         compact.append(make('text', { y: 81, class: 'ar-tree-label-name' }, nameChars.length > 12 ? nameChars.slice(0, 11).join('') + '…' : node.name));
-        compact.append(make('text', { y: 101, class: 'ar-tree-label-cost' }, `${node.pointCost} ${node.pointType}`));
+        if (node.displayEffects.length) {
+            let line = node.displayEffects[0];
+            if (line === 'スキル習得　' + node.name) line = 'スキル習得';
+            else if (line.startsWith('スキル習得　')) line = line.slice('スキル習得　'.length);
+            if (node.statusChoice && !node.selectedStatus && Number.isFinite(node.statusChoice.value))
+                line = `1つ選択 ${node.statusChoice.value > 0 ? '+' : ''}${node.statusChoice.value}`;
+            const amount = line.match(/ [+-][\d,.]+[%％]?$/)?.[0] ?? '';
+            const label = Array.from(line.slice(0, line.length - amount.length));
+            // 数値と単位を残し、長い効果名だけを省略する。
+            const limit = 12 - Math.ceil(amount.length / 2);
+            const shortName = label.length > limit ? label.slice(0, Math.max(1, limit - 1)).join('') + '…' : label.join('');
+            compact.append(make('text', { y: 101, class: 'ar-tree-label-effect' }, shortName + amount));
+        }
+        compact.append(make('text', { y: node.displayEffects.length ? 121 : 101, class: 'ar-tree-label-cost' }, `${node.pointCost} ${node.pointType}`));
         g.append(compact);
         g.append(make('title'));
         renderNodeStatus(g, node);
@@ -619,7 +662,7 @@ export function initializeViewer(viewer, viewState) {
             const item = document.createElement('li');
             const title = document.createElement('strong');
             title.textContent = node.name;
-            item.append(title, ` · ${nodeState(node)} / ${nodeCost(node)}`);
+            item.append(title, ` · ${kindLabels[kindOf(node)]} · ${nodeState(node)} / ${nodeCost(node)}`);
             for (const line of [node.requirementText, ...(node.displayEffects ?? [])].filter(Boolean))
                 item.append(document.createElement('br'), line);
             return item;
@@ -934,7 +977,7 @@ export function initializeViewer(viewer, viewState) {
         query.focus({ preventScroll: true });
     });
     viewer.addEventListener('click', event => { if (!event.target.closest('[data-tree-search]')) results.hidden = true; });
-    const geometryKey = value => JSON.stringify([value.rootNodeId, value.edges, value.nodes.map(node => [node.nodeId, node.x, node.y, node.z, node.name, node.icon, node.pointType, node.pointCost, node.displayEffects, node.costText])]);
+    const geometryKey = value => JSON.stringify([value.rootNodeId, value.edges, value.nodes.map(node => [node.nodeId, node.x, node.y, node.z, node.name, node.icon, node.pointType, node.pointCost, kindOf(node), node.displayEffects, node.costText])]);
     const originalGeometry = geometryKey(tree);
     viewer.updateTree = live => {
         // A new definition generation invalidates the browse-only class; rebuild from the fresh source.

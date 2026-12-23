@@ -1,6 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nodeClassId, inClassScope, readOnlyClassNode, mergeClassTree, selectableTreeClasses, classPointUsage } from '../AstralRecordWeb/wwwroot/js/skilltree-scope.mjs';
+import { parseSkillTreeJson, nodeClassId, inClassScope, readOnlyClassNode, mergeClassTree, selectableTreeClasses, classPointUsage } from '../AstralRecordWeb/wwwroot/js/skilltree-scope.mjs';
+
+test('スキルツリーの表示文だけから色コードを除去する', () => {
+    const data = parseSkillTreeJson(JSON.stringify({
+        nodes: [{ nodeId: 'a&d', requirementText: '必要クラス: &dメイジ', costText: '§dメイジ · 2 CP',
+            displayEffects: ['&l攻撃力&r +5', 'A & B'], unlockCondition: { classDisplayName: '&Dメイジ' } }],
+        classes: [{ className: '§x§a§b§c§d§e§fメイジ' }],
+        tree: { nodes: [{ displayEffects: [], effects: [{ type: 'status', displayName: '&b氷属性耐性', value: 0.005, modifierType: 'SCALAR' }] }] },
+    }));
+    assert.deepEqual(data.nodes[0], { nodeId: 'a&d', requirementText: '必要クラス: メイジ', costText: 'メイジ · 2 CP',
+        displayEffects: ['攻撃力 +5', 'A & B'], unlockCondition: { classDisplayName: 'メイジ' } });
+    assert.equal(data.classes[0].className, 'メイジ');
+    assert.deepEqual(data.tree.nodes[0].displayEffects, ['氷属性耐性 +0.50%']);
+});
 
 const nodes = [
     { nodeId: 'root', isUnlocked: true },

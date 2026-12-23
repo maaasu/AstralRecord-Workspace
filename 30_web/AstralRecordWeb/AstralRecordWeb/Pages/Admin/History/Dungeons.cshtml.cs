@@ -59,7 +59,7 @@ public sealed class DungeonsModel(ActivityHistoryApiClient api) : HistoryPageMod
 
         var suggestions = result.Value!
             .Take(10)
-            .Select(suggestion => new { id = suggestion.Id, name = suggestion.Name })
+            .Select(suggestion => new { id = suggestion.Id, name = MinecraftTextFormatter.StripCodes(suggestion.Name) })
             .ToArray();
         return new JsonResult(new { suggestions });
     }
