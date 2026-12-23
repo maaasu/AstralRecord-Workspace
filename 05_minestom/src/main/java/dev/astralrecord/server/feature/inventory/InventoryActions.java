@@ -470,6 +470,66 @@ public final class InventoryActions {
         }
     }
 
+    /** 接続の直列キュー上で、採集のアイテム・ゴールド・経験値・ツール耐久消費を一つの保存に渡す。 */
+    public void saveGatheringReward(Player player, Session session, UUID account, UUID operation,
+                                    long experience, DropReservations.Reservation reservation, long gold,
+                                    UUID capturedTool, boolean wearTool, Runnable presented) throws IOException {
+        if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+        flush(session);
+        if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+        var receipt = api.findInventorySnapshot(account, operation);
+        if (receipt != null) {
+            reservation.release().run();
+            return;
+        }
+        synchronized (session) {
+            if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+            if (session.pendingPetGrant != null || !session.inventory.reserveQuestReward())
+                throw new RewardUnavailable("reward_pending");
+        }
+        long recovery = session.inventory.recoveryRevision();
+        try {
+            flush(session);
+            var baseline = session.inventory.questRewardBaseline();
+            var progress = adventureProgress(player, session, account, experience);
+            var loot = InventoryQuestRewards.planGatheringDrops(
+                    baseline, progress, operation, gold, reservation.drops(), capturedTool, wearTool);
+            var working = loot.view();
+            if (progress != null) {
+                var clazz = definitions(session).characterClass(progress.snapshot().get("classId").getAsString());
+                working = working.withProgress(progress, clazz);
+            }
+            if (progress == null && working.equals(baseline)) {
+                reservation.release().run();
+                sessions.onTick(player, session, presented);
+                return;
+            }
+            if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+            Consumer<InventoryStore.View> onConfirmed = confirmed -> {
+                reservation.release().run();
+                showQuestReward(player, session, confirmed, progress, () -> {
+                    if (loot.bagFull() && !reservation.bagFull()) notifyDiscardedDrop(player, session);
+                    announceDrops(player, definitions(session), "GATHERING", loot.received());
+                    presented.run();
+                });
+            };
+            if (progress != null) {
+                session.inventory.saveProgressReward(store, definitions(session), working, session.leaseId, operation,
+                        progress.snapshot(), onConfirmed, reservation.release());
+            } else {
+                session.inventory.saveChallengeLoot(store, definitions(session), working, session.leaseId, operation,
+                        onConfirmed, reservation.release());
+            }
+            session.uncertainInventory = false;
+        } catch (IOException failure) {
+            if (session.inventory.questRewardPending()) session.uncertainInventory = true;
+            throw failure;
+        } finally {
+            session.inventory.releaseQuestReward();
+            if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
+        }
+    }
+
     public void saveMorgrasScripture(Player player, Session session, UUID account, UUID operation) throws IOException {
         saveScripture(player, session, account, operation, NexusScriptureGrant.Origin.MORGRAS,
                 () -> message(player, session, "challenge_morgras_scripture_received"));

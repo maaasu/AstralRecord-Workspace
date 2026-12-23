@@ -59,6 +59,10 @@ public final class QuestService {
             return tracksObjective("KILL_MOB", target, level, defeatedAt);
         }
 
+        public boolean tracksGathering(String target, long occurredAt) {
+            return tracksObjective("GATHERING", target, null, occurredAt);
+        }
+
         private boolean tracksObjective(String type, String target, Integer level, long defeatedAt) {
             return catalog.quests.values().stream().anyMatch(quest -> {
                 var active = active(quest.id());

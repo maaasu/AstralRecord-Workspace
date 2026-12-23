@@ -75,6 +75,15 @@ public final class InventoryQuestRewards {
         return new DefeatLoot(view, List.copyOf(received), bagFull);
     }
 
+    /** 採集完了時点でバッグに入る品だけを、ゴールド・進行・ツール耐久消費と同じ保存に含める。 */
+    public static DefeatLoot planGatheringDrops(View baseline, QuestRewardProgress progress, UUID operation,
+                                                long gold, List<ChallengeLoot.Reward> drops,
+                                                UUID capturedTool, boolean wearTool) throws IOException {
+        var loot = planDefeat(baseline, progress, operation, gold, drops);
+        var worn = InventoryStore.wearGatheringTool(loot.view(), capturedTool, wearTool);
+        return new DefeatLoot(worn, loot.received(), loot.bagFull());
+    }
+
     /** Frozen gathering loot; if any item cannot fit, no inventory delta is committed. */
     public static View planGathering(View baseline, List<ChallengeLoot.Reward> drops, long money,
                                      QuestRewardProgress progress, UUID operation, UUID capturedTool,
