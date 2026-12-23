@@ -197,11 +197,15 @@ final class StellaSeedObelisks {
             refreshViewers();
         }
 
-        synchronized void openChallengeGate(int tier, Set<Entity> gateInteractionRegistry, BiConsumer<ChallengeGate, Player> onEnter) {
+        synchronized void openChallengeGate(
+                int tier,
+                StellaItemData.RunLoadout loadout,
+                Set<Entity> gateInteractionRegistry,
+                BiConsumer<ChallengeGate, Player> onEnter) {
             closeChallengeGate(gateInteractionRegistry);
             // 右奥の専用足場。南側の帰還点や東西南北の通路からは踏まない。
             Pos gateOrigin = origin.add(3, 0, -3).withView(-135f, 0f);
-            ChallengeGate gate = new ChallengeGate(this, gateOrigin, tier, UUID.randomUUID(), onEnter);
+            ChallengeGate gate = new ChallengeGate(this, gateOrigin, tier, loadout, UUID.randomUUID(), onEnter);
             gate.mountInteraction(gateInteractionRegistry);
             activeGate = gate;
         }
@@ -368,6 +372,7 @@ final class StellaSeedObelisks {
         final SectorNode node;
         final Pos origin;
         final int tier;
+        final StellaItemData.RunLoadout loadout;
         final UUID runToken;
         private final BiConsumer<ChallengeGate, Player> onEnter;
         private final Set<UUID> used = new HashSet<>();
@@ -379,10 +384,12 @@ final class StellaSeedObelisks {
         volatile Entity interaction;
         int displayedSeconds;
 
-        ChallengeGate(SectorNode node, Pos origin, int tier, UUID runToken, BiConsumer<ChallengeGate, Player> onEnter) {
+        ChallengeGate(SectorNode node, Pos origin, int tier, StellaItemData.RunLoadout loadout, UUID runToken,
+                      BiConsumer<ChallengeGate, Player> onEnter) {
             this.node = node;
             this.origin = origin;
             this.tier = tier;
+            this.loadout = loadout;
             this.runToken = runToken;
             this.onEnter = onEnter;
             this.yawTenths = Math.floorMod(Math.round((origin.yaw() % 360f) * 10f), 3600);

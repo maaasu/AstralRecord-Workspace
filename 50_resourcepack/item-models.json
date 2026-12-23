@@ -2167,6 +2167,30 @@
       "custom_model_data": 220477,
       "java_virtual_trident": false,
       "java_gui_sprite": true
+    },
+    {
+      "id": "stella_observation_disc",
+      "base_item": "minecraft:recovery_compass",
+      "custom_model_data": 220478,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "stella_seed",
+      "base_item": "minecraft:torchflower_seeds",
+      "custom_model_data": 220479,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "stella_fruited_disc",
+      "base_item": "minecraft:nether_star",
+      "custom_model_data": 220480,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
     }
   ]
 }

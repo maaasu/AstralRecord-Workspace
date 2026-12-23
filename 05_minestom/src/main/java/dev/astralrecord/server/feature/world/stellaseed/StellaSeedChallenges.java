@@ -7,6 +7,9 @@ import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.combat.CombatDefense;
+import dev.astralrecord.server.feature.economy.currency.EconomySettlement;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryItemGrant;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.mob.MobDeathPresentation;
 import dev.astralrecord.server.feature.world.Worlds;
@@ -157,8 +160,13 @@ public final class StellaSeedChallenges implements AutoCloseable {
     private final Object mobCatalogLock = new Object();
     private volatile MobSnapshot mobSnapshot;
     private volatile Host host;
+    private volatile EconomySettlement settlement;
     private final Task ticker;
     private volatile boolean closed;
+
+    public void connectSettlement(EconomySettlement settlement) {
+        this.settlement = settlement;
+    }
 
     private record MobSnapshot(Map<String, JsonObject> enemies, List<JsonObject> bosses) {
         boolean usable() { return !enemies.isEmpty() && !bosses.isEmpty(); }
@@ -334,7 +342,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
 
         var future = CompletableFuture.supplyAsync(() -> getOrCreateRun(
                 gate.runToken, node.ownerUserId, node.ownerName, ownerGeneration,
-                node.sector.x(), node.sector.z(), node.area, gate.tier), loader);
+                node.sector.x(), node.sector.z(), node.area, gate.tier, gate.loadout), loader);
         ServerExceptions.observe("StellaSeedChallenges#enter:" + gate.runToken, future);
         future.whenComplete((run, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             if (!transfer.permitted() || closed) {
@@ -397,7 +405,8 @@ public final class StellaSeedChallenges implements AutoCloseable {
             int sectorX,
             int sectorZ,
             StellaSeedArea area,
-            int tier) {
+            int tier,
+            StellaItemData.RunLoadout loadout) {
         StellaRun created = null;
         while (true) {
             if (closed) return null;
@@ -407,7 +416,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
                 return existing.disposed ? null : existing;
             }
             if (created == null) {
-                created = new StellaRun(runToken, ownerUserId, ownerName, ownerGeneration, sectorX, sectorZ, area, tier);
+                created = new StellaRun(runToken, ownerUserId, ownerName, ownerGeneration, sectorX, sectorZ, area, tier, loadout);
             }
             if (existing == null) {
                 if (runsByToken.putIfAbsent(runToken, created) == null) break;
@@ -520,16 +529,65 @@ public final class StellaSeedChallenges implements AutoCloseable {
     private void onPlayerDeath(StellaRun run, PlayerDeathEvent event) {
         Player player = event.getPlayer();
         event.setChatMessage(null);
+        if (run.cleared.get() || run.failed || run.disposed) return;
+        int deaths = run.deathCount.incrementAndGet();
+        int allowed = run.loadout == null ? 0 : run.loadout.allowedDeaths();
+        if (deaths > allowed) {
+            failRunByDeath(run);
+            return;
+        }
+        int remaining = allowed - deaths;
         MinecraftServer.getSchedulerManager().buildTask(() -> {
-            if (closed || run.disposed || !player.isOnline() || !player.isDead()) return;
+            if (closed || run.disposed || run.failed || !player.isOnline() || !player.isDead()) return;
             if (player.getInstance() != run.instance) return;
             player.respawn();
             if (run.startPos != null) {
                 ServerExceptions.observe("StellaSeedChallenges#deathRespawn", player.teleport(run.startPos));
             }
             player.setFireTicks(0);
-            sendSystem(player, Component.text("戦闘不能になりました。開始地点から復帰します。", NamedTextColor.YELLOW));
+            sendSystem(player, Component.text(
+                    "戦闘不能になりました。開始地点から復帰します（残り許容死亡回数: " + remaining + " 回）。",
+                    NamedTextColor.YELLOW));
         }).delay(TaskSchedule.tick(20)).schedule();
+    }
+
+    private void failRunByDeath(StellaRun run) {
+        if (run.failed || run.cleared.get()) return;
+        run.failed = true;
+        for (CombatMob mob : List.copyOf(run.activeEnemies.keySet())) {
+            if (!mob.isRemoved()) mob.remove();
+        }
+        run.activeEnemies.clear();
+        if (run.bossEntity != null && !run.bossEntity.isRemoved()) {
+            run.bossEntity.remove();
+        }
+        Host currentHost = host;
+        if (currentHost != null) {
+            currentHost.closeChallengeGate(run.ownerUserId, run.sectorX, run.sectorZ, run.runToken);
+        }
+        InstanceContainer instance = run.instance;
+        List<Player> players = instance == null ? List.of() : List.copyOf(instance.getPlayers());
+        for (Player member : players) {
+            run.hideBossBar(member);
+            member.showTitle(Title.title(
+                    Component.text("挑戦失敗", NamedTextColor.RED, TextDecoration.BOLD),
+                    Component.text("許容死亡回数を超えました（観測盤と種は消滅）", NamedTextColor.GRAY),
+                    Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(2200), Duration.ofMillis(500))));
+            member.playSound(Sound.sound(Key.key("minecraft:entity.wither.death"),
+                    Sound.Source.MASTER, 0.5f, 0.8f));
+            sendSystem(member, Component.text(
+                    "許容死亡回数を超えたため挑戦失敗となりました。セットした観測盤とステラの種はすべて消滅しました。",
+                    NamedTextColor.RED));
+        }
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (closed || run.disposed) return;
+            InstanceContainer cur = run.instance;
+            if (cur == null) return;
+            for (Player member : List.copyOf(cur.getPlayers())) {
+                if (member.isDead()) member.respawn();
+                returnToStellaSeed(member, run);
+            }
+        }).delay(TaskSchedule.tick(35)).schedule();
     }
 
     private void transferIntoRun(Player player, StellaSeedTransfer transfer, StellaRun run, Runnable onArrival) {
@@ -674,7 +732,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
                     ? elitePool.get(rng.nextInt(elitePool.size()))
                     : normalPool.get(rng.nextInt(normalPool.size()));
             CombatRole role = spawnElite ? CombatRole.ELITE : CombatRole.NORMAL;
-            JsonObject normalizedMaster = normalizeMasterForTier(rawMaster, role, run.tier, mobLevel);
+            JsonObject normalizedMaster = normalizeMasterForTier(rawMaster, role, run.tier, mobLevel, run.loadout);
             double angle = (Math.PI * 2.0 * i) / pack.total + rng.nextDouble(0.45);
             double dist = 1.5 + rng.nextDouble(2.7);
             Pos offsetPos = findNearbyGround(
@@ -739,7 +797,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
         long mix = StellaSeedArea.mix(run.runToken.getLeastSignificantBits(), run.sectorX, run.sectorZ);
         JsonObject rawBossMaster = snapshot.bosses().get(Math.floorMod(Long.hashCode(mix), snapshot.bosses().size()));
         int bossLevel = mobLevelForTier(run.tier) + 2;
-        JsonObject normalizedBoss = normalizeMasterForTier(rawBossMaster, CombatRole.BOSS, run.tier, bossLevel);
+        JsonObject normalizedBoss = normalizeMasterForTier(rawBossMaster, CombatRole.BOSS, run.tier, bossLevel, run.loadout);
         String rawName = rawBossMaster.has("name") && rawBossMaster.get("name").isJsonPrimitive()
                 ? rawBossMaster.get("name").getAsString()
                 : "ステラシード・ボス";
@@ -823,6 +881,9 @@ public final class StellaSeedChallenges implements AutoCloseable {
                     run.ownerName + " のステラシード　新たに解放した星標 " + opened + " か所", NamedTextColor.GOLD));
         }
 
+        // 所有者へステラの種の融合・成長判定およびボスドロップ付与を行う。
+        resolveClearRewards(run, players);
+
         // ボス広場へ帰還ゲートを展開する。
         if (instance != null && run.bossPos != null) {
             RunPortal clearPortal = new RunPortal(run, run.bossPos, true);
@@ -833,6 +894,96 @@ public final class StellaSeedChallenges implements AutoCloseable {
                 }
             });
         }
+    }
+
+    private void resolveClearRewards(StellaRun run, List<Player> players) {
+        EconomySettlement activeSettlement = settlement;
+        if (activeSettlement == null) return;
+        Player owner = null;
+        for (Player p : players) {
+            PlayerSessions.Session s = sessions.gameplay(p);
+            if (s != null && run.ownerUserId.equals(s.userId)) {
+                owner = p;
+                break;
+            }
+        }
+        if (owner == null || !owner.isOnline()) return;
+
+        record PendingReward(StellaItemData.Instance item, Component notice) {}
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        List<PendingReward> pending = new ArrayList<>();
+        List<Component> immediateNotices = new ArrayList<>();
+
+        if (run.loadout != null && !run.loadout.seeds().isEmpty()) {
+            StellaItemData.FusionOutcome outcome = StellaItemData.resolveFusion(run.loadout.seeds(), rng);
+            if (outcome.succeeded() && outcome.produced() != null) {
+                StellaItemData.Instance produced = outcome.produced();
+                Component msg = produced.kind() == StellaItemData.Kind.FRUITED_DISC
+                        ? Component.text(
+                                "ステラの種が最大成長に到達し、「結実の観測盤」へ変化しました！（成功率 " + outcome.ratePct() + "%）",
+                                NamedTextColor.GOLD)
+                        : Component.text(
+                                "種の融合・成長に成功！ステラの種 [成長度 " + produced.growthLevel() + "] を獲得しました（成功率 "
+                                        + outcome.ratePct() + "%）。",
+                                NamedTextColor.GREEN);
+                pending.add(new PendingReward(produced, msg));
+            } else {
+                immediateNotices.add(Component.text(
+                        "種の融合・成長に失敗しました（成功率 " + outcome.ratePct() + "%）。セットしていた種はすべて消滅しました。",
+                        NamedTextColor.RED));
+            }
+        }
+
+        // ボス討伐レアドロップ枠（ドロップ獲得型）
+        if (rng.nextInt(100) < 45) {
+            int baseGrowth = Math.max(1, Math.min(3, (run.tier + 1) / 2));
+            StellaItemData.Instance droppedSeed = StellaItemData.rollSeedFromDrop(baseGrowth, rng);
+            pending.add(new PendingReward(droppedSeed, Component.text(
+                    "ボスドロップ: ステラの種 [成長度 " + droppedSeed.growthLevel() + "]（ドロップ獲得型）を入手しました。",
+                    NamedTextColor.AQUA)));
+        }
+        if (rng.nextInt(100) < 20) {
+            StellaItemData.Instance droppedDisc = StellaItemData.rollDiscFromDrop(rng);
+            pending.add(new PendingReward(droppedDisc, Component.text(
+                    "ボスレアドロップ: 効果付きの観測盤を入手しました！", NamedTextColor.GOLD)));
+        }
+
+        Player recipient = owner;
+        for (Component msg : immediateNotices) sendSystem(recipient, msg);
+        if (pending.isEmpty()) return;
+
+        activeSettlement.read(recipient,
+                view -> {
+                    AtomicInteger grantedCount = new AtomicInteger();
+                    activeSettlement.local(recipient, view, (working, op) -> {
+                        InventoryStore.View next = working;
+                        int granted = 0;
+                        for (PendingReward reward : pending) {
+                            if (InventoryItemGrant.freeBagSlots(next) <= 0) break;
+                            next = InventoryItemGrant.grantStellaItem(
+                                    next, reward.item().instanceId(), reward.item().kind().itemId,
+                                    reward.item().toDetailsJson(), reward.item().toSnapshotPayload(), op);
+                            granted++;
+                        }
+                        grantedCount.set(granted);
+                        return next;
+                    }, () -> {
+                        int granted = grantedCount.get();
+                        for (int i = 0; i < granted; i++) {
+                            sendSystem(recipient, pending.get(i).notice());
+                        }
+                        int skipped = pending.size() - granted;
+                        if (skipped > 0) {
+                            sendSystem(recipient, Component.text(
+                                    "バッグに空きがないため、クリア報酬 " + skipped + " 個を受け取れませんでした。",
+                                    NamedTextColor.RED));
+                        }
+                    }, failure -> {
+                        ServerExceptions.report("StellaSeedChallenges#grantRewards:" + recipient.getUuid(), failure);
+                        sendSystem(recipient, Component.text("クリア報酬の付与に失敗しました: " + failure.getMessage(), NamedTextColor.RED));
+                    });
+                },
+                failure -> ServerExceptions.report("StellaSeedChallenges#readForRewards:" + recipient.getUuid(), failure));
     }
 
     private static String cardinalDirection(double dx, double dz) {
@@ -960,6 +1111,11 @@ public final class StellaSeedChallenges implements AutoCloseable {
      * これにより序盤ボス（Lv.5）と今後追加される終盤ボス（Lv.50 等）が同一 Tier で格差なく戦える。
      */
     static JsonObject normalizeMasterForTier(JsonObject rawMaster, CombatRole role, int tier, int displayLevel) {
+        return normalizeMasterForTier(rawMaster, role, tier, displayLevel, null);
+    }
+
+    static JsonObject normalizeMasterForTier(
+            JsonObject rawMaster, CombatRole role, int tier, int displayLevel, StellaItemData.RunLoadout loadout) {
         JsonObject copy = rawMaster.deepCopy();
         copy.addProperty("level", displayLevel);
         // 個別レベル表を除外し、正規化した baseStats が確実にそのまま読み込まれるようにする。
@@ -989,9 +1145,15 @@ public final class StellaSeedChallenges implements AutoCloseable {
         double pAtk = clampFinite(rAtk / geo, minFactor, maxFactor);
         double pDef = clampFinite(rDef / geo, minFactor, maxFactor);
 
-        double finalHp = Math.max(10.0, Math.round(targetHpForTier(role, tier) * pHp));
-        double finalAtk = Math.max(1.0, Math.round(targetAttackForTier(role, tier) * pAtk));
-        double finalDef = Math.max(1.0, Math.round(targetDefenseForTier(role, tier) * pDef));
+        double hpMul = loadout == null ? 1.0
+                : loadout.allEnemyHpMultiplier() * (role == CombatRole.ELITE ? loadout.eliteHpMultiplier() : 1.0);
+        double atkMul = loadout == null ? 1.0
+                : loadout.allEnemyAtkMultiplier() * (role == CombatRole.BOSS ? loadout.bossAtkMultiplier() : 1.0);
+        double defMul = loadout == null ? 1.0
+                : (role == CombatRole.NORMAL ? loadout.normalDefMultiplier() : 1.0);
+        double finalHp = Math.max(10.0, Math.round(targetHpForTier(role, tier) * pHp * hpMul));
+        double finalAtk = Math.max(1.0, Math.round(targetAttackForTier(role, tier) * pAtk * atkMul));
+        double finalDef = Math.max(1.0, Math.round(targetDefenseForTier(role, tier) * pDef * defMul));
         double defRatio = origDef > 0.0 ? finalDef / origDef : 1.0;
 
         JsonArray stats = copy.has("baseStats") && copy.get("baseStats").isJsonArray()
@@ -1207,6 +1369,8 @@ public final class StellaSeedChallenges implements AutoCloseable {
         final int sectorZ;
         final StellaSeedArea area;
         final int tier;
+        final StellaItemData.RunLoadout loadout;
+        final AtomicInteger deathCount = new AtomicInteger();
         final CompletableFuture<Void> readyFuture = new CompletableFuture<>();
         final List<MobPack> mobPacks = new ArrayList<>();
         final Map<CombatMob, CombatRole> activeEnemies = new ConcurrentHashMap<>();
@@ -1234,7 +1398,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
         int ticks;
 
         StellaRun(UUID runToken, UUID ownerUserId, String ownerName, long ownerGeneration,
-                  int sectorX, int sectorZ, StellaSeedArea area, int tier) {
+                  int sectorX, int sectorZ, StellaSeedArea area, int tier, StellaItemData.RunLoadout loadout) {
             this.runToken = runToken;
             this.ownerUserId = ownerUserId;
             this.ownerName = ownerName;
@@ -1243,6 +1407,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
             this.sectorZ = sectorZ;
             this.area = area;
             this.tier = tier;
+            this.loadout = loadout;
         }
 
         void hideBossBar(Player player) {

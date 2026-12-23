@@ -1,0 +1,40 @@
+{
+  "format_version": 1,
+  "id": "stella_fruited_disc",
+  "master_id": "10a00425",
+  "intent": "結実の観測盤（最大成長した種が変化した上位観測盤）",
+  "art_direction": "16-pixel ornate golden blooming disc with radiant star core and emerald-cyan accents.",
+  "progression": 10,
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#2B180BFF",
+    "r": "#8A4F1EFF",
+    "g": "#D49B38FF",
+    "y": "#FFE28AFF",
+    "w": "#FFFCE6FF",
+    "c": "#66F0D8FF",
+    "e": "#35B880FF"
+  },
+  "pixels": [
+    "......oooo......",
+    "....ooywwyoo....",
+    "..ooyggrrggyoo..",
+    ".oygrceyyecrgyo.",
+    ".ogreccwwccergo.",
+    "oygrcwyyyywcrgyo",
+    "ogrcwywwwwywcrgo",
+    "oggywwwwwwwwyggo",
+    "oggywwwwwwwwyggo",
+    "ogrcwywwwwywcrgo",
+    "oygrcwyyyywcrgyo",
+    ".ogreccwwccergo.",
+    ".oygrceyyecrgyo.",
+    "..ooyggrrggyoo..",
+    "....ooywwyoo....",
+    "......oooo......"
+  ],
+  "png_sha256": "962d3c18104eeeb14a88b179171cd2ab1ab36309924509955023424b842fb01d"
+}

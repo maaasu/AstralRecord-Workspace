@@ -14,12 +14,12 @@ import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.ResolvableProfile;
 
 /** 公開マスターのNPCスキンをクライアント仕様の固定プロフィールに変換する。 */
-final class NpcSkin {
+public final class NpcSkin {
     private static final Pattern SKIN_URL = Pattern.compile("https?://textures\\.minecraft\\.net/texture/[a-fA-F0-9]{32,128}");
 
     private NpcSkin() {}
 
-    static Optional<ResolvableProfile> profile(UUID npcId, JsonElement raw) {
+    public static Optional<ResolvableProfile> profile(UUID npcId, JsonElement raw) {
         if (!(raw instanceof JsonObject skin)) return Optional.empty();
         String texture = text(skin, "texture"), signature = text(skin, "signature");
         if (texture == null || signature == null || texture.length() > 16384 || signature.length() > 16384)

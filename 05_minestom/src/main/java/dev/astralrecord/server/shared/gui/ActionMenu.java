@@ -25,6 +25,7 @@ import net.minestom.server.tag.Tag;
 /** プレイヤーごとに開く読み取り専用メニュー。表示用アイテムの移動を禁止する。 */
 public final class ActionMenu extends Inventory {
     private static final Tag<Boolean> ORB_REMOTE_PANEL = Tag.Transient("astralrecord.gui_orb_remote_panel");
+    private static final Tag<Boolean> STELLA_RITUAL_PANEL = Tag.Transient("astralrecord.gui_stella_ritual_panel");
     private static final Tag<String> STATUS_SHEET_PANEL = Tag.Transient("astralrecord.gui_status_sheet_panel");
     private final Map<Integer, Runnable> buttons = new HashMap<>();
     private final Map<Integer, Runnable> dropButtons = new HashMap<>();
@@ -61,6 +62,14 @@ public final class ActionMenu extends Inventory {
         return Boolean.TRUE.equals(getTag(ORB_REMOTE_PANEL));
     }
 
+    public void useStellaRitualPanel() {
+        setTag(STELLA_RITUAL_PANEL, Boolean.TRUE);
+    }
+
+    public boolean usesStellaRitualPanel() {
+        return Boolean.TRUE.equals(getTag(STELLA_RITUAL_PANEL));
+    }
+
     public void useStatusSheetPanel(boolean adventure, int tabIndex) {
         setTag(STATUS_SHEET_PANEL, ChestGuiTitle.statusSheetGlyph(adventure, tabIndex));
     }
@@ -76,6 +85,8 @@ public final class ActionMenu extends Inventory {
             if (usesOrbRemotePanel() && type == InventoryType.CHEST_6_ROW
                     && ChestGuiTitle.isOrbRemotePanelApplied(player)) {
                 customGlyph = "\uea26";
+            } else if (usesStellaRitualPanel() && type == InventoryType.CHEST_6_ROW) {
+                customGlyph = ChestGuiTitle.STELLA_RITUAL_GLYPH;
             } else if (statusSheetPanelGlyph() != null && type == InventoryType.CHEST_5_ROW
                     && ChestGuiTitle.isStatusSheetPanelApplied(player)) {
                 customGlyph = statusSheetPanelGlyph();
@@ -148,6 +159,7 @@ public final class ActionMenu extends Inventory {
     public boolean refreshFrom(ActionMenu content) {
         if (getInventoryType() != content.getInventoryType() || !getTitle().equals(content.getTitle())
                 || usesOrbRemotePanel() != content.usesOrbRemotePanel()
+                || usesStellaRitualPanel() != content.usesStellaRitualPanel()
                 || !Objects.equals(statusSheetPanelGlyph(), content.statusSheetPanelGlyph())) return false;
         if (this == content) return true;
         buttons.clear();

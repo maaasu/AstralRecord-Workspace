@@ -62,6 +62,37 @@ public final class InventoryItemGrant {
         return bag.enabled() ? bagSlots(view, bag, true).free() : 0;
     }
 
+    /** ステラシード固有アイテム個体（観測盤・ステラの種・結実の観測盤）をバッグの空き枠へ 1 個付与する。 */
+    public static View grantStellaItem(
+            View view,
+            UUID instanceId,
+            String itemId,
+            String detailsJson,
+            JsonObject snapshotPayload,
+            UUID operation) throws IOException {
+        var bag = container(view, "BAG");
+        if (!bag.enabled()) throw new InventoryStore.InvalidMove("バッグが利用できません");
+        var slots = bagSlots(view, bag, true);
+        if (slots.free() <= 0) throw new InventoryStore.InvalidMove("バッグに空きがありません");
+        int slot = 1;
+        while (slots.occupied().contains(slot)) slot++;
+        var rows = new ArrayList<>(bag.rows());
+        rows.add(new Entry(
+                stable(operation + ":STELLA:" + instanceId),
+                "BAG",
+                slot,
+                itemId,
+                "material",
+                instanceId,
+                "STELLA_ITEM",
+                1L,
+                detailsJson,
+                null,
+                Instant.now().toString()));
+        return view.withContainers(Map.of("BAG", bag.withRows(rows)))
+                .withNewStellaItem(instanceId, snapshotPayload);
+    }
+
     private record BagSlots(int limit, Set<Integer> occupied, int free) {}
 
     private static BagSlots bagSlots(View view, Container bag, boolean respectBagCapacity) {

@@ -21,6 +21,7 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
     public DbSet<PlayerAdminServerRuntimeEntity> PlayerAdminServerRuntimes => Set<PlayerAdminServerRuntimeEntity>();
     public DbSet<PlayerAdminEditOperationEntity> PlayerAdminEditOperations => Set<PlayerAdminEditOperationEntity>();
     public DbSet<PetInstanceEntity> PetInstances => Set<PetInstanceEntity>();
+    public DbSet<StellaItemInstanceEntity> StellaItemInstances => Set<StellaItemInstanceEntity>();
     public DbSet<AccountPetStateEntity> AccountPetStates => Set<AccountPetStateEntity>();
     public DbSet<PetOperationEntity> PetOperations => Set<PetOperationEntity>();
     public DbSet<EquipmentInstanceEntity> EquipmentInstances => Set<EquipmentInstanceEntity>();
@@ -141,6 +142,7 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.Property(x => x.AuditProjectedAtUtc).HasColumnName("audit_projected_at_utc");
         });
         PetMapping.Configure(modelBuilder);
+        StellaItemMapping.Configure(modelBuilder);
         modelBuilder.Entity<WebMailCurrencyClaimEntity>(entity =>
         {
             entity.ToTable("web_mail_currency_claim", "dbo");

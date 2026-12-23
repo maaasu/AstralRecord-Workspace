@@ -12,6 +12,7 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
+import dev.astralrecord.server.feature.economy.currency.EconomySettlement;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedObelisks.ChallengeGate;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedObelisks.SectorCoord;
@@ -167,6 +168,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final Map<UUID, Long> lastDeletedSeeds = new ConcurrentHashMap<>();
     private final Map<UUID, LoadingSession> loadingSessions = new ConcurrentHashMap<>();
     private final Set<Entity> returnInteractions = ConcurrentHashMap.newKeySet();
+    private final Set<Entity> shopNpcInteractions = ConcurrentHashMap.newKeySet();
     private final Set<Entity> obeliskInteractions = ConcurrentHashMap.newKeySet();
     private final Set<Entity> gateInteractions = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> boundaryNoticeCooldown = new ConcurrentHashMap<>();
@@ -176,12 +178,17 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final Object platformLock = new Object();
     private volatile StellaSeedTerraPlatform terraPlatform;
     private volatile StellaSeedChallenges challenges;
+    private volatile EconomySettlement settlement;
     private final Task ticker;
     private volatile boolean closed;
 
     public void connectChallenges(StellaSeedChallenges challenges) {
         this.challenges = Objects.requireNonNull(challenges);
         challenges.connectHost(this);
+    }
+
+    public void connectSettlement(EconomySettlement settlement) {
+        this.settlement = settlement;
     }
 
     /** 管理者コマンドによる一括攻略／視点先攻略の結果。 */
@@ -554,6 +561,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     public boolean isReturnPortalInteraction(Entity entity) {
         if (entity == null || entity.isRemoved()) return false;
         return returnInteractions.contains(entity)
+                || shopNpcInteractions.contains(entity)
                 || obeliskInteractions.contains(entity)
                 || gateInteractions.contains(entity);
     }
@@ -571,6 +579,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         ReturnPortal portal = world.returnPortal;
         if (portal != null && portal.matchesInteraction(target)) {
             returnToBase(world, player);
+            return true;
+        }
+        if (shopNpcInteractions.contains(target)) {
+            StellaSeedShopNpc.openShop(player, settlement, msg -> sendSystem(player, msg));
             return true;
         }
         for (SectorNode node : world.obelisks.values()) {
@@ -591,23 +603,24 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         StellaSeedChallenges activeChallenges = challenges;
         StellaSeedMapTemplates.TemplateSource preview = activeChallenges == null
                 ? null : activeChallenges.previewTemplate(node.area);
-        StellaSeedObelisks.openObeliskMenu(player, node, node.sector.recommendedTier(), preview, () -> openMap(player), selectedTier -> {
+        StellaRitualMenu.open(player, node, preview, settlement, () -> openMap(player), loadout -> {
             if (!canUseMap(player, world)) return;
             if (activeChallenges == null) {
                 sendSystem(player, Component.text("現在ステラシード挑戦システムが準備中です。", NamedTextColor.RED));
                 return;
             }
-            node.openChallengeGate(selectedTier, gateInteractions, (gate, entrant) ->
+            node.openChallengeGate(loadout.tier(), loadout, gateInteractions, (gate, entrant) ->
                     activeChallenges.enterFromGate(entrant, gate, world.generation,
                             () -> node.entered(gate, entrant, gateInteractions)));
             world.activeObeliskSectors.add(node.sector);
             player.playSound(Sound.sound(Key.key("minecraft:block.portal.trigger"),
                     Sound.Source.AMBIENT, 0.55f, 1.3f), Sound.Emitter.self());
             sendSystem(player, Component.text(
-                    node.area.displayName() + "（Tier." + selectedTier
-                            + "）の開拓ゲートを星標の横に 30 秒間展開しました。触れて突入してください。",
+                    node.area.displayName() + "（Tier." + loadout.tier()
+                            + " / 許容死亡 " + loadout.allowedDeaths()
+                            + "回）の開拓ゲートを星標の横に 30 秒間展開しました。触れて突入してください。",
                     NamedTextColor.AQUA));
-        });
+        }, msg -> sendSystem(player, msg));
     }
 
     @Override
@@ -1291,6 +1304,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         byOwner.clear();
         byInstance.clear();
         returnInteractions.clear();
+        shopNpcInteractions.clear();
         obeliskInteractions.clear();
         gateInteractions.clear();
         boundaryNoticeCooldown.clear();
@@ -1665,6 +1679,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             ReturnPortal portal = world.returnPortal;
             if (!closed && !world.disposed && portal != null) {
                 portal.mountInteraction();
+            }
+            if (!closed && !world.disposed && world.instance != null && world.shopNpc == null) {
+                Pos npcPos = new Pos(-3.5, hubY, -3.5, -45f, 0f);
+                world.shopNpc = StellaSeedShopNpc.spawn(world.instance, npcPos, userDataFolder, shopNpcInteractions);
             }
             if (!closed && !world.disposed) {
                 for (SectorNode node : world.obelisks.values()) {
@@ -2389,6 +2407,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     private int disposeAndEvacuateWorld(UserWorld world) {
         ReturnPortal portal;
+        StellaSeedShopNpc shopNpc;
         InstanceContainer instance;
         StellaTerraGenerator generator;
         synchronized (world) {
@@ -2396,6 +2415,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             world.disposed = true;
             portal = world.returnPortal;
             world.returnPortal = null;
+            shopNpc = world.shopNpc;
+            world.shopNpc = null;
             instance = world.instance;
             world.instance = null;
             generator = world.generator;
@@ -2405,6 +2426,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         byOwner.remove(world.ownerUserId, world);
         if (portal != null) {
             portal.destroyAll();
+        }
+        if (shopNpc != null) {
+            shopNpc.destroy(shopNpcInteractions);
         }
         for (SectorNode node : List.copyOf(world.obelisks.values())) {
             node.destroyAll(obeliskInteractions, gateInteractions);
@@ -2469,6 +2493,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     private void disposeWorld(UserWorld world) {
         ReturnPortal portal;
+        StellaSeedShopNpc shopNpc;
         InstanceContainer instance;
         StellaTerraGenerator generator;
         synchronized (world) {
@@ -2476,6 +2501,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             world.disposed = true;
             portal = world.returnPortal;
             world.returnPortal = null;
+            shopNpc = world.shopNpc;
+            world.shopNpc = null;
             instance = world.instance;
             world.instance = null;
             generator = world.generator;
@@ -2485,6 +2512,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         byOwner.remove(world.ownerUserId, world);
         if (portal != null) {
             portal.destroyAll();
+        }
+        if (shopNpc != null) {
+            shopNpc.destroy(shopNpcInteractions);
         }
         for (SectorNode node : List.copyOf(world.obelisks.values())) {
             node.destroyAll(obeliskInteractions, gateInteractions);
@@ -2908,6 +2938,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         volatile InstanceContainer instance;
         volatile Pos spawn;
         volatile ReturnPortal returnPortal;
+        volatile StellaSeedShopNpc shopNpc;
 
         UserWorld(UUID ownerUserId, String ownerName, long generation, long seed,
                   Set<SectorCoord> initialUnlocked, Set<SectorCoord> initialCleared,

@@ -69,6 +69,18 @@ public sealed class ItemRetentionRepository(AstralRecordDbContext dbContext, Man
                 .Where(pet => petIds.Contains(pet.InstanceId))
                 .ExecuteDeleteAsync(cancellationToken);
 
+            var stellaReferences = ItemInstanceReferences.QueryStellaItemReferenceIds(dbContext);
+            var stellaCandidates = await dbContext.StellaItemInstances
+                .Where(item => item.IsDeleted && item.DeletedAt <= cutoffUtc
+                    && !stellaReferences.Contains(item.InstanceId))
+                .OrderBy(item => item.DeletedAt).ThenBy(item => item.InstanceId)
+                .Select(item => new Candidate(item.AccountId, item.InstanceId))
+                .Skip(cursor.StellaItemOffset).Take(batchSize).ToArrayAsync(cancellationToken);
+            var stellaIds = await FilterMailReferencesAsync(stellaCandidates, utcNow, cancellationToken);
+            var stellaCount = stellaIds.Length == 0 ? 0 : await dbContext.StellaItemInstances
+                .Where(item => stellaIds.Contains(item.InstanceId))
+                .ExecuteDeleteAsync(cancellationToken);
+
             var challengeIds = management is null || operations?.IsDev == true ? Array.Empty<Guid>() : await management.WebLoginChallenges
                 .Where(challenge => challenge.ExpiresAt <= cutoffUtc)
                 .OrderBy(challenge => challenge.ExpiresAt).ThenBy(challenge => challenge.ChallengeId)
@@ -81,11 +93,14 @@ public sealed class ItemRetentionRepository(AstralRecordDbContext dbContext, Man
             await transaction.CommitAsync(cancellationToken);
             var nextCursor = new ItemRetentionSweepCursor(
                 NextOffset(cursor.EquipmentOffset, equipmentCandidates.Length, equipmentCount, batchSize),
-                NextOffset(cursor.PetOffset, petCandidates.Length, petCount, batchSize));
+                NextOffset(cursor.PetOffset, petCandidates.Length, petCount, batchSize),
+                NextOffset(cursor.StellaItemOffset, stellaCandidates.Length, stellaCount, batchSize));
             return new ItemRetentionSweepResult(equipmentCount, petCount, inventoryCount, loadoutCount,
                 challengeCount, nextCursor, HasMore: equipmentCandidates.Length == batchSize
-                    || petCandidates.Length == batchSize || inventoryIds.Length == batchSize
-                    || loadoutSlotIds.Length == batchSize || challengeIds.Length == batchSize);
+                    || petCandidates.Length == batchSize || stellaCandidates.Length == batchSize
+                    || inventoryIds.Length == batchSize
+                    || loadoutSlotIds.Length == batchSize || challengeIds.Length == batchSize,
+                StellaItems: stellaCount);
         }, operationCancellation);
     }
 

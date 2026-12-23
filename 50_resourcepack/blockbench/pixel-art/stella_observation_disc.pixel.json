@@ -1,0 +1,40 @@
+{
+  "format_version": 1,
+  "id": "stella_observation_disc",
+  "master_id": "10a00423",
+  "intent": "観測盤（ステラシード挑戦キー）",
+  "art_direction": "16-pixel crisp astrolabe-like circular disc with dark navy outline, gold rim, and cyan core.",
+  "progression": 1,
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#101725FF",
+    "d": "#1E304BFF",
+    "b": "#346389FF",
+    "c": "#6AD8E8FF",
+    "w": "#E8FAFFFF",
+    "g": "#BB8A50FF",
+    "y": "#F0CA7EFF"
+  },
+  "pixels": [
+    ".....oooooo.....",
+    "...ooyyggyyoo...",
+    "..oygddddddgyo..",
+    ".oyddbbggbbddyo.",
+    ".ogdbbcwwcbbdgo.",
+    "oydbccwccwccbdyo",
+    "ogdbwcggggcwbdgo",
+    "ogdgwcgwwgcwgdgo",
+    "ogdgwcgwwgcwgdgo",
+    "ogdbwcggggcwbdgo",
+    "oydbccwccwccbdyo",
+    ".ogdbbcwwcbbdgo.",
+    ".oyddbbggbbddyo.",
+    "..oygddddddgyo..",
+    "...ooyyggyyoo...",
+    ".....oooooo....."
+  ],
+  "png_sha256": "0a37462d66b2b27afddc1bafe819d8fed55848153ee169417009bc7e5b01b937"
+}

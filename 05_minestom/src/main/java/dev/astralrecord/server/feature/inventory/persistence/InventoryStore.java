@@ -187,8 +187,9 @@ public final class InventoryStore {
         final Map<UUID, Loadout> loadouts;
         final Map<UUID, String> itemIds;
         final Map<UUID, JsonObject> equipmentInstances;
+        final Map<UUID, JsonObject> newStellaItems;
         final Map<String, Double> classBonuses;
-        final Set<UUID> discardedEquipment, discardedPets;
+        final Set<UUID> discardedEquipment, discardedPets, discardedStellaItems;
         final Loadout active;
         final int normalCapacity;
         private final int occupiedBagSlots;
@@ -207,14 +208,16 @@ public final class InventoryStore {
                 int normalCapacity)
                 throws IOException {
             this(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, Map.of(), Map.of(), Set.of(), Set.of(), ignored -> null, IntUnaryOperator.identity());
+                    normalCapacity, Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Set.of(),
+                    ignored -> null, IntUnaryOperator.identity());
         }
 
         private View(UUID player, UUID account, int level, int classLevel, String classId,
                      Function<String, JsonObject> master, Map<String, Container> containers,
                      Map<UUID, Loadout> loadouts, Map<UUID, String> itemIds, int normalCapacity,
-                     Map<UUID, JsonObject> instances, Map<String, Double> classBonuses,
-                     Set<UUID> discardedEquipment, Set<UUID> discardedPets,
+                     Map<UUID, JsonObject> instances, Map<UUID, JsonObject> newStellaItems,
+                     Map<String, Double> classBonuses,
+                     Set<UUID> discardedEquipment, Set<UUID> discardedPets, Set<UUID> discardedStellaItems,
                      Function<String, JsonObject> setMaster, IntUnaryOperator bagAllowance) throws IOException {
             this.player = player;
             this.account = account;
@@ -227,9 +230,11 @@ public final class InventoryStore {
             this.loadouts = Map.copyOf(loadouts);
             this.itemIds = Map.copyOf(itemIds);
             this.equipmentInstances = Map.copyOf(instances);
+            this.newStellaItems = Map.copyOf(newStellaItems);
             this.classBonuses = Map.copyOf(classBonuses);
             this.discardedEquipment = Set.copyOf(discardedEquipment);
             this.discardedPets = Set.copyOf(discardedPets);
+            this.discardedStellaItems = Set.copyOf(discardedStellaItems);
             this.normalCapacity = normalCapacity;
             var current = loadouts.values().stream().filter(l -> l.preset.active()).toList();
             if (current.size() > 1) throw new IOException("装備プリセットの選択が重複しています");
@@ -307,7 +312,24 @@ public final class InventoryStore {
             equipmentInstances.keySet().forEach(ids::remove);
             instances.forEach((id, instance) -> ids.put(id, text(instance, "itemId")));
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, ids,
-                    normalCapacity, instances, classBonuses, discardedEquipment, discardedPets, setMaster, bagAllowance);
+                    normalCapacity, instances, newStellaItems, classBonuses, discardedEquipment, discardedPets,
+                    discardedStellaItems, setMaster, bagAllowance);
+        }
+
+        public View withNewStellaItem(UUID id, JsonObject payload) throws IOException {
+            if (id == null || payload == null) throw new InvalidMove("ステラアイテム個体が不正です");
+            var next = new HashMap<>(newStellaItems);
+            next.put(id, payload.deepCopy());
+            return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
+                    normalCapacity, equipmentInstances, next, classBonuses, discardedEquipment, discardedPets,
+                    discardedStellaItems, setMaster, bagAllowance);
+        }
+
+        View withoutPendingStellaItems() throws IOException {
+            if (newStellaItems.isEmpty()) return this;
+            return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
+                    normalCapacity, equipmentInstances, Map.of(), classBonuses, discardedEquipment, discardedPets,
+                    discardedStellaItems, setMaster, bagAllowance);
         }
 
         public Entry row(UUID id) {
@@ -331,11 +353,20 @@ public final class InventoryStore {
 
         View withState(Map<String, Container> containers, Map<UUID, Loadout> loadouts,
                        Set<UUID> discardedEquipment, Set<UUID> discardedPets) throws IOException {
+            return withState(containers, loadouts, discardedEquipment, discardedPets, discardedStellaItems);
+        }
+
+        View withState(Map<String, Container> containers, Map<UUID, Loadout> loadouts,
+                       Set<UUID> discardedEquipment, Set<UUID> discardedPets,
+                       Set<UUID> discardedStellaItems) throws IOException {
             if (this.containers.equals(containers) && this.loadouts.equals(loadouts)
-                    && this.discardedEquipment.equals(discardedEquipment) && this.discardedPets.equals(discardedPets))
+                    && this.discardedEquipment.equals(discardedEquipment)
+                    && this.discardedPets.equals(discardedPets)
+                    && this.discardedStellaItems.equals(discardedStellaItems))
                 return this;
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, equipmentInstances, classBonuses, discardedEquipment, discardedPets, setMaster, bagAllowance);
+                    normalCapacity, equipmentInstances, newStellaItems, classBonuses, discardedEquipment, discardedPets,
+                    discardedStellaItems, setMaster, bagAllowance);
         }
 
         public Entry equippedPet() {
@@ -456,8 +487,9 @@ public final class InventoryStore {
         View withClassLevels(String classId, int nextLevel, int nextClassLevel, JsonObject clazz) throws IOException {
             if (level == nextLevel && classLevel == nextClassLevel && this.classId.equals(classId)) return this;
             return new View(player, account, nextLevel, nextClassLevel, classId, master, containers, loadouts, itemIds,
-                    bagSlots(nextLevel, nextClassLevel, clazz), equipmentInstances, classBonuses(clazz, nextClassLevel),
-                    discardedEquipment, discardedPets, setMaster, bagAllowance);
+                    bagSlots(nextLevel, nextClassLevel, clazz), equipmentInstances, newStellaItems,
+                    classBonuses(clazz, nextClassLevel), discardedEquipment, discardedPets, discardedStellaItems,
+                    setMaster, bagAllowance);
         }
 
         /** キャラクターの進行情報を維持し、所持品・装備とその能力値を同じ表示版から作る。 */
@@ -661,7 +693,9 @@ public final class InventoryStore {
                         ids,
                         bagSlots(level, classLevel, masters.characterClass(classId)),
                         instances,
+                        Map.of(),
                         classBonuses(masters.characterClass(classId), classLevel),
+                        Set.of(),
                         Set.of(),
                         Set.of(),
                         masters::equipmentSet, bagAllowance.apply(player, account));
@@ -776,6 +810,7 @@ public final class InventoryStore {
         if (amounts.isEmpty()) return view;
         var discardedEquipment = new HashSet<>(view.discardedEquipment);
         var discardedPets = new HashSet<>(view.discardedPets);
+        var discardedStellaItems = new HashSet<>(view.discardedStellaItems);
         var byType = new HashMap<String, List<Entry>>();
         for (var selection : amounts.entrySet()) {
             var row = view.row(selection.getKey());
@@ -796,6 +831,8 @@ public final class InventoryStore {
             } else if (row.instanceId() != null && Set.of("PET", "PET_EGG")
                     .contains(Objects.toString(row.instanceType(), ""))) {
                 discardedPets.add(row.instanceId());
+            } else if (row.instanceId() != null && "STELLA_ITEM".equalsIgnoreCase(Objects.toString(row.instanceType(), ""))) {
+                discardedStellaItems.add(row.instanceId());
             }
             var rows = byType.computeIfAbsent(row.container(),
                     type -> new ArrayList<>(view.container(type).rows()));
@@ -814,7 +851,7 @@ public final class InventoryStore {
                 return new Loadout(loadout.preset(), loadout.version(), Map.copyOf(slots));
             });
         }
-        return view.withState(containers, loadouts, discardedEquipment, discardedPets);
+        return view.withState(containers, loadouts, discardedEquipment, discardedPets, discardedStellaItems);
     }
 
     /** 現在のかばん・ホットバー（遠隔アクセストークン所持時はストレージも含む）から習得素材の変更を計画する。 */

@@ -63,14 +63,21 @@ final class InventoryStoreSnapshot {
             }
             equipment.add(updated);
         }
+        var stellaItems = new JsonArray();
+        for (var id : new TreeSet<>(working.newStellaItems.keySet())) {
+            if (baseline.newStellaItems.containsKey(id) || working.discardedStellaItems.contains(id)) continue;
+            stellaItems.add(working.newStellaItems.get(id).deepCopy());
+        }
         var body = new JsonObject();
         if (!inventories.isEmpty()) body.add("inventories", inventories);
         if (!loadouts.isEmpty()) body.add("loadouts", loadouts);
         if (!equipment.isEmpty()) body.add("equipment", equipment);
+        if (!stellaItems.isEmpty()) body.add("stellaItems", stellaItems);
         var discardedEquipment = new HashSet<>(working.discardedEquipment);
         discardedEquipment.retainAll(baseline.equipmentInstances.keySet());
         addDiscards(body, "deletedEquipmentInstanceIds", baseline.discardedEquipment, discardedEquipment);
         addDiscards(body, "deletedPetInstanceIds", baseline.discardedPets, working.discardedPets);
+        addDiscards(body, "deletedStellaItemInstanceIds", baseline.discardedStellaItems, working.discardedStellaItems);
         return body;
     }
 
@@ -299,8 +306,9 @@ final class InventoryStoreSnapshot {
                 }
                 instances.put(pair.getKey(), row);
             }
-            return working.withState(next, sets, working.discardedEquipment, working.discardedPets)
-                    .withInstances(instances);
+            return working.withState(next, sets, working.discardedEquipment, working.discardedPets, working.discardedStellaItems)
+                    .withInstances(instances)
+                    .withoutPendingStellaItems();
         } catch (RuntimeException invalid) {
             throw new IOException("所持品の確定応答が不正です", invalid);
         }

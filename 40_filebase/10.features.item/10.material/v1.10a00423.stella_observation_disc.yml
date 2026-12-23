@@ -1,0 +1,18 @@
+# design:
+#   motif: "ステラシード / 挑戦キーの観測盤"
+#   progression: 1
+schemaVersion: 1
+id: 10a00423
+category: material
+name: "&b観測盤"
+icon: RECOVERY_COMPASS
+customModelData: 220478
+rarity: RARE
+maxStack: 1
+saleValue: 0
+lore:
+  - "&7ステラシードの星標にセットして挑戦を開く盤。"
+  - "&7中央にセットすると、周囲3枠へステラの種を配置できる。"
+  - "&7挑戦開始時に消費され、失敗時も破棄される。"
+unTradeable: false
+unSellable: true
