@@ -64,7 +64,6 @@ export const dockPanels: Record<DockPanelId, string> = {
   'release-notes': 'リリースノート',
   'api-resourcepack-dev': toolSpecs['api-resourcepack-dev'].label,
   minestom: toolSpecs.minestom.label,
-  '02': toolSpecs['02'].label,
   '03': toolSpecs['03'].label,
   '05': toolSpecs['05'].label,
   '06': toolSpecs['06'].label,

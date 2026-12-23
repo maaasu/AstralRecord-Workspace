@@ -18,8 +18,7 @@ export const updates = {
     prod: deploy('maintenance', 'run.bat', '本体・スクリプトには確認済みゲーム版のスキルツリー定義も含みます。定義世代が変わったときだけ本番の公開番号が上がります。停止・起動は手動です。', '16'),
   },
   partial: {
-    label: '部分更新・本番への直接配置', sources: ['05_minestom'],
-    dev: deploy('minestom-hotswap', 'hotswap.bat', '稼働中の Dev で読み込み済み Java メソッドの本体を差し替えます。クラス構造の変更は通常更新へ。', '02'),
+    label: '本番への直接配置', sources: ['05_minestom'],
     prod: deploy('minestom-dev', 'deploy-prod.bat -MinestomReleaseId <版 ID>', 'Prod 停止中に確認済みのゲーム版を配置。起動は手動です。API やマスタは別途更新します。'),
   },
   content: {

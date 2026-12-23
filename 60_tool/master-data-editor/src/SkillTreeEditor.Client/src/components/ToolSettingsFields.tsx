@@ -12,7 +12,6 @@ import { MaintenanceDistributionFields, type MaintenanceSavedOptions } from './M
 
 export const defaultToolSettings: { [Id in ToolId]: Extract<ToolSettings, { toolId: Id }> } = {
   minestom: { toolId: 'minestom', minestomUpdateMode: 'Update' },
-  '02': { toolId: '02' },
   '03': { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
   '05': { toolId: '05' },
   'api-resourcepack-dev': { toolId: 'api-resourcepack-dev', runMinestomAfter05: false },
@@ -100,10 +99,8 @@ export function ToolSettingsFields({
             : 'ゲームの配布前に同期します。API 更新時は一時停止が発生します。マスタの投入は別操作です。'}</p>
         </>}
         {value.minestomUpdateMode === 'KeepStopped' && <p className="tool-muted">配布前に停止中なら停止を維持し、無人で稼働中なら再起動します。</p>}
-        <p className="tool-muted">{value.minestomUpdateMode === 'BuildOnly' ? 'この PC でビルドとテストを実行します。' : '配布・復旧は DEV-01 で行います。稼働中は Dev を起動した Windows セッションを使ってください。'}</p>
+        <p className="tool-muted">{value.minestomUpdateMode === 'BuildOnly' ? 'この PC でビルドとテストを実行します。' : '配布・復旧は DEV-01 で行います。Control 経由で安全に停止・起動します。'}</p>
       </>
-    case '02':
-      return <p className="tool-muted">DEV-01 で Dev を起動した Windows セッションから実行してください。</p>
     case '05':
       return <p className="tool-muted">対象は Prod API と両パックです。Dev のゲームは更新しません。</p>
     case 'api-resourcepack-dev':

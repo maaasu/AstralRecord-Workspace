@@ -160,24 +160,20 @@ function Copy-DevWorldMapSource($Settings, [string]$Snapshot) {
         if (!$acquired) {
             throw '別の Minestom Dev 運用ツールが実行中です。完了後に実行してください。'
         }
-        Assert-MinestomDevUnoccupied
-        Write-Host 'Minestom Dev を安全に停止しています。'
-        $wasRunning = Stop-MinestomDevSafely -Target $Settings.DevRoot
-        if ($wasRunning) {
-            Write-Host 'Minestom Dev の停止を確認しました。'
-        } else {
-            Write-Host 'Minestom Dev はすでに停止していました。'
-        }
-        try {
+        Write-Host 'Control 経由で Minestom Dev を安全に停止し、ワールドを隔離先へコピーします。'
+        $null = Invoke-WithMinestomDevStopped -Target $Settings.DevRoot -RequireSaveSession -RunPrefix 'world-map' -Action {
+            param($wasRunning)
+            if ($wasRunning) {
+                Write-Host 'Minestom Dev の停止を確認しました。'
+            } else {
+                Write-Host 'Minestom Dev はすでに停止していました。'
+            }
             Write-Host 'Minestom Dev のワールドを隔離先へコピーしています。'
             Invoke-DevWorldMapPython $Settings 'capture' $Snapshot @(
                 '--dev-server', $Settings.DevRoot, '--source-world', $Settings.SourceWorld
             )
-        } finally {
             if ($wasRunning) {
-                Write-Host 'Minestom Dev を再起動しています。'
-                $null = Start-MinestomDevChecked -Target $Settings.DevRoot -RequireSaveSession
-                Write-Host 'Minestom Dev の起動を確認しました。'
+                Write-Host 'コピー完了後、Minestom Dev を再起動します。'
             }
         }
     } finally {

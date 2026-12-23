@@ -147,7 +147,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         token.ThrowIfCancellationRequested();
         if (request.RequestId == Guid.Empty || request.Settings is null)
             throw new ToolJobException(400, "実行するツールと設定を指定してください。");
-        if (request.Settings.ToolId is not ("03" or "12" or "minestom" or "02")
+        if (request.Settings.ToolId is not ("03" or "12" or "minestom")
             || request.Settings.ToolId == "12" && request.Settings.NetworkMode == "Deploy")
             throw new ToolJobException(400, "直接実行できないツールです。実行計画を確認してから開始してください。");
 
@@ -313,7 +313,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
 
     internal static ToolJobPlanRequest Normalize(ToolJobPlanRequest request)
     {
-        if (request.ToolId is not ("03" or "05" or "api-resourcepack-dev" or "06" or "09" or "12" or "16" or "minestom" or "02" or WorldMapToolId))
+        if (request.ToolId is not ("03" or "05" or "api-resourcepack-dev" or "06" or "09" or "12" or "16" or "minestom" or WorldMapToolId))
             throw new ToolJobException(400, "対応する運用ツールを選択してください。");
         var selection = request.DistributionSelection;
         var digest = request.DistributionConfigurationDigest;

@@ -341,33 +341,99 @@ function Get-MinestomStatus([switch]$DuringStartup) {
     } finally { $client.Dispose() }
 }
 
-function Test-MinestomWrapper {
-    try {
-        $event = [Threading.EventWaitHandle]::OpenExisting("Local\AstralRecord.Minestom.$script:port.Stop")
-        $event.Dispose()
-        return $true
-    } catch [Threading.WaitHandleCannotBeOpenedException] { return $false }
-}
-
-function Stop-MinestomSafely([string]$Target, [switch]$DuringStartup) {
-    $s = Get-MinestomStatus -DuringStartup:$DuringStartup
-    if (!$s -or $s.Online -ne 0) { throw 'Dev が無人であることを確認できないため停止しません。' }
-    if (!(Test-MinestomWrapper)) { throw 'この Windows セッションの Dev 通常起動ラッパーが見つかりません。' }
-    Request-MinestomStop $Target
-}
-
-function Request-MinestomStop([string]$Target) {
-    & (Join-Path $Target 'Start-Minestom.ps1') -Action Stop -Port $script:port
-    Wait-MinestomStop
-}
-
-function Wait-MinestomStop {
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    while ($timer.Elapsed.TotalSeconds -lt 120) {
-        if (!(Test-MinestomWrapper) -and !(Get-MinestomStatus)) { return }
-        Start-Sleep -Milliseconds 350
+function Get-MinestomControlGateSettings {
+    $configPath = Join-Path $PSScriptRoot '../_shared/deploy-dev.local.json'
+    if (!(Test-Path -LiteralPath $configPath -PathType Leaf)) {
+        throw "Control 連携設定が見つかりません ($configPath)。"
     }
-    throw 'Dev の正常停止が期限内に完了しませんでした。'
+    $config = Get-Content -Raw -Encoding UTF8 -LiteralPath $configPath | ConvertFrom-Json -AsHashtable
+    Import-Module (Join-Path $PSScriptRoot '../../dev/control-gate/Control.Gate.psm1') -Force
+    if ((Get-ControlGateMode $config) -cne 'Managed') {
+        throw 'Minestom Dev の停止・起動には Managed モードの Control gate 設定が必要です。'
+    }
+    $devLifecycle = Get-ControlDevLifecycleConfiguration -Configuration $config -RuntimeServerIds @('Dev')
+    if (!$devLifecycle) {
+        throw 'deploy-dev.local.json に devWorkflow.controlDevLifecycle.enabled=true が必要です。'
+    }
+    return [pscustomobject]@{
+        Config = $config
+        DevLifecycle = $devLifecycle
+    }
+}
+
+function New-MinestomGateRunDirectory([string]$Prefix = 'run') {
+    $runsRoot = Join-Path $PSScriptRoot 'runs'
+    $null = [IO.Directory]::CreateDirectory($runsRoot)
+    $dir = Join-Path $runsRoot ("$Prefix-" + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $null = [IO.Directory]::CreateDirectory($dir)
+    return $dir
+}
+
+function Wait-MinestomReady([string]$Target, [switch]$RequireSaveSession) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        if ($timer.Elapsed.TotalSeconds -ge 120) { throw 'Dev の Minecraft 応答を確認できません。Control のライブログを確認してください。' }
+        $status = Get-MinestomStatus -DuringStartup
+        if ($status -and !$status.Preparing) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    if (!$RequireSaveSession) { return }
+    $timer.Restart()
+    $lastState = '状態ファイルなし、または無効'
+    while ($timer.Elapsed.TotalSeconds -lt $script:saveSessionTimeoutSeconds) {
+        $session = Get-MinestomSaveSession $Target
+        if ($session) {
+            $lastState = $session.State
+            if ($lastState -ceq 'LIVE') {
+                if ($timer.Elapsed.TotalSeconds -lt $script:saveSessionTimeoutSeconds) { return }
+                $lastState = '期限後に確認した LIVE'
+            }
+        } else { $lastState = '状態ファイルなし、または無効' }
+        Start-Sleep -Milliseconds 1000
+    }
+    throw "Dev は起動しましたが、共有APIへの保存セッション登録を確認できません ($lastState)。Control のライブログを確認してください。"
+}
+
+function Invoke-WithMinestomDevStopped {
+    param(
+        [Parameter(Mandatory)][string]$Target,
+        [Parameter(Mandatory)][scriptblock]$Action,
+        [switch]$StartIfStopped,
+        [switch]$RequireSaveSession,
+        [string]$RunPrefix = 'minestom-dev'
+    )
+    Assert-ProductionTarget $Target
+    Assert-MinestomDevUnoccupied
+    $gate = Get-MinestomControlGateSettings
+    $runDir = New-MinestomGateRunDirectory -Prefix $RunPrefix
+    $gateContext = $null
+    $completed = $false
+    try {
+        $gateContext = Enter-ControlGate -Configuration $gate.Config -Operation '01' -RuntimeServerIds @('Dev') `
+            -AffectedPaths @() -RequiredState 'Stopped' -RunReference $runDir -InitialStep 'StopForDeploy' `
+            -DevLifecycleServerId $gate.DevLifecycle.ServerId
+        $stopJournalPath = Join-Path $runDir 'control-dev-stop.json'
+        Invoke-ControlDevLifecycle -Context $gateContext -Settings $gate.DevLifecycle -RunDirectory $runDir -Kind Stop
+        $stopJournal = if (Test-Path -LiteralPath $stopJournalPath -PathType Leaf) {
+            Get-Content -Raw -Encoding UTF8 -LiteralPath $stopJournalPath | ConvertFrom-Json -AsHashtable
+        } else { $null }
+        $wasRunning = [bool]($stopJournal -and $stopJournal['status'] -cne 'AlreadyStopped')
+        Assert-ControlGateStep $gateContext 'Deploy'
+        & $Action $wasRunning $gateContext $runDir
+        if ($wasRunning -or $StartIfStopped) {
+            Assert-ControlGateStep $gateContext 'WaitForStartup'
+            Invoke-ControlDevLifecycle -Context $gateContext -Settings $gate.DevLifecycle -RunDirectory $runDir -Kind Start
+            Wait-MinestomReady -Target $Target -RequireSaveSession:$RequireSaveSession
+        }
+        Complete-ControlGate $gateContext $runDir
+        $completed = $true
+        return $wasRunning
+    } finally {
+        if ($gateContext -and !$completed) {
+            try { Complete-ControlGate $gateContext $runDir -Outcome 'Failed' }
+            catch { Write-Warning "Control 予約 $($gateContext.ReservationId) の自動解放に失敗しました: $($_.Exception.Message)" }
+        }
+    }
 }
 
 function Get-MinestomListenerProcess {
@@ -526,7 +592,7 @@ function Write-DeploymentFile([string]$Source, [string]$Destination, [string]$Di
 }
 
 function Restore-DeploymentCore {
-    param([string]$Target)
+    param([string]$Target, $GateContext = $null, $DevLifecycle = $null, [string]$GateRunDir = '')
     Assert-LocalDeploymentPaths $Target
     $directory = Get-TransactionDirectory $Target
     if (!(Test-Path -LiteralPath $directory)) { return }
@@ -569,30 +635,28 @@ function Restore-DeploymentCore {
             $changed += $i
         }
     }
-    $owned = Test-OwnedMinestomStart $directory
-    $status = Get-MinestomStatus -DuringStartup:$owned
-    # 配布自身が起動して確定前に失敗したプロセスは、成果物が同じでも残さず止めて配布前の状態から起動し直す。
-    if ($status -and $owned) {
-        Stop-MinestomSafely $Target -DuringStartup
-        $status=$null
-    } elseif (!$status -and (Test-MinestomWrapper)) {
-        if (!$owned) { throw '別の Dev ラッパーが起動または停止中です。退避データを保持します。' }
-        # 起動した Java がまだ接続を受けていない場合も、所有を確認した起動に通常停止を要求する。
-        Request-MinestomStop $Target
-    }
-    if ($changed.Count -gt 0) {
-        if ($status) { throw '配布外で起動した Dev を保持しました。配布前の状態に戻すには無人時に通常停止して -RecoverOnly を実行してください。' }
+    $restoreFiles = {
+        param($wasRunning, $ctx, $runDir)
         foreach ($i in $changed) {
-            $dest=Join-Path $Target $planFiles[$i]
+            $dest = Join-Path $Target $planFiles[$i]
             if ($plan.oldHashes[$i]) { Write-DeploymentFile (Join-Path $directory "old$i") $dest $directory }
             else { [IO.File]::Delete($dest) }
         }
-        $status=$null
     }
-    if ($plan.wasRunning -and !$status) {
-        Start-MinestomChecked $Target
-        $session = Get-MinestomSaveSession $Target
-        if (!$session -or $session.State -cne 'LIVE') { Write-Warning '旧版は起動しましたが保存セッション登録は未確認です。' }
+    if ($GateContext) {
+        $status = Get-MinestomStatus -DuringStartup
+        if ($status) {
+            throw '配布後の起動状態が残っています。Control 画面で Dev を停止してから -RecoverOnly を実行してください。'
+        }
+        & $restoreFiles $false $GateContext $GateRunDir
+        if ($plan.wasRunning) {
+            Assert-ControlGateStep $GateContext 'WaitForStartup'
+            Invoke-ControlDevLifecycle -Context $GateContext -Settings $DevLifecycle -RunDirectory $GateRunDir -Kind Start
+            try { Wait-MinestomReady -Target $Target -RequireSaveSession }
+            catch { Write-Warning "旧版は起動しましたが準備確認が完了しませんでした: $($_.Exception.Message)" }
+        }
+    } else {
+        $null = Invoke-WithMinestomDevStopped -Target $Target -Action $restoreFiles -StartIfStopped:$plan.wasRunning -RunPrefix 'minestom-recover'
     }
     Clear-Transaction $directory
     Write-Host '中断した Dev 配布の前の状態を復元しました。'
@@ -788,17 +852,29 @@ function Publish-MinestomSkillTreePatch {
 function Publish-DeploymentCore {
     param([string]$Project, [string]$Target, [switch]$StartIfStopped, $SkillTreePlan)
     Assert-LocalDeploymentPaths $Target
-    Wait-DevHotSwap $Target
-    $directory=Get-TransactionDirectory $Target
+    $directory = Get-TransactionDirectory $Target
     if (Test-Path -LiteralPath $directory) { throw '未完了の配布があります。先に復旧してください。' }
-    $status = Get-MinestomStatus
-    if ($status -and $status.Online -gt 0) { throw "Dev に $($status.Online) 人参加中です。配布を開始しません。" }
-    if ([bool]$status -ne (Test-MinestomWrapper)) { throw '対象の Dev ラッパーと Minecraft の稼働状態が一致しません。' }
+    Assert-MinestomDevUnoccupied
     $updateSkillTree = ($null -ne $SkillTreePlan) -and ($SkillTreePlan.Action -ceq 'Update')
     $planFiles = if ($updateSkillTree) { @($script:filesWithSkillTree) } else { @($script:files) }
     $repo = (Get-Item -LiteralPath $Project).Parent.FullName
+    $gate = Get-MinestomControlGateSettings
+    $runDir = New-MinestomGateRunDirectory -Prefix 'minestom-deploy'
+    $gateContext = $null
+    $gateCompleted = $false
     $null = [IO.Directory]::CreateDirectory($directory)
     try {
+        $gateContext = Enter-ControlGate -Configuration $gate.Config -Operation '01' -RuntimeServerIds @('Dev') `
+            -AffectedPaths @() -RequiredState 'Stopped' -RunReference $runDir -InitialStep 'StopForDeploy' `
+            -DevLifecycleServerId $gate.DevLifecycle.ServerId
+        $stopJournalPath = Join-Path $runDir 'control-dev-stop.json'
+        Invoke-ControlDevLifecycle -Context $gateContext -Settings $gate.DevLifecycle -RunDirectory $runDir -Kind Stop
+        $stopJournal = if (Test-Path -LiteralPath $stopJournalPath -PathType Leaf) {
+            Get-Content -Raw -Encoding UTF8 -LiteralPath $stopJournalPath | ConvertFrom-Json -AsHashtable
+        } else { $null }
+        $wasRunning = [bool]($stopJournal -and $stopJournal['status'] -cne 'AlreadyStopped')
+        Assert-ControlGateStep $gateContext 'Deploy'
+
         $hashes = [Collections.Generic.List[string]]::new()
         $newHashes = [Collections.Generic.List[string]]::new()
         for ($i=0; $i -lt $planFiles.Count; $i++) {
@@ -828,11 +904,10 @@ function Publish-DeploymentCore {
                 $hashes.Add($hash)
             } else { $hashes.Add('') }
         }
-        $state = @{wasRunning=[bool]$status; files=$planFiles; oldHashes=$hashes.ToArray(); newHashes=$newHashes.ToArray()} | ConvertTo-Json -Compress
+        $state = @{wasRunning=$wasRunning; files=$planFiles; oldHashes=$hashes.ToArray(); newHashes=$newHashes.ToArray()} | ConvertTo-Json -Compress
         $tmp=Join-Path $directory 'prepared'
         [IO.File]::WriteAllText($tmp,$state)
         [IO.File]::Move($tmp,(Join-Path $directory 'plan'))
-        if ($status) { Stop-MinestomSafely $Target }
         $null = Publish-MinestomScripts -Project $Project -Target $Target -BundlesOnly
         for ($i=0; $i -lt $planFiles.Count; $i++) {
             $dst=Join-Path $Target $planFiles[$i]
@@ -840,19 +915,45 @@ function Publish-DeploymentCore {
             if ($actual -cne $hashes[$i]) { throw "配布準備後に変更されたファイルを保持します ($dst)。" }
             Write-DeploymentFile (Join-Path $directory "new$i") $dst $directory
         }
-        if ($status -or $StartIfStopped) {
-            Start-MinestomChecked $Target $directory -RequireSaveSession
+        if ($wasRunning -or $StartIfStopped) {
+            Assert-ControlGateStep $gateContext 'WaitForStartup'
+            Invoke-ControlDevLifecycle -Context $gateContext -Settings $gate.DevLifecycle -RunDirectory $runDir -Kind Start
+            Wait-MinestomReady -Target $Target -RequireSaveSession
             if ($updateSkillTree) {
+                Assert-ControlGateStep $gateContext 'Publish'
                 $null = Publish-MinestomSkillTreePatch -Repo $repo -Generation $SkillTreePlan.Generation
             }
         } elseif ($updateSkillTree) {
             Write-Host 'Dev が停止中のため、スキルツリーパッチ公開は次回起動後（または通常更新時）に行われます。'
         }
         [IO.File]::WriteAllText((Join-Path $directory 'committed'),'ok')
+        Complete-ControlGate $gateContext $runDir
+        $gateCompleted = $true
     } catch {
         $failure=$_.Exception.Message
-        try { Restore-DeploymentCore -Target $Target }
-        catch { throw "配布が中断しました ($failure)。退避データを保持しました。復旧できなかった理由: $($_.Exception.Message)" }
+        $restored = $false
+        if ($gateContext) {
+            try {
+                Restore-DeploymentCore -Target $Target -GateContext $gateContext -DevLifecycle $gate.DevLifecycle -GateRunDir $runDir
+                $restored = $true
+            } catch {
+                $restoreError = $_.Exception.Message
+            }
+            if (!$gateCompleted) {
+                try { Complete-ControlGate $gateContext $runDir -Outcome 'Failed' }
+                catch { Write-Warning "Control 予約 $($gateContext.ReservationId) の自動解放に失敗しました: $($_.Exception.Message)" }
+            }
+        } else {
+            try {
+                if (Test-Path -LiteralPath $directory) { Clear-Transaction $directory }
+                $restored = $true
+            } catch {
+                $restoreError = $_.Exception.Message
+            }
+        }
+        if (!$restored) {
+            throw "配布が中断しました ($failure)。退避データを保持しました。復旧できなかった理由: $restoreError"
+        }
         throw "配布に失敗したため旧版に戻しました ($failure)。"
     }
     Clear-Transaction $directory
@@ -1046,28 +1147,6 @@ function Assert-MinestomDevUnoccupied {
     }
 }
 
-function Stop-MinestomDevSafely([string]$Target) {
-    Assert-ProductionTarget $Target
-    $status = Get-MinestomStatus
-    if ($status) {
-        Stop-MinestomSafely -Target $Target
-        return $true
-    }
-    if (Test-MinestomWrapper) {
-        throw 'Minestom Dev は起動または停止処理中です。完了後に再実行してください。'
-    }
-    return $false
-}
-
-function Start-MinestomDevChecked([string]$Target, [switch]$RequireSaveSession) {
-    Assert-ProductionTarget $Target
-    if (Get-MinestomStatus) {
-        return $false
-    }
-    Start-MinestomChecked -Target $Target -Transaction '' -RequireSaveSession:$RequireSaveSession
-    return $true
-}
-
 function Restore-MinestomDeployment([string]$Target) {
     Assert-ProductionTarget $Target
     Restore-DeploymentCore -Target $Target
@@ -1080,4 +1159,4 @@ function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$
     Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped -SkillTreePlan $SkillTreePlan
 }
 
-Export-ModuleMember -Function Write-DevCompanionSyncState,Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Build-MinestomSkillTreeDefinition,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Get-MinestomSkillTreePlan,Publish-MinestomDeployment,Publish-MinestomScripts,Publish-MinestomSkillTreePatch,Restore-MinestomDeployment,Start-MinestomDevChecked,Stop-MinestomDevSafely,Sync-DevCompanionArtifacts,Wait-DevHotSwap
+Export-ModuleMember -Function Write-DevCompanionSyncState,Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Build-MinestomSkillTreeDefinition,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Get-MinestomSkillTreePlan,Invoke-WithMinestomDevStopped,Publish-MinestomDeployment,Publish-MinestomScripts,Publish-MinestomSkillTreePatch,Restore-MinestomDeployment,Sync-DevCompanionArtifacts

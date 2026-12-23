@@ -1,6 +1,6 @@
 import { ApiError, request } from './editorApi'
 
-export type ToolId = 'minestom' | '02' | '03' | 'api-resourcepack-dev' | '05' | '06' | '09' | '12' | '16'
+export type ToolId = 'minestom' | '03' | 'api-resourcepack-dev' | '05' | '06' | '09' | '12' | '16'
 export type ToolJobId = ToolId | 'world-map'
 export type ToolPage = ToolId | 'history'
 export type NetworkTarget = 'All' | 'Lobby' | 'Proxy' | 'Extension'
@@ -21,7 +21,6 @@ export interface ReleaseCandidate {
 }
 export type ToolSettings =
   | { toolId: 'minestom'; minestomUpdateMode: MinestomUpdateMode; skipCompanionSync?: boolean }
-  | { toolId: '02' }
   | { toolId: '03'; serverAlreadyRunning: boolean; recovery: Exclude<RecoveryMode, 'Restore'> }
   | { toolId: '05' }
   | { toolId: 'api-resourcepack-dev'; runMinestomAfter05: boolean }
