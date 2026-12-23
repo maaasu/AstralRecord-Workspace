@@ -70,7 +70,10 @@ public final class Worlds {
     private volatile WorldLayout layout;
     private final List<Runnable> layoutListeners = new CopyOnWriteArrayList<>();
     private volatile BiPredicate<Player, String> travelGuard = (player, world) -> true;
-    private volatile NpcLayout npcs = new NpcLayout(-1L, Map.of(), Map.of());
+    private volatile NpcLayout npcs = new NpcLayout(-1L, Map.of(), Map.of(), Map.of());
+
+    /** 動的インスタンス（ステラシード等）に配置した通常NPCのハンドル。 */
+    public record DynamicNpc(String id, UUID token) {}
 
     private record Area(InstanceContainer instance, Pos spawn, Path folder) {}
 
@@ -124,13 +127,15 @@ public final class Worlds {
         }
     }
 
-    private record NpcLayout(long revision, Map<String, Npc> placements, Map<Entity, JsonObject> interactions,
-                             List<Npc> lookTargets) {
-        NpcLayout(long revision, Map<String, Npc> placements, Map<Entity, JsonObject> interactions) {
-            this(revision, placements, interactions, placements.values().stream()
-                    .filter(npc -> npc.entity() instanceof LivingEntity
-                            && NpcLook.stationary(npc.data().get("idle_behavior")))
-                    .toList());
+    private record NpcLayout(long revision, Map<String, Npc> placements, Map<UUID, Npc> dynamicPlacements,
+                             Map<Entity, JsonObject> interactions, List<Npc> lookTargets) {
+        NpcLayout(long revision, Map<String, Npc> placements, Map<UUID, Npc> dynamicPlacements,
+                  Map<Entity, JsonObject> interactions) {
+            this(revision, placements, dynamicPlacements, interactions,
+                    java.util.stream.Stream.concat(placements.values().stream(), dynamicPlacements.values().stream())
+                            .filter(npc -> npc.entity() instanceof LivingEntity
+                                    && NpcLook.stationary(npc.data().get("idle_behavior")))
+                            .toList());
         }
     }
 
@@ -901,7 +906,7 @@ public final class Worlds {
     public Entity locateNpc(Player player, String id) {
         Instance here = player.getInstance();
         if (here == null || id == null || id.isBlank()) return null;
-        return npcs.placements().values().stream()
+        return java.util.stream.Stream.concat(npcs.placements().values().stream(), npcs.dynamicPlacements().values().stream())
                 .filter(npc -> npc.entity().getInstance() == here && npc.active() && guideMatches(npc, id))
                 .min(java.util.Comparator.comparingDouble((Npc npc) -> npc.entity().getDistanceSquared(player))
                         .thenComparing(npc -> guideValue(npc.data(), "id")))
@@ -982,7 +987,8 @@ public final class Worlds {
                 removed++;
             }
         }
-        if (removed > 0) npcs = new NpcLayout(previous.revision(), previous.placements(), Map.copyOf(targets));
+        if (removed > 0) npcs = new NpcLayout(previous.revision(), previous.placements(), previous.dynamicPlacements(),
+                Map.copyOf(targets));
         return removed;
     }
 
@@ -1099,10 +1105,95 @@ public final class Worlds {
             created.forEach(Npc::remove);
             throw failure;
         }
-        npcs = new NpcLayout(revision, Map.copyOf(mounted), Map.copyOf(interactions));
+        for (Npc dynamic : previous.dynamicPlacements().values()) {
+            interactions.put(dynamic.entity(), dynamic.data());
+            if (dynamic.hitbox() != null) interactions.put(dynamic.hitbox(), dynamic.data());
+        }
+        npcs = new NpcLayout(revision, Map.copyOf(mounted), previous.dynamicPlacements(), Map.copyOf(interactions));
         previous.placements().forEach((id, npc) -> {
             if (mounted.get(id) != npc) npc.remove();
         });
+    }
+
+    /**
+     * マスターデータ（Mob/<template>）から通常ワールドと同一構造・注視（NpcLook）・会話・ショップ連携を持つ NPC を
+     * 動的インスタンス（ステラシード等）へ配置する。tick スレッドから呼び出すこと。
+     */
+    public synchronized DynamicNpc spawnMasterNpc(Instance instance, Pos pos, String id, JsonObject master) {
+        Objects.requireNonNull(instance, "instance");
+        Objects.requireNonNull(pos, "pos");
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(master, "master");
+        JsonObject placement = placementFromMaster(id, master, pos);
+        NpcLayout previous = npcs;
+        UUID token = UUID.randomUUID();
+        Npc created = placeOnInstance(instance, pos, placement, id, false);
+        var nextDynamic = new HashMap<>(previous.dynamicPlacements());
+        nextDynamic.put(token, created);
+        var nextInteractions = new HashMap<>(previous.interactions());
+        nextInteractions.put(created.entity(), created.data());
+        if (created.hitbox() != null) nextInteractions.put(created.hitbox(), created.data());
+        npcs = new NpcLayout(previous.revision(), previous.placements(), Map.copyOf(nextDynamic),
+                Map.copyOf(nextInteractions));
+        return new DynamicNpc(id, token);
+    }
+
+    /** spawnMasterNpc で配置した動的インスタンス NPC を注視・入力先から外し、実体撤去を安全に行う。 */
+    public void despawnMasterNpc(DynamicNpc handle) {
+        if (handle == null) return;
+        Npc existing;
+        synchronized (this) {
+            NpcLayout previous = npcs;
+            existing = previous.dynamicPlacements().get(handle.token());
+            if (existing == null) return;
+            var nextDynamic = new HashMap<>(previous.dynamicPlacements());
+            nextDynamic.remove(handle.token());
+            var nextInteractions = new HashMap<>(previous.interactions());
+            nextInteractions.remove(existing.entity());
+            if (existing.hitbox() != null) nextInteractions.remove(existing.hitbox());
+            npcs = new NpcLayout(previous.revision(), previous.placements(), Map.copyOf(nextDynamic),
+                    Map.copyOf(nextInteractions));
+        }
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            try {
+                existing.remove();
+            } catch (RuntimeException failure) {
+                ServerExceptions.report("Worlds#despawnMasterNpc:" + handle.id(), failure);
+            }
+        });
+    }
+
+    private static JsonObject placementFromMaster(String id, JsonObject master, Pos pos) {
+        String template = guideValue(master, "id");
+        String name = guideValue(master, "name");
+        String entityType = guideValue(master, "entityType");
+        if (template.isBlank() || name.isBlank() || entityType.isBlank()) {
+            throw new IllegalArgumentException("NPC マスターの必須項目が不足しています: " + id);
+        }
+        JsonObject npc = new JsonObject();
+        npc.addProperty("id", id);
+        npc.addProperty("template", template);
+        npc.addProperty("name", name);
+        npc.addProperty("entity_type", entityType);
+        if (master.get("skin") instanceof JsonObject skin) npc.add("skin", skin.deepCopy());
+        if (master.get("interactions") instanceof JsonObject actions) npc.add("interactions", actions.deepCopy());
+        if (master.get("ai") instanceof JsonObject ai && ai.get("idle") instanceof JsonObject idle) {
+            var behavior = idle.get("behavior");
+            if (behavior != null && behavior.isJsonPrimitive()) npc.add("idle_behavior", behavior.deepCopy());
+            if (behavior instanceof com.google.gson.JsonPrimitive idleKind && idleKind.isString()
+                    && "WANDER".equalsIgnoreCase(idleKind.getAsString())) {
+                if (idle.get("wanderRadius") instanceof com.google.gson.JsonPrimitive radius && radius.isNumber())
+                    npc.add("idle_wander_radius", radius.deepCopy());
+                if (idle.get("speed") instanceof com.google.gson.JsonPrimitive speed && speed.isNumber())
+                    npc.add("idle_wander_speed", speed.deepCopy());
+            }
+        }
+        npc.addProperty("x", pos.x());
+        npc.addProperty("y", pos.y());
+        npc.addProperty("z", pos.z());
+        npc.addProperty("yaw", pos.yaw());
+        npc.addProperty("pitch", pos.pitch());
+        return npc;
     }
 
     private static boolean unchanged(Npc current, JsonObject data) {
@@ -1124,7 +1215,10 @@ public final class Worlds {
 
     private Npc place(JsonObject npc, String id, boolean replacing) {
         InstanceContainer instance = instance(npc.get("world_id").getAsString());
-        Pos pos = position(npc);
+        return placeOnInstance(instance, position(npc), npc, id, replacing);
+    }
+
+    private Npc placeOnInstance(Instance instance, Pos pos, JsonObject npc, String id, boolean replacing) {
         requireTerrain(instance.getChunkAt(pos), pos, id);
         String type = npcType(npc.get("entity_type").getAsString());
         UUID uuid = replacing ? UUID.randomUUID()

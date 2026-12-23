@@ -4,6 +4,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.StringA
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.feature.economy.shop.ShopCatalog.Product;
 import dev.astralrecord.server.feature.economy.shop.ShopCatalog.Shop;
@@ -23,7 +24,6 @@ import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
-import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -322,14 +322,12 @@ public final class ShopCommands {
         if (error != null) {
             menu.button(22, icon, () -> GuiSound.DENY.play(player));
         } else {
-            var submitting = new AtomicBoolean();
-            menu.button(22, icon, () -> {
-                if (!submitting.compareAndSet(false, true)) return;
-                var pending = InventoryMenusPaperArt.icon("processing", control(Material.CLOCK,
-                        message(player, "shop_processing"), message(player, "shop_processing_wait")));
-                purchaseIcon(player, menu, pending);
-                purchase(player, page, product, quantity, previous, weapon, menu, quote, submitting, icon);
-            });
+            menu.button(22, icon, () -> purchase(player, page, product, quantity, previous, weapon, quote));
+        }
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu current
+                && current.refreshFrom(menu)) {
+            BedrockInventoryBridge.refresh(player, current);
+            return true;
         }
         return BedrockInventoryBridge.open(player, menu) != null;
     }
@@ -361,33 +359,72 @@ public final class ShopCommands {
         return InventoryMenusPaperArt.icon(delta > 0 ? "increase" : "decrease", control(material, title, lore));
     }
 
-    private static void purchaseIcon(Player player, ActionMenu menu, ItemStack icon) {
-        if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
-        menu.setItemStack(22, ActionMenu.control(icon));
-        BedrockInventoryBridge.refresh(player, menu);
+    private void purchase(Player player, Page page, Product product, int quantity, int previous, Weapon weapon,
+                          Quote quote) {
+        if (settlement.definitions(player) != page.definitions()) {
+            GuiSound.DENY.play(player);
+            tell(player, "inventory_retry");
+            refreshConfirmAfterStale(player, page, product, quantity, previous, weapon);
+            return;
+        }
+        var item = page.definitions().item(product.itemId());
+        View updated;
+        try {
+            updated = settlement.mutateLocal(player, page.view(),
+                    (view, operation) -> ShopSettlement.purchase(view, product, item, quantity, operation));
+        } catch (ShopSettlement.Rejected rejected) {
+            GuiSound.DENY.play(player);
+            tell(player, rejected.key());
+            return;
+        } catch (InventoryStore.InvalidMove denied) {
+            GuiSound.DENY.play(player);
+            var reason = denied.denial();
+            tell(player, reason.key(), reason.arguments().stream().map(Component::text).toArray(Component[]::new));
+            return;
+        } catch (IOException stale) {
+            String msg = stale.getMessage();
+            if (!"所持品の表示が更新されました".equals(msg) && !"所持品を変更できません".equals(msg)) {
+                ServerExceptions.report("ShopCommands#purchase", stale);
+            }
+            GuiSound.DENY.play(player);
+            tell(player, "inventory_retry");
+            refreshConfirmAfterStale(player, page, product, quantity, previous, weapon);
+            return;
+        } catch (RuntimeException unexpected) {
+            ServerExceptions.report("ShopCommands#purchase", unexpected);
+            GuiSound.DENY.play(player);
+            tell(player, "inventory_retry");
+            return;
+        }
+        String name = itemName(player, item, product.itemId());
+        tell(player, "shop_complete", COLORS.deserialize(name.replace('§', '&')), Component.text(quote.amount()));
+        GuiSound.PURCHASE.play(player);
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu) {
+            confirm(player, new Page(updated, page.definitions(), page.shop()), product, quantity, previous, weapon);
+        }
     }
 
-    private void purchase(Player player, Page page, Product product, int quantity, int previous, Weapon weapon,
-                          ActionMenu menu, Quote quote, AtomicBoolean submitting, ItemStack idleIcon) {
-        var item = page.definitions().item(product.itemId());
-        settlement.local(player, page.view(),
-                (view, operation) -> ShopSettlement.purchase(view, product, item, quantity, operation), () -> {
-                    String name = itemName(player, item, product.itemId());
-                    tell(player, "shop_complete", COLORS.deserialize(name.replace('§', '&')), Component.text(quote.amount()));
-                    GuiSound.PURCHASE.play(player);
-                    if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
-                    purchaseIcon(player, menu, InventoryMenusPaperArt.icon("confirm", control(Material.LIME_CONCRETE,
-                            message(player, page.shop().exchange() ? "shop_exchange_completed" : "shop_purchase_completed"))));
-                    settlement.read(player, view -> {
-                        if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu)
-                            confirm(player, new Page(view, page.definitions(), page.shop()), product, quantity, previous, weapon);
-                    }, failure -> tell(player, "inventory_retry"));
-                }, failure -> {
-                    submitting.set(false);
-                    purchaseIcon(player, menu, idleIcon);
-                    GuiSound.DENY.play(player);
-                    tell(player, failure instanceof ShopSettlement.Rejected rejected ? rejected.key() : "inventory_retry");
-                });
+    private void refreshConfirmAfterStale(Player player, Page page, Product product, int quantity,
+                                          int previous, Weapon weapon) {
+        var open = BedrockInventoryBridge.page(player.getOpenInventory());
+        settlement.read(player, fresh -> {
+            if (BedrockInventoryBridge.page(player.getOpenInventory()) != open) return;
+            var latestDefs = settlement.definitions(player);
+            Shop latestShop = ShopCatalog.npcShop(latestDefs, page.shop().id());
+            if (latestShop == null) latestShop = ShopCatalog.commandShop(latestDefs, page.shop().id());
+            if (latestShop == null) {
+                player.closeInventory();
+                return;
+            }
+            Product latestProduct = latestShop.products().stream()
+                    .filter(p -> p.id().equals(product.id()))
+                    .findFirst().orElse(null);
+            if (latestProduct == null) {
+                browse(player, new Page(fresh, latestDefs, latestShop), previous, weapon);
+            } else {
+                confirm(player, new Page(fresh, latestDefs, latestShop), latestProduct, quantity, previous, weapon);
+            }
+        }, ignored -> {});
     }
 
     public static List<Component> confirmationLore(dev.astralrecord.server.shared.text.MessageCatalog messages, String language,

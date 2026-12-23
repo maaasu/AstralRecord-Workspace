@@ -909,9 +909,8 @@ public final class StellaSeedChallenges implements AutoCloseable {
         }
         if (owner == null || !owner.isOnline()) return;
 
-        record PendingReward(StellaItemData.Instance item, Component notice) {}
         ThreadLocalRandom rng = ThreadLocalRandom.current();
-        List<PendingReward> pending = new ArrayList<>();
+        List<PendingStellaReward> pending = new ArrayList<>();
         List<Component> immediateNotices = new ArrayList<>();
 
         if (run.loadout != null && !run.loadout.seeds().isEmpty()) {
@@ -926,7 +925,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
                                 "種の融合・成長に成功！ステラの種 [成長度 " + produced.growthLevel() + "] を獲得しました（成功率 "
                                         + outcome.ratePct() + "%）。",
                                 NamedTextColor.GREEN);
-                pending.add(new PendingReward(produced, msg));
+                pending.add(new PendingStellaReward(produced, msg));
             } else {
                 immediateNotices.add(Component.text(
                         "種の融合・成長に失敗しました（成功率 " + outcome.ratePct() + "%）。セットしていた種はすべて消滅しました。",
@@ -938,13 +937,13 @@ public final class StellaSeedChallenges implements AutoCloseable {
         if (rng.nextInt(100) < 45) {
             int baseGrowth = Math.max(1, Math.min(3, (run.tier + 1) / 2));
             StellaItemData.Instance droppedSeed = StellaItemData.rollSeedFromDrop(baseGrowth, rng);
-            pending.add(new PendingReward(droppedSeed, Component.text(
+            pending.add(new PendingStellaReward(droppedSeed, Component.text(
                     "ボスドロップ: ステラの種 [成長度 " + droppedSeed.growthLevel() + "]（ドロップ獲得型）を入手しました。",
                     NamedTextColor.AQUA)));
         }
         if (rng.nextInt(100) < 20) {
             StellaItemData.Instance droppedDisc = StellaItemData.rollDiscFromDrop(rng);
-            pending.add(new PendingReward(droppedDisc, Component.text(
+            pending.add(new PendingStellaReward(droppedDisc, Component.text(
                     "ボスレアドロップ: 効果付きの観測盤を入手しました！", NamedTextColor.GOLD)));
         }
 
@@ -952,38 +951,64 @@ public final class StellaSeedChallenges implements AutoCloseable {
         for (Component msg : immediateNotices) sendSystem(recipient, msg);
         if (pending.isEmpty()) return;
 
+        grantClearRewardsWithRetry(activeSettlement, recipient, pending, 3);
+    }
+
+    private record PendingStellaReward(StellaItemData.Instance item, Component notice) {}
+
+    private void grantClearRewardsWithRetry(
+            EconomySettlement activeSettlement,
+            Player recipient,
+            List<PendingStellaReward> pending,
+            int attemptsLeft) {
+        if (closed || !recipient.isOnline()) return;
+        Runnable retryOrFail = () -> {
+            if (attemptsLeft > 1 && !closed && recipient.isOnline()) {
+                MinecraftServer.getSchedulerManager()
+                        .buildTask(() -> grantClearRewardsWithRetry(activeSettlement, recipient, pending, attemptsLeft - 1))
+                        .delay(TaskSchedule.tick(20))
+                        .schedule();
+            } else if (recipient.isOnline()) {
+                sendSystem(recipient, Component.text("クリア報酬の付与に失敗しました。所持品の処理が混み合っていました。", NamedTextColor.RED));
+            }
+        };
         activeSettlement.read(recipient,
                 view -> {
                     AtomicInteger grantedCount = new AtomicInteger();
-                    activeSettlement.local(recipient, view, (working, op) -> {
-                        InventoryStore.View next = working;
-                        int granted = 0;
-                        for (PendingReward reward : pending) {
-                            if (InventoryItemGrant.freeBagSlots(next) <= 0) break;
-                            next = InventoryItemGrant.grantStellaItem(
-                                    next, reward.item().instanceId(), reward.item().kind().itemId,
-                                    reward.item().toDetailsJson(), reward.item().toSnapshotPayload(), op);
-                            granted++;
-                        }
-                        grantedCount.set(granted);
-                        return next;
-                    }, () -> {
-                        int granted = grantedCount.get();
-                        for (int i = 0; i < granted; i++) {
-                            sendSystem(recipient, pending.get(i).notice());
-                        }
-                        int skipped = pending.size() - granted;
-                        if (skipped > 0) {
-                            sendSystem(recipient, Component.text(
-                                    "バッグに空きがないため、クリア報酬 " + skipped + " 個を受け取れませんでした。",
-                                    NamedTextColor.RED));
-                        }
-                    }, failure -> {
+                    try {
+                        activeSettlement.mutateLocal(recipient, view, (working, op) -> {
+                            InventoryStore.View next = working;
+                            int granted = 0;
+                            for (PendingStellaReward reward : pending) {
+                                if (InventoryItemGrant.freeBagSlots(next) <= 0) break;
+                                next = InventoryItemGrant.grantStellaItem(
+                                        next, reward.item().instanceId(), reward.item().kind().itemId,
+                                        reward.item().toDetailsJson(), reward.item().toSnapshotPayload(), op);
+                                granted++;
+                            }
+                            grantedCount.set(granted);
+                            return next;
+                        });
+                    } catch (IOException | RuntimeException failure) {
                         ServerExceptions.report("StellaSeedChallenges#grantRewards:" + recipient.getUuid(), failure);
-                        sendSystem(recipient, Component.text("クリア報酬の付与に失敗しました: " + failure.getMessage(), NamedTextColor.RED));
-                    });
+                        retryOrFail.run();
+                        return;
+                    }
+                    int granted = grantedCount.get();
+                    for (int i = 0; i < granted; i++) {
+                        sendSystem(recipient, pending.get(i).notice());
+                    }
+                    int skipped = pending.size() - granted;
+                    if (skipped > 0) {
+                        sendSystem(recipient, Component.text(
+                                "バッグに空きがないため、クリア報酬 " + skipped + " 個を受け取れませんでした。",
+                                NamedTextColor.RED));
+                    }
                 },
-                failure -> ServerExceptions.report("StellaSeedChallenges#readForRewards:" + recipient.getUuid(), failure));
+                failure -> {
+                    ServerExceptions.report("StellaSeedChallenges#readForRewards:" + recipient.getUuid(), failure);
+                    retryOrFail.run();
+                });
     }
 
     private static String cardinalDirection(double dx, double dz) {

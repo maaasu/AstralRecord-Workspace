@@ -4,11 +4,13 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryEquipmentCreation;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Container;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
+import dev.astralrecord.server.feature.world.stellaseed.StellaItemData;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -21,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 /** 支払いと購入品を同じ所持品の保存差分にまとめる。 */
 public final class ShopSettlement {
@@ -77,10 +80,14 @@ public final class ShopSettlement {
     private static Plan plan(View view, ShopCatalog.Product product, JsonObject item, int quantity)
             throws IOException {
         boolean equipment = "equipment".equals(product.category());
+        StellaItemData.Kind stellaKind = StellaItemData.Kind.fromItemId(product.itemId());
+        boolean unsupportedStella = stellaKind != null
+                && stellaKind != StellaItemData.Kind.OBSERVATION_DISC
+                && stellaKind != StellaItemData.Kind.STELLA_SEED;
         long amount = Math.multiplyExact((long) product.amount(), quantity);
         long gold = Math.multiplyExact(product.gold(), quantity);
         long ownedGold = GoldCurrency.balance(view);
-        if (quantity < 1 || !product.available() || item == null
+        if (quantity < 1 || !product.available() || item == null || unsupportedStella
                 || !product.category().equalsIgnoreCase(ShopCatalog.text(item, "category"))
                 || equipment && !(item.get("equipment") instanceof JsonObject)) {
             return new Plan(new Quote(amount, gold, ownedGold, List.of(), false, false), view, Map.of(), equipment);
@@ -185,6 +192,9 @@ public final class ShopSettlement {
     }
 
     private static boolean fits(View view, ShopCatalog.Product product, JsonObject item, long amount, boolean equipment) {
+        if (StellaItemData.Kind.fromItemId(product.itemId()) != null) {
+            return amount <= InventoryItemGrant.freeBagSlots(view);
+        }
         boolean currency = "currency".equals(product.category());
         if (!currency && !equipment && "orb".equalsIgnoreCase(product.category())
                 && StorageService.canStoreAcquiredOrb(view, product.itemId(), amount)) {
@@ -215,6 +225,23 @@ public final class ShopSettlement {
 
     private static View give(View view, ShopCatalog.Product product, JsonObject item, long amount, boolean equipment,
                              UUID operation) throws IOException {
+        StellaItemData.Kind stellaKind = StellaItemData.Kind.fromItemId(product.itemId());
+        if (stellaKind != null) {
+            if (!fits(view, product, item, amount, equipment)) throw new Rejected("P_5935");
+            View granted = view;
+            var rng = ThreadLocalRandom.current();
+            for (long i = 0; i < amount; i++) {
+                StellaItemData.Instance created = switch (stellaKind) {
+                    case OBSERVATION_DISC -> StellaItemData.createPlainDisc();
+                    case STELLA_SEED -> StellaItemData.rollSeedFromGoldShop(rng);
+                    default -> throw new Rejected("shop_item_unavailable");
+                };
+                granted = InventoryItemGrant.grantStellaItem(
+                        granted, created.instanceId(), created.kind().itemId,
+                        created.toDetailsJson(), created.toSnapshotPayload(), operation);
+            }
+            return granted;
+        }
         boolean currency = "currency".equals(product.category());
         if (!currency && !equipment && "orb".equalsIgnoreCase(product.category())) {
             var stored = StorageService.storeAcquiredOrb(view, product.itemId(), amount, operation);

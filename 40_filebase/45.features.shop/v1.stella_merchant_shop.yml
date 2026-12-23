@@ -1,0 +1,25 @@
+# design:
+#   motif: "交易 / ステラ観測商人"
+#   progression: 1
+schemaVersion: 1
+id: stella_merchant_shop
+type: SHOP
+name: "&6ステラ観測商人"
+access: NPC_ONLY
+items:
+  - id: stella_observation_disc
+    itemId:
+      ref: item:10a00423
+    category: material
+    amount: 1
+    page: 1
+    slot: 0
+    priceGold: 500
+  - id: stella_seed
+    itemId:
+      ref: item:10a00424
+    category: material
+    amount: 1
+    page: 1
+    slot: 1
+    priceGold: 300

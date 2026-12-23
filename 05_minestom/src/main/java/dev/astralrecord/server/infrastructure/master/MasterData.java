@@ -346,7 +346,8 @@ public final class MasterData {
     private record DetailPage(String generation, Map<String,JsonObject> rows) {}
     private record NpcClick(String template, String click) {}
     private record NpcMenus(Map<NpcClick, String> receptions, Map<NpcClick, EconomyNpc> economy,
-                            Set<NpcClick> loginBonus, Set<NpcClick> skillForget) {}
+                            Set<NpcClick> loginBonus, Set<NpcClick> skillForget,
+                            Map<String, JsonObject> npcs) {}
     public enum EconomyNpcType { SELL, SHOP, MARKET, CURRENCY_EXCHANGE }
     public record EconomyNpc(EconomyNpcType type, String shopId) {}
 
@@ -502,13 +503,15 @@ public final class MasterData {
         Map<NpcClick,EconomyNpc> economy = new LinkedHashMap<>();
         Set<NpcClick> loginBonus = new LinkedHashSet<>();
         Set<NpcClick> skillForget = new LinkedHashSet<>();
+        Map<String,JsonObject> npcs = new LinkedHashMap<>();
         if (boards.isEmpty() && shops.isEmpty())
-            return new NpcMenus(receptions, economy, Set.copyOf(loginBonus), Set.copyOf(skillForget));
+            return new NpcMenus(receptions, economy, Set.copyOf(loginBonus), Set.copyOf(skillForget), Map.of());
         for (JsonElement entry : source.get("Mob?category=NPC").getAsJsonArray()) {
             String id = requiredText(entry.getAsJsonObject(), "id");
             JsonObject npc = source.get("Mob/" + encode(id)).getAsJsonObject();
             if (!id.equals(requiredText(npc, "id")) || !"NPC".equalsIgnoreCase(requiredText(npc, "category")))
                 throw new IOException("受付 NPC の識別子が不一致です: " + id);
+            npcs.put(id, npc);
             JsonElement interaction = npc.get("interactions");
             if (interaction == null || interaction.isJsonNull()) continue;
             for (String click : new String[]{"leftClick", "rightClick"}) {
@@ -542,7 +545,8 @@ public final class MasterData {
                 }
             }
         }
-        return new NpcMenus(receptions, economy, Set.copyOf(loginBonus), Set.copyOf(skillForget));
+        return new NpcMenus(receptions, economy, Set.copyOf(loginBonus), Set.copyOf(skillForget),
+                Collections.unmodifiableMap(npcs));
     }
 
     private static String encode(String text) {
@@ -653,6 +657,7 @@ public final class MasterData {
         public JsonObject skill(String id) { return copy(skills.get(id)); }
         public JsonObject quest(String id) { return copy(quests.get(id)); }
         public JsonObject questBoard(String id) { return copy(boards.get(id)); }
+        public JsonObject npc(String id) { return id == null ? null : copy(menus.npcs().get(id)); }
         public JsonObject enchant(String id) { return id == null ? null : copy(enchants.get(id.toLowerCase(Locale.ROOT))); }
 
         public String boardForNpc(String template, String click) {

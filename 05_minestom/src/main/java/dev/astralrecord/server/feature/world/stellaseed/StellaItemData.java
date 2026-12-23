@@ -256,30 +256,18 @@ public final class StellaItemData {
             return obj;
         }
 
-        /** 表示用 ItemStack を生成する（GUI・アイコン表示用）。 */
+        /** 表示用 ItemStack を生成する（星標 GUI・選択画面用）。 */
         public ItemStack toDisplayStack() {
             String titleText = kind == Kind.STELLA_SEED
                     ? kind.displayName + " [成長度 " + growthLevel + "]"
-                    : (isPlainDisc() ? "無印の観測盤" : kind.displayName);
+                    : (isPlainDisc() ? "観測盤（無印）" : kind.displayName);
             List<Component> lore = new ArrayList<>();
             if (kind == Kind.STELLA_SEED) {
-                lore.add(Component.text("成長度: " + growthLevel + " / " + MAX_GROWTH + "（" + sourceType.label + "）", NamedTextColor.GRAY));
+                lore.add(Component.text("観測盤の周囲3枠にセットして挑戦ティアと報酬を強化", NamedTextColor.GRAY));
             } else {
-                lore.add(Component.text("許容死亡回数: " + (allowedDeaths() == 0 ? "0回（1回死亡で失敗）" : allowedDeaths() + "回"),
-                        allowedDeaths() == 0 ? NamedTextColor.RED : NamedTextColor.YELLOW));
-                lore.add(Component.text("入手経路: " + sourceType.label, NamedTextColor.DARK_GRAY));
+                lore.add(Component.text("星標の中央枠にセットする挑戦キー（挑戦開始時に消費）", NamedTextColor.GRAY));
             }
-            if (abilities.isEmpty()) {
-                lore.add(Component.text("特殊能力: なし", NamedTextColor.DARK_GRAY));
-            } else {
-                lore.add(Component.empty());
-                for (Ability a : abilities) {
-                    lore.add(Component.text("+ " + a.type().formatBenefit(a.value()), NamedTextColor.GREEN));
-                    if (a.enemyValue() > 0) {
-                        lore.add(Component.text("- " + a.type().formatEnemy(a.enemyValue()), NamedTextColor.RED));
-                    }
-                }
-            }
+            appendInstanceLore(lore, this);
             return ItemAppearance.hideVanillaTooltip(ItemStack.of(kind.icon)
                     .with(DataComponents.CUSTOM_NAME, Component.text(titleText, kind.color, TextDecoration.BOLD)
                             .decoration(TextDecoration.ITALIC, false))
@@ -311,33 +299,43 @@ public final class StellaItemData {
                 ? currentName.append(Component.text(suffix, item.kind().color).decoration(TextDecoration.ITALIC, false))
                 : currentName;
         List<Component> lore = new ArrayList<>(base.get(DataComponents.LORE, List.of()));
-        lore.add(Component.empty());
+        appendInstanceLore(lore, item);
+        ItemStack updated = base.with(DataComponents.LORE, lore.stream()
+                .map(c -> c.decoration(TextDecoration.ITALIC, false)).toList());
+        if (decoratedName != null) updated = updated.with(DataComponents.CUSTOM_NAME, decoratedName);
+        return updated;
+    }
+
+    private static void appendInstanceLore(List<Component> lore, Instance item) {
+        lore.add(Component.text("◈───────────◈", NamedTextColor.DARK_GRAY));
+        lore.add(Component.text("【個体性能】", NamedTextColor.GOLD, TextDecoration.BOLD));
         if (item.kind() == Kind.STELLA_SEED) {
-            lore.add(Component.text("成長度: " + item.growthLevel() + " / " + MAX_GROWTH
-                    + "（" + item.sourceType().label + "）", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("成長度: ", NamedTextColor.GRAY)
+                    .append(Component.text(item.growthLevel() + " / " + MAX_GROWTH, NamedTextColor.AQUA, TextDecoration.BOLD))
+                    .append(Component.text("（単体時 Tier." + item.growthLevel() + "）", NamedTextColor.DARK_GRAY)));
+            String originNote = item.sourceType() == SourceType.SHOP_GOLD
+                    ? item.sourceType().label + "（能力控えめ）"
+                    : item.sourceType().label;
+            lore.add(Component.text("入手経路: " + originNote, NamedTextColor.GRAY));
         } else {
-            lore.add(Component.text("許容死亡回数: "
-                            + (item.allowedDeaths() == 0 ? "0回（1回死亡で失敗）" : item.allowedDeaths() + "回"),
-                    item.allowedDeaths() == 0 ? NamedTextColor.RED : NamedTextColor.YELLOW)
-                    .decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text("入手経路: " + item.sourceType().label, NamedTextColor.DARK_GRAY)
-                    .decoration(TextDecoration.ITALIC, false));
+            int deaths = item.allowedDeaths();
+            lore.add(Component.text("許容死亡回数: ", NamedTextColor.GRAY)
+                    .append(Component.text(
+                            deaths == 0 ? "0回（1回死亡で挑戦失敗）" : deaths + "回（" + (deaths + 1) + "回目で失敗）",
+                            deaths == 0 ? NamedTextColor.RED : NamedTextColor.YELLOW)));
+            lore.add(Component.text("入手経路: " + item.sourceType().label, NamedTextColor.GRAY));
         }
         if (item.abilities().isEmpty()) {
-            lore.add(Component.text("特殊能力: なし", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("能力: なし（敵の追加強化なし）", NamedTextColor.DARK_GRAY));
         } else {
+            lore.add(Component.text("付与能力（恩恵と敵強化はセット）:", NamedTextColor.YELLOW));
             for (Ability a : item.abilities()) {
-                lore.add(Component.text("+ " + a.type().formatBenefit(a.value()), NamedTextColor.GREEN)
-                        .decoration(TextDecoration.ITALIC, false));
+                lore.add(Component.text("  [恩恵] " + a.type().formatBenefit(a.value()), NamedTextColor.GREEN));
                 if (a.enemyValue() > 0) {
-                    lore.add(Component.text("- " + a.type().formatEnemy(a.enemyValue()), NamedTextColor.RED)
-                            .decoration(TextDecoration.ITALIC, false));
+                    lore.add(Component.text("  [敵強化] " + a.type().formatEnemy(a.enemyValue()), NamedTextColor.RED));
                 }
             }
         }
-        ItemStack updated = base.with(DataComponents.LORE, lore);
-        if (decoratedName != null) updated = updated.with(DataComponents.CUSTOM_NAME, decoratedName);
-        return updated;
     }
 
     /** metadata_json から個体情報を復元する。 */

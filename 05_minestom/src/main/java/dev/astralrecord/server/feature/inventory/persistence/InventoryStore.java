@@ -334,16 +334,19 @@ public final class InventoryStore {
             if (id == null || payload == null) throw new InvalidMove("ステラアイテム個体が不正です");
             var next = new HashMap<>(newStellaItems);
             next.put(id, payload.deepCopy());
+            return withNewStellaItems(next);
+        }
+
+        View withNewStellaItems(Map<UUID, JsonObject> pending) throws IOException {
+            var next = pending == null ? Map.<UUID, JsonObject>of() : Map.copyOf(pending);
+            if (next.equals(newStellaItems)) return this;
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
                     normalCapacity, equipmentInstances, next, classBonuses, treeBonuses, discardedEquipment, discardedPets,
                     discardedStellaItems, setMaster, bagAllowance);
         }
 
         View withoutPendingStellaItems() throws IOException {
-            if (newStellaItems.isEmpty()) return this;
-            return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, equipmentInstances, Map.of(), classBonuses, treeBonuses, discardedEquipment, discardedPets,
-                    discardedStellaItems, setMaster, bagAllowance);
+            return withNewStellaItems(Map.of());
         }
 
         public Entry row(UUID id) {
