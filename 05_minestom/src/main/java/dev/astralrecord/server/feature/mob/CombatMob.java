@@ -152,6 +152,7 @@ public final class CombatMob extends EntityCreature {
     private volatile Predicate<Player> combatCues = player -> false;
     private volatile Predicate<Player> combatCuesV3 = player -> false;
     private volatile boolean healthInBossBar;
+    private volatile boolean overheadHidden;
     private final MobShield shield;
     private volatile Player tauntedBy;
     private volatile long tauntedUntil;
@@ -512,6 +513,7 @@ public final class CombatMob extends EntityCreature {
                 true, null, null, 1, 1, 0, 0, null);
         mob.fishingCombat = new FishingCombatBinding(owner, petOwner);
         mob.showHealthInBossBar();
+        mob.setOverheadHidden(true);
         return mob;
     }
 
@@ -745,6 +747,12 @@ public final class CombatMob extends EntityCreature {
         healthInBossBar = enabled;
     }
 
+    /** 釣り中など、頭上の名前・HP表示を完全に隠すかどうかを切り替える。 */
+    public synchronized void setOverheadHidden(boolean hidden) {
+        overheadHidden = hidden;
+        if (hidden) overhead.close();
+    }
+
     @Override
     public void update(long time) {
         long perfStarted = PERF_AI.start();
@@ -761,6 +769,11 @@ public final class CombatMob extends EntityCreature {
 
     private synchronized void updateOverhead() {
         if (isDead() || isRemoved() || getInstance() == null) return;
+        if (overheadHidden) {
+            overhead.close();
+            telegraph.sync(getViewers(), getInstance(), combatCues, combatCuesV3, getAliveTicks());
+            return;
+        }
         overhead.update(this, currentHealth(), maximumHealth(), shield.current(), shield.displayCapacity(),
                 healthInBossBar, -1, null);
         telegraph.sync(getViewers(), getInstance(), combatCues, combatCuesV3, getAliveTicks());
