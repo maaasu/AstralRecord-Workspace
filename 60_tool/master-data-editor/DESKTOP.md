@@ -53,7 +53,7 @@ Windows デスクトップ版の起動・画面構成・リリース運用ガイ
 
 | ツール | 内容 |
 |---|---|
-| Minestom Dev 更新 / ホットスワップ | Dev のビルド・テスト・配布・起動/復旧、または稼働中 JVM のメソッド本体差し替え（DEV-01） |
+| Minestom Dev 更新 | Dev のビルド・テスト・配布・起動/復旧（DEV-01 / Control 経由） |
 | マスタ反映 | Dev 専用 Filebase への同期・API seed |
 | Dev / Prod API・リソースパック配布 | API と両版パックの更新・確認済み版の再ビルドなし本番配布 |
 | Web サイトのビルド・配布 | AstralRecord Web のビルド・配布 |

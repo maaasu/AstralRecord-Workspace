@@ -72,7 +72,6 @@ it.each([
   { toolId: 'minestom', minestomUpdateMode: 'KeepStopped' },
   { toolId: 'minestom', minestomUpdateMode: 'BuildOnly' },
   { toolId: 'minestom', minestomUpdateMode: 'RecoverOnly' },
-  { toolId: '02' },
   { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
   { toolId: '12', networkTarget: 'All', networkMode: 'BuildOnly', skipTests: false },
 ] as const)('starts $toolId with its current settings before requesting a preview', async settings => {
@@ -90,7 +89,7 @@ it.each([
   if (settings.toolId === 'minestom') {
     fireEvent.change(screen.getByLabelText('実行方法'), { target: { value: settings.minestomUpdateMode } })
   }
-  const action = screen.getByRole('button', { name: settings.toolId === '02' ? 'ホットスワップ' : '実行' })
+  const action = screen.getByRole('button', { name: '実行' })
   await waitFor(() => expect(action).toBeEnabled())
   fireEvent.click(action)
   await waitFor(() => expect(startDirect).toHaveBeenCalledExactlyOnceWith(expect.any(String), settings))
@@ -196,7 +195,7 @@ it('copies all fetched log batches in order and makes them selectable when clipb
     id: 'build-log', toolId: 'minestom', plan: availablePlan({ toolId: 'minestom' }), status: 'running',
     startedAtUtc: new Date().toISOString(), finishedAtUtc: null, exitCode: null, prompt: null,
   }
-  const secondRun: ToolRun = { ...run, id: 'second-log', toolId: '02' }
+  const secondRun: ToolRun = { ...run, id: 'second-log', toolId: '03' }
   vi.spyOn(toolJobApi, 'runs').mockResolvedValue([run, secondRun])
   vi.spyOn(toolJobApi, 'logs').mockImplementation(async (id, after) => {
     if (id === secondRun.id) return { lines: [], next: after }
@@ -222,7 +221,7 @@ it('copies all fetched log batches in order and makes them selectable when clipb
   const manualLog = screen.getByRole('textbox', { name: '手動コピー用のログ' })
   expect(manualLog).toHaveValue(logText)
   expect(manualLog).toHaveAttribute('readonly')
-  const secondRunRow = screen.getByRole('row', { name: /ホットスワップ/ })
+  const secondRunRow = screen.getByRole('row', { name: /マスタ反映/ })
   await user.click(within(secondRunRow).getByRole('button', { name: '詳細を表示' }))
   expect(screen.queryByRole('textbox', { name: '手動コピー用のログ' })).not.toBeInTheDocument()
 })

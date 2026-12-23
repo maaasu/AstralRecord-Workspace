@@ -69,11 +69,6 @@ it('shows the active Minestom and deployment operations without legacy Paper', a
   ])
   expect(runs).toHaveBeenCalled()
 
-  const hotswap = navigation.getByRole('button', { name: 'Minestom Dev ホットスワップ' })
-  expect(navigation.getAllByRole('button')[1]).toBe(hotswap)
-  fireEvent.click(hotswap)
-  expect(await screen.findByRole('button', { name: 'ホットスワップ' })).toBeVisible()
-
   const dev = within(navigation.getByRole('group', { name: /Dev/ }))
   const prod = within(navigation.getByRole('group', { name: /Prod/ }))
   fireEvent.click(dev.getByRole('button', { name: 'Dev API・リソースパック更新' }))

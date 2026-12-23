@@ -209,14 +209,6 @@ function Get-RequiredJobPlan($Options) {
             $canRun = $false
             $warnings.Add('Dev の配布・復旧は DEV-01 で実行してください。')
         }
-    } elseif ($Options['toolId'] -ceq '02') {
-        $entry = Join-Path $toolRoot 'deploy/minestom-hotswap/HotSwap-MinestomDev.ps1'
-        $scriptFiles += Join-Path $toolRoot 'deploy/minestom-dev/MinestomDeployment.psm1'
-        $summary.Add('ビルドとテストの後、起動中の Dev JVM で互換性のあるメソッド本体を差し替えます。')
-        if ($env:COMPUTERNAME -ine 'DEV-01') {
-            $canRun = $false
-            $warnings.Add('Dev のホットスワップは DEV-01 で実行してください。')
-        }
     } elseif ($Options['toolId'] -cin @('05','api-resourcepack-dev')) {
         $devApi = $Options['toolId'] -ceq 'api-resourcepack-dev'
         $entry = Join-Path $toolRoot 'deploy/api-resourcepack/Deploy-ApiResourcePack.ps1'
@@ -674,7 +666,7 @@ function Get-RequiredJobPlan($Options) {
 }
 
 function Invoke-JobPlan($Plan, [string]$ToolId) {
-    if ($ToolId -cin @('05', 'api-resourcepack-dev', '06', '09', '12', 'minestom', '02')) { return }
+    if ($ToolId -cin @('05', 'api-resourcepack-dev', '06', '09', '12', 'minestom')) { return }
     $parameters = $Plan.Invoke.Clone()
     foreach ($name in @('ServersStopped','AutomaticWritersStopped','AdmissionClosed','Recovery','RecoveryChecked')) {
         $parameters.Remove($name)
@@ -791,7 +783,7 @@ try {
         Write-JobJson @{pid=$PID;startedAtTicks=$process.StartTime.ToUniversalTime().Ticks} (Join-Path $JobDirectory 'worker.json')
         $editorJobContext.Log = [IO.File]::Open((Join-Path $JobDirectory 'log.jsonl'), 'Append', 'Write', 'Read')
         $toolId = $editorJobContext.Run.toolId
-        if ($toolId -cnotin @('03', '05', 'api-resourcepack-dev', '06', '09', '12', '16', 'minestom', '02', 'world-map')) { throw '対応する運用ツールを選択してください。' }
+        if ($toolId -cnotin @('03', '05', 'api-resourcepack-dev', '06', '09', '12', '16', 'minestom', 'world-map')) { throw '対応する運用ツールを選択してください。' }
         try { $toolLock = [IO.File]::Open((Join-Path $root "active-$toolId.lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
         catch [IO.IOException] { throw "$toolId は実行中です。完了後に再実行してください。" }
         $editorJobContext.Run.status = 'running'

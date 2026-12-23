@@ -30,10 +30,8 @@ public sealed class ToolJobServiceTests
     {
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("minestom", MinestomUpdateMode: "-Offline")));
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("minestom", Recovery: "Auto")));
-        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("02", MinestomUpdateMode: "BuildOnly")));
-        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("02", Recovery: "Auto")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("02")));
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("01")));
-        Assert.Null(ToolJobService.Normalize(new ToolJobPlanRequest("02")).Recovery);
         Assert.Equal("Auto", ToolJobService.Normalize(new ToolJobPlanRequest("03")).Recovery);
     }
 
@@ -117,12 +115,9 @@ public sealed class ToolJobServiceTests
         var refreshDenied = await Assert.ThrowsAsync<ToolJobException>(() => service.CreatePlanAsync(
             new ToolJobPlanRequest("world-map", WorldId: "arneria_island"), default));
         Assert.Equal(404, refreshDenied.StatusCode);
-        foreach (var toolId in new[] { "minestom", "02" })
-        {
-            var deniedStart = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
-                new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest(toolId)), default));
-            Assert.Equal(404, deniedStart.StatusCode);
-        }
+        var deniedStart = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
+            new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("minestom")), default));
+        Assert.Equal(404, deniedStart.StatusCode);
     }
 
     [Fact]

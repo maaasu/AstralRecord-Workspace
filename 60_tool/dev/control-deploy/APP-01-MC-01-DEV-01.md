@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `APP-01` | `\\APP-01\app-01`（ローカル `C:\app-01`） | Web・API・Control Web・Filebase | Web / Agent / Runner（配布資源保護用） |
 | `MC-01` | `\\MC-01\mc-01`（ローカル `E:\mc-01`） | 本番 MC サーバー（Proxy / Lobby / Channel / Build） | Agent / Runner |
-| `DEV-01` | `\\DEV-01\AstralRecord-Dev` | 開発作業・Minestom Dev サーバー | Agent / Runner / Dev 操作受付 |
+| `DEV-01` | `\\DEV-01\AstralRecord-Dev` | 開発作業・Minestom Dev サーバー | Agent / Runner |
 
 ## 配置パス一覧
 
@@ -30,7 +30,7 @@
 
 | サーバー | 配置 PC | 種別 | 待受ポート | 備考 |
 |---|---|---|---|---|
-| Minestom Dev | DEV-01 | Minestom 26.3（Java 25） | `25574` | ローカル起動＋Control から状態監視・操作・ログ閲覧 |
+| Minestom Dev | DEV-01 | Minestom 26.3（Java 25） | `25574` | Control Runner 管理（起動・停止・再起動・コンソール対応） |
 | Proxy | MC-01 | Velocity | `25565` | 停止コマンド `shutdown` |
 | Lobby | MC-01 | Java | `25569` | `runtimeServerId`: `Lobby` |
 | Channel1 | MC-01 | Java | `25570` | `runtimeServerId`: `Channel1` |

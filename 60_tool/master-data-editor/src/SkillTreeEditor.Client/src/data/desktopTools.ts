@@ -7,12 +7,6 @@ export const toolSpecs = {
     action: '実行',
     steps: ['選択した方法に従ってビルド・テスト、配布、または中断した配布の復旧を実行'],
   },
-  '02': {
-    label: 'Minestom Dev ホットスワップ',
-    description: '起動中の Dev JVM で互換性のあるメソッド本体を差し替えます。',
-    action: 'ホットスワップ',
-    steps: ['ビルドとテストを実行', '稼働中の Dev で差し替え結果を確認'],
-  },
   '03': {
     label: 'マスタ反映',
     description: '保存済みの Filebase を Dev 専用ディレクトリに同期し、Dev API でマスタを投入します。',
@@ -58,7 +52,7 @@ export const toolSpecs = {
 } satisfies Record<ToolId, { label: string; description: string; action: string; steps: string[] }>
 
 export const toolGroups: { label: string; area: string; ids: ToolId[] }[] = [
-  { label: 'Dev　開発', area: 'dev', ids: ['minestom', '02', '03', 'api-resourcepack-dev'] },
+  { label: 'Dev　開発', area: 'dev', ids: ['minestom', '03', 'api-resourcepack-dev'] },
   { label: 'Prod　本番', area: 'prod', ids: ['05', '16'] },
   { label: '共通', area: 'shared', ids: ['06', '12', '09'] },
 ]
