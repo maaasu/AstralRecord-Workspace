@@ -45,7 +45,7 @@ AstralRecord の運用・配布・開発ツール群です。番号採番は廃�
 | `db/rebuild/` | **既存データ削除あり**のゲーム用 3DB 再構築・seed | `rebuild.bat` ([手順](db/rebuild/README.md)) |
 | `db/reset-keep-notes/` | リリースノートを保持してゲーム用 3DB を再作成 | `reset.bat` ([手順](db/reset-keep-notes/README.md)) |
 | `db/player-migration/` | 大規模仕様変更時のプレイヤー一括移行 | `run.bat` ([手順](db/player-migration/README.md)) |
-| `db/world-placement/` | `WorldPlacementDevDB` / `WorldPlacementDB` の作成・API 起動 | [手順](db/world-placement/README.md) |
+| `db/world-placement/` | `WorldPlacementDevDB` / `WorldPlacementDB` の作成・初回取り込み | [手順](db/world-placement/README.md) |
 
 ## 4. `dev/` — 開発補助・インフラ導入
 

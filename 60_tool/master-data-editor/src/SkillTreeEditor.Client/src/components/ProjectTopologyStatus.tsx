@@ -3,15 +3,15 @@ import { DockIcon } from '../docking/DockIcon'
 import type { DesktopBridge } from '../docking/DockWorkspace'
 import { services, type Environment, type ServiceId } from './ProjectTopologyData'
 
-type Check = { id: ServiceId | 'prodPlacement'; state: 'ok' | 'unknown' | 'failed'; detail: string }
+type Check = { id: ServiceId | 'devPlacement' | 'prodPlacement'; state: 'ok' | 'unknown' | 'failed'; detail: string }
 type Database = {
   id: Environment; key: string; server: string; name: string; user: string
   authentication: string; hasPassword: boolean; source: string
 }
 type Result = { checkedAt: string; services: Check[]; databases: Database[] }
-const environments = { dev: 'Dev API', prod: 'Prod API', placement: '配置 API' }
+const environments = { dev: 'Dev API', prod: 'Prod API' }
 const machines = {
-  'DEV-01': '開発・配置の編集',
+  'DEV-01': '開発・Minestom Dev',
   'MC-01': '共通入口・本番ゲーム',
   'APP-01': 'API・DB・Web・運転管理',
 }
@@ -79,6 +79,7 @@ function MigrationChecks({ result }: { result?: Result }) {
   const find = (id: Environment, key: string) => result?.databases.find(db => db.id === id && db.key === key)
   const dev = find('dev', 'Management')
   const prod = find('prod', 'Management')
+  const devPlacement = result?.services.find(item => item.id === 'devPlacement')
   const placement = result?.services.find(item => item.id === 'prodPlacement')
   const expected = [
     ['dev', 'Management', 'ManagementDB'], ['prod', 'Management', 'ManagementDB'],
@@ -90,6 +91,10 @@ function MigrationChecks({ result }: { result?: Result }) {
   const mismatch = expected.some(([, , name], i) => databases[i] && databases[i]?.name.toLowerCase() !== name.toLowerCase())
     || new Set(databases.flatMap(db => db ? [db.server.toLowerCase()] : [])).size > 1
   const databaseState = mismatch ? 'failed' : databases.every(Boolean) ? 'ok' : 'unknown'
+  const devDestination = find('dev', 'WorldPlacementDev')
+  const devPlacementState = devPlacement?.state === 'failed' || devDestination && devDestination.name.toLowerCase() !== 'worldplacementdevdb'
+    || !devDestination && result?.databases.some(db => db.id === 'dev') ? 'failed'
+    : devPlacement?.state === 'ok' && devDestination ? 'ok' : 'unknown'
   const destination = find('prod', 'WorldPlacement')
   const placementState = placement?.state === 'failed' || destination && destination.name.toLowerCase() !== 'worldplacementdb'
     || !destination && result?.databases.some(db => db.id === 'prod') ? 'failed'
@@ -100,6 +105,9 @@ function MigrationChecks({ result }: { result?: Result }) {
     <p>配置ファイルをもとに移行後の設計と比較します。設定が一致しても、DB の中身や稼働中のプロセスへの反映までは確認できません。</p>
     <div><strong className={databaseState}>{label[databaseState]}</strong><b>運営 DB と各環境の DB</b>
       <span>Management 接続　Dev は {dev?.name || '未確認'} ／ Prod は {prod?.name || '未確認'}。両方とも同じ SQL Server の ManagementDB が必要です。</span>
+    </div>
+    <div><strong className={devPlacementState}>{label[devPlacementState]}</strong><b>Dev の配置先</b>
+      <span>{devPlacement?.detail ?? 'DEV-01 の設定は未確認です。'} Dev API の WorldPlacementDev 接続は {devDestination?.name ?? '未確認'} です。移行先は WorldPlacementDevDB です。</span>
     </div>
     <div><strong className={placementState}>{label[placementState]}</strong><b>本番の配置先</b>
       <span>{placement?.detail ?? 'MC-01 の設定は未確認です。'} Prod API の WorldPlacement 接続は {destination?.name ?? '未確認'} です。移行先は WorldPlacementDB です。</span>
@@ -144,11 +152,10 @@ export function ProjectTopologyStatus({ desktop, status, environment, onEnvironm
             {Object.entries(environments).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </div>
-        <p>{environment === 'placement' ? 'DEV-01' : 'APP-01'} の {environments[environment]} が使用する DB 接続ユーザーです。PC の管理者アカウントとは区別してください。</p>
-        {environment === 'placement' && <p>配置 API の接続設定は DEV-01 上のデスクトップ版でのみ確認できます。</p>}
+        <p>APP-01 の {environments[environment]} が使用する DB 接続ユーザーです。PC の管理者アカウントとは区別してください。</p>
         <div className="pt-config">
           <div className="pt-line"><h3>設定元</h3>
-            {desktop && (environment !== 'placement' || databases.length > 0) &&
+            {desktop &&
               <button className="button compact" type="button" onClick={() => desktop.postMessage({ type: 'project-settings', id: environment })}>
                 <DockIcon name="folder" />接続設定の場所を開く
               </button>}
