@@ -158,8 +158,14 @@ public final class InventoryMemory {
 
     public void saveProgressReward(InventoryStore store, MasterData.Snapshot masters, View working, UUID lease,
                                    UUID operation, JsonObject progress, Consumer<View> applied) throws IOException {
+        saveProgressReward(store, masters, working, lease, operation, progress, applied, () -> {});
+    }
+
+    public void saveProgressReward(InventoryStore store, MasterData.Snapshot masters, View working, UUID lease,
+                                   UUID operation, JsonObject progress, Consumer<View> applied, Runnable rejected)
+            throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, null, progress, null, null, Set.of(), applied, () -> {}));
+                new ConfirmedReward(null, null, progress, null, null, Set.of(), applied, rejected));
     }
 
     public void saveMailClaim(InventoryStore store, MasterData.Snapshot masters, View working,

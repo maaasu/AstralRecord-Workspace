@@ -185,6 +185,54 @@ public final class QuestActions {
                 .delay(TaskSchedule.tick(ticks)).schedule();
     }
 
+    public void recordGathering(Player player, UUID nodeId, String gatheringId, long occurredAt) {
+        if (nodeId == null || gatheringId == null || gatheringId.isBlank()) return;
+        Session session = sessions.get(player);
+        CharacterState character = session == null ? null : session.character;
+        if (character == null || !character.gameplay() || session.joining || session.transferring) return;
+        var tracking = session.questTracking;
+        var account = character.accountId();
+        if (tracking != null && account.equals(tracking.account())
+                && !tracking.page().tracksGathering(gatheringId, occurredAt)) return;
+        UUID operation = UUID.nameUUIDFromBytes((account + ":quest-gathering:" + nodeId)
+                .getBytes(StandardCharsets.UTF_8));
+        queueGathering(player, session, account, session.leaseId, operation, gatheringId, occurredAt);
+    }
+
+    private void queueGathering(Player player, Session session, UUID account, UUID lease,
+                                UUID operation, String gatheringId, long occurredAt) {
+        if (!sameCharacter(player, session, account) || !api.hasCharacterRuntime(player.getUuid(), account, lease)) return;
+        long generation = session.characterGeneration;
+        if (!sessions.submit(session, () -> {
+            var character = session.character;
+            if (character == null || !character.gameplay() || !account.equals(character.accountId())
+                    || !lease.equals(session.leaseId) || !api.hasCharacterRuntime(player.getUuid(), account, lease))
+                return;
+            try {
+                var page = service.recordGathering(player.getUuid(), account, lease,
+                        SkillBuffs.slots(player, "QUEST_LIMIT", character.questLimit(), Integer.MAX_VALUE),
+                        operation, gatheringId, occurredAt);
+                cache(player, page);
+                if ("stale".equals(page.notice()) && page.tracksGathering(gatheringId, occurredAt))
+                    retryGathering(player, session, account, lease, operation, gatheringId, occurredAt, 2);
+            } catch (AstralApi.RequestRejected rejected) {
+                reportUnavailable(player, session, account, generation, rejected);
+            } catch (IOException unavailable) {
+                ServerExceptions.report("QuestActions#queueGathering", unavailable);
+                retryGathering(player, session, account, lease, operation, gatheringId, occurredAt, 20);
+            } catch (RuntimeException invalidState) {
+                reportUnavailable(player, session, account, generation, invalidState);
+            }
+        })) retryGathering(player, session, account, lease, operation, gatheringId, occurredAt, 2);
+    }
+
+    private void retryGathering(Player player, Session session, UUID account, UUID lease,
+                                UUID operation, String gatheringId, long occurredAt, int ticks) {
+        MinecraftServer.getSchedulerManager().buildTask(() ->
+                queueGathering(player, session, account, lease, operation, gatheringId, occurredAt))
+                .delay(TaskSchedule.tick(ticks)).schedule();
+    }
+
     private boolean sameCharacter(Player player, Session session, UUID account) {
         var character = session.character;
         return sessions.isCurrent(player, session) && character != null

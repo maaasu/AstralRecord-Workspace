@@ -196,8 +196,8 @@ public final class Gatherings implements AutoCloseable {
         });
     }
 
-    synchronized void enableMiningPreview(Function<Player, HeldTool> tools,
-                                          java.util.function.Consumer<HarvestCompletion> completions) {
+    public synchronized void enableMiningPreview(Function<Player, HeldTool> tools,
+                                                 java.util.function.Consumer<HarvestCompletion> completions) {
         previewTools = java.util.Objects.requireNonNull(tools);
         previewCompletions = java.util.Objects.requireNonNull(completions);
         nodes.values().forEach(node -> node.block().setTag(PREVIEW_NODE, node));

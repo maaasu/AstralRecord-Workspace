@@ -6,6 +6,7 @@ import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.CombatDps;
 import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
+import dev.astralrecord.server.feature.life.gathering.GatheringRewardRuntime;
 import dev.astralrecord.server.feature.life.gathering.Gatherings;
 import dev.astralrecord.server.feature.player.hud.StatusHud;
 import dev.astralrecord.server.feature.account.login.LoginPresentation;
@@ -830,6 +831,8 @@ public final class DevServer {
         GameEvents.skillForget(worlds, masters, skills, inventories);
         gatherings.enableResourcePack(player -> ServerResourcePack.javaGatheringPresentationReady(player, packFeatures));
         gatherings.register(adminAccess::runWorld, placements);
+        var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+        var gatheringRewards = new GatheringRewardRuntime(api, masters, sessions, inventories, quests, guide, channel.boosts, afk);
         var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
         GameEvents.combatDynamic(attacks, fishing::get);
         startGameplaySubsystems = () -> {
@@ -871,7 +874,7 @@ public final class DevServer {
                 return new Gatherings.HeldTool(state.accountId(), session.connectionIdentity(), generation, item.id(), item.instanceId(),
                         tool.tag(), (int) Math.clamp(effective.get("GATHERING_LEVEL"), 0d, (double) Integer.MAX_VALUE),
                         (int) Math.clamp(Math.round(effective.get("MINING_SPEED")), 1L, Integer.MAX_VALUE));
-            });
+            }, gatheringRewards::complete);
         };
         GameEvents.combatDisplay(combatDisplay);
         dev.astralrecord.server.feature.world.WorldSpawnRing.register(worlds);
@@ -901,7 +904,6 @@ public final class DevServer {
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess, worlds);
         adminAccess.start();
-        var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
         new TabProfiles(sessions, masters, api.channelName(), afk,
                 new TabAccountBenefits(api::loadAccountBenefits)).register();
         party.chatProfiles(player -> {
