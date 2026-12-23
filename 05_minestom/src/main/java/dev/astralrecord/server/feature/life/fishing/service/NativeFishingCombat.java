@@ -27,12 +27,16 @@ public final class NativeFishingCombat implements MinestomFishingScene.Combat {
                                      DoubleConsumer health, Runnable defeated) {
         if (!(fish instanceof CombatMob mob)) throw new IllegalArgumentException("釣りの戦闘個体ではありません");
         Runnable unregister = mob.registerFishingCombat(owner, hittable, health, defeated);
-        // 解放後は通常Mobと同様に頭上へHPゲージ・数値を表示する。
+        // 解放後は通常Mobと同様に頭上へ名前・HPゲージ・数値を表示する。
         mob.setHealthInBossBar(false);
+        mob.setOverheadHidden(false);
         return new Handle() {
             @Override public void close() {
                 try { unregister.run(); }
-                finally { mob.setHealthInBossBar(true); }
+                finally {
+                    mob.setOverheadHidden(true);
+                    mob.setHealthInBossBar(true);
+                }
             }
             @Override public double maxHealth() { return mob.maximumHealth(); }
         };

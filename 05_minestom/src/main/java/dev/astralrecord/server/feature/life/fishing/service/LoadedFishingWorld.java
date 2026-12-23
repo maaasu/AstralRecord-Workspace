@@ -77,6 +77,21 @@ public final class LoadedFishingWorld {
             entity.refreshPosition(target);return true;
         }
     }
+    /** 向きを変えずに位置だけを同期する。滑らかな向き制御は呼び出し側の setView で行う。 */
+    public boolean moveEntityPosition(Entity entity,Pos target) {
+        synchronized(instance) {
+            if(entity.isRemoved() || entity.getInstance()!=instance || !clear(entity.getPosition(),target,entity.getBoundingBox())) return false;
+            entity.refreshPosition(target,true);return true;
+        }
+    }
+    /** 指定座標を含む水柱の水底ブロックYを返す。水でなければ point.blockY() を返す。 */
+    public int waterFloorY(Point point) {
+        int x=point.blockX(),y=point.blockY(),z=point.blockZ();
+        if(!water(block(x,y,z))) return y;
+        int bottom=y;
+        for(int depth=0;depth<16 && water(block(x,bottom-1,z));depth++) bottom--;
+        return bottom;
+    }
     /** 占有検査のみを通過した位置・向きを1回だけEntityへ反映する。 */
     public boolean placeEntity(Entity entity,Pos target) {
         synchronized(instance) {
