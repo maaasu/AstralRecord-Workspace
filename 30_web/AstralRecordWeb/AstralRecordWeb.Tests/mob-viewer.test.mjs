@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { installMobViewers, mobEntityType, mobEquipmentName, mobImagePath } from '../AstralRecordWeb/wwwroot/js/mob-viewer.mjs';
+import { installMobViewers, mobEntityType, mobImagePath } from '../AstralRecordWeb/wwwroot/js/mob-viewer.mjs';
 
 test('known Bukkit entity types resolve to local mob image paths', () => {
     assert.equal(mobEntityType(' zombie '), 'ZOMBIE');
@@ -13,7 +13,7 @@ test('known Bukkit entity types resolve to local mob image paths', () => {
 });
 
 test('every current enemy and boss image path is a bundled PNG', () => {
-    for (const type of ['BLAZE', 'BREEZE', 'CAMEL', 'ENDER_DRAGON', 'EVOKER', 'HUSK', 'IRON_GOLEM', 'PARCHED', 'PARROT', 'PIG', 'PIGLIN', 'SHEEP', 'SKELETON', 'SPIDER', 'TURTLE', 'WITCH', 'WITHER_SKELETON', 'WOLF', 'ZOMBIE']) {
+    for (const type of ['BLAZE', 'BREEZE', 'CAMEL', 'ENDER_DRAGON', 'EVOKER', 'HUSK', 'IRON_GOLEM', 'PARCHED', 'PARROT', 'PIG', 'PIGLIN', 'SHEEP', 'SKELETON', 'SPIDER', 'STRAY', 'TURTLE', 'WITCH', 'WITHER_SKELETON', 'WOLF', 'ZOMBIE']) {
         const imagePath = mobImagePath(type);
         assert.ok(imagePath, `${type} has an image path`);
         assert.ok(existsSync(resolve('30_web/AstralRecordWeb/AstralRecordWeb/wwwroot', `.${imagePath}`)), `${type} image exists`);
@@ -77,9 +77,11 @@ test('a failed ID image retries the entity image before showing the fallback', (
     assert.equal(fallback.hidden, false);
 });
 
-test('equipment names use the Minecraft Japanese localization', () => {
-    assert.equal(mobEquipmentName('IRON_SWORD'), '鉄の剣');
-    assert.equal(mobEquipmentName('LEATHER_CHESTPLATE'), '革の上着');
-    assert.equal(mobEquipmentName('MOSS_BLOCK'), '苔ブロック');
-    assert.equal(mobEquipmentName('FUTURE_ITEM'), 'FUTURE_ITEM');
+test('equipped and held-weapon mobs resolve to dedicated portraits', () => {
+    assert.equal(mobImagePath('STRAY', 'moss_tomb_elite_stalker'), '/images/mobs/id/moss_tomb_elite_stalker.png');
+    assert.equal(mobImagePath('WITHER_SKELETON', 'moss_tomb_elite_warden'), '/images/mobs/id/moss_tomb_elite_warden.png');
+    assert.equal(mobImagePath('SKELETON', 'moss_tomb_ruin_guard'), '/images/mobs/id/moss_tomb_ruin_guard.png');
+    assert.equal(mobImagePath('SKELETON', 'moss_tomb_ruin_archer'), '/images/mobs/id/moss_tomb_ruin_archer.png');
+    assert.equal(mobImagePath('SKELETON', 'arneria_nightbone'), '/images/mobs/id/arneria_nightbone.png');
+    assert.equal(mobImagePath('SKELETON', 'arneria_wall_archer'), '/images/mobs/id/arneria_wall_archer.png');
 });

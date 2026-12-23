@@ -73,7 +73,7 @@ public sealed class PlayerProfileTests
     }
 
     [Fact]
-    public async Task Bestiary_RendersEquipmentInListAndEachDetailLevel()
+    public async Task Bestiary_HidesVanillaEquipmentListsAndKeepsLevelMetadata()
     {
         var api = new ProfileHandler { BestiaryEquipment = true, ManyBestiaryMobs = true };
         await using var factory = new ProfileFactory(api);
@@ -82,24 +82,17 @@ public sealed class PlayerProfileTests
 
         var list = await client.GetStringAsync("/bestiary?sort=count");
         Assert.Contains("data-mob-id=\"zombie\"", list);
-        var icons = Assert.Single(Regex.Matches(list, "<ul class=\"ar-mob-card-equipment\"[\\s\\S]+?</ul>")).Value;
-        Assert.Contains("data-material=\"IRON_SWORD\"", icons);
-        Assert.Contains("data-material=\"SHIELD\"", icons);
-        Assert.Contains("src=\"/images/minecraft/iron_sword.png\"", icons);
+        Assert.DoesNotContain("ar-mob-card-equipment", list);
+        Assert.DoesNotContain("IRON_SWORD", list);
+        Assert.DoesNotContain("SHIELD", list);
 
         var detail = WebUtility.HtmlDecode(await client.GetStringAsync("/bestiary/zombie"));
         Assert.Contains("data-mob-id=\"zombie\"", detail);
-        var panels = Regex.Matches(detail, "class=\"ar-mob-equipment-panel\"[\\s\\S]+?</section>");
-        Assert.Equal(2, panels.Count);
-        Assert.Contains("data-mob-standard-equipment=\"true\"", panels[0].Value);
-        Assert.Contains("data-mob-equipment-name=\"DIAMOND_HELMET\"", panels[0].Value);
-        Assert.Contains("data-item-icon-fallback", panels[0].Value);
-        Assert.Contains("data-mob-trim-material=\"EMERALD\"", panels[0].Value);
-        Assert.Contains("data-mob-trim-pattern=\"WILD\"", panels[0].Value);
-        Assert.Equal(6, Regex.Matches(panels[0].Value, "class=\"ar-mob-equipment-slot\"").Count);
-        Assert.Contains("data-mob-equipment-name=\"BOW\"", panels[1].Value);
-        Assert.Contains("data-mob-standard-equipment=\"false\"", panels[1].Value);
-        Assert.Contains("ar-mob-slot is-empty", panels[1].Value);
+        Assert.DoesNotContain("ar-mob-equipment", detail);
+        Assert.DoesNotContain("DIAMOND_HELMET", detail);
+        Assert.DoesNotContain("data-mob-trim-material", detail);
+        Assert.Contains("data-mob-standard-equipment=\"true\"", detail);
+        Assert.Contains("data-mob-standard-equipment=\"false\"", detail);
     }
 
     [Fact]
