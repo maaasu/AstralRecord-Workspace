@@ -54,14 +54,19 @@ public final class TradeService {
         if (entry == null || entry.quantity() < 1
                 || !("BAG".equals(entry.container()) || "HOTBAR".equals(entry.container())))
             return ItemDenial.UNAVAILABLE;
+        if ("HOTBAR".equals(entry.container()) && (entry.slot() == null || entry.slot() < 1 || entry.slot() > 9))
+            return ItemDenial.UNAVAILABLE;
         JsonObject master = entry.itemId() == null ? null : definitions.item(entry.itemId());
         if (master == null || flag(master, "unTradeable")) return ItemDenial.UNAVAILABLE;
         if ("STELLA_ITEM".equalsIgnoreCase(entry.instanceType())) {
             return ItemDenial.UNAVAILABLE;
         }
         if ("EQUIPMENT".equals(entry.instanceType())) {
-            var gear = entry.instanceId() == null ? null : view.equipmentInstance(entry.instanceId());
+            UUID instanceId = entry.instanceId();
+            var gear = instanceId == null ? null : view.equipmentInstance(instanceId);
             if (gear == null) return ItemDenial.UNAVAILABLE;
+            if (view.equipped().stream().anyMatch(equipped -> instanceId.equals(equipped.instanceId())))
+                return ItemDenial.UNAVAILABLE;
             if (flag(gear, "isProtected")
                     || gear.get("nexusRegisteredBooks") instanceof JsonArray books && !books.isEmpty())
                 return ItemDenial.PROTECTED;

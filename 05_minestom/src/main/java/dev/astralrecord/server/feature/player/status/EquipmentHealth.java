@@ -31,7 +31,7 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
         boolean contributes = allowed && durable(instance);
         Map<String, Range> contributions = contributes
                 ? collectBonus(instance, equipment, itemMaster, HEALTH_STATS) : Map.of();
-        return new EquipmentHealth(id, "SUBWEAPON".equalsIgnoreCase(slot), disablesSubweapon,
+        return new EquipmentHealth(id, "SUBWEAPON".equalsIgnoreCase(slot) || "OFF_HAND".equalsIgnoreCase(slot), disablesSubweapon,
                 new Bonus(contributions.getOrDefault("MAX_HEALTH", Range.ZERO),
                         contributions.getOrDefault("VITALITY", Range.ZERO)),
                 contributes ? text(equipment, "setId").strip() : "");

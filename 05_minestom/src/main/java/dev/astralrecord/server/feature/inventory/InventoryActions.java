@@ -26,6 +26,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryRewardGran
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.NexusScriptureGrant;
 import dev.astralrecord.server.feature.inventory.item.AdminItemCatalog;
+import dev.astralrecord.server.feature.inventory.item.EquipmentDurability;
 import dev.astralrecord.server.feature.economy.loginbonus.LoginBonusRewards;
 import dev.astralrecord.server.feature.economy.mail.MailMenus;
 import dev.astralrecord.server.feature.economy.mail.MailService;
@@ -46,7 +47,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -75,6 +78,7 @@ public final class InventoryActions {
     private final ArrayDeque<Runnable> dropNotices = new ArrayDeque<>();
     private int savePhase;
     private ConfirmedLevelUp levelUp = (player, level, rebirth, classLevel) -> {};
+    private BiConsumer<Player, String> equipmentBroken = (player, itemId) -> {};
 
     public InventoryActions(
             Path root,
@@ -509,6 +513,9 @@ public final class InventoryActions {
             var loot = InventoryQuestRewards.planGatheringDrops(
                     baseline, progress, operation, gold, reservation.drops(), capturedTool, wearTool);
             var working = loot.view();
+            var brokenTool = wearTool
+                    ? EquipmentDurability.detectBreak(baseline, working, capturedTool, definitions(session)::item)
+                    : null;
             if (progress != null) {
                 var clazz = definitions(session).characterClass(progress.snapshot().get("classId").getAsString());
                 working = working.withProgress(progress, clazz);
@@ -522,6 +529,10 @@ public final class InventoryActions {
             Consumer<InventoryStore.View> onConfirmed = confirmed -> {
                 reservation.release().run();
                 showQuestReward(player, session, confirmed, progress, () -> {
+                    if (brokenTool != null) {
+                        EquipmentDurability.notifyWearEvents(
+                                player, session.language, api.messages(), List.of(brokenTool), equipmentBroken);
+                    }
                     if (loot.bagFull() && !reservation.bagFull()) notifyDiscardedDrop(player, session);
                     else if (!loot.bagFull() && !reservation.bagFull())
                         notifyLowBagSpace(player, session, beforeFree, InventoryItemGrant.freeBagSlots(confirmed));
@@ -1060,6 +1071,92 @@ public final class InventoryActions {
             }
         });
         if (!queued) session.settingsMaintenance.set(false);
+    }
+
+    public void onEquipmentBroken(BiConsumer<Player, String> listener) {
+        this.equipmentBroken = listener == null ? (player, itemId) -> {} : listener;
+    }
+
+    /** 攻撃命中時に主手武器・装備中アクセサリの耐久値を確率消費し、表示とステータスを即時更新する。 */
+    public void wearOnAttackHit(Player player) {
+        applyCombatWear(player, (view, heldSlot, itemMaster) ->
+                EquipmentDurability.consumeOnAttackHit(view, heldSlot, itemMaster, ThreadLocalRandom.current()::nextDouble));
+    }
+
+    /** 被弾時に装備中の防具4部位・アクセサリの耐久値を確率消費し、表示とステータスを即時更新する。 */
+    public void wearOnDamageTaken(Player player) {
+        applyCombatWear(player, (view, heldSlot, itemMaster) ->
+                EquipmentDurability.consumeOnDamageTaken(view, itemMaster, ThreadLocalRandom.current()::nextDouble));
+    }
+
+    @FunctionalInterface
+    private interface CombatWear {
+        EquipmentDurability.WearResult apply(InventoryStore.View view, int heldSlot,
+                                             Function<String, JsonObject> itemMaster) throws IOException;
+    }
+
+    private void applyCombatWear(Player player, CombatWear wearFn) {
+        Session session = sessions.gameplay(player);
+        if (session == null) return;
+        sessions.onTick(player, session, () -> {
+            EquipmentDurability.WearResult result;
+            String language;
+            synchronized (session) {
+                var character = session.character;
+                if (character == null || !character.gameplay() || session.joining || session.transferring
+                        || session.reloading || !sessions.isCurrent(player, session) || !player.isOnline()
+                        || session.inventory.blocked() || session.inventoryOperationPending()
+                        || !api.hasCharacterRuntime(player.getUuid(), character.accountId(), session.leaseId))
+                    return;
+                var current = session.inventory.view();
+                if (current == null || !character.accountId().equals(current.accountId())) return;
+                var defs = definitions(session);
+                try {
+                    result = wearFn.apply(current, player.getHeldSlot(), defs::item);
+                    if (!result.changed()) return;
+                    var projected = result.view().project(character);
+                    session.inventory.replace(current, result.view());
+                    projectInventory(player, session, projected, null);
+                    menus.projectBag(player, inventoryData(result.view(), defs, session, projected));
+                    language = session.language;
+                } catch (IOException | RuntimeException failure) {
+                    ServerExceptions.report("InventoryActions#applyCombatWear", failure);
+                    return;
+                }
+            }
+            EquipmentDurability.notifyWearEvents(player, language, api.messages(), result.events(), equipmentBroken);
+        });
+    }
+
+    /** 装備中の破損防具・アクセサリを定期通知するタスクを開始する。 */
+    public net.minestom.server.timer.Task scheduleDurabilityReminders() {
+        var interval = TaskSchedule.seconds(EquipmentDurability.REMINDER_INTERVAL_SECONDS);
+        return MinecraftServer.getSchedulerManager().scheduleTask(() -> sessions.forEach((player, session) -> {
+            if (!player.isOnline() || !sessions.isCurrent(player, session)) return;
+            var active = sessions.gameplay(player);
+            if (active != session) return;
+            sessions.onTick(player, session, () -> {
+                try {
+                    List<String> brokenNames;
+                    String language;
+                    synchronized (session) {
+                        var character = session.character;
+                        if (character == null || !character.gameplay() || session.joining || session.transferring
+                                || session.reloading || !sessions.isCurrent(player, session) || !player.isOnline())
+                            return;
+                        var current = session.inventory.view();
+                        if (current == null || !character.accountId().equals(current.accountId())) return;
+                        brokenNames = EquipmentDurability.brokenArmorAndAccessoryNames(current, definitions(session)::item);
+                        language = session.language;
+                    }
+                    if (!brokenNames.isEmpty()) {
+                        EquipmentDurability.notifyBrokenReminder(player, language, api.messages(), brokenNames);
+                    }
+                } catch (RuntimeException failure) {
+                    ServerExceptions.report("InventoryActions#scheduleDurabilityReminders", failure);
+                }
+            });
+        }), interval, interval);
     }
 
     public void scheduleSaves() {

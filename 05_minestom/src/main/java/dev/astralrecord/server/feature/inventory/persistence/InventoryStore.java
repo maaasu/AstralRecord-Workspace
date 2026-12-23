@@ -8,8 +8,10 @@ import dev.astralrecord.server.feature.inventory.storage.service.StorageService;
 import dev.astralrecord.server.feature.quest.service.QuestRewardProgress;
 import dev.astralrecord.server.feature.player.status.CharacterCombat;
 import dev.astralrecord.server.feature.player.status.CharacterHealth;
+import dev.astralrecord.server.feature.player.status.SkillTreeStatOverlay;
 import dev.astralrecord.server.feature.skill.disk.CastDiskDurability;
 import dev.astralrecord.server.feature.skill.disk.CastDiskSettings;
+import dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewEvaluation.Modifier;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.item.ItemAppearance;
@@ -189,6 +191,7 @@ public final class InventoryStore {
         final Map<UUID, JsonObject> equipmentInstances;
         final Map<UUID, JsonObject> newStellaItems;
         final Map<String, Double> classBonuses;
+        final Map<String, Modifier> treeBonuses;
         final Set<UUID> discardedEquipment, discardedPets, discardedStellaItems;
         final Loadout active;
         final int normalCapacity;
@@ -208,7 +211,7 @@ public final class InventoryStore {
                 int normalCapacity)
                 throws IOException {
             this(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Set.of(),
+                    normalCapacity, Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Set.of(),
                     ignored -> null, IntUnaryOperator.identity());
         }
 
@@ -216,7 +219,7 @@ public final class InventoryStore {
                      Function<String, JsonObject> master, Map<String, Container> containers,
                      Map<UUID, Loadout> loadouts, Map<UUID, String> itemIds, int normalCapacity,
                      Map<UUID, JsonObject> instances, Map<UUID, JsonObject> newStellaItems,
-                     Map<String, Double> classBonuses,
+                     Map<String, Double> classBonuses, Map<String, Modifier> treeBonuses,
                      Set<UUID> discardedEquipment, Set<UUID> discardedPets, Set<UUID> discardedStellaItems,
                      Function<String, JsonObject> setMaster, IntUnaryOperator bagAllowance) throws IOException {
             this.player = player;
@@ -232,6 +235,7 @@ public final class InventoryStore {
             this.equipmentInstances = Map.copyOf(instances);
             this.newStellaItems = Map.copyOf(newStellaItems);
             this.classBonuses = Map.copyOf(classBonuses);
+            this.treeBonuses = treeBonuses == null ? Map.of() : Map.copyOf(treeBonuses);
             this.discardedEquipment = Set.copyOf(discardedEquipment);
             this.discardedPets = Set.copyOf(discardedPets);
             this.discardedStellaItems = Set.copyOf(discardedStellaItems);
@@ -265,7 +269,17 @@ public final class InventoryStore {
         /** 装備可否の判定に使うキャラクター側の入力が同じか。 */
         public boolean sameEquipmentRequirements(View other) {
             return level == other.level && classLevel == other.classLevel && classId.equals(other.classId)
-                    && classBonuses.equals(other.classBonuses);
+                    && classBonuses.equals(other.classBonuses) && treeBonuses.equals(other.treeBonuses);
+        }
+
+        public Map<String, Modifier> treeBonuses() { return treeBonuses; }
+
+        public View withTreeBonuses(Map<String, Modifier> effects) throws IOException {
+            var next = effects == null ? Map.<String, Modifier>of() : Map.copyOf(effects);
+            if (next.equals(treeBonuses)) return this;
+            return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
+                    normalCapacity, equipmentInstances, newStellaItems, classBonuses, next, discardedEquipment,
+                    discardedPets, discardedStellaItems, setMaster, bagAllowance);
         }
 
         /** 個体の内部データを公開・複製せず、表示の再利用可否を確認する。 */
@@ -312,7 +326,7 @@ public final class InventoryStore {
             equipmentInstances.keySet().forEach(ids::remove);
             instances.forEach((id, instance) -> ids.put(id, text(instance, "itemId")));
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, ids,
-                    normalCapacity, instances, newStellaItems, classBonuses, discardedEquipment, discardedPets,
+                    normalCapacity, instances, newStellaItems, classBonuses, treeBonuses, discardedEquipment, discardedPets,
                     discardedStellaItems, setMaster, bagAllowance);
         }
 
@@ -321,14 +335,14 @@ public final class InventoryStore {
             var next = new HashMap<>(newStellaItems);
             next.put(id, payload.deepCopy());
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, equipmentInstances, next, classBonuses, discardedEquipment, discardedPets,
+                    normalCapacity, equipmentInstances, next, classBonuses, treeBonuses, discardedEquipment, discardedPets,
                     discardedStellaItems, setMaster, bagAllowance);
         }
 
         View withoutPendingStellaItems() throws IOException {
             if (newStellaItems.isEmpty()) return this;
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, equipmentInstances, Map.of(), classBonuses, discardedEquipment, discardedPets,
+                    normalCapacity, equipmentInstances, Map.of(), classBonuses, treeBonuses, discardedEquipment, discardedPets,
                     discardedStellaItems, setMaster, bagAllowance);
         }
 
@@ -365,7 +379,7 @@ public final class InventoryStore {
                     && this.discardedStellaItems.equals(discardedStellaItems))
                 return this;
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, equipmentInstances, newStellaItems, classBonuses, discardedEquipment, discardedPets,
+                    normalCapacity, equipmentInstances, newStellaItems, classBonuses, treeBonuses, discardedEquipment, discardedPets,
                     discardedStellaItems, setMaster, bagAllowance);
         }
 
@@ -402,14 +416,16 @@ public final class InventoryStore {
                 if (classLevel < minimum)
                     return new Denial("P_5286", classId, Integer.toString(minimum), Integer.toString(classLevel));
             }
+            var requirementBonuses = SkillTreeStatOverlay.requirementBonuses(classBonuses, 5d, treeBonuses);
             for (var raw : array(gear, "requiredStatuses")) {
                 if (!(raw instanceof JsonObject requirement)) return new Denial("inventory_move_denied");
-                String status = text(requirement, "status");
+                String rawStatus = text(requirement, "status");
                 var required = requirement.get("value");
-                if (status == null || required == null || required.isJsonNull())
+                if (rawStatus == null || required == null || required.isJsonNull())
                     return new Denial("inventory_move_denied");
+                String status = rawStatus.strip().replace(' ', '_').replace('-', '_').toUpperCase(Locale.ROOT);
                 double value = required.getAsDouble();
-                double current = primaryBase(status) + classBonuses.getOrDefault(status, 0d);
+                double current = primaryBase(status) + requirementBonuses.getOrDefault(status, 0d);
                 if (current < value) return new Denial("P_5275", status, number(value), number(current));
             }
             return null;
@@ -488,7 +504,7 @@ public final class InventoryStore {
             if (level == nextLevel && classLevel == nextClassLevel && this.classId.equals(classId)) return this;
             return new View(player, account, nextLevel, nextClassLevel, classId, master, containers, loadouts, itemIds,
                     bagSlots(nextLevel, nextClassLevel, clazz), equipmentInstances, newStellaItems,
-                    classBonuses(clazz, nextClassLevel), discardedEquipment, discardedPets, discardedStellaItems,
+                    classBonuses(clazz, nextClassLevel), treeBonuses, discardedEquipment, discardedPets, discardedStellaItems,
                     setMaster, bagAllowance);
         }
 
@@ -695,6 +711,7 @@ public final class InventoryStore {
                         instances,
                         Map.of(),
                         classBonuses(masters.characterClass(classId), classLevel),
+                        Map.of(),
                         Set.of(),
                         Set.of(),
                         Set.of(),

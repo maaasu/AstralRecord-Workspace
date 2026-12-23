@@ -363,10 +363,31 @@ public final class ItemTooltip {
         JsonObject enhance = object(gear, "enhance");
         if (instance != null && enhance != null) {
             int level = integer(instance, "enhanceLevel");
+            int maxLevel = effectiveTranscendenceMax(gear, instance, "enhance", "maxLevel", "overridesEnhanceMaxLevel");
             lore.add(row("強化", (level > 0 ? "&e+" + level : "&f未強化")
-                    + "&8 (MAX +" + integer(enhance, "maxLevel") + ")"));
+                    + "&8 (MAX +" + maxLevel + ")"));
         }
         if (instance != null) appendSockets(lore, gear, instance, itemMaster);
+    }
+
+    private static int effectiveTranscendenceMax(JsonObject gear, JsonObject instance,
+                                                 String section, String field, String flatOverride) {
+        int max = integer(object(gear, section), field);
+        int rank = integer(instance, "transcendenceRank");
+        var stages = array(gear, "transcendence").asList().stream()
+                .filter(JsonElement::isJsonObject).map(JsonElement::getAsJsonObject)
+                .sorted(Comparator.comparingInt(stage -> integer(stage, "rank")))
+                .toList();
+        for (JsonObject stage : stages) {
+            if (integer(stage, "rank") > rank) break;
+            JsonObject overrides = object(object(stage, "overrides"), section);
+            if (overrides != null && overrides.get(field) instanceof JsonPrimitive p && p.isNumber()) {
+                max = p.getAsInt();
+            } else if (stage.get(flatOverride) instanceof JsonPrimitive p && p.isNumber()) {
+                max = p.getAsInt();
+            }
+        }
+        return Math.max(0, max);
     }
 
     private static void appendSockets(List<Component> lore, JsonObject gear, JsonObject instance,
@@ -374,13 +395,7 @@ public final class ItemTooltip {
         var enchantments = sockets(instance, "enchants");
         var definition = object(gear, "enchant");
         if (definition != null || !enchantments.isEmpty()) {
-            int capacity = array(gear, "transcendence").asList().stream()
-                    .filter(JsonElement::isJsonObject).map(JsonElement::getAsJsonObject)
-                    .filter(stage -> integer(stage, "rank") <= integer(instance, "transcendenceRank"))
-                    .filter(stage -> object(object(stage, "overrides"), "enchant") != null)
-                    .max(Comparator.comparingInt(stage -> integer(stage, "rank")))
-                    .map(stage -> integer(object(object(stage, "overrides"), "enchant"), "maxSlots"))
-                    .orElse(integer(definition, "maxSlots"));
+            int capacity = effectiveTranscendenceMax(gear, instance, "enchant", "maxSlots", "overridesEnchantMaxSlots");
             lore.add(Component.empty());
             lore.add(text("&bエンチャント  &f" + enchantments.size() + "&7/" + capacity));
             if (enchantments.isEmpty()) lore.add(text("&8   ─ &7未付与"));

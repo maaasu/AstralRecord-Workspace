@@ -545,6 +545,7 @@ public final class PlayerProfiles {
                 var tree = api.readSkillTreeModifiers(next, session.leaseId);
                 if (tree.isPresent()) {
                     next = next.withTreeBonuses(tree.get());
+                    bag = bag.withTreeBonuses(tree.get());
                     loaded = new CharacterLoad(loaded.status(), next);
                 }
             } catch (IOException unavailable) {

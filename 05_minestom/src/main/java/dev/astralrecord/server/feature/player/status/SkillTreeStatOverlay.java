@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** 装備込みの値への補正と、装備条件に使う装備抜きの能力値を分ける。 */
-final class SkillTreeStatOverlay {
+public final class SkillTreeStatOverlay {
     private static final Set<String> PRIMARY = Set.of(
             "STRENGTH", "DEXTERITY", "INTELLIGENCE", "VITALITY", "AGILITY", "LUCK");
 
@@ -19,7 +19,7 @@ final class SkillTreeStatOverlay {
         return Double.isFinite(result) ? result : original;
     }
 
-    static Map<String, Double> requirementBonuses(Map<String, Double> classes, double base,
+    public static Map<String, Double> requirementBonuses(Map<String, Double> classes, double base,
                                                     Map<String, Modifier> tree) {
         if (tree.isEmpty()) return classes;
         var result = new HashMap<>(classes);

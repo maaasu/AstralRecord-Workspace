@@ -3,10 +3,12 @@ package dev.astralrecord.server.feature.inventory.persistence;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.feature.skill.SkillLoadout;
+import dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewEvaluation.Modifier;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -36,6 +38,7 @@ public final class InventoryMemory {
     private View baseline;
     private View current;
     private View savedContents;
+    private Map<String, Modifier> treeBonuses = Map.of();
     private Batch pending;
     private boolean saveQueued;
     private boolean blocked;
@@ -73,9 +76,23 @@ public final class InventoryMemory {
     }
 
     public synchronized void install(Initial initial) {
-        baseline = initial.loaded;
-        savedContents = initial.loaded;
-        current = initial.displayed;
+        if (initial.loaded == null) {
+            treeBonuses = Map.of();
+            baseline = null;
+            savedContents = null;
+            current = null;
+        } else {
+            if (!initial.loaded.treeBonuses().isEmpty()) {
+                treeBonuses = initial.loaded.treeBonuses();
+            } else if (baseline == null || !baseline.accountId().equals(initial.loaded.accountId())) {
+                treeBonuses = Map.of();
+            }
+            View loaded = applyTreeBonuses(initial.loaded);
+            View displayed = initial.displayed == initial.loaded ? loaded : applyTreeBonuses(initial.displayed);
+            baseline = loaded;
+            savedContents = loaded;
+            current = displayed;
+        }
         pending = null;
         blocked = false;
         questRewardReserved = false;
@@ -108,15 +125,51 @@ public final class InventoryMemory {
         current = result;
     }
 
+    /** スキルツリー補正の変化を保持中の表示版へ同期し、更新後の現在表示を返す。 */
+    public synchronized View updateTreeBonuses(Map<String, Modifier> bonuses) throws IOException {
+        treeBonuses = bonuses == null ? Map.of() : Map.copyOf(bonuses);
+        View prevBaseline = baseline;
+        View prevSaved = savedContents;
+        View prevCurrent = current;
+        View nextBaseline = prevBaseline == null ? null : prevBaseline.withTreeBonuses(treeBonuses);
+        View nextSaved = prevSaved == null ? null
+                : prevSaved == prevBaseline ? nextBaseline : prevSaved.withTreeBonuses(treeBonuses);
+        View nextCurrent = prevCurrent == null ? null
+                : prevCurrent == prevSaved ? nextSaved
+                : prevCurrent == prevBaseline ? nextBaseline : prevCurrent.withTreeBonuses(treeBonuses);
+        baseline = nextBaseline;
+        savedContents = nextSaved;
+        current = nextCurrent;
+        if (pending != null) {
+            View pBase = pending.baseline() == prevBaseline ? nextBaseline : pending.baseline().withTreeBonuses(treeBonuses);
+            View pCont = pending.contents() == prevCurrent ? nextCurrent
+                    : pending.contents() == prevSaved ? nextSaved
+                    : pending.contents() == prevBaseline ? nextBaseline
+                    : pending.contents().withTreeBonuses(treeBonuses);
+            pending = new Batch(pBase, pCont, pending.id(), pending.confirmedReward(), pending.waystone(), pending.skill());
+        }
+        return current;
+    }
+
+    private View applyTreeBonuses(View view) {
+        if (view == null || treeBonuses.equals(view.treeBonuses())) return view;
+        try {
+            return view.withTreeBonuses(treeBonuses);
+        } catch (IOException unexpected) {
+            throw new IllegalStateException("スキルツリー補正の同期に失敗しました", unexpected);
+        }
+    }
+
     /** 外部の確定済み決済（スキルツリー解除など）で進んだ所持品の版を、baseline・savedContents・current へ一括反映する。 */
     public synchronized void adoptSettled(View expectedBaseline, View confirmed) throws IOException {
         if (blocked() || dirty() || baseline == null || baseline != expectedBaseline || confirmed == null
                 || !baseline.accountId().equals(confirmed.accountId())
                 || !baseline.playerId().equals(confirmed.playerId()))
             throw new IOException("所持品の表示が更新されました");
-        baseline = confirmed;
-        savedContents = confirmed;
-        current = confirmed;
+        var synced = applyTreeBonuses(confirmed);
+        baseline = synced;
+        savedContents = synced;
+        current = synced;
         saveFailure = false;
         reportedConflict = false;
         staleVersion = false;
@@ -303,8 +356,10 @@ public final class InventoryMemory {
             throw conflict;
         }
         synchronized (this) {
-            baseline = confirmation.confirmed();
-            savedContents = confirmation.batch().contents();
+            baseline = applyTreeBonuses(confirmation.confirmed());
+            savedContents = pending != null && pending.id().equals(confirmation.batch().id())
+                    ? pending.contents()
+                    : applyTreeBonuses(confirmation.batch().contents());
             pending = null;
             blocked = false;
             saveFailure = false;
@@ -358,16 +413,18 @@ public final class InventoryMemory {
             reward.rejected().run();
             throw rejected;
         }
+        View synced;
         synchronized (this) {
-            current = confirmed;
-            baseline = confirmed;
-            savedContents = confirmed;
+            synced = applyTreeBonuses(confirmed);
+            current = synced;
+            baseline = synced;
+            savedContents = synced;
             pending = null;
             questRewardReserved = false;
             saveFailure = false;
             reportedConflict = false;
         }
-        reward.applied().accept(confirmed);
+        reward.applied().accept(synced);
     }
 
     private void saveWaystoneUnlock(InventoryStore store, UUID lease, MasterData.Snapshot masters,
@@ -394,9 +451,10 @@ public final class InventoryMemory {
             throw rejected;
         }
         synchronized (this) {
-            current = confirmed;
-            baseline = confirmed;
-            savedContents = confirmed;
+            var synced = applyTreeBonuses(confirmed);
+            current = synced;
+            baseline = synced;
+            savedContents = synced;
             pending = null;
             waystoneReserved = false;
             saveFailure = false;
@@ -410,7 +468,8 @@ public final class InventoryMemory {
         synchronized (this) {
             lastRecovery = System.nanoTime();
         }
-        var loaded = store.load(previous.playerId(), previous.accountId(), masters);
+        var loaded = store.load(previous.playerId(), previous.accountId(), masters)
+                .withTreeBonuses(previous.treeBonuses());
         synchronized (this) {
             initialize(loaded, false);
             recoveryRevision++;
@@ -437,9 +496,10 @@ public final class InventoryMemory {
             throw rejected;
         }
         synchronized (this) {
-            baseline = confirmed;
-            savedContents = confirmed;
-            current = confirmed;
+            var synced = applyTreeBonuses(confirmed);
+            baseline = synced;
+            savedContents = synced;
+            current = synced;
             pending = null;
             blocked = false;
             saveFailure = false;
@@ -484,7 +544,8 @@ public final class InventoryMemory {
 
         // 受領台帳の404だけが、元のIDを確定済みとして扱わず別の版を試す根拠になる。
         if (beforeSave != null) beforeSave.record();
-        var fresh = store.load(batch.baseline().playerId(), batch.baseline().accountId(), masters);
+        var fresh = store.load(batch.baseline().playerId(), batch.baseline().accountId(), masters)
+                .withTreeBonuses(batch.baseline().treeBonuses());
         var merged = InventoryStoreRebase.merge(batch.baseline(), local, fresh);
         var next = new Batch(merged.baseline(), merged.contents(), UUID.randomUUID());
         synchronized (this) {

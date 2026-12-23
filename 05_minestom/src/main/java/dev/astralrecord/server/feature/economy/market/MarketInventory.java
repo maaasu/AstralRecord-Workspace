@@ -105,7 +105,8 @@ public final class MarketInventory {
                 || !"EQUIPMENT".equalsIgnoreCase(row.instanceType()) || equipped.contains(row.instanceId()))
             return false;
         var instance = view.equipmentInstance(row.instanceId());
-        return instance != null && !flag(instance, "isProtected");
+        return instance != null && !flag(instance, "isProtected")
+                && !(instance.get("nexusRegisteredBooks") instanceof com.google.gson.JsonArray books && !books.isEmpty());
     }
 
     private static Set<UUID> equipped(View view) {

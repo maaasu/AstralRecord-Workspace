@@ -660,9 +660,14 @@ public final class DevServer {
             var stellaChallengesRef = server.stellaSeedChallenges;
             return stellaChallengesRef != null && stellaChallengesRef.isInteraction(entity);
         };
+        var recentSkillWearCastSeqs = new java.util.concurrent.ConcurrentHashMap<UUID, java.util.Set<Long>>();
         AttackActions.HitListener ownerHits = (player, target, applied, finalDamage, critical, defeated) -> {
             hits.hit(player, target, applied, finalDamage, critical, defeated);
             if (applied > 0 && !defeated && target instanceof CombatMob mob) pets.feature.ownerCombatHit(player, mob);
+        };
+        AttackActions.HitListener normalHits = (player, target, applied, finalDamage, critical, defeated) -> {
+            ownerHits.hit(player, target, applied, finalDamage, critical, defeated);
+            if (applied > 0f && !dummies.isDummy(target)) inventories.wearOnAttackHit(player);
         };
         var npcMessages = new NpcMessages(worlds, sessions, api.messages());
         npcMessages.register();
@@ -685,13 +690,14 @@ public final class DevServer {
             quests.visitBoard(worlds, player, npc, "leftClick");
             loginBonus.visit(worlds, masters, player, npc, "leftClick");
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
-        }, api.messages(), dummies, ownerHits);
+        }, api.messages(), dummies, normalHits);
         attacks.telemetry(telemetry::recordNormalAttack);
         skills = new SkillActions(api, masters, sessions, inventories,
                 packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc);
         if (dynamicContent != null) {
             skills.dynamicScripts(new dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor(dynamicContent));
         }
+        inventories.onEquipmentBroken((player, itemId) -> guide.record(player, "EQUIPMENT_BROKEN", itemId));
         inventories.onLevelUp((player, level, rebirth, classLevel) -> {
             skills.refillAfterLevelUp(player);
             LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);
@@ -717,6 +723,21 @@ public final class DevServer {
                             .map(entry -> entry.getKey().name())
                             .orElse("NONE");
                 double overkill = hit.killed() && hit.finalDamage() > hit.applied() ? hit.finalDamage() - hit.applied() : 0d;
+                if ((hit.applied() > 0f || hit.shieldDamage() > 0f) && !dummies.isDummy(target)) {
+                    long castSeq = meta == null ? 0L : meta.castSeq();
+                    boolean firstHit = castSeq <= 0L;
+                    if (!firstHit) {
+                        var seenSeqs = recentSkillWearCastSeqs.computeIfAbsent(source.getUuid(),
+                                ignored -> java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(
+                                        new java.util.LinkedHashMap<Long, Boolean>(24, 0.75f, true) {
+                                            @Override protected boolean removeEldestEntry(java.util.Map.Entry<Long, Boolean> eldest) {
+                                                return size() > 16;
+                                            }
+                                        })));
+                        firstHit = seenSeqs.add(castSeq);
+                    }
+                    if (firstHit) inventories.wearOnAttackHit(source);
+                }
                 telemetry.recordSkillHit(source, target,
                         meta == null ? 0L : meta.castSeq(),
                         meta == null ? null : meta.skillId(),
@@ -760,6 +781,7 @@ public final class DevServer {
             }
 
             @Override public void onDamageTaken(Player victim, net.minestom.server.entity.LivingEntity attacker, double amount) {
+                if (amount > 0d) inventories.wearOnDamageTaken(victim);
                 telemetry.recordPlayerDamageTaken(victim, attacker, amount, false);
             }
 
@@ -900,6 +922,7 @@ public final class DevServer {
             var player = event.getPlayer();
             var session = sessions.get(player);
             telemetry.recordLogout(player, session == null ? null : session.character);
+            recentSkillWearCastSeqs.remove(player.getUuid());
             dps.clear(player.getUuid());
         });
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
@@ -976,6 +999,7 @@ public final class DevServer {
             return session == null ? null : session.language;
         }, messagesWithFallback);
         inventories.scheduleSaves();
+        var durabilityReminders = inventories.scheduleDurabilityReminders();
         economy.scheduleRecovery();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
@@ -1050,6 +1074,7 @@ public final class DevServer {
         scheduler.buildShutdownTask(displays::close);
         scheduler.buildShutdownTask(returnToBase::close);
         scheduler.buildShutdownTask(worldSpawnRing::close);
+        scheduler.buildShutdownTask(durabilityReminders::cancel);
         logStartupTime("ゲーム機能とコマンドの初期化が完了しました", gameplayStartedAt);
     }
 
