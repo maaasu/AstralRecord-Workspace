@@ -16,10 +16,15 @@ import dev.astralrecord.server.ServerExceptions;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.PriorityBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.instance.generator.GenerationUnit;
 import net.minestom.server.instance.generator.Generator;
@@ -28,7 +33,8 @@ import net.minestom.server.world.biome.Biome;
 
 /**
  * 解放済みセクター（および外周1チャンク余白）だけを Terra で生成し、それ以外は空のまま保つジェネレータ。
- * 同時実行数の上限固定・地表帯限定キャッシュ・緊急生成優先フラグにより、MSPT スパイクとメモリ肥大を防ぐ。
+ * 単一の低優先度専用ワーカースレッド（緊急優先キュー＋ペーシング休止）・地表帯限定キャッシュにより、
+ * メイン tick スレッドの MSPT スパイクとメモリ肥大を防ぐ。
  */
 final class StellaTerraGenerator implements Generator {
     static final int MIN_Y = -64;
@@ -41,11 +47,18 @@ final class StellaTerraGenerator implements Generator {
     private static final int CACHE_HEIGHT = CACHE_MAX_Y - CACHE_MIN_Y;
     private static final int MAX_CHAR_STATE_ID = 0xFFFE;
 
-    // サーバー全体で同時 Terra チャンク生成数を上限固定し、メイン tick スレッドの CPU 枯渇（MSPT スパイク）を防ぐ。
-    private static final int MAX_CONCURRENT_TERRA =
-            Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 4));
-    private static final Semaphore TERRA_PERMITS = new Semaphore(MAX_CONCURRENT_TERRA);
+    // 裏先読み時はチャンク処理ごとに短い休止を入れて CPU・メモリ帯域・GC をメイン tick へ譲る。
+    private static final long BACKGROUND_PAUSE_MS = 25L;
+    private static final long BACKGROUND_WORK_THRESHOLD_NANOS = TimeUnit.MILLISECONDS.toNanos(2);
+    private static final long URGENT_PAUSE_MS = 2L;
+    private static final long URGENT_WORK_THRESHOLD_NANOS = TimeUnit.MILLISECONDS.toNanos(8);
+
     private static final AtomicInteger URGENT_REQUESTS = new AtomicInteger();
+    private static final AtomicLong TASK_SEQUENCE = new AtomicLong();
+    private static final PriorityBlockingQueue<WorkerTask<?>> WORKER_QUEUE = new PriorityBlockingQueue<>();
+    private static final Object PACING_LOCK = new Object();
+    private static volatile boolean workerBusy;
+    private static final Thread WORKER_THREAD = startWorkerThread();
 
     private final StellaSeedTerraPlatform platform;
     private final ConfigPack pack;
@@ -58,8 +71,105 @@ final class StellaTerraGenerator implements Generator {
     private final RegistryKey<Biome> openBiome;
     private final BiPredicate<Integer, Integer> chunkAllowed;
     private final Set<Long> generatedChunks;
+    private final Predicate<Long> urgentChunk;
+    private final BooleanSupplier aborted;
     private final LoadingCache<Long, CachedChunk> chunkCache;
     private final ServerWorld virtualWorld;
+    private volatile boolean closed;
+
+    private static final class WorkerTask<T> implements Comparable<WorkerTask<?>> {
+        final boolean urgent;
+        final long sequence;
+        final Supplier<T> action;
+        final CompletableFuture<T> future = new CompletableFuture<>();
+
+        WorkerTask(boolean urgent, long sequence, Supplier<T> action) {
+            this.urgent = urgent;
+            this.sequence = sequence;
+            this.action = action;
+        }
+
+        @Override
+        public int compareTo(WorkerTask<?> other) {
+            if (this.urgent != other.urgent) {
+                return this.urgent ? -1 : 1;
+            }
+            return Long.compare(this.sequence, other.sequence);
+        }
+
+        void run() {
+            try {
+                future.complete(action.get());
+            } catch (Throwable failure) {
+                future.completeExceptionally(failure);
+            }
+        }
+    }
+
+    private static Thread startWorkerThread() {
+        Thread thread = new Thread(StellaTerraGenerator::workerLoop, "StellaTerra-Worker");
+        thread.setDaemon(true);
+        // OS スケジューラ上でメイン tick スレッドより常に優先度を下げ、MSPT への影響を抑える。
+        thread.setPriority(Thread.MIN_PRIORITY);
+        thread.start();
+        return thread;
+    }
+
+    private static void workerLoop() {
+        while (true) {
+            WorkerTask<?> task;
+            try {
+                task = WORKER_QUEUE.take();
+            } catch (InterruptedException ignored) {
+                continue;
+            }
+            workerBusy = true;
+            long started = System.nanoTime();
+            try {
+                task.run();
+            } finally {
+                workerBusy = false;
+            }
+            long elapsed = System.nanoTime() - started;
+            boolean urgentContext = task.urgent || URGENT_REQUESTS.get() > 0;
+            if (!urgentContext && elapsed >= BACKGROUND_WORK_THRESHOLD_NANOS) {
+                synchronized (PACING_LOCK) {
+                    if (URGENT_REQUESTS.get() == 0 && !hasPendingUrgentTask()) {
+                        try {
+                            PACING_LOCK.wait(BACKGROUND_PAUSE_MS);
+                        } catch (InterruptedException ignored) {
+                            Thread.interrupted();
+                        }
+                    }
+                }
+            } else if (urgentContext && elapsed >= URGENT_WORK_THRESHOLD_NANOS) {
+                try {
+                    Thread.sleep(URGENT_PAUSE_MS);
+                } catch (InterruptedException ignored) {
+                    Thread.interrupted();
+                }
+            }
+        }
+    }
+
+    private static boolean hasPendingUrgentTask() {
+        WorkerTask<?> head = WORKER_QUEUE.peek();
+        return head != null && head.urgent;
+    }
+
+    private static <T> T runOnWorker(boolean urgent, Supplier<T> action) {
+        if (Thread.currentThread() == WORKER_THREAD) {
+            return action.get();
+        }
+        WorkerTask<T> task = new WorkerTask<>(urgent, TASK_SEQUENCE.incrementAndGet(), action);
+        WORKER_QUEUE.offer(task);
+        if (urgent) {
+            synchronized (PACING_LOCK) {
+                PACING_LOCK.notifyAll();
+            }
+        }
+        return task.future.join();
+    }
 
     /**
      * 通常ブロックは char[] (stateId + 1) で保持して GC 参照走査とヒープ消費を抑えつつ、
@@ -86,13 +196,13 @@ final class StellaTerraGenerator implements Generator {
             }
         }
 
-        Block get(int idx) {
+        BlockState getBlockState(int idx, StellaSeedTerraPlatform platform) {
             if (specialBlocks != null) {
                 Block special = specialBlocks.get(idx);
-                if (special != null) return special;
+                if (special != null) return StellaSeedTerraPlatform.wrapBlock(special);
             }
             int encoded = stateIds[idx];
-            return encoded == 0 ? null : Block.fromStateId(encoded - 1);
+            return encoded == 0 ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapStateId(encoded - 1);
         }
     }
 
@@ -100,7 +210,8 @@ final class StellaTerraGenerator implements Generator {
             StellaSeedTerraPlatform platform, ConfigPack pack, ChunkGenerator terraGenerator,
             BiomeProvider biomeProvider, long seed, int offsetChunkX, int offsetChunkZ,
             RegistryKey<Biome> lockedBiome, RegistryKey<Biome> openBiome,
-            BiPredicate<Integer, Integer> chunkAllowed, Set<Long> generatedChunks) {
+            BiPredicate<Integer, Integer> chunkAllowed, Set<Long> generatedChunks,
+            Predicate<Long> urgentChunk, BooleanSupplier aborted) {
         this.platform = platform;
         this.pack = pack;
         this.terraGenerator = terraGenerator;
@@ -112,16 +223,26 @@ final class StellaTerraGenerator implements Generator {
         this.openBiome = openBiome;
         this.chunkAllowed = chunkAllowed;
         this.generatedChunks = generatedChunks;
+        this.urgentChunk = urgentChunk;
+        this.aborted = aborted;
         this.chunkCache = Caffeine.newBuilder()
-                .maximumSize(128)
-                .expireAfterAccess(20, TimeUnit.SECONDS)
+                .maximumSize(256)
+                .expireAfterAccess(60, TimeUnit.SECONDS)
                 .build(this::generateBaseChunk);
         this.virtualWorld = new VirtualServerWorld();
     }
 
-    /** ファストトラベルや初回生成など緊急性の高い生成処理の開始を宣言する。 */
+    /** 緊急性の高い生成処理の開始を宣言する。 */
     static void beginUrgent() {
         URGENT_REQUESTS.incrementAndGet();
+        wakeWorker();
+    }
+
+    /** バックグラウンド休止中のワーカーを即座に起床させる。 */
+    static void wakeWorker() {
+        synchronized (PACING_LOCK) {
+            PACING_LOCK.notifyAll();
+        }
     }
 
     /** 緊急性の高い生成処理の完了を宣言する。 */
@@ -129,17 +250,22 @@ final class StellaTerraGenerator implements Generator {
         URGENT_REQUESTS.updateAndGet(v -> Math.max(0, v - 1));
     }
 
-    /** 裏の先読みジョブを投入してよい余裕があるか判定する（緊急生成中・枠埋まり中は false）。 */
+    /** 裏の先読みジョブを投入してよい余裕があるか判定する（緊急生成中・ワーカー稼働中は false）。 */
     static boolean hasSpareCapacityForPreload() {
-        return URGENT_REQUESTS.get() == 0 && TERRA_PERMITS.availablePermits() > 0;
+        return URGENT_REQUESTS.get() == 0 && !workerBusy && WORKER_QUEUE.isEmpty();
     }
 
     static long chunkKey(int cx, int cz) {
         return (((long) cx) << 32) | (cz & 0xffffffffL);
     }
 
-    void clearCache() {
+    void close() {
+        closed = true;
         chunkCache.invalidateAll();
+    }
+
+    private boolean isAborted() {
+        return closed || aborted.getAsBoolean();
     }
 
     @Override
@@ -148,54 +274,61 @@ final class StellaTerraGenerator implements Generator {
         int cz = unit.absoluteStart().chunkZ();
         boolean allowed = chunkAllowed.test(cx, cz);
         unit.modifier().fillBiome(allowed ? openBiome : lockedBiome);
-        if (!allowed) {
+        if (!allowed || isAborted()) {
             return;
         }
         long key = chunkKey(cx, cz);
-        generatedChunks.add(key);
+        boolean urgent = urgentChunk.test(key) || URGENT_REQUESTS.get() > 0;
         int minY = Math.max(CACHE_MIN_Y, unit.absoluteStart().blockY());
         int maxY = Math.min(CACHE_MAX_Y, unit.absoluteEnd().blockY());
         CachedChunk cached = chunkCache.getIfPresent(key);
         if (cached == null) {
-            TERRA_PERMITS.acquireUninterruptibly();
-            try {
-                cached = chunkCache.get(key);
-            } finally {
-                TERRA_PERMITS.release();
-            }
+            cached = runOnWorker(urgent, () -> isAborted() ? null : chunkCache.get(key));
         }
-        if (cached == null) return;
+        if (cached == null || isAborted()) return;
+        generatedChunks.add(key);
         var setter = unit.modifier();
         int baseX = cx << 4;
         int baseZ = cz << 4;
         synchronized (cached) {
-            for (int x = 0; x < 16; x++) {
-                int wx = baseX + x;
+            char[] stateIds = cached.stateIds;
+            Map<Integer, Block> specials = cached.specialBlocks;
+            for (int y = minY; y < maxY; y++) {
+                int yBase = (y - CACHE_MIN_Y) << 8;
                 for (int z = 0; z < 16; z++) {
                     int wz = baseZ + z;
-                    for (int y = minY; y < maxY; y++) {
-                        Block block = cached.get(index(x, y, z));
+                    int rowBase = yBase | (z << 4);
+                    for (int x = 0; x < 16; x++) {
+                        int idx = rowBase | x;
+                        Block block = specials == null ? null : specials.get(idx);
+                        if (block == null) {
+                            int encoded = stateIds[idx];
+                            if (encoded == 0) continue;
+                            block = Block.fromStateId(encoded - 1);
+                        }
                         if (block != null && !block.air()) {
-                            setter.setBlock(wx, y, wz, block);
+                            setter.setBlock(baseX + x, y, wz, block);
                         }
                     }
                 }
             }
         }
         unit.fork(forkSetter -> {
-            TERRA_PERMITS.acquireUninterruptibly();
-            try {
+            if (isAborted()) return;
+            boolean forkUrgent = urgentChunk.test(key) || URGENT_REQUESTS.get() > 0;
+            runOnWorker(forkUrgent, () -> {
+                if (isAborted()) return null;
                 ProtoWorld protoWorld = new BoundedProtoWorld(cx, cz, forkSetter);
                 for (GenerationStage stage : pack.getStages()) {
+                    if (isAborted()) return null;
                     try {
                         stage.populate(protoWorld);
                     } catch (RuntimeException failure) {
                         ServerExceptions.report("StellaTerraGenerator#populate(" + cx + "," + cz + ")", failure);
                     }
                 }
-            } finally {
-                TERRA_PERMITS.release();
-            }
+                return null;
+            });
         });
     }
 
@@ -220,8 +353,7 @@ final class StellaTerraGenerator implements Generator {
                 if (y < CACHE_MIN_Y) {
                     return StellaSeedTerraPlatform.wrapBlock(Block.STONE);
                 }
-                Block b = cached.get(index(x, y, z));
-                return b == null ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapBlock(b);
+                return cached.getBlockState(index(x, y, z), platform);
             }
 
             @Override public Object getHandle() { return cached; }
@@ -241,11 +373,9 @@ final class StellaTerraGenerator implements Generator {
         int cz = worldZ >> 4;
         CachedChunk cached = chunkCache.get(chunkKey(cx, cz));
         if (cached == null) return platform.getWorldHandle().air();
-        Block b;
         synchronized (cached) {
-            b = cached.get(index(worldX & 15, worldY, worldZ & 15));
+            return cached.getBlockState(index(worldX & 15, worldY, worldZ & 15), platform);
         }
-        return b == null ? platform.getWorldHandle().air() : StellaSeedTerraPlatform.wrapBlock(b);
     }
 
     record SimpleWorldProperties(long seed) implements WorldProperties {
