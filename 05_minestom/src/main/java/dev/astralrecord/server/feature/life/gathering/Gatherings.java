@@ -100,7 +100,7 @@ public final class Gatherings implements AutoCloseable {
     }
     public record CapturedContributor(UUID player, UUID account, UUID connection, long generation, UUID equipment) {}
     public record HarvestCompletion(UUID nodeId, String gatheringId, String guideTargetId, int level, long occurredAt,
-                                    List<CapturedContributor> contributors) {}
+                                    List<CapturedContributor> contributors, Instance instance, Pos position) {}
     private record MiningSession(Node node, HeldTool tool) {
         boolean sameCharacter(HeldTool active) {
             return active != null && tool.account().equals(active.account()) && tool.connection().equals(active.connection())
@@ -290,7 +290,8 @@ public final class Gatherings implements AutoCloseable {
             String source = node.source() == null ? null : placements.get(node.source());
             // Preview startup does not install a mutation sink.
             previewCompletions.accept(new HarvestCompletion(node.block().getUuid(), node.type().id(),
-                    source == null ? node.type().id() : source, node.type().level(), System.currentTimeMillis(), eligible));
+                    source == null ? node.type().id() : source, node.type().level(), System.currentTimeMillis(),
+                    eligible, node.instance(), node.site().center()));
         }
     }
 

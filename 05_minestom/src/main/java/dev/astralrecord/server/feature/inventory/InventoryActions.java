@@ -473,7 +473,7 @@ public final class InventoryActions {
     /** 接続の直列キュー上で、採集のアイテム・ゴールド・経験値・ツール耐久消費を一つの保存に渡す。 */
     public void saveGatheringReward(Player player, Session session, UUID account, UUID operation,
                                     long experience, DropReservations.Reservation reservation, long gold,
-                                    UUID capturedTool, boolean wearTool, Runnable presented) throws IOException {
+                                    UUID capturedTool, boolean wearTool, Consumer<List<Reward>> presented) throws IOException {
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         flush(session);
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
@@ -501,7 +501,7 @@ public final class InventoryActions {
             }
             if (progress == null && working.equals(baseline)) {
                 reservation.release().run();
-                sessions.onTick(player, session, presented);
+                sessions.onTick(player, session, () -> presented.accept(List.of()));
                 return;
             }
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
@@ -510,7 +510,7 @@ public final class InventoryActions {
                 showQuestReward(player, session, confirmed, progress, () -> {
                     if (loot.bagFull() && !reservation.bagFull()) notifyDiscardedDrop(player, session);
                     announceDrops(player, definitions(session), "GATHERING", loot.received());
-                    presented.run();
+                    presented.accept(loot.received());
                 });
             };
             if (progress != null) {

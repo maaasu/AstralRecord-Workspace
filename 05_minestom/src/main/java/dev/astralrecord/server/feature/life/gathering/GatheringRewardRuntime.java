@@ -6,6 +6,7 @@ import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.challenge.ChallengeLoot;
 import dev.astralrecord.server.feature.challenge.DropReservations;
+import dev.astralrecord.server.feature.combat.ItemDropAnimation;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.player.FieldAfk;
 import dev.astralrecord.server.feature.player.FieldDefeatRewards;
@@ -15,13 +16,17 @@ import dev.astralrecord.server.feature.quest.service.QuestService.RewardUnavaila
 import dev.astralrecord.server.feature.social.channelboost.ChannelBoosts;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
+import net.minestom.server.item.ItemStack;
 import net.minestom.server.timer.TaskSchedule;
 
 /** 採集完了時の報酬抽選・所持品/耐久/経験値保存・クエスト/ガイド進捗を接続キュー経由で実行する。 */
@@ -124,8 +129,9 @@ public final class GatheringRewardRuntime {
             }
             try {
                 inventory.saveGatheringReward(player, session, actor.account(), award.operation(),
-                        award.experience(), reservation, award.money(), award.tool(), award.wearTool(), () -> {
+                        award.experience(), reservation, award.money(), award.tool(), award.wearTool(), received -> {
                             if (!matches(player, session, actor)) return;
+                            if (!received.isEmpty()) playDropAnimation(player, session, event, received);
                             quests.recordGathering(player, event.nodeId(), event.gatheringId(), event.occurredAt());
                             guide.record(player, "GATHERING_COMPLETED", event.guideTargetId());
                         });
@@ -142,6 +148,32 @@ public final class GatheringRewardRuntime {
             }
         })) {
             retry(player, session, actor, event, award, reservation);
+        }
+    }
+
+    private void playDropAnimation(Player recipient, Session session, Gatherings.HarvestCompletion event,
+                                   List<ChallengeLoot.Reward> drops) {
+        if (event.instance() == null || event.position() == null) return;
+        try {
+            var definitions = inventory.definitions(session);
+            var stacks = new ArrayList<ItemStack>();
+            for (var drop : drops) {
+                JsonObject master = definitions.item(drop.itemId());
+                boolean equipment = master != null && master.get("equipment") instanceof JsonObject;
+                var appearance = ItemAppearance.from(master);
+                if (equipment) {
+                    int count = Math.max(1, drop.amount());
+                    for (int i = 0; i < count && stacks.size() < ItemDropAnimation.MAX_ITEMS_PER_DEFEAT; i++) {
+                        stacks.add(appearance.stack(1, true));
+                    }
+                } else {
+                    stacks.add(appearance.stack(Math.max(1, drop.amount()), false));
+                }
+                if (stacks.size() >= ItemDropAnimation.MAX_ITEMS_PER_DEFEAT) break;
+            }
+            ItemDropAnimation.play(recipient, event.instance(), event.position(), stacks);
+        } catch (RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING, "採集のドロップ演出を表示できません　" + event.gatheringId(), failure);
         }
     }
 
