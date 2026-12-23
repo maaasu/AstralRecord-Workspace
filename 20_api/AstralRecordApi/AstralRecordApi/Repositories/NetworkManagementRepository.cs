@@ -142,6 +142,28 @@ public sealed class NetworkManagementRepository(
             .OrderBy(p => p.Mcid).ThenBy(p => p.UserUuid).Take(20).ToArray();
     }
 
+    public async Task<NetworkManagedPlayer?> ResolvePlayerByMcidAsync(string mcid)
+    {
+        var trimmed = mcid?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0 || trimmed.Length > 100) return null;
+        var lowered = trimmed.ToLowerInvariant();
+        var gameMatches = await gameDb.Users.AsNoTracking()
+            .Where(user => !user.IsDeleted && user.Mcid.ToLower() == lowered)
+            .Select(user => new NetworkManagedPlayer(user.Uuid, user.Mcid))
+            .ToListAsync();
+        var managementMatches = await managementDb.Players.AsNoTracking()
+            .Where(player => player.Mcid.ToLower() == lowered)
+            .Select(player => new NetworkManagedPlayer(player.PlayerUuid, player.Mcid))
+            .ToListAsync();
+        var byUuid = new Dictionary<Guid, NetworkManagedPlayer>();
+        foreach (var match in gameMatches) byUuid.TryAdd(match.UserUuid, match);
+        foreach (var match in managementMatches) byUuid.TryAdd(match.UserUuid, match);
+        if (byUuid.Count == 0) return null;
+        if (byUuid.Count > 1)
+            throw new NetworkManagementConflictException("同じMCIDのプレイヤーが複数見つかりました。UUIDで指定してください。");
+        return byUuid.Values.Single();
+    }
+
     public async Task<NetworkChannelAccessResponse> GetChannelAccessAsync(Guid userUuid, string serverId)
     {
         AccountBenefitsEntity? state;
@@ -203,10 +225,14 @@ public sealed class NetworkManagementRepository(
     {
         if (userUuid == Guid.Empty || request.ExpectedRevision < 0 || request.Reason?.Length > 500)
             throw new ArgumentException("BAN対象・版番号・理由を確認してください（理由は500文字以内）。");
+        var fallbackMcid = string.IsNullOrWhiteSpace(request.Mcid) ? null : request.Mcid.Trim();
+        if (fallbackMcid is not null && fallbackMcid.Length > 64)
+            throw new ArgumentException("MCIDが長すぎます（64文字以内）。");
         if (request.IsBanned && request.ExpiresAtUtc.HasValue && request.ExpiresAtUtc <= clock.GetUtcNow())
             throw new ArgumentException("BANの解除日時は現在より後にしてください。");
         var identity = await gameDb.Users.AsNoTracking().Where(x => x.Uuid == userUuid && !x.IsDeleted).Select(x => x.Mcid).FirstOrDefaultAsync()
-            ?? await managementDb.Players.AsNoTracking().Where(x => x.PlayerUuid == userUuid).Select(x => x.Mcid).FirstOrDefaultAsync();
+            ?? await managementDb.Players.AsNoTracking().Where(x => x.PlayerUuid == userUuid).Select(x => x.Mcid).FirstOrDefaultAsync()
+            ?? (request.IsBanned ? fallbackMcid : null);
         if (identity is null) return null;
         return await ExecuteWriteAsync(async auditId =>
         {

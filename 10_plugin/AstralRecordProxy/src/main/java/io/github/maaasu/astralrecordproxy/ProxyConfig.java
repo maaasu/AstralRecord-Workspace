@@ -19,8 +19,28 @@ record ProxyConfig(
     String tabServerAddress,
     String runtimeServerId,
     String gameServer,
-    String devServer
+    String devServer,
+    String moderationKey
 ) {
+    ProxyConfig(
+        String apiBaseUrl,
+        String apiKey,
+        int apiTimeoutMillis,
+        long discordPollMillis,
+        long settingsRefreshSeconds,
+        boolean allowInsecureTls,
+        String tabServerAddress,
+        String runtimeServerId,
+        String gameServer,
+        String devServer
+    ) {
+        this(apiBaseUrl, apiKey, apiTimeoutMillis, discordPollMillis, settingsRefreshSeconds,
+            allowInsecureTls, tabServerAddress, runtimeServerId, gameServer, devServer, "");
+    }
+
+    ProxyConfig {
+        moderationKey = moderationKey == null ? "" : moderationKey.trim();
+    }
     static ProxyConfig load(Path dataDirectory) throws IOException {
         Files.createDirectories(dataDirectory);
         Path path = dataDirectory.resolve("config.yml");
@@ -50,7 +70,8 @@ record ProxyConfig(
             text(tab, "serverAddress", "mc.astralrecord.com"),
             text(child(root, "runtime"), "serverId", "proxy"),
             text(child(root, "routing"), "gameServer", ""),
-            text(child(root, "routing"), "devServer", "")
+            text(child(root, "routing"), "devServer", ""),
+            text(api, "moderationKey", "")
         );
     }
 

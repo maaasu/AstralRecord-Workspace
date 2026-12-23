@@ -19,21 +19,46 @@ record ManagedNetworkSettings(
     long transferCooldownSeconds,
     long tabRefreshSeconds,
     long presenceHeartbeatSeconds,
-    Set<UUID> serverAuthorityUsers,
+    Set<UUID> webAdminUsers,
+    Set<UUID> gameAdminUsers,
+    Set<UUID> builderUsers,
+    Set<UUID> whitelistUsers,
     Map<String, Channel> channels
 ) implements NetworkSettings {
+    ManagedNetworkSettings(
+        int revision,
+        String lobbyServer,
+        long transferCooldownSeconds,
+        long tabRefreshSeconds,
+        long presenceHeartbeatSeconds,
+        Set<UUID> serverAuthorityUsers,
+        Map<String, Channel> channels
+    ) {
+        this(revision, lobbyServer, transferCooldownSeconds, tabRefreshSeconds, presenceHeartbeatSeconds,
+            serverAuthorityUsers, Set.of(), Set.of(), Set.of(), channels);
+    }
+
     ManagedNetworkSettings {
         lobbyServer = requiredServerId(lobbyServer, "lobbyServerId");
         transferCooldownSeconds = Math.max(0L, transferCooldownSeconds);
         tabRefreshSeconds = Math.max(1L, tabRefreshSeconds);
         presenceHeartbeatSeconds = Math.max(1L, presenceHeartbeatSeconds);
-        serverAuthorityUsers = Set.copyOf(serverAuthorityUsers);
+        webAdminUsers = webAdminUsers == null ? Set.of() : Set.copyOf(webAdminUsers);
+        gameAdminUsers = gameAdminUsers == null ? Set.of() : Set.copyOf(gameAdminUsers);
+        builderUsers = builderUsers == null ? Set.of() : Set.copyOf(builderUsers);
+        whitelistUsers = whitelistUsers == null ? Set.of() : Set.copyOf(whitelistUsers);
         Map<String, Channel> normalizedChannels = Map.copyOf(channels);
         channels = normalizedChannels;
         String effectiveLobbyServer = lobbyServer;
         if (!normalizedChannels.keySet().stream().anyMatch(serverId -> serverId.equalsIgnoreCase(effectiveLobbyServer))) {
             throw new IllegalArgumentException("Managed settings does not contain the lobby channel");
         }
+    }
+
+    Set<UUID> serverAuthorityUsers() {
+        Set<UUID> all = new java.util.LinkedHashSet<>(webAdminUsers);
+        all.addAll(gameAdminUsers);
+        return Set.copyOf(all);
     }
 
     static ManagedNetworkSettings fromJson(JsonObject json) {
@@ -48,12 +73,14 @@ record ManagedNetworkSettings(
                 throw new IllegalArgumentException("Managed channel serverId is duplicated: " + channel.serverId());
             }
         }
-        Set<UUID> authorities = new java.util.LinkedHashSet<>(uuidSet(array(json, "authorityUsers")));
-        authorities.addAll(uuidSet(array(json, "gameAdminUsers")));
+        Set<UUID> webAdmins = uuidSet(array(json, "authorityUsers"));
+        Set<UUID> gameAdmins = uuidSet(array(json, "gameAdminUsers"));
+        Set<UUID> builders = uuidSet(array(json, "builderUsers"));
+        Set<UUID> whitelisted = uuidSet(array(json, "whitelistUsers"));
         return new ManagedNetworkSettings(
             number(json, "revision", 0), text(json, "lobbyServerId"),
             number(json, "transferCooldownSeconds", 30), number(json, "tabRefreshSeconds", 2),
-            number(json, "presenceHeartbeatSeconds", 10), authorities, channelMap);
+            number(json, "presenceHeartbeatSeconds", 10), webAdmins, gameAdmins, builders, whitelisted, channelMap);
     }
 
     @Override
@@ -81,7 +108,30 @@ record ManagedNetworkSettings(
 
     @Override
     public boolean isServerAuthority(UUID playerId) {
-        return playerId != null && serverAuthorityUsers.contains(playerId);
+        return playerId != null && (webAdminUsers.contains(playerId) || gameAdminUsers.contains(playerId));
+    }
+
+    @Override
+    public boolean allowsGeneralPlayers(String serverId) {
+        Channel channel = channel(serverId);
+        return channel != null && channel.allowsRole(Channel.ROLE_PLAYER);
+    }
+
+    @Override
+    public boolean isDefinitelyAllowedByStaticRoles(String serverId, UUID playerId) {
+        Channel channel = channel(serverId);
+        if (channel == null || playerId == null) return false;
+        if (channel.allowedRoles().containsAll(Channel.ALL_ROLES)) return true;
+        boolean webAdmin = webAdminUsers.contains(playerId);
+        boolean gameAdmin = !webAdmin && gameAdminUsers.contains(playerId);
+        boolean builder = !webAdmin && !gameAdmin && builderUsers.contains(playerId);
+        boolean whitelisted = whitelistUsers.contains(playerId);
+        if (webAdmin && channel.allowsRole("web_admin")) return true;
+        if (gameAdmin && channel.allowsRole("game_admin")) return true;
+        if (builder && channel.allowsRole("builder")) return true;
+        if (whitelisted && channel.allowsRole("whitelist")) return true;
+        return !webAdmin && !gameAdmin && !builder && !whitelisted
+            && channel.allowsRole(Channel.ROLE_PLAYER) && channel.allowsRole("vip");
     }
 
     @Override
@@ -129,21 +179,56 @@ record ManagedNetworkSettings(
         boolean game,
         ProxyConfig.ServerCapacity capacity,
         boolean discordEnabled,
-        boolean networkBoostEnabled
+        boolean networkBoostEnabled,
+        Set<String> allowedRoles
     ) {
+        static final String ROLE_PLAYER = "player";
+        static final Set<String> ALL_ROLES = Set.of(
+            "web_admin", "game_admin", "builder", "whitelist", "vip", ROLE_PLAYER);
+
+        Channel(
+            String serverId,
+            String displayName,
+            boolean game,
+            ProxyConfig.ServerCapacity capacity,
+            boolean discordEnabled,
+            boolean networkBoostEnabled
+        ) {
+            this(serverId, displayName, game, capacity, discordEnabled, networkBoostEnabled, ALL_ROLES);
+        }
+
         Channel {
             serverId = requiredServerId(serverId, "serverId");
             displayName = displayName == null || displayName.isBlank() ? serverId : displayName.trim();
             capacity = capacity == null ? new ProxyConfig.ServerCapacity(0, 0, 0) : capacity;
+            allowedRoles = allowedRoles == null ? ALL_ROLES
+                : allowedRoles.stream()
+                    .filter(value -> value != null && !value.isBlank())
+                    .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+
+        boolean allowsRole(String role) {
+            return role != null && allowedRoles.contains(role.toLowerCase(Locale.ROOT));
         }
 
         static Channel fromJson(JsonObject json) {
+            JsonElement rawRoles = json.get("allowedRoles");
+            Set<String> roles = rawRoles != null && rawRoles.isJsonArray()
+                ? rawRoles.getAsJsonArray().asList().stream()
+                    .filter(value -> !value.isJsonNull())
+                    .map(JsonElement::getAsString)
+                    .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                    .filter(value -> !value.isEmpty())
+                    .collect(Collectors.toUnmodifiableSet())
+                : ALL_ROLES;
             return new Channel(text(json, "serverId"), text(json, "displayName"), bool(json, "isGame", false),
                 new ProxyConfig.ServerCapacity(Math.max(0, number(json, "maxPlayers", 0)),
                     Math.max(0, number(json, "donorExtraPlayers", 0)),
                     Math.max(0, number(json, "adminExtraPlayers", 0))),
                 bool(json, "discordEnabled", true),
-                bool(json, "networkBoostEnabled", false));
+                bool(json, "networkBoostEnabled", false),
+                roles);
         }
 
         private static boolean bool(JsonObject source, String name, boolean fallback) {

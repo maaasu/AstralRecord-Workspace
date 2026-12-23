@@ -519,6 +519,78 @@ public sealed class NetworkManagementRepositoryTests
         Assert.Equal(operation == "settings" ? 2 : 1, await fixture.Management.NetworkAudits.CountAsync());
     }
 
+    [Fact]
+    public async Task ResolvePlayerByMcidFindsGameAndManagementPlayersCaseInsensitively()
+    {
+        await using var fixture = await Fixture.Create();
+        var webOnlyId = Guid.NewGuid();
+        fixture.Management.Players.Add(new ManagementPlayerEntity
+        {
+            PlayerUuid = webOnlyId, Mcid = "LobbyOnlyUser",
+            CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime, UpdatedAt = fixture.Clock.GetUtcNow().UtcDateTime,
+        });
+        await fixture.Management.SaveChangesAsync();
+
+        var fromGame = await fixture.Repository.ResolvePlayerByMcidAsync("tester");
+        var fromManagement = await fixture.Repository.ResolvePlayerByMcidAsync("lobbyonlyuser");
+        var missing = await fixture.Repository.ResolvePlayerByMcidAsync("no-such-player");
+
+        Assert.Equal(new NetworkManagedPlayer(fixture.UserId, "Tester"), fromGame);
+        Assert.Equal(new NetworkManagedPlayer(webOnlyId, "LobbyOnlyUser"), fromManagement);
+        Assert.Null(missing);
+    }
+
+    [Fact]
+    public async Task ResolvePlayerByMcidReturnsConflictWhenMultipleUuidsMatch()
+    {
+        await using var fixture = await Fixture.Create();
+        var duplicateId = Guid.NewGuid();
+        fixture.Management.Players.Add(new ManagementPlayerEntity
+        {
+            PlayerUuid = duplicateId, Mcid = "tester",
+            CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime, UpdatedAt = fixture.Clock.GetUtcNow().UtcDateTime,
+        });
+        await fixture.Management.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<NetworkManagementConflictException>(
+            () => fixture.Repository.ResolvePlayerByMcidAsync("Tester"));
+    }
+
+    [Fact]
+    public async Task UpdateBanAcceptsFallbackMcidForUnregisteredLobbyPlayer()
+    {
+        await using var fixture = await Fixture.Create();
+        var newcomerId = Guid.NewGuid();
+
+        var banned = await fixture.Repository.UpdateBanAsync(newcomerId, new NetworkBanUpdateRequest
+        {
+            ExpectedRevision = 0,
+            IsBanned = true,
+            Reason = "迷惑行為",
+            Mcid = "Newcomer",
+        }, Guid.Empty);
+
+        Assert.NotNull(banned);
+        Assert.Equal(newcomerId, banned!.UserUuid);
+        Assert.Equal("Newcomer", banned.Mcid);
+        Assert.True(banned.IsActive);
+        Assert.True(banned.IsIndefinite);
+        Assert.Equal("迷惑行為", banned.Reason);
+
+        var resolved = await fixture.Repository.ResolvePlayerByMcidAsync("newcomer");
+        Assert.Equal(new NetworkManagedPlayer(newcomerId, "Newcomer"), resolved);
+
+        var unbanned = await fixture.Repository.UpdateBanAsync(newcomerId, new NetworkBanUpdateRequest
+        {
+            ExpectedRevision = banned.Revision,
+            IsBanned = false,
+        }, Guid.Empty);
+
+        Assert.NotNull(unbanned);
+        Assert.False(unbanned!.IsBanned);
+        Assert.False(unbanned.IsActive);
+    }
+
     private sealed class TransientFaultException : Exception;
     private sealed class TransientFault
     {

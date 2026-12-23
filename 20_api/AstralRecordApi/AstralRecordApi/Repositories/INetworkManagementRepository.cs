@@ -8,6 +8,7 @@ public interface INetworkManagementRepository
     Task<(ManagedNetworkSettings Settings, bool Created)> BootstrapAsync(ManagedNetworkSettings request);
     Task<ManagedNetworkSettings> UpdateSettingsAsync(ManagedNetworkSettings request, Guid actorUuid);
     Task<IReadOnlyList<NetworkManagedPlayer>> SearchPlayersAsync(string? query);
+    Task<NetworkManagedPlayer?> ResolvePlayerByMcidAsync(string mcid);
     Task<NetworkChannelAccessResponse> GetChannelAccessAsync(Guid userUuid, string serverId);
     Task<NetworkBanStateResponse?> GetBanAsync(Guid userUuid);
     Task<IReadOnlyList<NetworkBanStateResponse>> GetActiveBansAsync();
@@ -15,4 +16,4 @@ public interface INetworkManagementRepository
     Task<bool> CanManageBanFromGameAsync(Guid actorUuid);
 }
 
-public sealed class NetworkManagementConflictException() : Exception("設定が他の操作で更新されました。再読み込みしてください。");
+public sealed class NetworkManagementConflictException(string message = "設定が他の操作で更新されました。再読み込みしてください。") : Exception(message);

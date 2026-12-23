@@ -19,6 +19,8 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -32,11 +34,13 @@ final class NetworkApiClient {
     private final Gson gson = new Gson();
     private final String baseUrl;
     private final String apiKey;
+    private final String moderationKey;
     private final Duration timeout;
 
     NetworkApiClient(ProxyConfig config) {
         baseUrl = config.apiBaseUrl().replaceAll("/+$", "");
         apiKey = config.apiKey();
+        moderationKey = config.moderationKey();
         timeout = Duration.ofMillis(Math.max(500, config.apiTimeoutMillis()));
         HttpClient.Builder builder = HttpClient.newBuilder()
             .connectTimeout(timeout)
@@ -125,6 +129,23 @@ final class NetworkApiClient {
             "/drain-ack", body.toString()).thenApply(ignored -> null);
     }
 
+    /** モデレーション専用キーが共通APIキーとは別に設定されているかを返す。 */
+    boolean hasModerationKey() {
+        return !moderationKey.isBlank() && !moderationKey.equals(apiKey);
+    }
+
+    /** MCID から登録済みプレイヤーの UUID・MCID を解決する。未登録なら空を返す。 */
+    CompletableFuture<Optional<ManagedPlayer>> resolvePlayerByMcid(String mcid) {
+        String encoded = URLEncoder.encode(mcid, StandardCharsets.UTF_8);
+        return send("GET", "/api/network/players/resolve?mcid=" + encoded, null)
+            .thenApply(json -> Optional.of(ManagedPlayer.fromJson(gson.fromJson(json, JsonObject.class))))
+            .exceptionally(failure -> {
+                if (isNotFound(failure)) return Optional.empty();
+                if (failure instanceof RuntimeException runtime) throw runtime;
+                throw new IllegalStateException(failure);
+            });
+    }
+
     /** Management DBで現在有効なBAN一覧を取得する。 */
     CompletableFuture<List<BanState>> getActiveBans() {
         return send("GET", "/api/network/bans/active", null).thenApply(json -> {
@@ -133,6 +154,40 @@ final class NetworkApiClient {
             if (values != null) values.forEach(value -> result.add(BanState.fromJson(value.getAsJsonObject())));
             return List.copyOf(result);
         });
+    }
+
+    /** 指定ユーザーの現在のBAN状態とリビジョンを取得する。未登録なら空を返す。 */
+    CompletableFuture<Optional<BanState>> getBan(UUID playerId) {
+        return send("GET", "/api/network/bans/" + playerId, null)
+            .thenApply(json -> Optional.of(BanState.fromJson(gson.fromJson(json, JsonObject.class))))
+            .exceptionally(failure -> {
+                if (isNotFound(failure)) return Optional.empty();
+                if (failure instanceof RuntimeException runtime) throw runtime;
+                throw new IllegalStateException(failure);
+            });
+    }
+
+    /** Management DB正本のBAN状態を更新（設定または解除）する。 */
+    CompletableFuture<BanState> updateBan(
+        UUID playerId,
+        UUID actorId,
+        int expectedRevision,
+        boolean banned,
+        OffsetDateTime expiresAtUtc,
+        String reason,
+        String mcid
+    ) {
+        JsonObject body = new JsonObject();
+        body.addProperty("expectedRevision", expectedRevision);
+        body.addProperty("isBanned", banned);
+        if (expiresAtUtc == null) body.add("expiresAtUtc", null);
+        else body.addProperty("expiresAtUtc", expiresAtUtc.toInstant().toString());
+        if (reason == null || reason.isBlank()) body.add("reason", null);
+        else body.addProperty("reason", reason.trim());
+        if (mcid != null && !mcid.isBlank()) body.addProperty("mcid", mcid.trim());
+        String path = "/api/network/bans/" + playerId + "?actor_user_uuid=" + actorId;
+        return send("PUT", path, body.toString(), Map.of("X-Network-Moderation-Key", moderationKey))
+            .thenApply(json -> BanState.fromJson(gson.fromJson(json, JsonObject.class)));
     }
 
     /**
@@ -256,10 +311,15 @@ final class NetworkApiClient {
     }
 
     private CompletableFuture<String> send(String method, String path, String body) {
+        return send(method, path, body, Map.of());
+    }
+
+    private CompletableFuture<String> send(String method, String path, String body, Map<String, String> extraHeaders) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + path))
             .timeout(timeout)
             .header("X-Api-Key", apiKey)
             .header("Accept", "application/json");
+        extraHeaders.forEach(builder::header);
         if (body == null) {
             builder.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
@@ -377,12 +437,40 @@ final class NetworkApiClient {
         }
     }
 
-    record BanState(UUID playerId, boolean active, boolean indefinite, OffsetDateTime expiresAtUtc, String reason) {
+    record ManagedPlayer(UUID playerId, String mcid) {
+        static ManagedPlayer fromJson(JsonObject value) {
+            String mcid = optionalText(value, "mcid");
+            return new ManagedPlayer(UUID.fromString(value.get("userUuid").getAsString()), mcid == null ? "" : mcid);
+        }
+    }
+
+    record BanState(
+        UUID playerId,
+        String mcid,
+        int revision,
+        boolean banned,
+        boolean active,
+        boolean indefinite,
+        OffsetDateTime expiresAtUtc,
+        String reason
+    ) {
+        BanState(UUID playerId, boolean active, boolean indefinite, OffsetDateTime expiresAtUtc, String reason) {
+            this(playerId, "", 0, active, active, indefinite, expiresAtUtc, reason);
+        }
+
         static BanState fromJson(JsonObject value) {
-            return new BanState(UUID.fromString(value.get("userUuid").getAsString()),
-                value.has("isActive") && value.get("isActive").getAsBoolean(),
+            boolean active = value.has("isActive") && value.get("isActive").getAsBoolean();
+            boolean banned = value.has("isBanned") ? value.get("isBanned").getAsBoolean() : active;
+            String mcid = optionalText(value, "mcid");
+            return new BanState(
+                UUID.fromString(value.get("userUuid").getAsString()),
+                mcid == null ? "" : mcid,
+                value.has("revision") ? value.get("revision").getAsInt() : 0,
+                banned,
+                active,
                 value.has("isIndefinite") && value.get("isIndefinite").getAsBoolean(),
-                optionalDate(value, "expiresAtUtc"), optionalText(value, "reason"));
+                optionalDate(value, "expiresAtUtc"),
+                optionalText(value, "reason"));
         }
     }
 
@@ -397,13 +485,19 @@ final class NetworkApiClient {
     }
 
     static boolean isNotFound(Throwable failure) {
+        return isStatus(failure, 404);
+    }
+
+    static boolean isStatus(Throwable failure, int statusCode) {
         NetworkApiException apiFailure = findHttpFailure(failure);
-        return apiFailure != null && apiFailure.statusCode == 404;
+        return apiFailure != null && apiFailure.statusCode == statusCode;
     }
 
     static NetworkApiException findHttpFailure(Throwable failure) {
         Throwable cause = failure;
-        while (cause.getCause() != null && !(cause instanceof NetworkApiException)) cause = cause.getCause();
+        while (cause != null && cause.getCause() != null && !(cause instanceof NetworkApiException)) {
+            cause = cause.getCause();
+        }
         return cause instanceof NetworkApiException apiFailure ? apiFailure : null;
     }
 
@@ -423,6 +517,10 @@ final class NetworkApiClient {
             super("Network API returned HTTP " + statusCode
                 + (databaseUnavailable ? " (Database unavailable)" : ""));
             this.statusCode = statusCode;
+        }
+
+        int statusCode() {
+            return statusCode;
         }
     }
 }

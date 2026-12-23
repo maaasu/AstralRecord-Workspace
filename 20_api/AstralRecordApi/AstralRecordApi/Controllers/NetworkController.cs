@@ -80,6 +80,27 @@ public sealed class NetworkController(
     [ProducesResponseType<IReadOnlyList<NetworkPlayerPresenceResponse>>(StatusCodes.Status200OK)]
     public IActionResult GetPlayers() => Ok(runtimeService.GetPlayers());
 
+    /// <summary>MCID から登録済みプレイヤーの UUID と MCID を解決します。複数一致時は 409 を返します。</summary>
+    [HttpGet("players/resolve")]
+    [ProducesResponseType<NetworkManagedPlayer>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ResolvePlayerByMcid([FromQuery] string? mcid)
+    {
+        var trimmed = mcid?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 100)
+            return BadRequest();
+        try
+        {
+            return await management.ResolvePlayerByMcidAsync(trimmed) is { } player ? Ok(player) : NotFound();
+        }
+        catch (NetworkManagementConflictException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
+
     /// <summary>サーバー人数と一般・寄付者・管理者の接続枠を更新します。</summary>
     [HttpPut("servers/{serverId}")]
     [ProducesResponseType<NetworkServerPresenceResponse>(StatusCodes.Status200OK)]

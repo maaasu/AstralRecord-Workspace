@@ -10,6 +10,8 @@ tab:
 api:
   baseUrl: "http://127.0.0.1:5261"
   apiKey: "your_api_key"
+  # /ban・/unban コマンド用の専用キー。API 側の Network:ModerationKey と一致させ、apiKey とは別の値にする。
+  moderationKey: ""
   timeoutMillis: 3000
   discordPollMillis: 500
   # Management DB設定の取得周期。設定本文はAPIからのみ取得する。
