@@ -15,8 +15,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -45,7 +47,11 @@ public final class DynamicResourcePackService implements AutoCloseable {
     private static final Tag<String> APPLIED_OVERLAY_UUID =
             Tag.String("astralrecord:overlay_pack_uuid").defaultValue("");
 
-    public record OverlayPack(UUID id, URI url, String sha1, long revision) {
+    public record OverlayPack(UUID id, URI url, String sha1, long revision, String baseSha1, boolean diffOnly) {
+        public OverlayPack(UUID id, URI url, String sha1, long revision) {
+            this(id, url, sha1, revision, null, false);
+        }
+
         public OverlayPack {
             Objects.requireNonNull(id);
             Objects.requireNonNull(url);
@@ -56,6 +62,13 @@ public final class DynamicResourcePackService implements AutoCloseable {
                 throw new IllegalArgumentException("Invalid overlay pack SHA-1");
             }
             sha1 = sha1.toLowerCase(Locale.ROOT);
+            if (baseSha1 == null || baseSha1.isBlank()) {
+                baseSha1 = null;
+            } else if (!baseSha1.matches("[0-9a-fA-F]{40}")) {
+                throw new IllegalArgumentException("Invalid overlay base pack SHA-1");
+            } else {
+                baseSha1 = baseSha1.toLowerCase(Locale.ROOT);
+            }
         }
 
         private static boolean isAllowedUri(URI uri) {
@@ -92,11 +105,18 @@ public final class DynamicResourcePackService implements AutoCloseable {
         public static final Snapshot EMPTY = new Snapshot(null, DynamicRegistries.EMPTY);
     }
 
-    public record PushResult(OverlayPack overlay, int targetJavaPlayers, boolean manifestPresent) {}
+    public record PushResult(OverlayPack overlay, int targetJavaPlayers, boolean manifestPresent, boolean overlayRejected) {
+        public PushResult(OverlayPack overlay, int targetJavaPlayers, boolean manifestPresent) {
+            this(overlay, targetJavaPlayers, manifestPresent, false);
+        }
+    }
+
+    private record ParsedManifest(Snapshot snapshot, String topLevelBaseSha1) {}
 
     private final Path manifestFile;
     private final AtomicReference<Snapshot> current = new AtomicReference<>(Snapshot.EMPTY);
     private final AtomicBoolean closed = new AtomicBoolean();
+    private volatile String expectedBaseSha1;
     private final WatchService watchService;
     private final Thread watcherThread;
     private final Consumer<Snapshot> onUpdated;
@@ -104,7 +124,14 @@ public final class DynamicResourcePackService implements AutoCloseable {
 
     public DynamicResourcePackService(Path manifestFile, Consumer<Snapshot> onUpdated, Consumer<Exception> onError)
             throws IOException {
+        this(manifestFile, null, onUpdated, onError);
+    }
+
+    public DynamicResourcePackService(
+            Path manifestFile, String expectedBaseSha1, Consumer<Snapshot> onUpdated, Consumer<Exception> onError)
+            throws IOException {
         this.manifestFile = Objects.requireNonNull(manifestFile).toAbsolutePath().normalize();
+        this.expectedBaseSha1 = normalizeBaseSha1(expectedBaseSha1);
         this.onUpdated = Objects.requireNonNull(onUpdated);
         this.onError = Objects.requireNonNull(onError);
         Path dir = this.manifestFile.getParent();
@@ -122,7 +149,8 @@ public final class DynamicResourcePackService implements AutoCloseable {
         this.watchService = dir.getFileSystem().newWatchService();
         dir.register(watchService,
                 StandardWatchEventKinds.ENTRY_CREATE,
-                StandardWatchEventKinds.ENTRY_MODIFY);
+                StandardWatchEventKinds.ENTRY_MODIFY,
+                StandardWatchEventKinds.ENTRY_DELETE);
         this.watcherThread = Thread.ofVirtual().name("dynamic-resourcepack-watch").start(this::watchLoop);
     }
 
@@ -152,11 +180,17 @@ public final class DynamicResourcePackService implements AutoCloseable {
     /** 起動時に pack-manifest.json が未配置でもディレクトリを準備し、稼働中の即時配信を受け付ける。 */
     public static Optional<DynamicResourcePackService> startOrCreate(
             Path serverRoot, Consumer<Snapshot> onUpdated, Consumer<Exception> onError) {
+        return startOrCreate(serverRoot, null, onUpdated, onError);
+    }
+
+    /** 起動時に想定ベースパック SHA-1 を指定して監視を開始し、初回読込時点で古いオーバーレイと台帳を除外する。 */
+    public static Optional<DynamicResourcePackService> startOrCreate(
+            Path serverRoot, String expectedBaseSha1, Consumer<Snapshot> onUpdated, Consumer<Exception> onError) {
         Path path = resolveManifestPath(serverRoot)
                 .orElseGet(() -> serverRoot.resolve("resourcepack").resolve("pack-manifest.json")
                         .toAbsolutePath().normalize());
         try {
-            return Optional.of(new DynamicResourcePackService(path, onUpdated, onError));
+            return Optional.of(new DynamicResourcePackService(path, expectedBaseSha1, onUpdated, onError));
         } catch (IOException e) {
             onError.accept(e);
             return Optional.empty();
@@ -181,6 +215,28 @@ public final class DynamicResourcePackService implements AutoCloseable {
 
     public Snapshot snapshot() {
         return current.get();
+    }
+
+    /**
+     * 現在サーバーが配布しているベースパックの SHA-1 を登録する。
+     * 異なるベースパック向けに作られた古いオーバーレイが読込済みの場合は即座に無効化する。
+     */
+    public synchronized void setExpectedBaseSha1(String sha1) {
+        expectedBaseSha1 = normalizeBaseSha1(sha1);
+        Snapshot existing = current.get();
+        if (existing.overlay() != null && filterCompatibleOverlay(existing.overlay()) == null) {
+            clearSnapshot(true);
+        }
+    }
+
+    private static String normalizeBaseSha1(String sha1) {
+        if (sha1 == null || sha1.isBlank()) {
+            return null;
+        }
+        if (!sha1.matches("[0-9a-fA-F]{40}")) {
+            throw new IllegalArgumentException("Invalid base resource pack SHA-1");
+        }
+        return sha1.toLowerCase(Locale.ROOT);
     }
 
     public boolean hasSkillEffect(String id) {
@@ -217,8 +273,12 @@ public final class DynamicResourcePackService implements AutoCloseable {
     public synchronized PushResult reloadAndPush(
             boolean required, boolean forceResend,
             java.util.function.BiConsumer<Player, ResourcePackStatus> perPlayerCallback) throws IOException {
-        if (closed.get() || manifestFile == null || !Files.isRegularFile(manifestFile)) {
+        if (closed.get() || manifestFile == null) {
             return new PushResult(null, 0, false);
+        }
+        if (!Files.isRegularFile(manifestFile)) {
+            int removed = clearSnapshot(true);
+            return new PushResult(null, removed, false);
         }
         String content = Files.readString(manifestFile, StandardCharsets.UTF_8);
         return applyJsonManifest(content, true, required, forceResend, perPlayerCallback);
@@ -227,28 +287,126 @@ public final class DynamicResourcePackService implements AutoCloseable {
     private PushResult applyJsonManifest(
             String json, boolean pushToOnlinePlayers, boolean required, boolean forceResend,
             java.util.function.BiConsumer<Player, ResourcePackStatus> perPlayerCallback) throws IOException {
-        if (closed.get()) return new PushResult(null, 0, false);
-        Snapshot parsed = parseManifest(json);
+        if (closed.get()) return new PushResult(null, 0, false, false);
+        ParsedManifest detail = parseManifestDetail(json);
+        Snapshot parsedRaw = detail.snapshot();
+        boolean rejected = false;
+        OverlayPack effectiveOverlay = filterCompatibleOverlay(parsedRaw.overlay());
+        if (parsedRaw.overlay() != null && effectiveOverlay == null) {
+            rejected = true;
+        } else if (parsedRaw.overlay() == null && isIncompatibleTopLevelBase(detail.topLevelBaseSha1())) {
+            rejected = true;
+        }
+        if (rejected) {
+            int removed = clearSnapshot(pushToOnlinePlayers);
+            return new PushResult(null, removed, true, true);
+        }
+        Snapshot parsed = new Snapshot(effectiveOverlay, parsedRaw.registries());
         Snapshot previous = current.getAndSet(parsed);
         if (!parsed.registries().actionRingIcons().isEmpty()) {
             ActionRingIcons.updateDynamic(parsed.registries().actionRingIcons());
         }
-        boolean overlayChanged = parsed.overlay() != null
-                && (previous.overlay() == null || !parsed.overlay().sha1().equals(previous.overlay().sha1()));
+        boolean overlayChanged = effectiveOverlay != null
+                && (previous.overlay() == null || !effectiveOverlay.sha1().equals(previous.overlay().sha1()));
         onUpdated.accept(parsed);
         int sent = 0;
-        if (pushToOnlinePlayers && parsed.overlay() != null && (overlayChanged || forceResend)) {
-            sent = pushOverlayToOnlinePlayers(parsed.overlay(), required, forceResend, perPlayerCallback);
+        if (pushToOnlinePlayers) {
+            if (effectiveOverlay != null && (overlayChanged || forceResend)) {
+                sent = pushOverlayToOnlinePlayers(effectiveOverlay, required, forceResend, perPlayerCallback);
+            } else if (effectiveOverlay == null) {
+                sent = removeOverlayFromOnlinePlayers();
+            }
         }
-        return new PushResult(parsed.overlay(), sent, true);
+        return new PushResult(effectiveOverlay, sent, true, false);
+    }
+
+    private boolean isIncompatibleTopLevelBase(String topLevelBaseSha1) {
+        String expected = expectedBaseSha1;
+        if (expected == null || expected.isEmpty() || topLevelBaseSha1 == null || topLevelBaseSha1.isEmpty()) {
+            return false;
+        }
+        if (expected.equalsIgnoreCase(topLevelBaseSha1)) {
+            return false;
+        }
+        System.out.printf(
+                "[ResourcePack HotReload] ベースパック更新により古いマニフェストを無効化しました (manifestBase=%s currentBase=%s)%n",
+                topLevelBaseSha1.substring(0, 8), expected.substring(0, 8));
+        return true;
+    }
+
+    private OverlayPack filterCompatibleOverlay(OverlayPack overlay) {
+        if (overlay == null) return null;
+        String expected = expectedBaseSha1;
+        if (expected == null || expected.isEmpty()) return overlay;
+        String actualBase = overlay.baseSha1();
+        if (actualBase != null && !actualBase.isEmpty()) {
+            if (expected.equalsIgnoreCase(actualBase)) return overlay;
+            System.out.printf(
+                    "[ResourcePack HotReload] ベースパック更新により古いオーバーレイを無効化しました (overlayBase=%s currentBase=%s)%n",
+                    actualBase.substring(0, 8), expected.substring(0, 8));
+            return null;
+        }
+        if (overlay.diffOnly()) {
+            System.out.printf(
+                    "[ResourcePack HotReload] baseSha1 未記録の旧形式差分オーバーレイを無効化しました (currentBase=%s)%n",
+                    expected.substring(0, 8));
+            return null;
+        }
+        return overlay;
+    }
+
+    private int clearSnapshot(boolean pushToOnlinePlayers) {
+        Snapshot previous = current.getAndSet(Snapshot.EMPTY);
+        if (previous.overlay() != null || !previous.registries().equals(DynamicRegistries.EMPTY)) {
+            onUpdated.accept(Snapshot.EMPTY);
+        }
+        return pushToOnlinePlayers ? removeOverlayFromOnlinePlayers() : 0;
     }
 
     public void applyToPlayer(Player player) {
         if (player == null || !player.isOnline() || BedrockInventoryBridge.isBedrock(player)) return;
         OverlayPack overlay = current.get().overlay();
-        if (overlay == null) return;
+        if (overlay == null) {
+            removeOverlayFromPlayer(player);
+            return;
+        }
         if (overlay.sha1().equalsIgnoreCase(player.getTag(APPLIED_OVERLAY_SHA1))) return;
         sendOverlay(player, overlay, false, null);
+    }
+
+    private static Collection<Player> onlinePlayers() {
+        var process = MinecraftServer.process();
+        if (process == null) return List.of();
+        var connectionManager = process.connection();
+        return connectionManager == null ? List.of() : connectionManager.getOnlinePlayers();
+    }
+
+    private int removeOverlayFromOnlinePlayers() {
+        int removed = 0;
+        for (Player player : onlinePlayers()) {
+            if (removeOverlayFromPlayer(player)) removed++;
+        }
+        return removed;
+    }
+
+    private boolean removeOverlayFromPlayer(Player player) {
+        if (player == null || !player.isOnline() || BedrockInventoryBridge.isBedrock(player)) return false;
+        String previousUuidText = player.getTag(APPLIED_OVERLAY_UUID);
+        if (previousUuidText == null || previousUuidText.isBlank()) {
+            String previousSha1 = player.getTag(APPLIED_OVERLAY_SHA1);
+            if (previousSha1 != null && !previousSha1.isBlank()) {
+                player.setTag(APPLIED_OVERLAY_SHA1, "");
+            }
+            return false;
+        }
+        try {
+            player.removeResourcePacks(UUID.fromString(previousUuidText));
+        } catch (IllegalArgumentException ignored) {
+            // タグに不正な UUID 文字列が入っている場合は削除送信をスキップする。
+        }
+        player.setTag(APPLIED_OVERLAY_UUID, "");
+        player.setTag(APPLIED_OVERLAY_SHA1, "");
+        return true;
     }
 
     public void pushOverlayToOnlinePlayers(OverlayPack overlay) {
@@ -259,10 +417,8 @@ public final class DynamicResourcePackService implements AutoCloseable {
             OverlayPack overlay, boolean required, boolean forceResend,
             java.util.function.BiConsumer<Player, ResourcePackStatus> perPlayerCallback) {
         if (overlay == null) return 0;
-        var connectionManager = MinecraftServer.getConnectionManager();
-        if (connectionManager == null) return 0;
         int count = 0;
-        for (Player player : connectionManager.getOnlinePlayers()) {
+        for (Player player : onlinePlayers()) {
             if (!player.isOnline() || BedrockInventoryBridge.isBedrock(player)) continue;
             if (!forceResend && overlay.sha1().equalsIgnoreCase(player.getTag(APPLIED_OVERLAY_SHA1))) continue;
             sendOverlay(player, overlay, required, perPlayerCallback);
@@ -297,8 +453,15 @@ public final class DynamicResourcePackService implements AutoCloseable {
                 .callback((id, status, audience) -> {
                     if (!overlay.id().equals(id) || status.intermediate()) return;
                     if (status == ResourcePackStatus.SUCCESSFULLY_LOADED) {
-                        player.setTag(APPLIED_OVERLAY_SHA1, overlay.sha1());
-                        player.setTag(APPLIED_OVERLAY_UUID, overlay.id().toString());
+                        OverlayPack active = current.get().overlay();
+                        if (active == null || !active.id().equals(overlay.id())) {
+                            if (player.isOnline()) {
+                                player.removeResourcePacks(overlay.id());
+                            }
+                        } else {
+                            player.setTag(APPLIED_OVERLAY_SHA1, overlay.sha1());
+                            player.setTag(APPLIED_OVERLAY_UUID, overlay.id().toString());
+                        }
                     }
                     if (perPlayerCallback != null) {
                         perPlayerCallback.accept(player, status);
@@ -328,12 +491,10 @@ public final class DynamicResourcePackService implements AutoCloseable {
                     if (!pending || System.nanoTime() - dueNanos < 0L) continue;
                 }
                 pending = false;
-                if (Files.isRegularFile(manifestFile)) {
-                    try {
-                        reloadFromDisk(true);
-                    } catch (Exception e) {
-                        if (!closed.get()) onError.accept(e);
-                    }
+                try {
+                    reloadFromDisk(true);
+                } catch (Exception e) {
+                    if (!closed.get()) onError.accept(e);
                 }
             }
         } catch (ClosedWatchServiceException | InterruptedException ignored) {
@@ -342,14 +503,26 @@ public final class DynamicResourcePackService implements AutoCloseable {
     }
 
     private synchronized void reloadFromDisk(boolean pushToOnlinePlayers) throws IOException {
-        if (closed.get() || manifestFile == null || !Files.isRegularFile(manifestFile)) return;
+        if (closed.get() || manifestFile == null) return;
+        if (!Files.isRegularFile(manifestFile)) {
+            clearSnapshot(pushToOnlinePlayers);
+            return;
+        }
         String content = Files.readString(manifestFile, StandardCharsets.UTF_8);
         applyJsonManifest(content, pushToOnlinePlayers);
     }
 
     public static Snapshot parseManifest(String json) throws IOException {
+        return parseManifestDetail(json).snapshot();
+    }
+
+    private static ParsedManifest parseManifestDetail(String json) throws IOException {
         try {
             JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+            String topLevelBaseSha1 = root.has("baseSha1") && root.get("baseSha1").isJsonPrimitive()
+                    && root.get("baseSha1").getAsJsonPrimitive().isString()
+                    ? normalizeBaseSha1(root.get("baseSha1").getAsString())
+                    : null;
             OverlayPack overlay = null;
             if (root.has("overlay") && root.get("overlay").isJsonObject()) {
                 JsonObject ov = root.getAsJsonObject("overlay");
@@ -357,7 +530,14 @@ public final class DynamicResourcePackService implements AutoCloseable {
                 URI url = URI.create(ov.get("url").getAsString());
                 String sha1 = ov.get("sha1").getAsString();
                 long revision = ov.has("revision") ? ov.get("revision").getAsLong() : 1L;
-                overlay = new OverlayPack(id, url, sha1, revision);
+                String baseSha1 = ov.has("baseSha1") && ov.get("baseSha1").isJsonPrimitive()
+                        && ov.get("baseSha1").getAsJsonPrimitive().isString()
+                        ? ov.get("baseSha1").getAsString()
+                        : null;
+                boolean diffOnly = ov.has("diffOnly") && ov.get("diffOnly").isJsonPrimitive()
+                        && ov.get("diffOnly").getAsJsonPrimitive().isBoolean()
+                        && ov.get("diffOnly").getAsBoolean();
+                overlay = new OverlayPack(id, url, sha1, revision, baseSha1, diffOnly);
             }
             DynamicRegistries registries = DynamicRegistries.EMPTY;
             if (root.has("registries") && root.get("registries").isJsonObject()) {
@@ -370,7 +550,7 @@ public final class DynamicResourcePackService implements AutoCloseable {
                         intMap(reg.get("actionRingIcons"))
                 );
             }
-            return new Snapshot(overlay, registries);
+            return new ParsedManifest(new Snapshot(overlay, registries), topLevelBaseSha1);
         } catch (RuntimeException e) {
             throw new IOException("Invalid pack-manifest.json: " + e.getMessage(), e);
         }

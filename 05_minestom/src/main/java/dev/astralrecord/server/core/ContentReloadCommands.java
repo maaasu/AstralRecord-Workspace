@@ -300,6 +300,10 @@ public final class ContentReloadCommands implements AutoCloseable {
                             push.overlay().revision(),
                             push.overlay().sha1().substring(0, 8),
                             push.targetJavaPlayers());
+                } else if (push.overlayRejected()) {
+                    packSummary = "RPベース不一致(再起動要)";
+                } else if (push.manifestPresent()) {
+                    packSummary = "RP差分なし";
                 } else {
                     packSummary = "RP未配置";
                 }

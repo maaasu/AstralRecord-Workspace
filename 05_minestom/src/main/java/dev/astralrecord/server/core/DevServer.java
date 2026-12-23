@@ -392,16 +392,6 @@ public final class DevServer {
                         gen.fingerprint().substring(0, 8)),
                 failure -> System.err.println("[TS HotReload] 更新を拒否しました（旧世代を維持）: " + failure.getMessage())
         ).orElse(null);
-        dynamicResourcePack = DynamicResourcePackService.startOrCreate(
-                root,
-                snap -> {
-                    if (snap.overlay() != null) {
-                        System.out.printf("[ResourcePack HotReload] オーバーレイ更新 rev=%d sha1=%s%n",
-                                snap.overlay().revision(), snap.overlay().sha1().substring(0, 8));
-                    }
-                },
-                failure -> System.err.println("[ResourcePack HotReload] マニフェスト読込エラー: " + failure.getMessage())
-        ).orElse(null);
 
         long playerFeaturesStartedAt = System.nanoTime();
         operations = new OperationalCommands(masters, masterUpdates, this::masterStatus);
@@ -574,6 +564,17 @@ public final class DevServer {
         var pack = bootstrap.getAsJsonObject("pack");
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
         var packs = new ServerResourcePack(pack, packFeatures);
+        dynamicResourcePack = DynamicResourcePackService.startOrCreate(
+                root,
+                packs.sha1(),
+                snap -> {
+                    if (snap.overlay() != null) {
+                        System.out.printf("[ResourcePack HotReload] オーバーレイ更新 rev=%d sha1=%s%n",
+                                snap.overlay().revision(), snap.overlay().sha1().substring(0, 8));
+                    }
+                },
+                failure -> System.err.println("[ResourcePack HotReload] マニフェスト読込エラー: " + failure.getMessage())
+        ).orElse(null);
         inventories.menus.enableHotbarEmptySlotPack(
                 player -> ServerResourcePack.javaHotbarEmptySlotReady(player, packFeatures));
         dev.astralrecord.server.shared.gui.DialogMenus.register();

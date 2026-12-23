@@ -37,6 +37,8 @@ public final class ServerResourcePack {
 
     public static boolean isApplied(Player player) { return player.getTag(PACK_APPLIED); }
 
+    public String sha1() { return hash; }
+
     public void markApplied(Player player, boolean success) {
         player.setTag(PACK_APPLIED, success);
         player.setTag(APPLIED_SHA1, success ? hash : "");
