@@ -16,6 +16,7 @@ Dungeon は、入場条件、道中、節目、ボス、報酬、退出条件を
 ## 共通クリア報酬
 
 各ダンジョンの踏破報酬には、個別クリア報酬に加えて [共通クリア報酬テーブル](../../80.shared.loot/table/v1.dungeon_common_clear_rewards.yml) を適用します。抽選候補・数量・確率の正本は同テーブル YAML とします。
+また、`encounter.normalMobPool` / `encounter.eliteMobPool` の直接ドロップ（`drops.items`）のうち、`clearRewards` に未指定のアイテムは自動でクリア報酬にも抽選対象として補完され、カルトグラフのアーカイブ一覧にも反映されます（`normalMobPool` の設定を優先し、同一プール内で重複するアイテムは高確率側・同率時は少量側を採用、`drops.lootTable` は重複防止のため対象外）。
 
 ## progression
 
