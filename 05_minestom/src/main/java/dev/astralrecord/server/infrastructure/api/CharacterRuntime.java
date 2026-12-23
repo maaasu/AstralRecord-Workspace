@@ -36,10 +36,8 @@ final class CharacterRuntime {
         JsonObject skillTree;
         boolean noSavedSkillTree;
         volatile boolean uncertainSkillTreeWrite;
+        long skillTreeEpoch;
         SkillTreeViewEvaluation.Progress cachedProgress;
-        long viewSequence;
-        long lastUploadedViewVersion = -1L;
-        String lastUploadedProgressKey;
         Lease(UUID owner) {
             this.owner = owner;
             byte[] random = new byte[32];
@@ -52,7 +50,7 @@ final class CharacterRuntime {
     private final SkillTreePermissions skillTreePermissions;
     private final Object previewLock = new Object();
     private volatile Optional<PreviewDefinition> previewDefinition;
-    private record PreviewDefinition(SkillTreeViewPlan plan, SkillTreeViewEvaluation evaluation, JsonObject rawDefinition) {}
+    private record PreviewDefinition(SkillTreeViewPlan plan, SkillTreeViewEvaluation evaluation) {}
     private final long revision;
     private final UUID boot = UUID.randomUUID();
     private final Instant started = Instant.now();
@@ -118,7 +116,7 @@ final class CharacterRuntime {
                 var definition = JsonParser.parseString(canonical).getAsJsonObject();
                 var plan = SkillTreeViewPlan.fromCanonicalDefinition(generation, definition);
                 cached = SkillTreeViewEvaluation.fromCanonicalDefinition(generation, definition, skillTreePermissions.initialPoints())
-                        .map(evaluation -> new PreviewDefinition(plan, evaluation, definition));
+                        .map(evaluation -> new PreviewDefinition(plan, evaluation));
             } catch (RuntimeException invalid) {
                 ServerExceptions.report("CharacterRuntime#previewDefinition", invalid);
                 cached = Optional.empty();
@@ -133,37 +131,6 @@ final class CharacterRuntime {
     }
 
     private record LoginPatchResult(LoginPatchStatus status, int stateVersion, List<String> removedNodeIds) {}
-
-    record LoginPatchPreview(LoginPatchStatus status, int stateVersion) {
-        boolean matchesSavedVersion(JsonElement saved) {
-            if (status != LoginPatchStatus.CURRENT || !(saved instanceof JsonPrimitive version)
-                    || !version.isNumber()) return false;
-            try {
-                return version.getAsBigDecimal().intValueExact() == stateVersion;
-            } catch (ArithmeticException | NumberFormatException invalid) {
-                return false;
-            }
-        }
-    }
-
-    /**
-     * 保存を要求せず、ゲームスレッド外で現キャラクターを照合する。
-     * APIは初回view公開前に限り認める。現Devは編集用viewを公開しない。
-     */
-    LoginPatchPreview previewLoginPatch(UUID owner, UUID account, UUID expected) throws IOException {
-        var lease = leases.get(account);
-        if (lease == null || !valid(owner, account, expected)) {
-            throw new AstralApi.SnapshotConflict("スキルツリーの参加セッションが無効です");
-        }
-        var result = requestLoginPatch(account, lease, false, 0, List.of());
-        if (!valid(owner, account, expected)) {
-            throw new AstralApi.SnapshotConflict("照合中に参加セッションが無効になりました");
-        }
-        var check = new LoginPatchPreview(result.status(), result.stateVersion());
-        if (lease.uncertainSkillTreeWrite && result.status() == LoginPatchStatus.CURRENT)
-            refreshConfirmedTree(owner, account, expected, lease, check);
-        return check;
-    }
 
     private LoginPatchResult requestLoginPatch(UUID account, Lease lease, boolean apply,
                                                int expectedStateVersion, List<String> removeNodeIds) throws IOException {
@@ -202,31 +169,66 @@ final class CharacterRuntime {
 
     void uncertainSkillTreeWrite(UUID account, UUID expected) {
         var lease = leases.get(account);
-        if (lease != null && lease.id.equals(expected)) lease.uncertainSkillTreeWrite = true;
+        if (lease != null && lease.id.equals(expected)) {
+            synchronized (lease) {
+                lease.uncertainSkillTreeWrite = true;
+                lease.skillTreeEpoch++;
+            }
+        }
     }
 
-    /** 受領を確認できなかった保存も、APIが返す確定済みの版から表示を復元する。 */
-    private void refreshConfirmedTree(UUID owner, UUID account, UUID expected, Lease lease, LoginPatchPreview check)
+    /** 受領を確認できなかった保存があるときだけ、GET で最新の確定済み状態を読み直してメモリと同期する。 */
+    private void refreshConfirmedTreeIfUncertain(UUID owner, UUID account, UUID expected, Lease lease)
             throws IOException {
-        JsonObject previous;
+        if (!lease.uncertainSkillTreeWrite) return;
+        if (!valid(owner, account, expected)) {
+            throw new AstralApi.SnapshotConflict("スキルツリーの参加セッションが無効です");
+        }
+        long previousEpoch;
         synchronized (lease) {
-            previous = lease.skillTree;
-            if (previous == null ? check.stateVersion() == 0
-                    : check.matchesSavedVersion(previous.get("version"))) return;
+            if (!lease.uncertainSkillTreeWrite) return;
+            previousEpoch = lease.skillTreeEpoch;
         }
         var saved = readSkillTree(account, lease);
-        if (!account.toString().equalsIgnoreCase(savedString(saved, "accountId"))
-                || !generation.equals(savedString(saved, "definitionGenerationId"))
-                || !check.matchesSavedVersion(saved.get("version"))
+        if (!account.toString().equalsIgnoreCase(savedString(saved, "accountId"))) {
+            throw new IOException("保存先のスキルツリーの所有者が一致しません");
+        }
+        if (confirmsNoSavedSkillTree(saved)) {
+            synchronized (lease) {
+                if (lease.skillTreeEpoch == previousEpoch && valid(owner, account, expected)) {
+                    lease.skillTree = null;
+                    lease.noSavedSkillTree = true;
+                    lease.uncertainSkillTreeWrite = false;
+                    lease.skillTreeEpoch++;
+                }
+            }
+            return;
+        }
+        if (!generation.equals(savedString(saved, "definitionGenerationId"))
                 || !(saved.get("isSaved") instanceof JsonPrimitive flag) || !flag.isBoolean() || !flag.getAsBoolean()
-                || !(saved.get("unlockedNodes") instanceof JsonArray))
+                || !(saved.get("unlockedNodes") instanceof JsonArray)
+                || readNonNegativeVersion(saved) < 1) {
             throw new IOException("保存先のスキルツリーの版を確認できません");
+        }
         synchronized (lease) {
-            if (lease.skillTree == previous && valid(owner, account, expected)) {
-                lease.skillTree = saved;
+            if (lease.skillTreeEpoch == previousEpoch && valid(owner, account, expected)) {
+                lease.skillTree = saved.deepCopy();
                 lease.noSavedSkillTree = false;
                 lease.uncertainSkillTreeWrite = false;
+                lease.skillTreeEpoch++;
             }
+        }
+    }
+
+    private static int readNonNegativeVersion(JsonObject state) {
+        if (state == null || !(state.get("version") instanceof JsonPrimitive version) || !version.isNumber()) {
+            return -1;
+        }
+        try {
+            int value = version.getAsBigDecimal().intValueExact();
+            return value >= 0 ? value : -1;
+        } catch (ArithmeticException | NumberFormatException invalid) {
+            return -1;
         }
     }
 
@@ -349,9 +351,9 @@ final class CharacterRuntime {
                                                            SkillTreeViewEvaluation.Progress progress) throws IOException {
         var lease = leases.get(account);
         if (lease == null || !progress.accountId().equals(account)) return Optional.empty();
+        refreshConfirmedTreeIfUncertain(owner, account, expected, lease);
         JsonObject snapshot;
         boolean firstVisit;
-        var check = previewLoginPatch(owner, account, expected);
         synchronized (lease) {
             if (!ready() || !valid(owner, account, expected)) return Optional.empty();
             snapshot = lease.skillTree == null ? null : lease.skillTree.deepCopy();
@@ -360,9 +362,7 @@ final class CharacterRuntime {
         if (snapshot == null && !firstVisit) return Optional.empty();
         var definition = previewDefinition();
         if (definition.isEmpty()) return Optional.empty();
-        // 保存用状態や解放権限には渡さない。GETと照合が揃ったときだけ画面用の空状態を作る。
         var displayed = snapshot != null ? snapshot : emptyPreviewState(account);
-        if (!check.matchesSavedVersion(displayed.get("version"))) return Optional.empty();
         var view = definition.flatMap(d -> d.evaluation().evaluateWithPoints(progress, displayed)
                 .map(evaluated -> new SkillTreeDisplays.Evaluated(d.plan(), evaluated.viewer(), evaluated.points())));
         return ready() && valid(owner, account, expected) ? view : Optional.empty();
@@ -372,20 +372,21 @@ final class CharacterRuntime {
             SkillTreeViewEvaluation.Progress progress, String nodeId) throws IOException {
         var lease = leases.get(account);
         if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        refreshConfirmedTreeIfUncertain(owner, account, expected, lease);
         JsonObject basis;
-        var check = previewLoginPatch(owner, account, expected);
         synchronized (lease) {
             if (!ready() || !valid(owner, account, expected)) return Optional.empty();
             basis = lease.skillTree == null && lease.noSavedSkillTree ? emptyPreviewState(account) : lease.skillTree;
             if (basis == null) return Optional.empty();
             basis = basis.deepCopy();
         }
+        int stateVersion = readNonNegativeVersion(basis);
+        if (stateVersion < 0) return Optional.empty();
         var definition = previewDefinition();
         if (definition.isEmpty()) return Optional.empty();
-        if (!check.matchesSavedVersion(basis.get("version"))) return Optional.empty();
         var options = definition.get().evaluation().unlockOptions(progress, basis, nodeId);
         return valid(owner, account, expected)
-                ? options.map(choice -> new AstralApi.SkillTreeOffer(generation, check.stateVersion(), choice))
+                ? options.map(choice -> new AstralApi.SkillTreeOffer(generation, stateVersion, choice))
                 : Optional.empty();
     }
 
@@ -393,6 +394,7 @@ final class CharacterRuntime {
             SkillTreeViewEvaluation.Progress progress, String nodeId) throws IOException {
         var lease = leases.get(account);
         if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        refreshConfirmedTreeIfUncertain(owner, account, expected, lease);
         JsonObject basis;
         boolean firstVisit;
         synchronized (lease) {
@@ -402,8 +404,7 @@ final class CharacterRuntime {
             basis = firstVisit ? emptyPreviewState(account) : lease.skillTree.deepCopy();
         }
         var definition = previewDefinition();
-        if (definition.isEmpty() || !previewLoginPatch(owner, account, expected).matchesSavedVersion(basis.get("version")))
-            return Optional.empty();
+        if (definition.isEmpty()) return Optional.empty();
         var check = definition.get().evaluation().inspectRelock(progress,basis,nodeId);
         synchronized (lease) {
             boolean unchanged = firstVisit ? lease.skillTree == null && lease.noSavedSkillTree : basis.equals(lease.skillTree);
@@ -421,14 +422,14 @@ final class CharacterRuntime {
             SkillTreeViewEvaluation.Progress progress, String nodeId) throws IOException {
         var lease = leases.get(account);
         if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        refreshConfirmedTreeIfUncertain(owner, account, expected, lease);
         JsonObject basis;
         synchronized (lease) {
             if (!ready() || !valid(owner, account, expected) || lease.skillTree == null) return Optional.empty();
             basis = lease.skillTree.deepCopy();
         }
         var definition = previewDefinition();
-        if (definition.isEmpty() || !previewLoginPatch(owner, account, expected).matchesSavedVersion(basis.get("version")))
-            return Optional.empty();
+        if (definition.isEmpty()) return Optional.empty();
         var draft = definition.get().evaluation().draftRelock(progress, basis, nodeId);
         synchronized (lease) {
             if (draft.isEmpty() || !ready() || !valid(owner, account, expected) || !basis.equals(lease.skillTree))
@@ -442,13 +443,14 @@ final class CharacterRuntime {
     record ValidatedSkillTreeUnlock(UUID owner, UUID account, UUID lease, String generation, int version,
                                     SkillTreeViewEvaluation.UnlockChoice node) {}
 
-    /** 別世代・別キャラ・古い画面を除外し、保存直前にその時点の選択を再照合する。 */
+    /** 別世代・別キャラ・古い画面を除外し、メモリ上の確定状態から選択を検証する。DB との版・世代整合は保存 API が原子的に検証する。 */
     Optional<ValidatedSkillTreeUnlock> validateSkillTreeUnlock(UUID owner, UUID account, UUID expected,
             SkillTreeViewEvaluation.Progress progress, int displayedVersion, String nodeId,
             String sourceClass, String status) throws IOException {
         var lease = leases.get(account);
         if (lease == null || !progress.accountId().equals(account) || displayedVersion < 0
                 || displayedVersion == Integer.MAX_VALUE) return Optional.empty();
+        refreshConfirmedTreeIfUncertain(owner, account, expected, lease);
         JsonObject basis;
         synchronized (lease) {
             if (!ready() || !valid(owner, account, expected)) return Optional.empty();
@@ -459,8 +461,6 @@ final class CharacterRuntime {
         }
         var definition = previewDefinition();
         if (definition.isEmpty()) return Optional.empty();
-        var preview = previewLoginPatch(owner, account, expected);
-        if (!preview.matchesSavedVersion(basis.get("version"))) return Optional.empty();
         var allowed = definition.get().evaluation().validateUnlock(progress, basis, nodeId, sourceClass, status);
         synchronized (lease) {
             if (!valid(owner, account, expected)
@@ -476,7 +476,7 @@ final class CharacterRuntime {
         if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
         var definition = previewDefinition();
         if (definition.isEmpty()) return Optional.empty();
-        if (lease.uncertainSkillTreeWrite) previewLoginPatch(owner, account, expected);
+        refreshConfirmedTreeIfUncertain(owner, account, expected, lease);
         synchronized (lease) {
             if (!valid(owner, account, expected)) return Optional.empty();
             if (lease.skillTree == null) return lease.noSavedSkillTree ? Optional.of(Map.of()) : Optional.empty();
@@ -497,7 +497,7 @@ final class CharacterRuntime {
         return state.get("isSaved") instanceof JsonPrimitive saved && saved.isBoolean() && !saved.getAsBoolean()
                 && (!state.has("accountSkillTreeStateId") || state.get("accountSkillTreeStateId").isJsonNull())
                 && state.get("unlockedNodes") instanceof JsonArray nodes && nodes.isEmpty()
-                && new LoginPatchPreview(LoginPatchStatus.CURRENT, 0).matchesSavedVersion(state.get("version"));
+                && readNonNegativeVersion(state) == 0;
     }
 
     synchronized void start() throws IOException {
@@ -711,6 +711,7 @@ final class CharacterRuntime {
             lease.skillTree = next.deepCopy();
             lease.noSavedSkillTree = false;
             lease.uncertainSkillTreeWrite = false;
+            lease.skillTreeEpoch++;
             return true;
         }
     }
@@ -744,6 +745,7 @@ final class CharacterRuntime {
             lease.skillTree = next.deepCopy();
             lease.noSavedSkillTree = false;
             lease.uncertainSkillTreeWrite = false;
+            lease.skillTreeEpoch++;
             return true;
         }
     }
@@ -779,35 +781,39 @@ final class CharacterRuntime {
 
     ProgressionTree progressionTree(UUID owner, UUID account, UUID lease, SkillTreeViewEvaluation.Progress progress,
                                     JsonObject proposedProgress, List<Integer> nodes) throws IOException {
-        var check = previewLoginPatch(owner, account, lease);
-        if (check.status() != LoginPatchStatus.CURRENT) throw new IOException("スキルツリーの公開世代を確認できません");
+        var retained = leases.get(account);
+        if (retained == null || !valid(owner, account, lease)) throw new IOException("参加セッションが無効です");
+        refreshConfirmedTreeIfUncertain(owner, account, lease, retained);
+        var current = readSkillTree(account, retained);
+        if (!account.toString().equalsIgnoreCase(savedString(current, "accountId"))) {
+            throw new IOException("スキルツリーの所有者が一致しません");
+        }
+        int stateVersion = readNonNegativeVersion(current);
+        if (stateVersion < 0) throw new IOException("スキルツリーの保存版を確認できません");
         var root = JsonParser.parseString(canonical).getAsJsonObject().get("rootNodeId").getAsString();
         boolean migrate = false;
         JsonObject authority;
-        var retained = leases.get(account);
-        if (retained == null || !valid(owner, account, lease)) throw new IOException("参加セッションが無効です");
-        if (check.stateVersion() > 0 && retained.skillTree == null) {
+        if (stateVersion > 0 && retained.skillTree == null) {
             // 保存済みで世代のない空ツリーだけを、新しい構成と同じトランザクションで移行する。
-            var legacy = readSkillTree(account, retained);
-            if (!account.toString().equalsIgnoreCase(savedString(legacy, "accountId"))
-                    || !(legacy.get("isSaved") instanceof JsonPrimitive saved) || !saved.isBoolean() || !saved.getAsBoolean()
-                    || !check.matchesSavedVersion(legacy.get("version"))
-                    || legacy.has("definitionGenerationId") && !legacy.get("definitionGenerationId").isJsonNull()
-                    || !(legacy.get("unlockedNodes") instanceof JsonArray nodesBefore) || !nodesBefore.isEmpty())
+            if (!(current.get("isSaved") instanceof JsonPrimitive saved) || !saved.isBoolean() || !saved.getAsBoolean()
+                    || current.has("definitionGenerationId") && !current.get("definitionGenerationId").isJsonNull()
+                    || !(current.get("unlockedNodes") instanceof JsonArray nodesBefore) || !nodesBefore.isEmpty())
                 throw new IOException("旧スキルツリーの状態を安全に移行できません");
             authority = proof(owner, account, lease);
             migrate = true;
         } else {
-            authority = skillTreeWriteBasis(owner, account, lease, generation, check.stateVersion(), root).authority();
+            if (stateVersion > 0 && !generation.equals(savedString(current, "definitionGenerationId")))
+                throw new IOException("スキルツリーの公開世代を確認できません");
+            authority = skillTreeWriteBasis(owner, account, lease, generation, stateVersion, root).authority();
         }
         var definition = previewDefinition().orElseThrow(() -> new IOException("スキルツリー定義を確認できません"));
         var rows = definition.evaluation().progressionNodes(progress, nodes);
         var section = authority.deepCopy();
         if (migrate) section.addProperty("migrateLegacyState", true);
         section.addProperty("accountId", account.toString());
-        section.addProperty("expectedVersion", check.stateVersion());
-        section.addProperty("targetVersion", Math.incrementExact(check.stateVersion()));
-        section.addProperty("clientRevision", (long) check.stateVersion() + 1);
+        section.addProperty("expectedVersion", stateVersion);
+        section.addProperty("targetVersion", Math.incrementExact(stateVersion));
+        section.addProperty("clientRevision", (long) stateVersion + 1);
         section.add("unlockedNodes", rows);
         return new ProgressionTree(section, skillTreePermissions.unlockedSkills(section, proposedProgress));
     }
@@ -901,70 +907,11 @@ final class CharacterRuntime {
                 throw rejected;
             }
             renewing.forEach((id,l) -> {
-                boolean renewed;
                 synchronized (l) {
-                    renewed = !l.closed && l.deadline > start && accepted.contains(id);
-                    if (!l.closed && l.deadline > start) l.deadline = renewed ? start + LIVE_NANOS : Long.MIN_VALUE;
-                }
-                if (renewed) {
-                    try {
-                        publishPlayerViewIfChanged(id, l);
-                    } catch (Exception viewFailure) {
-                        LOGGER.log(System.Logger.Level.WARNING,
-                                "スキルツリーの Web 表示データ送信に失敗しました: account={0}", id);
-                    }
+                    if (!l.closed && l.deadline > start) l.deadline = accepted.contains(id) ? start + LIVE_NANOS : Long.MIN_VALUE;
                 }
             });
         }
-    }
-
-    private Optional<JsonObject> buildWebView(Lease lease, boolean online, boolean editEligible) {
-        var definitionOpt = previewDefinition();
-        if (definitionOpt.isEmpty()) return Optional.empty();
-        var progress = lease.cachedProgress;
-        if (progress == null || lease.skillTree == null) return Optional.empty();
-        var def = definitionOpt.get();
-        return def.evaluation()
-                .buildRuntimeViewPayload(progress, lease.skillTree, def.rawDefinition(), serverId, 0L, online, editEligible, null)
-                .map(SkillTreeViewEvaluation.RuntimeViewPayload::view);
-    }
-
-    private void publishPlayerViewIfChanged(UUID account, Lease lease) throws IOException {
-        JsonObject view;
-        long sequence;
-        String progressKey;
-        int stateVersion;
-        boolean changed;
-        synchronized (lease) {
-            if (lease.closed || lease.cachedProgress == null || lease.skillTree == null) return;
-            var viewOpt = buildWebView(lease, true, false);
-            if (viewOpt.isEmpty()) return;
-            view = viewOpt.get();
-            progressKey = view.get("evaluationFingerprint").getAsString();
-            stateVersion = view.get("playerStateVersion").getAsInt();
-            changed = stateVersion != lease.lastUploadedViewVersion || !progressKey.equals(lease.lastUploadedProgressKey);
-            sequence = ++lease.viewSequence;
-        }
-        var body = viewRequest(lease, view, sequence, false);
-        // オンライン判定（RuntimeTtl=45秒）を維持するため、未変更時も view/ack で LastSeenUtc を更新する。
-        String target = changed ? accountPath(account, "view") : accountPath(account, "view/ack");
-        call("PUT", target, body);
-        synchronized (lease) {
-            lease.lastUploadedViewVersion = stateVersion;
-            lease.lastUploadedProgressKey = progressKey;
-        }
-    }
-
-    private JsonObject viewRequest(Lease lease, JsonObject view, long sequence, boolean offlineConfirmed) {
-        var body = session(lease);
-        body.addProperty("viewSequence", sequence);
-        body.addProperty("definitionGenerationId", view.get("definitionGenerationId").getAsString());
-        body.addProperty("playerStateVersion", view.get("playerStateVersion").getAsInt());
-        body.addProperty("evaluationFingerprint", view.get("evaluationFingerprint").getAsString());
-        body.addProperty("editEligible", view.has("editEligible") && view.get("editEligible").getAsBoolean());
-        body.addProperty("offlineConfirmed", offlineConfirmed);
-        body.add("view", view);
-        return body;
     }
 
     void close(UUID account, UUID expected) throws IOException {
@@ -974,17 +921,11 @@ final class CharacterRuntime {
             if (lease.closed) return;
             lease.closed = true;
             try {
-                var viewOpt = buildWebView(lease, false, false);
-                final JsonObject body;
-                if (viewOpt.isPresent()) {
-                    body = viewRequest(lease, viewOpt.get(), ++lease.viewSequence, true);
-                } else {
-                    body = session(lease);
-                    body.addProperty("playerStateVersion",-1);
-                    body.addProperty("evaluationFingerprint","");
-                    body.addProperty("editEligible",false); body.addProperty("offlineConfirmed",false);
-                    body.add("view",new JsonObject());
-                }
+                var body = session(lease);
+                body.addProperty("playerStateVersion",-1);
+                body.addProperty("evaluationFingerprint","");
+                body.addProperty("editEligible",false); body.addProperty("offlineConfirmed",false);
+                body.add("view",new JsonObject());
                 call("POST",accountPath(account,"session-close"),body);
             } finally { leases.remove(account,lease); }
         }

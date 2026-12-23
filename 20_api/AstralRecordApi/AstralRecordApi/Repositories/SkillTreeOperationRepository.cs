@@ -349,6 +349,39 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
             && lastServer != selected;
         var status = online ? "online" : offline ? "offline" : owner is not null ? "stale" : "unknown";
         var pending = await dbContext.SkillTreeOperations.AsNoTracking().Where(x => x.AccountId == account.Uuid && ActiveStatuses.Contains(x.Status)).OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
+        // Plugin が view を送信しないサーバー（Minestom 等）またはオフライン未確定時は、DB の正本定義と保存データから直接表示を組み立てる。
+        // 既に Plugin が view を送信した進行中セッションが期限切れになった場合（stale）は、旧契約どおり未確認扱いを維持する。
+        DirectViewResult? direct = null;
+        if (!usable && !(owner is not null && owner.ViewSequence > 0))
+        {
+            var preferredGeneration = state?.DefinitionGenerationId ?? owner?.DefinitionGenerationId ?? runtime?.DefinitionGenerationId;
+            direct = await TryBuildDirectViewAsync(account, state, preferredGeneration);
+        }
+        if (direct is not null)
+        {
+            var directStatus = owner is not null && runtime?.ServerSessionId == owner.ServerSessionId ? "online"
+                : owner is null && networkPresence is null ? "offline" : status;
+            return new()
+            {
+                AccountId = account.Uuid, AccountName = account.AccountName,
+                CurrentClassId = direct.CurrentClassId,
+                GenerationId = direct.GenerationId,
+                StateRevision = state?.Version ?? 0, CanEdit = false,
+                SupportsBatch = false,
+                HasFreshState = false, BalanceKind = "SAVED",
+                RequiresViewConfirmation = requiresViewConfirmation,
+                Reason = requiresViewConfirmation ? ViewConfirmationReason : DirectViewReadOnlyReason,
+                Connection = new()
+                {
+                    Status = directStatus, ServerId = owner?.ServerId ?? selected, CanEdit = false,
+                    ObservedAtUtc = directStatus == "online" ? DateTime.UtcNow : state?.UpdatedAt ?? account.UpdatedAt,
+                },
+                Tree = direct.Tree,
+                Points = direct.Points,
+                RelockGoldCost = direct.RelockGoldCost,
+                PendingOperation = pending.Select(Map).FirstOrDefault(), PendingOperations = pending.Select(Map).ToArray(),
+            };
+        }
         return new()
         {
             AccountId = account.Uuid, AccountName = account.AccountName,

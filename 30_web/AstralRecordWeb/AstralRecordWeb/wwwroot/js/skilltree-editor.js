@@ -85,8 +85,8 @@ function startEditor(editor) {
         if (Date.now() - lastRead > 15000) return '最新の状態を再取得してください。';
         if (state.requiresViewConfirmation && state.reason) return state.reason;
         if (state.connection?.status === 'unknown' || state.connection?.status === 'stale') return '接続状態を確認できません。マイページで接続情報を確認してください。';
-        if (state.connection?.status === 'online' && !state.connection.canEdit) return 'ログイン中の編集は、拠点またはスキルツリーワールドで行ってください。';
-        if (!state.canEdit) return 'サーバーの更新待ち、または状態の再確認が必要です。';
+        if (state.connection?.status === 'online' && !state.connection.canEdit) return state.reason || 'ログイン中の編集は、拠点またはスキルツリーワールドで行ってください。';
+        if (!state.canEdit) return state.reason || 'サーバーの更新待ち、または状態の再確認が必要です。';
         if (!state.supportsBatch) return state.reason || '一括編集に対応するサーバーの更新を待っています。';
         return '';
     };
@@ -240,7 +240,7 @@ function startEditor(editor) {
         const before = fresh ? state.points ?? {} : {}, after = fresh ? draft.points : {};
         viewer.setClassPoints?.(before.classes);
         text('[data-editor-heading-account]', state.accountName);
-        text('[data-editor-balance-kind]', !fresh ? '残高未確認' : state.balanceKind === 'SAVED' ? 'オフライン・保存済み残高' : '確定残高');
+        text('[data-editor-balance-kind]', !fresh ? '残高未確認' : state.balanceKind === 'SAVED' ? (state.connection?.status === 'online' ? '保存済み残高' : 'オフライン・保存済み残高') : '確定残高');
         text('[data-editor-pp]', number(before.pp));
         text('[data-editor-pp-after]', fresh && changes.length ? '→ ' + number(after.pp) : '');
         const currentClassId = state.currentClassId?.toLowerCase();
