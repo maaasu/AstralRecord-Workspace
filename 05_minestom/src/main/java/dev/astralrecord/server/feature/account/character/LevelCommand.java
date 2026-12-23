@@ -26,6 +26,7 @@ import dev.astralrecord.server.core.PlayerProfiles;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
+import dev.astralrecord.server.shared.gui.GuiSound;
 
 /** Paper の /level と /exp。対象が現在選択しているキャラクターの進行だけを書き換える。 */
 public final class LevelCommand {
@@ -220,7 +221,10 @@ public final class LevelCommand {
                 if (issuerCurrent(issuer) && issuer.sender() != target.player())
                     send(issuer.sender(), "P_5852", confirmed.previousLevel(), confirmed.level(), AdministrativeProgress.MAX_LEVEL);
                 send(target.player(), "P_5852", confirmed.previousLevel(), confirmed.level(), AdministrativeProgress.MAX_LEVEL);
-            } else if (confirmed == null && issuerCurrent(issuer)) send(issuer.sender(), error);
+            } else if (confirmed == null && issuerCurrent(issuer)) {
+                if ("exp_command_no_space".equals(error) && issuer.sender() instanceof Player player) GuiSound.DENY.play(player);
+                send(issuer.sender(), error);
+            }
             if (refreshRequested && (operation == Operation.LEVEL || confirmed != null)) refresh.accept(target.player(), target.session());
         }
     }

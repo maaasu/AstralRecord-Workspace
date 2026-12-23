@@ -141,6 +141,7 @@ public final class StorageActions {
             var result = StorageService.transfer(change.shown(), change.operationId(), change.source(),
                     change.entryId(), change.amount());
             var view = inventory.mutateLocal(player, change.shown().inventory(), current -> result.inventory());
+            inventory.notifyLowBagSpace(player, session, change.shown().inventory(), view);
             updated = new StorageMenus.Result(StorageService.view(view, inventory.definitions(session)), result.moved());
         } catch (Exception error) {
             if (!(error instanceof StorageService.MoveRejected)) {

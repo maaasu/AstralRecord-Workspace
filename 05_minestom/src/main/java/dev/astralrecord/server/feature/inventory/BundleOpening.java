@@ -8,6 +8,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entr
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.feature.inventory.item.BundleOpenWindow;
 import dev.astralrecord.server.feature.inventory.item.BundleSettlement;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -159,7 +160,10 @@ public final class BundleOpening {
             }
             opened.accept(player, pending.entry().itemId());
         }, failure -> {
-            if (sameCharacter(player, pending)) notices.accept(player, "bundle_failed");
+            if (sameCharacter(player, pending)) {
+                GuiSound.DENY.play(player);
+                notices.accept(player, "bundle_failed");
+            }
         });
     }
 

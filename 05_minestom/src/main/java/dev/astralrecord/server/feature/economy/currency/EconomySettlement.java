@@ -306,7 +306,7 @@ public final class EconomySettlement {
                 if (!retry && !decided) prepare();
                 if (!decided) commit();
                 ensureObserverCurrent();
-                if (confirmed != null && !prepared.reloadAfterCommit()) install(first, confirmed);
+                if (confirmed != null && !prepared.reloadAfterCommit()) install(first, firstView, confirmed);
                 else if (confirmed != null) reload();
                 else if (external != null && (rejected == null || retry || rejected instanceof AstralApi.CommerceRejected)
                         || rejected instanceof AstralApi.SnapshotConflict
@@ -451,6 +451,13 @@ public final class EconomySettlement {
                 }
                 session.uncertainInventory = false;
                 inventories.showRecoveredInventory(session);
+                if (rejected == null) {
+                    var after = session.inventory.view();
+                    sessions.onTick(participant.player, session, () -> {
+                        if (sameCharacter(participant.player, session, participant.expected.accountId()))
+                            inventories.notifyLowBagSpace(participant.player, session, before, after);
+                    });
+                }
             }
             synchronizedInventories.add(participant);
         }
@@ -507,11 +514,17 @@ public final class EconomySettlement {
                 throw new IOException("取引に必要な参加セッションがありません");
         }
 
-        private void install(Participant participant, View view) {
+        private void install(Participant participant, View before, View view) {
             var session = participant.session;
             session.inventory.initialize(view, api.hasCharacterRuntime(view.playerId(), view.accountId(), session.leaseId));
             session.uncertainInventory = false;
             inventories.showRecoveredInventory(session);
+            if (rejected == null) {
+                sessions.onTick(participant.player, session, () -> {
+                    if (sameCharacter(participant.player, session, participant.expected.accountId()))
+                        inventories.notifyLowBagSpace(participant.player, session, before, view);
+                });
+            }
         }
     }
 

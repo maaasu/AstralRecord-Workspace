@@ -5,6 +5,7 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.challenge.ChallengeLoot.Reward;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
@@ -303,7 +304,8 @@ public final class ChallengeRewards {
         }
     }
 
-    private record Claim(InventoryStore.View view, Map<Integer, Reward> remaining, List<Reward> received) {}
+    private record Claim(InventoryStore.View view, Map<Integer, Reward> remaining, List<Reward> received,
+                         int beforeFree, int afterFree) {}
 
     private void receive(Run run, Player player, Rewards rewards, Integer selected, ActionMenu source, int page) {
         Map<Integer, Reward> before;
@@ -335,6 +337,7 @@ public final class ChallengeRewards {
 
     private Claim plan(InventoryStore.View baseline, Map<Integer, Reward> before, Integer selected,
                        boolean allOrNothing) throws IOException {
+        int beforeFree = InventoryItemGrant.freeBagSlots(baseline);
         var updated = baseline;
         var remaining = new LinkedHashMap<>(before);
         var received = new ArrayList<Reward>();
@@ -342,13 +345,14 @@ public final class ChallengeRewards {
             if (selected != null && !selected.equals(choice.getKey())) continue;
             var reward = choice.getValue();
             var result = InventoryRewardGrant.add(updated, reward.itemId(), reward.amount());
-            if (allOrNothing && result.amount() < reward.amount()) return new Claim(baseline, before, List.of());
+            if (allOrNothing && result.amount() < reward.amount())
+                return new Claim(baseline, before, List.of(), beforeFree, beforeFree);
             updated = result.view();
             if (result.amount() > 0) received.add(new Reward(reward.itemId(), result.amount(), reward.rate()));
             if (result.amount() == reward.amount()) remaining.remove(choice.getKey());
             else remaining.put(choice.getKey(), new Reward(reward.itemId(), reward.amount() - result.amount(), reward.rate()));
         }
-        return new Claim(updated, remaining, received);
+        return new Claim(updated, remaining, received, beforeFree, InventoryItemGrant.freeBagSlots(updated));
     }
 
     private void confirmed(Run run, Player player, Rewards rewards, Integer selected, ActionMenu source, int page,
@@ -374,9 +378,11 @@ public final class ChallengeRewards {
             }
             boolean unclaimed = selected == null ? !claim.remaining().isEmpty() : claim.remaining().containsKey(selected);
             if (unclaimed && (rewards.bossDrop == null || !rewards.bossDrop.bagFull())) {
-                if (source != null && claim.received().isEmpty()) GuiSound.DENY.play(player);
+                GuiSound.DENY.play(player);
                 send(player, rewards.session, run.definition().type() == ChallengeType.BOSS
                         ? "mob_drops_discarded" : "challenge_rewards_full");
+            } else if (!claim.received().isEmpty() && (rewards.bossDrop == null || !rewards.bossDrop.bagFull())) {
+                inventory.notifyLowBagSpace(player, rewards.session, claim.beforeFree(), claim.afterFree());
             }
             if (source != null && menuOpen(player, rewards.menu)) show(run, player, rewards, page, null);
         }

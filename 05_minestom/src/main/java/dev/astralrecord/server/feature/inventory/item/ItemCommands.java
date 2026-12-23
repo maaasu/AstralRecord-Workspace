@@ -11,6 +11,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -224,25 +225,38 @@ public final class ItemCommands {
         }
         if ("pet".equals(item.category()) || "pet_egg".equals(item.category())) {
             Session origin = session(sender);
+            int beforeFree = InventoryItemGrant.freeBagSlots(view);
             pets.grant(target.player(), target.session(), target.account(), item, amount, (granted, error) -> {
                 if (granted > 0) {
                     Component[] details = { Component.text(item.name()), Component.text(granted) };
                     send(target.player(), "P_5240", details);
                     if (sender != target.player() && session(sender) == origin) send(sender, "P_5240", details);
+                    if (!"P_5241".equals(error)) {
+                        var after = target.session().inventory.view();
+                        if (after != null && target.account().equals(after.accountId())) {
+                            inventory.notifyLowBagSpace(target.player(), target.session(),
+                                    beforeFree, InventoryItemGrant.freeBagSlots(after));
+                        }
+                    }
                 }
-                if (error != null && session(sender) == origin) send(sender, error);
+                if (error != null && session(sender) == origin) {
+                    if ("P_5241".equals(error) && sender instanceof Player player) GuiSound.DENY.play(player);
+                    send(sender, error);
+                }
             });
             return;
         }
         try {
             var changed = InventoryItemGrant.grantAdmin(view, item.model(), amount);
             if (changed.amount() == 0) {
+                if (sender instanceof Player player) GuiSound.DENY.play(player);
                 send(sender, "P_5241");
                 return;
             }
             inventory.mutateLocal(target.player(), view, current -> changed.view());
             inventory.requestSave(target.player());
             notifyParties(sender, target, "P_5240", Component.text(item.name()), Component.text(changed.amount()));
+            inventory.notifyLowBagSpace(target.player(), target.session(), view, changed.view());
         } catch (IOException unavailable) {
             ServerExceptions.report("ItemCommands#grant", unavailable);
             send(sender, "inventory_retry");
