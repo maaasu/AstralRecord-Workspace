@@ -73,6 +73,7 @@ public final class Gatherings implements AutoCloseable {
     private static final double AMBIENT_RANGE = 24.0d;
     private static final int SPAWN_ANIM_TICKS = 6;
     private static final int HIT_PULSE_TICKS = 2;
+    private static final int WRONG_TOOL_NOTICE_COOLDOWN_TICKS = 20;
     private static final String MODEL_MINING = "astralrecord:gathering_node_mining";
     private static final String MODEL_HARVESTING = "astralrecord:gathering_node_harvesting";
     private static final Sound RP_MINING_HIT = Sound.sound(Key.key("astralrecord:gathering.mining.hit"), Sound.Source.BLOCK, 0.45f, 1.0f);
@@ -88,6 +89,7 @@ public final class Gatherings implements AutoCloseable {
     public record DisplaySite(Instance instance, Pos center, Material material, Component label) {}
     record Counts(int objects, int spawners) {}
     private static final Tag<Node> PREVIEW_NODE = Tag.Transient("astralrecord.gathering.preview.node");
+    private static final Tag<Long> WRONG_TOOL_NOTICE_TICK = Tag.Transient("astralrecord.gathering.wrong_tool_notice_tick");
     private static final BoundingBox RAY = new BoundingBox(0, 0, 0);
     private static final double HARVEST_REACH = 5.5d;
     private static final double HARVEST_RADIUS = .85d;
@@ -215,6 +217,11 @@ public final class Gatherings implements AutoCloseable {
             previewStop(player);
             return false;
         }
+        if (hit.status() == GatheringMiningState.Status.TOOL_MISMATCH) {
+            previewStop(player);
+            notifyWrongTool(player, target.type().category());
+            return true;
+        }
         if (hit.status() == GatheringMiningState.Status.LEVEL_REQUIRED) {
             previewStop(player);
             tell(player, "P_5734", Component.text(tool.level()), Component.text(target.type().level()));
@@ -251,9 +258,17 @@ public final class Gatherings implements AutoCloseable {
             }
             var pulse = node.mining().pulse(player.getUuid(), tool.miningTool(), ticks, true);
             if (pulse.status() == GatheringMiningState.Status.MISS
+                    || pulse.status() == GatheringMiningState.Status.TOOL_MISMATCH
                     || pulse.status() == GatheringMiningState.Status.LEVEL_REQUIRED) previewStop(player);
             else previewFeedback(player, node, tool, pulse);
         }
+    }
+
+    private void notifyWrongTool(Player player, Category category) {
+        Long last = player.getTag(WRONG_TOOL_NOTICE_TICK);
+        if (last != null && ticks >= last && ticks - last < WRONG_TOOL_NOTICE_COOLDOWN_TICKS) return;
+        player.setTag(WRONG_TOOL_NOTICE_TICK, ticks);
+        tell(player, category == Category.MINING ? "gathering_wrong_tool_mining" : "gathering_wrong_tool_harvesting");
     }
 
     private void previewFeedback(Player player, Node node, HeldTool tool, GatheringMiningState.Result result) {
@@ -737,6 +752,8 @@ public final class Gatherings implements AutoCloseable {
             meta.setText(type.name().colorIfAbsent(NamedTextColor.WHITE));
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setShadow(true);
+            meta.setUseDefaultBackground(false);
+            meta.setBackgroundColor(0);
             meta.setScale(new Vec(0.65, 0.65, 0.65));
         });
         double auraFootprint = Math.max(scale.x(), scale.z()) * 0.95;
