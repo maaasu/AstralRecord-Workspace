@@ -57,6 +57,7 @@ AstralRecord の運用・配布・開発ツール群です。番号採番は廃�
 | `dev/agent-config/` | Codex / Claude Code スキルリンク・作業ライブ | `link-skills.ps1` / `work-live/start.ps1` |
 | `dev/control-deploy/` | AstralRecordControl の導入・更新・実機設定メモ | [導入メモ](dev/control-deploy/APP-01-MC-01-DEV-01.md) · [手順](dev/control-deploy/README.md) |
 | `dev/control-gate/` | 配布時の予約・資源保護共通モジュール | 内部共有 |
+| `dev/bestiary-mob-render/` | Web 討伐モブ図鑑向け 3D 外観 PNG（防具・手持ち武器込み）の生成 | `java RenderBestiaryMobs.java` |
 
 ## 実行環境の共通設定
 
