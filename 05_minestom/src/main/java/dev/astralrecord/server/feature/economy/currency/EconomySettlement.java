@@ -126,6 +126,30 @@ public final class EconomySettlement {
         start(player, expected, null, null, change, null, (Void ignored) -> success.run(), failure);
     }
 
+    /**
+     * 武器強化（OrbActions）と同様に、所持品と通貨の差分を接続のメモリ状態へ即時反映し、
+     * 永続化はバックグラウンドの定期保存キュー（InventoryActions#scheduleSaves）へ委ねる。
+     */
+    public View mutateLocal(Player player, View expected, LocalChange change) throws IOException {
+        UUID operation = UUID.randomUUID();
+        View updated = inventories.mutateLocal(player, expected, current -> change.apply(current, operation));
+        Session session = sessions.get(player);
+        if (session != null && updated != expected) {
+            inventories.notifyLowBagSpace(player, session, expected, updated);
+        }
+        return updated;
+    }
+
+    /** 下段インベントリ（ホットバー・バッグ）に表示中の所持行をスロット番号から解決する。 */
+    public InventoryStore.Entry bagSource(Player player, int slot) {
+        return inventories.menus.storageSource(player, slot);
+    }
+
+    /** 下段バッグのスクロールボタン（上下矢印）が押された場合に表示行を送る。 */
+    public boolean scrollBag(Player player, int slot) {
+        return inventories.menus.scrollBag(player, slot);
+    }
+
     public <T> void external(Player player, View expected, ExternalChange<T> change,
                       Consumer<T> success, Consumer<Exception> failure) {
         start(player, expected, null, null, null, (one, two, id) -> change.apply(one, id), success, failure);

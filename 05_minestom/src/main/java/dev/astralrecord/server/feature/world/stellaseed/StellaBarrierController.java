@@ -29,7 +29,7 @@ final class StellaBarrierController {
     private static final int BEDROCK_WALL_LOCAL_SPAN = 14;
     private static final int BEDROCK_WALL_HEIGHT = 7;
     private static final int URGENT_PLAYER_RADIUS = 24;
-    private static final int MAX_COLUMNS_PER_TICK = 96;
+    private static final int MAX_COLUMNS_PER_TICK = 24;
 
     private record BedrockWallCursor(int blockX, int blockY, int blockZ, long unlockedVersion) {}
 

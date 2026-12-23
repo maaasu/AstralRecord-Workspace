@@ -47,11 +47,11 @@ final class StellaTerraGenerator implements Generator {
     private static final int CACHE_HEIGHT = CACHE_MAX_Y - CACHE_MIN_Y;
     private static final int MAX_CHAR_STATE_ID = 0xFFFE;
 
-    // 裏先読み時はチャンク処理ごとに短い休止を入れて CPU・メモリ帯域・GC をメイン tick へ譲る。
+    // 裏先読み・緊急生成ともにチャンク処理ごとに短い休止を入れて CPU・メモリ帯域・GC をメイン tick へ譲る。
     private static final long BACKGROUND_PAUSE_MS = 25L;
     private static final long BACKGROUND_WORK_THRESHOLD_NANOS = TimeUnit.MILLISECONDS.toNanos(2);
-    private static final long URGENT_PAUSE_MS = 2L;
-    private static final long URGENT_WORK_THRESHOLD_NANOS = TimeUnit.MILLISECONDS.toNanos(8);
+    private static final long URGENT_PAUSE_MS = 6L;
+    private static final long URGENT_WORK_THRESHOLD_NANOS = TimeUnit.MILLISECONDS.toNanos(4);
 
     private static final AtomicInteger URGENT_REQUESTS = new AtomicInteger();
     private static final AtomicLong TASK_SEQUENCE = new AtomicLong();
@@ -157,7 +157,7 @@ final class StellaTerraGenerator implements Generator {
         return head != null && head.urgent;
     }
 
-    private static <T> T runOnWorker(boolean urgent, Supplier<T> action) {
+    static <T> T runOnWorker(boolean urgent, Supplier<T> action) {
         if (Thread.currentThread() == WORKER_THREAD) {
             return action.get();
         }

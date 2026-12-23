@@ -31,3 +31,14 @@ baseStats:
 ai:
   idle:
     behavior: STATIONARY
+
+interactions:
+  leftClick:
+    - id: message
+      params:
+        message: "&6ステラ観測商人&7: 観測盤とステラの種を扱っているよ。"
+  rightClick:
+    - id: gui
+      params:
+        type: SHOP
+        shopId: stella_merchant_shop

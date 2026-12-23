@@ -63,9 +63,15 @@ final class InventoryStoreSnapshot {
             }
             equipment.add(updated);
         }
+        var beforeStellaIds = new HashSet<UUID>();
+        for (var row : before.values()) {
+            if (row.instanceId() != null && "STELLA_ITEM".equalsIgnoreCase(row.instanceType()))
+                beforeStellaIds.add(row.instanceId());
+        }
         var stellaItems = new JsonArray();
         for (var id : new TreeSet<>(working.newStellaItems.keySet())) {
-            if (baseline.newStellaItems.containsKey(id) || working.discardedStellaItems.contains(id)) continue;
+            if (baseline.newStellaItems.containsKey(id) || beforeStellaIds.contains(id)
+                    || working.discardedStellaItems.contains(id)) continue;
             var payload = working.newStellaItems.get(id);
             var itemId = text(payload, "itemId");
             if (itemId == null || after.values().stream().noneMatch(row -> id.equals(row.instanceId())
@@ -82,7 +88,9 @@ final class InventoryStoreSnapshot {
         discardedEquipment.retainAll(baseline.equipmentInstances.keySet());
         addDiscards(body, "deletedEquipmentInstanceIds", baseline.discardedEquipment, discardedEquipment);
         addDiscards(body, "deletedPetInstanceIds", baseline.discardedPets, working.discardedPets);
-        addDiscards(body, "deletedStellaItemInstanceIds", baseline.discardedStellaItems, working.discardedStellaItems);
+        var discardedStella = new HashSet<>(working.discardedStellaItems);
+        discardedStella.retainAll(beforeStellaIds);
+        addDiscards(body, "deletedStellaItemInstanceIds", baseline.discardedStellaItems, discardedStella);
         return body;
     }
 

@@ -75,6 +75,27 @@ final class InventoryStoreRebase {
         }
         for (UUID id : local.discardedPets)
             if (!baseline.discardedPets.contains(id) && possessions.containsKey(id)) throw conflict();
+        for (UUID id : local.discardedStellaItems)
+            if (!baseline.discardedStellaItems.contains(id) && possessions.containsKey(id)) throw conflict();
+
+        var baselineStellaIds = new HashSet<UUID>();
+        for (var row : baselineRows.values()) {
+            if (row.instanceId() != null && "STELLA_ITEM".equalsIgnoreCase(row.instanceType()))
+                baselineStellaIds.add(row.instanceId());
+        }
+        var latestStellaIds = new HashSet<UUID>();
+        for (var row : latestRows.values()) {
+            if (row.instanceId() != null && "STELLA_ITEM".equalsIgnoreCase(row.instanceType()))
+                latestStellaIds.add(row.instanceId());
+        }
+        var newStella = new HashMap<UUID, JsonObject>();
+        for (var pair : local.newStellaItems.entrySet()) {
+            UUID id = pair.getKey();
+            if (baseline.newStellaItems.containsKey(id) || baselineStellaIds.contains(id)
+                    || latestStellaIds.contains(id) || local.discardedStellaItems.contains(id)) continue;
+            if (!possessions.containsKey(id)) throw conflict();
+            newStella.put(id, pair.getValue().deepCopy());
+        }
 
         var instances = new HashMap<UUID, JsonObject>();
         for (UUID id : keys(baseline.equipmentInstances, local.equipmentInstances, latest.equipmentInstances)) {
@@ -99,9 +120,11 @@ final class InventoryStoreRebase {
         }
 
         var confirmed = latest.withState(latest.containers, latest.loadouts,
-                baseline.discardedEquipment, baseline.discardedPets);
-        var merged = latest.withState(containers, loadouts, local.discardedEquipment, local.discardedPets)
-                .withInstances(instances);
+                baseline.discardedEquipment, baseline.discardedPets, baseline.discardedStellaItems);
+        var merged = latest.withState(containers, loadouts, local.discardedEquipment, local.discardedPets,
+                        local.discardedStellaItems)
+                .withInstances(instances)
+                .withNewStellaItems(newStella);
         // 正規の配置検査も通し、別の枠へ同じ装備個体が移った結果を受け入れない。
         new InventoryStorePlan(merged, UUID.randomUUID());
         if (!sameContainer(baseline.container("BAG"), local.container("BAG")))
