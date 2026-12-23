@@ -18,6 +18,12 @@ public sealed class PlayerStateSnapshotSaveRequest
     /// <summary>破棄など、プラグインで消失が確定したペット・卵の個体です。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? DeletedPetInstanceIds { get; init; }
+    /// <summary>新規生成したステラシード固有アイテム個体です。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PlayerStateStellaItemSnapshot>? StellaItems { get; init; }
+    /// <summary>消費や破棄など、消失が確定したステラシード固有アイテム個体です。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Guid>? DeletedStellaItemInstanceIds { get; init; }
 
     // Section の payload は Plugin と API の section 契約に従って段階的に追加する。
     public JsonElement? LearnedSkills { get; init; }
@@ -155,6 +161,17 @@ public sealed class PlayerStateEquipmentEnchantSnapshot
     public required string Type { get; init; }
     public bool IsLocked { get; init; }
     public decimal Value { get; init; }
+}
+
+public sealed class PlayerStateStellaItemSnapshot
+{
+    public Guid InstanceId { get; init; }
+    public bool IsNew { get; init; }
+    public required string ItemId { get; init; }
+    public required string ItemKind { get; init; }
+    public int GrowthLevel { get; init; }
+    public required string SourceType { get; init; }
+    public string DetailsJson { get; init; } = "{}";
 }
 
 public sealed class PlayerStateEquipmentRuneSnapshot

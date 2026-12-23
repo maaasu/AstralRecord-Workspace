@@ -423,6 +423,96 @@ def orb_slot(draw, x, y, bright_border=True):
         draw.point((x + 16, y + 16), BRONZE)
 
 
+def _draw_segment(draw: Raster, x0: int, y0: int, x1: int, y1: int, color: str, thickness: int = 1) -> None:
+    steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+    for i in range(steps + 1):
+        x = round(x0 + (x1 - x0) * i / steps)
+        y = round(y0 + (y1 - y0) * i / steps)
+        for dy in range(-(thickness // 2), thickness // 2 + 1):
+            for dx in range(-(thickness // 2), thickness // 2 + 1):
+                draw.point((x + dx, y + dy), color)
+
+
+def stella_ritual_panel() -> Raster:
+    """6-row chest panel for Stella Seed triangular ritual (center disc + 3 vertex seeds)."""
+    rows = 6
+    width, height = 176, 114 + 18 * rows
+    draw = Raster(width, height)
+    # 外枠・全体ベース（紺＋金）
+    draw.rectangle((0, 0, width - 1, height - 1), INK)
+    draw.rectangle((1, 1, width - 2, height - 2), NAVY)
+    draw.line((1, 1, width - 2, 1), RIDGE)
+    draw.line((1, 1, 1, height - 2), RIDGE)
+    draw.line((1, height - 2, width - 2, height - 2), INK)
+    draw.line((width - 2, 1, width - 2, height - 2), INK)
+    draw.rectangle((4, 4, width - 5, height - 5), INK)
+
+    # 下部プレイヤーインベントリ盤面
+    draw.rectangle((5, 126, width - 6, height - 6), BLUE)
+    draw.line((5, 126, width - 6, 126), GOLD)
+    draw.line((5, 127, width - 6, 127), RIDGE)
+    for r in range(3):
+        for c in range(9):
+            orb_slot(draw, 8 + 18 * c, 140 + 18 * r, bright_border=False)
+    for c in range(9):
+        orb_slot(draw, 8 + 18 * c, 198, bright_border=False)
+
+    # 上部6行領域（深い星図ネイビー盤面）
+    draw.rectangle((5, 5, width - 6, 125), NAVY)
+    draw.rectangle((6, 17, width - 7, 124), GOLD_DARK)
+    draw.rectangle((7, 18, width - 8, 123), "#121e33")
+
+    # 三角形の頂点中心座標（slot 4=(0,4), 22=(2,4), 38=(4,2), 42=(4,6)）
+    top_pt = (8 + 18 * 4 + 8, 18 + 18 * 0 + 8)
+    ctr_pt = (8 + 18 * 4 + 8, 18 + 18 * 2 + 8)
+    left_pt = (8 + 18 * 2 + 8, 18 + 18 * 4 + 8)
+    right_pt = (8 + 18 * 6 + 8, 18 + 18 * 4 + 8)
+
+    # 外周の金色三角形ライン
+    _draw_segment(draw, *top_pt, *left_pt, GOLD_DARK, 3)
+    _draw_segment(draw, *top_pt, *right_pt, GOLD_DARK, 3)
+    _draw_segment(draw, *left_pt, *right_pt, GOLD_DARK, 3)
+    _draw_segment(draw, *top_pt, *left_pt, GOLD, 1)
+    _draw_segment(draw, *top_pt, *right_pt, GOLD, 1)
+    _draw_segment(draw, *left_pt, *right_pt, GOLD, 1)
+
+    # 中央観測盤から3頂点への共鳴ライン（シアン）
+    for vtx in (top_pt, left_pt, right_pt):
+        _draw_segment(draw, *ctr_pt, *vtx, LAPIS, 3)
+        _draw_segment(draw, *ctr_pt, *vtx, GLINT, 1)
+
+    # 装飾の星点
+    for sx, sy in ((26, 44), (150, 44), (26, 86), (150, 86)):
+        star(draw, sx, sy, 2)
+
+    # 専用スロット枠：エリア情報(0), 種3頂点(4,38,42), 中央観測盤(22), 下段ボタン(45,48,50)
+    for col, row, accent in (
+        (0, 0, False),
+        (4, 0, True),
+        (2, 4, True),
+        (6, 4, True),
+        (4, 2, True),
+        (0, 5, False),
+        (3, 5, False),
+        (5, 5, True),
+    ):
+        sx, sy = 8 + 18 * col, 18 + 18 * row
+        orb_slot(draw, sx, sy, bright_border=accent)
+        if col == 4 and row == 2:
+            # 中央観測盤スロットを金色二重枠で強調
+            draw.rectangle((sx - 2, sy - 2, sx + 17, sy + 17), BRIGHT)
+            orb_slot(draw, sx, sy, bright_border=True)
+            gem(draw, sx + 8, sy - 4, 2)
+
+    # タイトル帯
+    left, right, top, bottom = 4, width - 5, 3, 15
+    draw.rectangle((left, top, right, bottom), INK)
+    draw.rectangle((left + 1, top + 1, right - 1, bottom - 1), LAPIS)
+    draw.line((left + 1, top + 1, right - 1, top + 1), GLINT)
+    draw.line((left + 1, bottom - 1, right - 1, bottom - 1), NAVY)
+    return draw
+
+
 def orb_remote_panel() -> Raster:
     """6-row chest panel themed for unified remote orb access (amethyst + antique gold)."""
     rows = 6
@@ -834,6 +924,15 @@ def assets() -> dict[Path, bytes]:
         "height": orb_remote.height,
         "ascent": 13,
         "chars": ["\uea26"],
+    })
+    stella_ritual = stella_ritual_panel()
+    result[ROOT / "assets/astralrecord/textures/gui/panel_stella_ritual.png"] = png(stella_ritual.pixels)
+    providers.append({
+        "type": "bitmap",
+        "file": "astralrecord:gui/panel_stella_ritual.png",
+        "height": stella_ritual.height,
+        "ascent": 13,
+        "chars": ["\uea27"],
     })
     for kind, base_code in (("player", 0xEA30), ("adventure", 0xEA38)):
         for tab in range(7):

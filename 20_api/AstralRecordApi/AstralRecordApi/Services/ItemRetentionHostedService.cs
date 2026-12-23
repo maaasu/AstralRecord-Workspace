@@ -38,8 +38,8 @@ public sealed class ItemRetentionHostedService(
                         if (result.Total > 0)
                         {
                             logger.LogInformation(
-                                "保持期間を超えたデータを整理しました。装備={EquipmentCount} ペット={PetCount} 所持品行={InventoryCount} プリセット枠={LoadoutCount} ログインコード={ChallengeCount}",
-                                result.Equipment, result.Pets, result.InventoryEntries, result.LoadoutSlots,
+                                "保持期間を超えたデータを整理しました。装備={EquipmentCount} ペット={PetCount} ステラアイテム={StellaItemCount} 所持品行={InventoryCount} プリセット枠={LoadoutCount} ログインコード={ChallengeCount}",
+                                result.Equipment, result.Pets, result.StellaItems, result.InventoryEntries, result.LoadoutSlots,
                                 result.LoginChallenges);
                         }
 

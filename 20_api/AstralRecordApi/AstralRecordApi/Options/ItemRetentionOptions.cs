@@ -6,7 +6,7 @@ public sealed class ItemRetentionOptions
     public const string SectionName = "ItemRetention";
 
     public bool Enabled { get; set; } = true;
-    public int RetentionDays { get; set; } = 30;
+    public int RetentionDays { get; set; } = 7;
     public int SweepIntervalMinutes { get; set; } = 60;
     public int BatchSize { get; set; } = 200;
     public int MaxBatchesPerSweep { get; set; } = 10;

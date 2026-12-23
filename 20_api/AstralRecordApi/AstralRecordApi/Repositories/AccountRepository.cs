@@ -1240,6 +1240,10 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             .ExecuteUpdateAsync(setters => setters.SetProperty(pet => pet.IsDeleted, true)
                 .SetProperty(pet => pet.DeletedAt, deletedAt)
                 .SetProperty(pet => pet.UpdatedAt, deletedAt).SetProperty(pet => pet.UpdatedBy, deletedBy));
+        await dbContext.StellaItemInstances.Where(item => item.AccountId == accountId && !item.IsDeleted)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.IsDeleted, true)
+                .SetProperty(item => item.DeletedAt, deletedAt)
+                .SetProperty(item => item.UpdatedAt, deletedAt).SetProperty(item => item.UpdatedBy, deletedBy));
         // 操作台帳は他機能と同様に再送の追跡用として削除済みアカウントに残す。
         await dbContext.InventoryEntries
             .Where(entity => dbContext.Inventories

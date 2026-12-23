@@ -128,4 +128,45 @@ internal static class ItemInstanceReferences
             : references.Concat(dbContext.AccountPetStates
                 .Where(state => state.EquippedPetId.HasValue).Select(state => state.EquippedPetId!.Value));
     }
+
+    internal static IQueryable<Guid> QueryStellaItemReferenceIds(AstralRecordDbContext dbContext)
+    {
+        var inventory = dbContext.InventoryEntries
+            .Where(entry => !entry.IsDeleted && entry.InstanceId.HasValue && entry.InstanceType != null
+                && entry.InstanceType.Trim().ToUpper() == "STELLA_ITEM")
+            .Select(entry => entry.InstanceId!.Value);
+        var market = dbContext.MarketListings
+            .Where(listing => !listing.IsDeleted && listing.InstanceId.HasValue && listing.InstanceType != null
+                && listing.InstanceType.Trim().ToUpper() == "STELLA_ITEM"
+                && dbContext.Accounts.Any(account => account.Uuid == listing.SellerAccountId && !account.IsDeleted)
+                && (listing.Status == "ACTIVE" || listing.Status == "SUSPENDED"
+                    || (listing.Status == "EXPIRED" && listing.RemainingQuantity > 0)))
+            .Select(listing => listing.InstanceId!.Value);
+        return inventory.Concat(market);
+    }
+
+    internal static async Task<HashSet<Guid>> FindStellaItemReferencedIdsAsync(
+        AstralRecordDbContext dbContext,
+        Guid accountId,
+        IReadOnlyCollection<Guid> instanceIds,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        if (instanceIds.Count == 0)
+            return [];
+
+        var ids = instanceIds.ToArray();
+        var references = (await QueryStellaItemReferenceIds(dbContext)
+            .Where(id => ids.Contains(id))
+            .Distinct()
+            .ToListAsync(cancellationToken)).ToHashSet();
+        var pending = ids.Where(id => !references.Contains(id)).ToHashSet();
+        if (pending.Count > 0)
+        {
+            references.UnionWith(await FindMailReferencedIdsAsync(
+                dbContext, new Dictionary<Guid, HashSet<Guid>> { [accountId] = pending }, utcNow, cancellationToken));
+        }
+
+        return references;
+    }
 }

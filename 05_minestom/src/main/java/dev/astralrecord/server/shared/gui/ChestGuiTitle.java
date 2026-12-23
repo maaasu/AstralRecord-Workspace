@@ -18,6 +18,7 @@ public final class ChestGuiTitle {
     // 赤い帯の上に置く見出し。キー操作メニューの見出しと同じ色にする。
     private static final TextColor GOLD = TextColor.color(0xffe9a0);
     private static final String ORB_REMOTE_GLYPH = "\uea26";
+    public static final String STELLA_RITUAL_GLYPH = "\uea27";
 
     private ChestGuiTitle() {}
 

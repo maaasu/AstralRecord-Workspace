@@ -1,0 +1,18 @@
+# design:
+#   motif: "ステラシード / 融合成長するステラの種"
+#   progression: 1
+schemaVersion: 1
+id: 10a00424
+category: material
+name: "&aステラの種"
+icon: TORCHFLOWER_SEEDS
+customModelData: 220479
+rarity: UNCOMMON
+maxStack: 1
+saleValue: 0
+lore:
+  - "&7観測盤の周囲3枠へセットして挑戦内容を変化させる種。"
+  - "&7セットした種の成長度平均が挑戦ティアになる。"
+  - "&7クリア時の融合に成功すると、最大成長度+1の種へ育つ。"
+unTradeable: false
+unSellable: true

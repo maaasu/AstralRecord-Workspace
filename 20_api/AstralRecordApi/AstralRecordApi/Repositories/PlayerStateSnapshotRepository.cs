@@ -120,7 +120,9 @@ public sealed class PlayerStateSnapshotRepository(
             result = sectionResult;
 
             await dbContext.SaveChangesAsync();
-            if (request.DeletedEquipmentInstanceIds is { Count: > 0 } || request.DeletedPetInstanceIds is { Count: > 0 })
+            if (request.DeletedEquipmentInstanceIds is { Count: > 0 }
+                || request.DeletedPetInstanceIds is { Count: > 0 }
+                || request.DeletedStellaItemInstanceIds is { Count: > 0 })
             {
                 await ApplyDiscardedInstancesAsync(request, now);
                 await dbContext.SaveChangesAsync();
@@ -170,6 +172,22 @@ public sealed class PlayerStateSnapshotRepository(
                 .ToListAsync();
             var protectedIds = await ItemInstanceReferences.FindReferencedIdsAsync(dbContext, request.AccountId,
                 false, entries.Select(row => row.InstanceId).ToArray(), now);
+            foreach (var entry in entries.Where(row => !protectedIds.Contains(row.InstanceId)))
+            {
+                entry.IsDeleted = true;
+                entry.DeletedAt = now;
+                entry.UpdatedAt = AdvanceUpdatedAt(entry.UpdatedAt, now);
+                entry.UpdatedBy = request.UpdatedBy;
+            }
+        }
+
+        if (request.DeletedStellaItemInstanceIds is { Count: > 0 } stellaIds)
+        {
+            var entries = await dbContext.StellaItemInstances
+                .Where(row => stellaIds.Contains(row.InstanceId) && row.AccountId == request.AccountId && !row.IsDeleted)
+                .ToListAsync();
+            var protectedIds = await ItemInstanceReferences.FindStellaItemReferencedIdsAsync(dbContext, request.AccountId,
+                entries.Select(row => row.InstanceId).ToArray(), now);
             foreach (var entry in entries.Where(row => !protectedIds.Contains(row.InstanceId)))
             {
                 entry.IsDeleted = true;
@@ -239,6 +257,44 @@ public sealed class PlayerStateSnapshotRepository(
         var petById = requestedPetIds.Length == 0 ? new Dictionary<Guid, PetInstanceEntity>()
             : await dbContext.PetInstances.Where(p => requestedPetIds.Contains(p.InstanceId) && p.AccountId == request.AccountId && !p.IsDeleted)
                 .ToDictionaryAsync(p => p.InstanceId);
+
+        var requestedStellaIds = request.Inventories.SelectMany(i => i.Entries)
+            .Where(e => string.Equals(e.InstanceType?.Trim(), "STELLA_ITEM", StringComparison.OrdinalIgnoreCase) && e.InstanceId.HasValue)
+            .Select(e => e.InstanceId!.Value)
+            .Concat((request.StellaItems ?? []).Select(s => s.InstanceId))
+            .Distinct().ToArray();
+        var stellaById = requestedStellaIds.Length == 0 ? new Dictionary<Guid, StellaItemInstanceEntity>()
+            : await dbContext.StellaItemInstances.Where(s => requestedStellaIds.Contains(s.InstanceId))
+                .ToDictionaryAsync(s => s.InstanceId);
+
+        if (request.StellaItems is { Count: > 0 } newStellaItems)
+        {
+            foreach (var snap in newStellaItems)
+            {
+                if (!snap.IsNew)
+                    return Failure(PlayerStateSnapshotSaveFailure.Invalid, "StellaItems snapshot only supports new instances.");
+                if (stellaById.ContainsKey(snap.InstanceId))
+                    return Failure(PlayerStateSnapshotSaveFailure.Conflict, "Stella item instance already exists.");
+                var entity = new StellaItemInstanceEntity
+                {
+                    InstanceId = snap.InstanceId,
+                    AccountId = request.AccountId,
+                    ItemId = snap.ItemId.Trim(),
+                    ItemKind = snap.ItemKind.Trim().ToUpperInvariant(),
+                    GrowthLevel = snap.GrowthLevel,
+                    SourceType = snap.SourceType.Trim().ToUpperInvariant(),
+                    DetailsJson = string.IsNullOrWhiteSpace(snap.DetailsJson) ? "{}" : snap.DetailsJson,
+                    Version = 1,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    CreatedBy = request.UpdatedBy,
+                    UpdatedBy = request.UpdatedBy,
+                    IsDeleted = false,
+                };
+                dbContext.StellaItemInstances.Add(entity);
+                stellaById[entity.InstanceId] = entity;
+            }
+        }
 
         var inventoriesById = accountInventories.ToDictionary(inventory => inventory.InventoryId);
         foreach (var snapshot in request.Inventories.Where(snapshot => snapshot.IsNew))
@@ -391,7 +447,7 @@ public sealed class PlayerStateSnapshotRepository(
                     entriesById.Add(entry.InventoryEntryId, entry);
                 }
 
-                var itemId = ResolveEntryItemId(entrySnapshot, request.AccountId, equipmentById, petById);
+                var itemId = ResolveEntryItemId(entrySnapshot, request.AccountId, equipmentById, petById, stellaById);
                 if (itemId is null)
                     return Failure(PlayerStateSnapshotSaveFailure.Conflict, "Inventory equipment entry does not match owned equipment.");
 
@@ -2061,7 +2117,8 @@ public sealed class PlayerStateSnapshotRepository(
         PlayerStateInventoryEntrySnapshot entry,
         Guid accountId,
         IReadOnlyDictionary<Guid, EquipmentInstanceEntity> equipmentById,
-        IReadOnlyDictionary<Guid, PetInstanceEntity> petById)
+        IReadOnlyDictionary<Guid, PetInstanceEntity> petById,
+        IReadOnlyDictionary<Guid, StellaItemInstanceEntity> stellaById)
     {
         if (AstralRecordApi.Utilities.PetInstanceAccess.IsPetType(entry.InstanceType))
             return entry.InstanceId.HasValue && petById.TryGetValue(entry.InstanceId.Value, out var pet)
@@ -2071,6 +2128,17 @@ public sealed class PlayerStateSnapshotRepository(
         if (entry.ItemCategory is "pet" or "pet_egg") return null;
         if (string.IsNullOrWhiteSpace(entry.InstanceType) || !entry.InstanceId.HasValue)
             return entry.ItemId;
+        if (string.Equals(entry.InstanceType.Trim(), "STELLA_ITEM", StringComparison.OrdinalIgnoreCase))
+        {
+            var authoritativeStellaItemId = entry.Quantity == 1
+                && stellaById.TryGetValue(entry.InstanceId.Value, out var stella)
+                && stella.AccountId == accountId && !stella.IsDeleted ? stella.ItemId : null;
+            return string.IsNullOrWhiteSpace(authoritativeStellaItemId)
+                || (!string.IsNullOrWhiteSpace(entry.ItemId)
+                    && !string.Equals(entry.ItemId, authoritativeStellaItemId, StringComparison.OrdinalIgnoreCase))
+                ? null
+                : authoritativeStellaItemId;
+        }
         if (!string.Equals(entry.InstanceType.Trim(), "EQUIPMENT", StringComparison.OrdinalIgnoreCase))
             return null;
         var authoritativeItemId = equipmentById.TryGetValue(entry.InstanceId.Value, out var captured)
@@ -2166,7 +2234,15 @@ public sealed class PlayerStateSnapshotRepository(
         if (request.DeletedEquipmentInstanceIds is { } deletedEquipmentIds
                 && (deletedEquipmentIds.Contains(Guid.Empty) || HasDuplicates(deletedEquipmentIds))
             || request.DeletedPetInstanceIds is { } deletedPetIds
-                && (deletedPetIds.Contains(Guid.Empty) || HasDuplicates(deletedPetIds)))
+                && (deletedPetIds.Contains(Guid.Empty) || HasDuplicates(deletedPetIds))
+            || request.DeletedStellaItemInstanceIds is { } deletedStellaIds
+                && (deletedStellaIds.Contains(Guid.Empty) || HasDuplicates(deletedStellaIds))
+            || request.StellaItems is { } stellaItems
+                && (stellaItems.Any(s => s is null || s.InstanceId == Guid.Empty || !s.IsNew
+                        || !ValidText(s.ItemId, 100) || !ValidText(s.ItemKind, 32)
+                        || !ValidText(s.SourceType, 32) || s.GrowthLevel < 0 || s.GrowthLevel > 10
+                        || !IsJsonOrNull(s.DetailsJson))
+                    || HasDuplicates(stellaItems.Select(s => s.InstanceId))))
             return false;
         if (!ValidateSections(request))
             return false;
@@ -2252,6 +2328,7 @@ public sealed class PlayerStateSnapshotRepository(
             && (entry.ItemId is null || entry.ItemId.Length <= 100)
             && ((string.IsNullOrWhiteSpace(entry.InstanceType) && !entry.InstanceId.HasValue && !string.IsNullOrWhiteSpace(entry.ItemId))
                 || ((string.Equals(entry.InstanceType?.Trim(), "EQUIPMENT", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(entry.InstanceType?.Trim(), "STELLA_ITEM", StringComparison.OrdinalIgnoreCase)
                         || AstralRecordApi.Utilities.PetInstanceAccess.IsPetType(entry.InstanceType))
                     && entry.InstanceId.HasValue && entry.InstanceId != Guid.Empty && entry.Quantity == 1));
 

@@ -702,6 +702,14 @@ public class InventoryRepository(AstralRecordDbContext dbContext) : IInventoryRe
                     && !dbContext.EquipmentNexusRegistrations.Any(row => row.BookInstanceId == instance.EquipmentInstanceId))
                 .Select(instance => instance.ItemId)
                 .FirstOrDefaultAsync(),
+            "STELLA_ITEM" => quantity == 1
+                ? await dbContext.StellaItemInstances
+                    .Where(instance => instance.InstanceId == instanceId.Value
+                        && instance.AccountId == ownerAccountId
+                        && !instance.IsDeleted)
+                    .Select(instance => instance.ItemId)
+                    .FirstOrDefaultAsync()
+                : null,
             _ => null,
         };
         if (string.IsNullOrWhiteSpace(authoritativeItemId))

@@ -1,0 +1,40 @@
+{
+  "format_version": 1,
+  "id": "stella_seed",
+  "master_id": "10a00424",
+  "intent": "ステラの種（融合成長アイテム）",
+  "art_direction": "16-pixel crisp glowing botanical seed with emerald leaf sprout and bright cyan-gold kernel.",
+  "progression": 1,
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#12261EFF",
+    "k": "#1D4D3AFF",
+    "g": "#3BA36AFF",
+    "l": "#8BE89EFF",
+    "c": "#6AD8E8FF",
+    "w": "#F2FFF8FF",
+    "y": "#E8C468FF"
+  },
+  "pixels": [
+    "........oo......",
+    ".......ollko....",
+    "......olggkko...",
+    "....oo.okkko....",
+    "...ollkooo......",
+    "...okgllko......",
+    "....ookkkoo.....",
+    ".....ooyyyoo....",
+    "....oyycccwyo...",
+    "...oycwwwwccyo..",
+    "...oycwcccwcyo..",
+    "...oyccwwwccyo..",
+    "....oyycccyyo...",
+    ".....ooyyyoo....",
+    "......ooooo.....",
+    "................"
+  ],
+  "png_sha256": "11295ee29c4cced09cdd304f4afff64fe0e1e8e1ea7958cc5622c40993f23a1b"
+}

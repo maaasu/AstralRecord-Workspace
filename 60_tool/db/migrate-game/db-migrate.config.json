@@ -2289,6 +2289,39 @@
           { "name": "web_server_boost_ready", "sqlType": "bit", "maxLengthBytes": 1, "isNullable": false }
         ]
       }
+    },
+    {
+      "id": "20261224_stella_item_instance",
+      "fileName": "20261224_stella_item_instance.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "stella_item_instance",
+        "primaryKey": "PK_stella_item_instance",
+        "columns": [
+          { "name": "instance_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "item_id", "sqlType": "nvarchar", "maxLengthBytes": 200, "isNullable": false },
+          { "name": "item_kind", "sqlType": "nvarchar", "maxLengthBytes": 64, "isNullable": false },
+          { "name": "growth_level", "sqlType": "int", "maxLengthBytes": 4, "isNullable": false },
+          { "name": "source_type", "sqlType": "nvarchar", "maxLengthBytes": 64, "isNullable": false },
+          { "name": "details_json", "sqlType": "nvarchar", "maxLengthBytes": -1, "isNullable": false },
+          { "name": "version", "sqlType": "bigint", "maxLengthBytes": 8, "isNullable": false },
+          { "name": "created_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false },
+          { "name": "updated_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false },
+          { "name": "created_by", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "updated_by", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "is_deleted", "sqlType": "bit", "maxLengthBytes": 1, "isNullable": false },
+          { "name": "deleted_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": true }
+        ],
+        "checkConstraints": [
+          "CK_stella_item_instance_growth_level",
+          "CK_stella_item_instance_details_json"
+        ],
+        "indexes": [
+          "IX_stella_item_instance_owner",
+          "IX_stella_item_instance_deleted_at"
+        ]
+      }
     }
   ]
 }
