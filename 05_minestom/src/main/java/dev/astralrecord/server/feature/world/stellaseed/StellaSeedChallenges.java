@@ -11,6 +11,8 @@ import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.mob.MobDeathPresentation;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -97,6 +99,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
     }
 
     private static final int TICK_INTERVAL = 5;
+    private static final PerfSection PERF_TICK = Perf.section("world.stella_challenges");
     private static final int MAX_ACTIVE_ENEMIES_PER_RUN = 56;
     private static final double MOB_PACK_TRIGGER_RADIUS_SQUARED = 40.0 * 40.0;
     private static final double BOSS_TRIGGER_RADIUS_SQUARED = 36.0 * 36.0;
@@ -189,7 +192,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
         this.playerDefense = Objects.requireNonNull(playerDefense);
         this.javaPackReady = Objects.requireNonNull(javaPackReady);
         var interval = TaskSchedule.tick(TICK_INTERVAL);
-        this.ticker = MinecraftServer.getSchedulerManager().buildTask(this::tickAll)
+        this.ticker = MinecraftServer.getSchedulerManager().buildTask(PERF_TICK.wrap(this::tickAll))
                 .delay(interval).repeat(interval).schedule();
         registerGlobalListeners();
     }

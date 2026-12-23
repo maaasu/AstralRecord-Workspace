@@ -167,13 +167,17 @@ public enum StellaSeedArea {
     public List<String> enemyPool() { return enemyPool; }
     public List<String> elitePool() { return elitePool; }
 
-    /**
-     * セクター周辺の 5 点サンプリング（中心＋四方 12 ブロック）による多数決で Terra 地表バイオームを判定し、
-     * 深度・確率条件と合わせて対象エリアを決定的に選定する。川 1 点による誤判定を防ぐ。
-     */
-    public static StellaSeedArea resolveForSector(
-            BiomeProvider biomeProvider, long seed, int centerWorldX, int centerWorldZ, int seaLevel,
-            int sectorX, int sectorZ) {
+    /** ID 文字列から対応するエリア種別を復元する（未知・null は null）。 */
+    public static StellaSeedArea fromId(String id) {
+        if (id == null || id.isBlank()) return null;
+        for (StellaSeedArea area : values()) {
+            if (area.id.equals(id)) return area;
+        }
+        return null;
+    }
+
+    /** バイオーム計算なしで決定できる特殊エリア（水晶洞窟・廃墟都市）を返し、通常エリアは null を返す。 */
+    static StellaSeedArea specialAreaOrNull(long seed, int sectorX, int sectorZ) {
         int depth = Math.abs(sectorX) + Math.abs(sectorZ);
         long mixed = mix(seed, sectorX, sectorZ);
         if (depth >= 3 && Math.floorMod(mixed, 8) == 0) {
@@ -182,6 +186,18 @@ public enum StellaSeedArea {
         if (depth >= 2 && Math.floorMod(mixed >>> 4, 9) == 0) {
             return RUINS;
         }
+        return null;
+    }
+
+    /**
+     * セクター周辺の 5 点サンプリング（中心＋四方 12 ブロック）による多数決で Terra 地表バイオームを判定し、
+     * 深度・確率条件と合わせて対象エリアを決定的に選定する。川 1 点による誤判定を防ぐ。
+     */
+    public static StellaSeedArea resolveForSector(
+            BiomeProvider biomeProvider, long seed, int centerWorldX, int centerWorldZ, int seaLevel,
+            int sectorX, int sectorZ) {
+        StellaSeedArea special = specialAreaOrNull(seed, sectorX, sectorZ);
+        if (special != null) return special;
         if (biomeProvider == null) return PLAINS;
         int[][] offsets = {{0, 0}, {12, 0}, {-12, 0}, {0, 12}, {0, -12}};
         Map<StellaSeedArea, Integer> counts = new EnumMap<>(StellaSeedArea.class);
@@ -206,14 +222,8 @@ public enum StellaSeedArea {
      * セクター座標・ワールドシード・Terra の地表バイオームから対象エリアを決定的に選定する。
      */
     public static StellaSeedArea resolveForSector(Biome terraBiome, long seed, int sectorX, int sectorZ) {
-        int depth = Math.abs(sectorX) + Math.abs(sectorZ);
-        long mixed = mix(seed, sectorX, sectorZ);
-        if (depth >= 3 && Math.floorMod(mixed, 8) == 0) {
-            return CRYSTAL_CAVE;
-        }
-        if (depth >= 2 && Math.floorMod(mixed >>> 4, 9) == 0) {
-            return RUINS;
-        }
+        StellaSeedArea special = specialAreaOrNull(seed, sectorX, sectorZ);
+        if (special != null) return special;
         return classifyTerraBiome(terraBiome);
     }
 
