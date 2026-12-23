@@ -721,7 +721,10 @@ public final class AstralApi {
             SkillTreeCommitReceipt receipt;
             try {
                 receipt = saveValidatedSkillTreeUnlock(operation, revision, unlock);
-            } catch (SnapshotConflict | RequestRejected rejected) {
+            } catch (SnapshotConflict rejected) {
+                source.uncertainSkillTreeWrite(account, leaseId);
+                return SkillTreeUnlockResult.REJECTED;
+            } catch (RequestRejected rejected) {
                 return SkillTreeUnlockResult.REJECTED;
             } catch (IOException uncertain) {
                 source.uncertainSkillTreeWrite(account, leaseId);
