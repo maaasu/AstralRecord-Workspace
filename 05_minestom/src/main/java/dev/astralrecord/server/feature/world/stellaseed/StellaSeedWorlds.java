@@ -14,6 +14,7 @@ import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.economy.currency.EconomySettlement;
 import dev.astralrecord.server.feature.world.Worlds;
+import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedObelisks.ChallengeGate;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedObelisks.SectorCoord;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedObelisks.SectorNode;
@@ -179,6 +180,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private volatile StellaSeedTerraPlatform terraPlatform;
     private volatile StellaSeedChallenges challenges;
     private volatile EconomySettlement settlement;
+    private volatile MasterData.Source masterSource;
     private final Task ticker;
     private volatile boolean closed;
 
@@ -189,6 +191,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
     public void connectSettlement(EconomySettlement settlement) {
         this.settlement = settlement;
+    }
+
+    public void connectMasterSource(MasterData.Source masterSource) {
+        this.masterSource = masterSource;
     }
 
     /** 管理者コマンドによる一括攻略／視点先攻略の結果。 */
@@ -1682,7 +1688,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             }
             if (!closed && !world.disposed && world.instance != null && world.shopNpc == null) {
                 Pos npcPos = new Pos(-3.5, hubY, -3.5, -45f, 0f);
-                world.shopNpc = StellaSeedShopNpc.spawn(world.instance, npcPos, userDataFolder, shopNpcInteractions);
+                world.shopNpc = StellaSeedShopNpc.spawn(world.instance, npcPos, masterSource, shopNpcInteractions);
             }
             if (!closed && !world.disposed) {
                 for (SectorNode node : world.obelisks.values()) {

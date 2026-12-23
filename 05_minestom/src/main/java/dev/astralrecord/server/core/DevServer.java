@@ -886,6 +886,7 @@ public final class DevServer {
                 stellaMessages, this::playerDefense, stellaPortalPack, stellaSeedTemplateWorlds::flushAreaToDisk);
         stellaSeedWorlds.connectChallenges(stellaSeedChallenges);
         stellaSeedWorlds.connectSettlement(economy);
+        stellaSeedWorlds.connectMasterSource(api::readMaster);
         stellaSeedChallenges.connectSettlement(economy);
         var stellaMap = new StellaCartography(stellaSeedWorlds, stellaSeedChallenges, sessions, masters, this::closeActionRing);
         stellaMap.register();
