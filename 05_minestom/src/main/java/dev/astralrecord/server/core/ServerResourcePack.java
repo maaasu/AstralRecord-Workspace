@@ -473,7 +473,8 @@ public final class ServerResourcePack {
     private ResourcePackRequest.Builder request(UUID requestId) {
         return ResourcePackRequest.resourcePackRequest()
                 .packs(ResourcePackInfo.resourcePackInfo(requestId, url, hash))
-                .replace(false);
+                // サーバー移動時に前サーバーの旧パックが残って多重ロード・削除済みファイル残存が起きないよう置き換える。
+                .replace(true);
     }
 
     private static UUID reserve(Session session) {
