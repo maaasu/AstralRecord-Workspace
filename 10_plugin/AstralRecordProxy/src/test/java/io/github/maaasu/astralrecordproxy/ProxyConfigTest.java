@@ -88,6 +88,38 @@ class ProxyConfigTest {
     }
 
     @Test
+    void moderationKeyLoadsFromApiSection() throws Exception {
+        Files.writeString(
+            dataDirectory.resolve("config.yml"),
+            "api:\n  baseUrl: https://localhost:7296\n  apiKey: shared\n  moderationKey: mod-only\n",
+            StandardCharsets.UTF_8);
+
+        ProxyConfig config = ProxyConfig.load(dataDirectory);
+
+        assertEquals("mod-only", config.moderationKey());
+        assertTrue(new NetworkApiClient(config).hasModerationKey());
+    }
+
+    @Test
+    void managedSettingsParsesAllowedRolesPerChannel() {
+        UUID webAdminId = UUID.randomUUID();
+        UUID gameAdminId = UUID.randomUUID();
+        ManagedNetworkSettings settings = ManagedNetworkSettings.fromJson(JsonParser.parseString("""
+            {"revision":5,"lobbyServerId":"lobby",
+             "authorityUsers":["%s"],"gameAdminUsers":["%s"],
+             "channels":[
+              {"serverId":"lobby","displayName":"ロビー","isGame":false,"allowedRoles":["web_admin","player"]},
+              {"serverId":"prod","displayName":"本番","isGame":true,"allowedRoles":["web_admin"]}
+             ]}
+            """.formatted(webAdminId, gameAdminId)).getAsJsonObject());
+
+        assertTrue(settings.allowsGeneralPlayers("lobby"));
+        assertFalse(settings.allowsGeneralPlayers("prod"));
+        assertTrue(settings.isDefinitelyAllowedByStaticRoles("prod", webAdminId));
+        assertFalse(settings.isDefinitelyAllowedByStaticRoles("prod", gameAdminId));
+    }
+
+    @Test
     void oneSecondHeartbeatSurvivesManagedRead() {
         ManagedNetworkSettings settings = ManagedNetworkSettings.fromJson(JsonParser.parseString("""
             {"revision":1,"lobbyServerId":"lobby","presenceHeartbeatSeconds":1,

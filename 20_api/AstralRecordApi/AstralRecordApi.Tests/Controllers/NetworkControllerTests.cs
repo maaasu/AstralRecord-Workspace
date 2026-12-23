@@ -269,6 +269,28 @@ public sealed class NetworkControllerTests
         Assert.Equal(allowed ? 1 : 0, management.BanWrites);
     }
 
+    [Fact]
+    public async Task ResolvePlayerByMcidValidatesInputAndReturnsMatchedPlayer()
+    {
+        var playerId = Guid.NewGuid();
+        var management = new NoManagedConfiguration
+        {
+            ResolvedPlayer = new NetworkManagedPlayer(playerId, "TargetPlayer"),
+        };
+        var controller = new NetworkController(new FakeUserRepository(null), new NetworkRuntimeService(TimeProvider.System),
+            TimeProvider.System, Configuration(), management);
+
+        Assert.IsType<BadRequestResult>(await controller.ResolvePlayerByMcid("   "));
+        var ok = Assert.IsType<OkObjectResult>(await controller.ResolvePlayerByMcid("targetplayer"));
+        Assert.Equal(new NetworkManagedPlayer(playerId, "TargetPlayer"), ok.Value);
+
+        management.ResolvedPlayer = null;
+        Assert.IsType<NotFoundResult>(await controller.ResolvePlayerByMcid("unknown"));
+
+        management.ResolveConflict = true;
+        Assert.IsType<ConflictObjectResult>(await controller.ResolvePlayerByMcid("duplicate"));
+    }
+
     private static NetworkController Controller(NetworkRuntimeService runtime, string? providedSyncKey)
     {
         var controller = new NetworkController(
@@ -306,6 +328,8 @@ public sealed class NetworkControllerTests
     {
         public ManagedNetworkSettings? Settings { get; set; }
         public NetworkBanStateResponse? Ban { get; set; }
+        public NetworkManagedPlayer? ResolvedPlayer { get; set; }
+        public bool ResolveConflict { get; set; }
         public bool? RuntimeAllowed { get; set; }
         public int BanWrites { get; private set; }
         public Task<ManagedNetworkSettings?> GetSettingsAsync(bool includePlayers = false) => Task.FromResult(Settings);
@@ -313,6 +337,9 @@ public sealed class NetworkControllerTests
         public Task<(ManagedNetworkSettings Settings, bool Created)> BootstrapAsync(ManagedNetworkSettings request) => throw new NotSupportedException();
         public Task<ManagedNetworkSettings> UpdateSettingsAsync(ManagedNetworkSettings request, Guid actorUuid) => throw new NotSupportedException();
         public Task<IReadOnlyList<NetworkManagedPlayer>> SearchPlayersAsync(string? query) => throw new NotSupportedException();
+        public Task<NetworkManagedPlayer?> ResolvePlayerByMcidAsync(string mcid)
+            => ResolveConflict ? Task.FromException<NetworkManagedPlayer?>(new NetworkManagementConflictException("duplicate"))
+                : Task.FromResult(ResolvedPlayer);
         public Task<NetworkChannelAccessResponse> GetChannelAccessAsync(Guid userUuid, string serverId) => Task.FromResult(NetworkAccessPolicy.Evaluate(userUuid, serverId, Settings));
         public Task<IReadOnlyList<NetworkBanStateResponse>> GetActiveBansAsync() => throw new NotSupportedException();
         public Task<NetworkBanStateResponse?> UpdateBanAsync(Guid userUuid, NetworkBanUpdateRequest request, Guid actorUuid)

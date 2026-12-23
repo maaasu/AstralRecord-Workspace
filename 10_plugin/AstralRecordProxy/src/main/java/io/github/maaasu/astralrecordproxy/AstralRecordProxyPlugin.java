@@ -94,6 +94,11 @@ public final class AstralRecordProxyPlugin {
     private final Map<UUID, Long> lastGameConnectMillis = new ConcurrentHashMap<>();
     private final Set<UUID> pendingGameConnections = ConcurrentHashMap.newKeySet();
     private final Set<UUID> pendingLogins = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> enforcingAccessPlayers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> pendingAccessRecheckPlayers = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, NetworkApiClient.BanState> activeBans = new ConcurrentHashMap<>();
+    private final AtomicBoolean activeBanRefreshRunning = new AtomicBoolean();
+    private final AtomicLong activeBanGeneration = new AtomicLong();
     private final AtomicReference<Set<UUID>> editingPlayers = new AtomicReference<>(Set.of());
     private final Map<UUID, UUID> editAckIds = new ConcurrentHashMap<>();
     private final UUID runtimeSessionId = UUID.randomUUID();
@@ -146,6 +151,17 @@ public final class AstralRecordProxyPlugin {
         proxy.getCommandManager().register(
             proxy.getCommandManager().metaBuilder("server-info").plugin(this).build(),
             new ServerInfoCommand());
+        ModerationCommands moderationCommands = new ModerationCommands(
+            proxy, logger, this::settings, () -> api, () -> activeBans, this::updateActiveBanCache, java.time.Clock.systemUTC());
+        proxy.getCommandManager().register(
+            proxy.getCommandManager().metaBuilder("kick").plugin(this).build(),
+            moderationCommands.kickCommand());
+        proxy.getCommandManager().register(
+            proxy.getCommandManager().metaBuilder("ban").plugin(this).build(),
+            moderationCommands.banCommand());
+        proxy.getCommandManager().register(
+            proxy.getCommandManager().metaBuilder("unban").plugin(this).build(),
+            moderationCommands.unbanCommand());
         proxy.getScheduler().buildTask(this, this::pollChannelBoosts)
             .repeat(Duration.ofSeconds(5)).schedule();
         proxy.getScheduler().buildTask(this, this::pollDiscordChat)
@@ -188,7 +204,11 @@ public final class AstralRecordProxyPlugin {
                 || previous.presenceHeartbeatSeconds() != settings.presenceHeartbeatSeconds()) {
                 rescheduleManagedTasks(settings);
             }
+            boolean settingsChanged = previous == null
+                || previous.revision() != settings.revision()
+                || !previous.equals(settings);
             refreshActiveBans();
+            enforceCurrentServerAccess(settings, settingsChanged);
         });
     }
 
@@ -204,19 +224,232 @@ public final class AstralRecordProxyPlugin {
 
     /** Management DBの有効BAN一覧に含まれる接続済みプレイヤーを切断する。 */
     private void refreshActiveBans() {
-        api.getActiveBans().whenComplete((bans, failure) -> {
+        if (!activeBanRefreshRunning.compareAndSet(false, true)) return;
+        long generation = activeBanGeneration.get();
+        try {
+            api.getActiveBans().whenComplete((bans, failure) -> {
+                activeBanRefreshRunning.set(false);
+                if (failure != null) {
+                    if (logger != null) logger.warn("Failed to refresh active network bans", failure);
+                    return;
+                }
+                Map<UUID, NetworkApiClient.BanState> active = new HashMap<>();
+                bans.stream().filter(NetworkApiClient.BanState::active)
+                    .forEach(ban -> active.put(ban.playerId(), ban));
+                synchronized (activeBans) {
+                    if (activeBanGeneration.get() != generation) {
+                        return;
+                    }
+                    activeBans.keySet().retainAll(active.keySet());
+                    activeBans.putAll(active);
+                }
+                proxy.getAllPlayers().forEach(player -> {
+                    NetworkApiClient.BanState ban = active.get(player.getUniqueId());
+                    if (ban != null && !editingPlayers.get().contains(player.getUniqueId())) player.disconnect(banDisconnectReason(
+                        ban.indefinite(), ban.expiresAtUtc(), ban.reason(), OffsetDateTime.now()));
+                });
+            });
+        } catch (RuntimeException exception) {
+            activeBanRefreshRunning.set(false);
+            if (logger != null) logger.warn("Failed to start active network ban refresh", exception);
+        }
+    }
+
+    private void updateActiveBanCache(NetworkApiClient.BanState state) {
+        if (state == null) return;
+        synchronized (activeBans) {
+            activeBanGeneration.incrementAndGet();
+            if (state.active()) activeBans.put(state.playerId(), state);
+            else activeBans.remove(state.playerId());
+        }
+    }
+
+    /** ネットワーク設定の変更や役職制限に応じて、現在接続中のプレイヤーの参加権限を再検証する。 */
+    void enforceCurrentServerAccess(ManagedNetworkSettings settings, boolean settingsChanged) {
+        if (settings == null || proxy == null || api == null) return;
+        for (Player player : proxy.getAllPlayers()) {
+            UUID playerId = player.getUniqueId();
+            if (editingPlayers.get().contains(playerId)) continue;
+            ServerConnection currentConnection = player.getCurrentServer().orElse(null);
+            if (currentConnection == null) {
+                if (settingsChanged) pendingAccessRecheckPlayers.add(playerId);
+                continue;
+            }
+            String currentServerId = currentConnection.getServerInfo().getName();
+            boolean pendingRecheck = pendingAccessRecheckPlayers.contains(playerId);
+            if (!shouldCheckOngoingAccess(settings, settingsChanged || pendingRecheck, currentServerId, playerId)) continue;
+            if (!enforcingAccessPlayers.add(playerId)) {
+                if (settingsChanged) pendingAccessRecheckPlayers.add(playerId);
+                continue;
+            }
+            pendingAccessRecheckPlayers.remove(playerId);
+            try {
+                verifyOngoingServerAccess(player, currentConnection, currentServerId, settings);
+            } catch (RuntimeException exception) {
+                enforcingAccessPlayers.remove(playerId);
+                pendingAccessRecheckPlayers.add(playerId);
+                if (logger != null) {
+                    logger.warn("Failed to start ongoing server access verification for {} on {}",
+                        player.getUsername(), currentServerId, exception);
+                }
+            }
+        }
+    }
+
+    static boolean shouldCheckOngoingAccess(
+        NetworkSettings settings,
+        boolean forceCheck,
+        String currentServerId,
+        UUID playerId
+    ) {
+        if (settings == null || currentServerId == null || currentServerId.isBlank()) return false;
+        if (forceCheck) return true;
+        return !settings.isDefinitelyAllowedByStaticRoles(currentServerId, playerId);
+    }
+
+    private void verifyOngoingServerAccess(
+        Player player,
+        ServerConnection currentConnection,
+        String currentServerId,
+        ManagedNetworkSettings settings
+    ) {
+        UUID playerId = player.getUniqueId();
+        api.getAdmission(playerId, currentServerId).whenComplete((admission, failure) -> {
             if (failure != null) {
-                logger.debug("Failed to refresh active network bans", failure);
+                enforcingAccessPlayers.remove(playerId);
+                pendingAccessRecheckPlayers.add(playerId);
+                if (logger != null) {
+                    logger.warn("Failed to verify ongoing server access for {} on {}",
+                        player.getUsername(), currentServerId, failure);
+                }
                 return;
             }
-            Map<UUID, NetworkApiClient.BanState> active = new ConcurrentHashMap<>();
-            bans.stream().filter(NetworkApiClient.BanState::active)
-                .forEach(ban -> active.put(ban.playerId(), ban));
-            proxy.getAllPlayers().forEach(player -> {
-                NetworkApiClient.BanState ban = active.get(player.getUniqueId());
-                if (ban != null && !editingPlayers.get().contains(player.getUniqueId())) player.disconnect(banDisconnectReason(
-                    ban.indefinite(), ban.expiresAtUtc(), ban.reason(), OffsetDateTime.now()));
-            });
+            if (!player.isActive() || player.getCurrentServer().orElse(null) != currentConnection) {
+                enforcingAccessPlayers.remove(playerId);
+                return;
+            }
+            if (editingPlayers.get().contains(playerId) || "player_editing".equalsIgnoreCase(admission.denyReason())) {
+                enforcingAccessPlayers.remove(playerId);
+                return;
+            }
+            if (admission.admitted()) {
+                enforcingAccessPlayers.remove(playerId);
+                return;
+            }
+            if (isBanDeny(admission)) {
+                enforcingAccessPlayers.remove(playerId);
+                player.disconnect(banDisconnectReason(
+                    admission.banIndefinite(), admission.banExpiresAtUtc(), admission.banReason(), OffsetDateTime.now()));
+                return;
+            }
+            try {
+                evacuateOrDisconnectForPermission(player, currentConnection, currentServerId, settings, admission);
+            } catch (RuntimeException exception) {
+                enforcingAccessPlayers.remove(playerId);
+                pendingAccessRecheckPlayers.add(playerId);
+                if (logger != null) {
+                    logger.warn("Failed to handle permission evacuation for {} on {}",
+                        player.getUsername(), currentServerId, exception);
+                }
+            }
+        });
+    }
+
+    private void evacuateOrDisconnectForPermission(
+        Player player,
+        ServerConnection currentConnection,
+        String currentServerId,
+        ManagedNetworkSettings settings,
+        NetworkApiClient.Admission admission
+    ) {
+        UUID playerId = player.getUniqueId();
+        if (currentServerId.equalsIgnoreCase(settings.lobbyServer())) {
+            enforcingAccessPlayers.remove(playerId);
+            player.disconnect(permissionDisconnectReason(admission));
+            if (logger != null) {
+                logger.info("[Access] Disconnected {} ({}) from {} due to {}",
+                    player.getUsername(), playerId, currentServerId, admission.denyReason());
+            }
+            return;
+        }
+        RegisteredServer lobby = proxy.getServer(settings.lobbyServer()).orElse(null);
+        if (lobby == null) {
+            enforcingAccessPlayers.remove(playerId);
+            player.disconnect(permissionDisconnectReason(admission));
+            if (logger != null) {
+                logger.info("[Access] Disconnected {} ({}) from {} (lobby unavailable) due to {}",
+                    player.getUsername(), playerId, currentServerId, admission.denyReason());
+            }
+            return;
+        }
+        api.getAdmission(playerId, settings.lobbyServer()).whenComplete((lobbyAdmission, lobbyFailure) -> {
+            if (!player.isActive() || player.getCurrentServer().orElse(null) != currentConnection
+                || editingPlayers.get().contains(playerId)) {
+                enforcingAccessPlayers.remove(playerId);
+                return;
+            }
+            if (lobbyFailure != null) {
+                enforcingAccessPlayers.remove(playerId);
+                if (logger != null) {
+                    logger.warn("Failed to verify lobby fallback admission for {}; disconnecting from {}",
+                        player.getUsername(), currentServerId, lobbyFailure);
+                }
+                player.disconnect(permissionDisconnectReason(admission));
+                return;
+            }
+            if ("player_editing".equalsIgnoreCase(lobbyAdmission.denyReason())) {
+                enforcingAccessPlayers.remove(playerId);
+                return;
+            }
+            if (isBanDeny(lobbyAdmission)) {
+                enforcingAccessPlayers.remove(playerId);
+                player.disconnect(banDisconnectReason(
+                    lobbyAdmission.banIndefinite(), lobbyAdmission.banExpiresAtUtc(),
+                    lobbyAdmission.banReason(), OffsetDateTime.now()));
+                return;
+            }
+            if (!lobbyAdmission.admitted()) {
+                enforcingAccessPlayers.remove(playerId);
+                player.disconnect(permissionDisconnectReason(admission));
+                if (logger != null) {
+                    logger.info("[Access] Disconnected {} ({}) from {} (lobby denied: {}) due to {}",
+                        player.getUsername(), playerId, currentServerId, lobbyAdmission.denyReason(), admission.denyReason());
+                }
+                return;
+            }
+            try {
+                player.createConnectionRequest(lobby).connect().whenComplete((result, connectFailure) -> {
+                    enforcingAccessPlayers.remove(playerId);
+                    if (connectFailure == null && result != null && result.isSuccessful()) {
+                        player.sendMessage(permissionEvacuationNotice(settings.channelName(currentServerId), admission));
+                        if (logger != null) {
+                            logger.info("[Access] Evacuated {} ({}) from {} to {} due to {}",
+                                player.getUsername(), playerId, currentServerId, settings.lobbyServer(), admission.denyReason());
+                        }
+                        return;
+                    }
+                    if (player.isActive()
+                        && player.getCurrentServer().orElse(null) == currentConnection
+                        && !editingPlayers.get().contains(playerId)) {
+                        player.disconnect(permissionDisconnectReason(admission));
+                        if (logger != null) {
+                            logger.warn("[Access] Failed to evacuate {} ({}) from {} to {}; disconnected instead.",
+                                player.getUsername(), playerId, currentServerId, settings.lobbyServer(), connectFailure);
+                        }
+                    }
+                });
+            } catch (RuntimeException exception) {
+                enforcingAccessPlayers.remove(playerId);
+                if (logger != null) {
+                    logger.warn("[Access] Failed to request lobby evacuation for {} ({}) from {}",
+                        player.getUsername(), playerId, currentServerId, exception);
+                }
+                if (player.isActive()
+                    && player.getCurrentServer().orElse(null) == currentConnection
+                    && !editingPlayers.get().contains(playerId)) {
+                    player.disconnect(permissionDisconnectReason(admission));
+                }
+            }
         });
     }
 
@@ -437,6 +670,8 @@ public final class AstralRecordProxyPlugin {
     public void onDisconnect(DisconnectEvent event) {
         questHudUpdates.remove(event.getPlayer().getUniqueId());
         pendingLogins.remove(event.getPlayer().getUniqueId());
+        enforcingAccessPlayers.remove(event.getPlayer().getUniqueId());
+        pendingAccessRecheckPlayers.remove(event.getPlayer().getUniqueId());
         javaResourcePackLoaded.remove(event.getPlayer().getUniqueId());
         NetworkSettings settings = settings();
         if (settings == null) return;
@@ -1694,6 +1929,18 @@ public final class AstralRecordProxyPlugin {
             return Component.text("現在の役職ではこのサーバーに参加できません。", NamedTextColor.RED);
         }
         return Component.text("このチャンネルは許可されたプレイヤーのみ参加できます。", NamedTextColor.RED);
+    }
+
+    static Component permissionDisconnectReason(NetworkApiClient.Admission admission) {
+        return Component.text("権限によりサーバーから切断されました。", NamedTextColor.RED)
+            .append(Component.newline())
+            .append(admissionDenyComponent(admission));
+    }
+
+    static Component permissionEvacuationNotice(String channelDisplayName, NetworkApiClient.Admission admission) {
+        return Component.text("権限により" + channelDisplayName + "から切断され、ロビーへ移動しました。", NamedTextColor.RED)
+            .append(Component.newline())
+            .append(admissionDenyComponent(admission));
     }
 
     static Component editingDisconnectReason() {

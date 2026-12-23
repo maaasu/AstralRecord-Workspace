@@ -101,6 +101,8 @@ public sealed class NetworkBanUpdateRequest
     public bool IsBanned { get; init; }
     public DateTimeOffset? ExpiresAtUtc { get; init; }
     public string? Reason { get; init; }
+    /// <summary>ゲームDB・管理DBに未登録のオンラインプレイヤーを新規BANするときに保持するMCID。</summary>
+    public string? Mcid { get; init; }
 }
 
 public sealed record NetworkChannelAccessResponse(

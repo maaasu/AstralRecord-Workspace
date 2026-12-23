@@ -23,5 +23,9 @@ interface NetworkSettings {
 
     boolean isServerAuthority(UUID playerId);
 
+    boolean allowsGeneralPlayers(String serverId);
+
+    boolean isDefinitelyAllowedByStaticRoles(String serverId, UUID playerId);
+
     ProxyConfig.ServerCapacity capacity(String serverId);
 }
