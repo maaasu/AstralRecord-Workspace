@@ -1,20 +1,18 @@
-# ワールド配置の管理（WorldPlacementDB / 専用 API）
+# ワールド配置の管理（WorldPlacementDB / API）
 
-モブスポナー・NPC・テレポーター・訓練用カカシ・採集スポナー・固定テキスト・記録看板の配置を専用 SQL Server DB へ保存し、API から取得します。正本は Dev の `WorldPlacementDevDB`、チャンネル向けは `WorldPlacementDB` です。どちらもゲーム DB 初期化の対象外です。モブ・召喚ルールの定義は Filebase、テレポーターの解放履歴はプレイヤー DB に残ります。
+モブスポナー・NPC・テレポーター・訓練用カカシ・採集スポナー・固定テキスト・記録看板の配置を専用 SQL Server DB へ保存し、Dev API / 本番 API から取得します。正本は Dev の `WorldPlacementDevDB`、チャンネル向けは `WorldPlacementDB` です。どちらもゲーム DB 初期化の対象外です。モブ・召喚ルールの定義は Filebase、テレポーターの解放履歴はプレイヤー DB に残ります。
 
 `revision` は競合検出用の現在値で、編集履歴・公開世代は保持しません。Dev で編集・確認した配置を、明示操作（メンテナンス配布等）でチャンネル用 DB へ同期します。
 
-## 専用 API（Dev）
+## API 設定（Dev / Prod 共通）
 
-共有 API に変更を加えず Dev で検証する場合、API を `WorldPlacements:Standalone=true` で起動します。専用ディレクトリへ API を publish し、非公開 `appsettings.json` に以下を設定します（キーの実値と接続文字列は Git 登録禁止）。
+配置エンドポイント（`/api/world-placements/*`）は、`AstralRecordApiDev`（APP-01:1444）および `AstralRecordApi`（APP-01:444）に統合しています。各 API の非公開 `appsettings.json` に以下を設定します（キーの実値と接続文字列は Git 登録禁止）。
 
-- `ConnectionStrings:WorldPlacementDev`: `WorldPlacementDevDB` を指す接続文字列
-- `WorldPlacements:Standalone`: `true`
-- `WorldPlacements:WriteKey`: 編集専用キー（通常 API キーとは別値）
-- `ApiKey:Key`: 読み取りキー
-- `Kestrel:Endpoints:Http:Url`: `http://127.0.0.1:5286`
-
-専用 API は `start-dev-api.ps1 -ApiDirectory <publish先>` で非表示起動します（Minestom Dev の起動ツール `60_tool/deploy/minestom-dev/` からも自動起動されます）。起動失敗時は publish 先の `placement-api.stdout.log` / `placement-api.stderr.log` を確認します。
+- `ConnectionStrings:WorldPlacementDev`: `WorldPlacementDevDB` を指す接続文字列（Dev API・Prod API）
+- `ConnectionStrings:WorldPlacement`: `WorldPlacementDB` を指す接続文字列（Prod API）
+- `WorldPlacements:WriteKey`: Dev 配置の編集専用キー（通常 API キーとは別値。Dev API に設定）
+- `WorldPlacements:SyncKey`: チャンネル同期専用キー（Prod API に設定）
+- Minestom Dev（`10_Dev/config/api.json`）は `placement_environment: "dev"`、`placement_base` を Dev API と同じ HTTPS 1444 の `/api` に設定します。
 
 ## DB 初期化
 
@@ -22,10 +20,10 @@
 
 ```powershell
 # Dev 用 DB
-dotnet run --project 60_tool/db/world-placement/WorldPlacementDbTool.csproj -- --settings C:/server/AstralRecord-Dev/WorldPlacementApi/appsettings.json --environment dev --schema 00_docs/40_Database設計書/table-definitions/WorldPlacementDB/init.sql
+dotnet run --project 60_tool/db/world-placement/WorldPlacementDbTool.csproj -- --settings \\APP-01\app-01\AstralRecordApiDev\appsettings.json --environment dev --schema 00_docs/40_Database設計書/table-definitions/WorldPlacementDB/init.sql
 
 # チャンネル用 DB
-dotnet run --project 60_tool/db/world-placement/WorldPlacementDbTool.csproj -- --settings <API appsettings.json> --environment channels --schema 00_docs/40_Database設計書/table-definitions/WorldPlacementDB/init.sql
+dotnet run --project 60_tool/db/world-placement/WorldPlacementDbTool.csproj -- --settings \\APP-01\app-01\AstralRecordApi\appsettings.json --environment channels --schema 00_docs/40_Database設計書/table-definitions/WorldPlacementDB/init.sql
 ```
 
 ## 編集とチャンネル同期
@@ -36,7 +34,7 @@ dotnet run --project 60_tool/db/world-placement/WorldPlacementDbTool.csproj -- -
 
 ## 既存の配置ファイルを初回取り込みする
 
-運転中の読み書きを止め、Dev・本番の配置 DB と各サーバーの `data` を退避します。両環境にある `gathering_spawners.yml`、`text_displays.yml`、`server_records.yml` に差があれば先に照合してください。配置用の専用 API・共有 API・編集ツールを同じ DTO の版へ更新してから取り込みます。旧 API で書き込むと新しい種類が失われるおそれがあります。
+運転中の読み書きを止め、Dev・本番の配置 DB と各サーバーの `data` を退避します。両環境にある `gathering_spawners.yml`、`text_displays.yml`、`server_records.yml` に差があれば先に照合してください。Dev API・本番 API・編集ツールを同じ DTO の版へ更新してから取り込みます。旧 API で書き込むと新しい種類が失われるおそれがあります。
 
 ```powershell
 $tool = '60_tool/db/world-placement/WorldPlacementDbTool.csproj'
@@ -45,7 +43,7 @@ dotnet run --project $tool -- --settings $devSettings --import $devData --worlds
 dotnet run --project $tool -- --settings $devSettings --import $devData --worlds $worlds --apply $digest
 ```
 
-- 環境を省略すると Dev です。`$devSettings` は配置 API の設定、`$devData` は Dev の `data`、`$digest` は計画を確認して指定するハッシュです。Dev は `WorldPlacementDev` 接続の `WorldPlacementDevDB` だけに追加します。
+- 環境を省略すると Dev です。`$devSettings` は Dev API の設定（`\\APP-01\app-01\AstralRecordApiDev\appsettings.json`）、`$devData` は Dev の `data`、`$digest` は計画を確認して指定するハッシュです。Dev は `WorldPlacementDev` 接続の `WorldPlacementDevDB` だけに追加します。
 
 ### 本番の旧配置を直接追加する初回移行
 

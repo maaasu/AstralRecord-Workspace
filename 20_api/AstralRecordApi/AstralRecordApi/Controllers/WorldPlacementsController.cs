@@ -16,7 +16,6 @@ public sealed class WorldPlacementsController(IWorldPlacementRepository reposito
     public async Task<IActionResult> Get(string environment, CancellationToken cancellationToken)
     {
         if (!ValidEnvironment(environment)) return NotFound();
-        if (Standalone && environment == "channels") return NotFound();
         if (!ConnectionEnabled(environment)) return StatusCode(StatusCodes.Status503ServiceUnavailable);
         var snapshot = await repository.GetAsync(environment, cancellationToken);
         Response.Headers.ETag = $"\"{snapshot.Revision}\"";
@@ -77,7 +76,6 @@ public sealed class WorldPlacementsController(IWorldPlacementRepository reposito
     [HttpPost("sync")]
     public async Task<IActionResult> Sync([FromBody] WorldPlacementSyncRequest request, CancellationToken cancellationToken)
     {
-        if (Standalone) return NotFound();
         if (!SyncAuthorized()) return Unauthorized();
         if (!ConnectionEnabled("dev") || !ConnectionEnabled("channels")) return StatusCode(StatusCodes.Status503ServiceUnavailable);
         if (request is null || !RevisionValid(request.ExpectedDevRevision) || !RevisionValid(request.ExpectedChannelRevision))
@@ -91,7 +89,6 @@ public sealed class WorldPlacementsController(IWorldPlacementRepository reposito
     private static bool ValidHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
     private static bool ValidEnvironment(string value) => value is "dev" or "channels";
-    private bool Standalone => configuration.GetValue<bool>("WorldPlacements:Standalone");
     private bool ConnectionEnabled(string environment) => !string.IsNullOrWhiteSpace(
         configuration.GetConnectionString(environment == "dev" ? "WorldPlacementDev" : "WorldPlacement"));
     private static bool RevisionValid(string? value) => long.TryParse(value, out var revision) && revision >= 0;

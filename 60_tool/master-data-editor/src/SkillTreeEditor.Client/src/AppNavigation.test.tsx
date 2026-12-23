@@ -130,7 +130,10 @@ it('finds the deployment route for a changed file without automatically running 
   const postMessage = vi.fn(({ type, requestId }: { type: string; requestId?: string }) => {
     if (type === 'project-status') webview.dispatchEvent(new MessageEvent('message', { data: {
       type, requestId, checkedAt: new Date().toISOString(),
-      services: [{ id: 'prodPlacement', state: 'failed', detail: 'placement_environment が未指定です。' }],
+      services: [
+        { id: 'devPlacement', state: 'failed', detail: 'placement_environment が未指定または dev 以外です。' },
+        { id: 'prodPlacement', state: 'failed', detail: 'placement_environment が未指定です。' },
+      ],
       databases: [{ id: 'dev', key: 'Management', server: 'test', name: 'ManagementDB_Dev', source: 'appsettings.json' }],
     } }))
   })
@@ -156,11 +159,12 @@ it('finds the deployment route for a changed file without automatically running 
   fireEvent.click(guide.getByRole('button', { name: '40_filebase' }))
   expect(postMessage).toHaveBeenCalledWith({ type: 'project-folder', path: '40_filebase' })
   fireEvent.click(screen.getByRole('button', { name: '実機確認' }))
-  expect(await screen.findAllByText('要移行')).toHaveLength(2)
+  expect(await screen.findAllByText('要移行')).toHaveLength(3)
   expect(screen.getByText(/Dev は ManagementDB_Dev/)).toBeVisible()
-  fireEvent.change(screen.getByLabelText('接続元の API'), { target: { value: 'placement' } })
-  expect(screen.getByText(/DEV-01 上のデスクトップ版/)).toBeVisible()
-  expect(screen.queryByText('接続設定の場所を開く')).not.toBeInTheDocument()
+  const apiSelect = screen.getByLabelText('接続元の API') as HTMLSelectElement
+  expect(Array.from(apiSelect.options).map(option => option.value)).toEqual(['dev', 'prod'])
+  fireEvent.change(apiSelect, { target: { value: 'prod' } })
+  expect(screen.getByText(/APP-01 の Prod API/)).toBeVisible()
 })
 
 it('デスクトップでリリース管理とノートの間を移動しても未保存の本文を保持する', async () => {

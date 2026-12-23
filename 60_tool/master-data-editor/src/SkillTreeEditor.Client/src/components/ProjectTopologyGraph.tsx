@@ -13,7 +13,7 @@ type Layout = Record<SystemId, [number, number, number, number]>
 // 環境ごとの Filebase を API の外側、切り替え可能な共通 Web を両 API の間に配置する。
 const wide: Layout = {
   entrance: [0, 211, 172, 214],
-  placement: [247, 0, 216, 68], dev: [245, 112, 220, 126], prod: [245, 398, 220, 126],
+  dev: [245, 112, 220, 126], prod: [245, 398, 220, 126],
   devApi: [549, 105, 196, 140], prodApi: [549, 391, 196, 140],
   devFiles: [533, 0, 228, 68], prodFiles: [533, 575, 228, 68], web: [533, 284, 228, 68],
   management: [809, 278, 251, 80],
@@ -22,7 +22,7 @@ const wide: Layout = {
 }
 const compact: Layout = {
   entrance: [0, 174, 99, 164],
-  placement: [130, 0, 130, 60], dev: [137, 82, 116, 121], prod: [137, 309, 116, 121],
+  dev: [137, 82, 116, 121], prod: [137, 309, 116, 121],
   devApi: [291, 85, 102, 115], prodApi: [291, 312, 102, 115],
   devFiles: [270, 0, 144, 60], prodFiles: [270, 453, 144, 60], web: [277, 224, 130, 64],
   management: [435, 211, 104, 90],
@@ -37,7 +37,6 @@ function link(source: SystemId, target: SystemId, label: string, sourceHandle = 
 }
 const links = [
   link('entrance', 'dev', '開発へ'), link('entrance', 'prod', '本番へ'),
-  link('dev', 'placement', '配置', Top, Bottom),
   link('web', 'devApi', 'ゲーム切替', Top, Bottom), link('web', 'prodApi', '共通機能・ゲーム', Bottom, Top),
   link('dev', 'devApi', 'REST'), link('prod', 'prodApi', 'REST'),
   link('devApi', 'management', ''), link('prodApi', 'management', ''),
@@ -95,12 +94,6 @@ const symbols = {
     <path d="M5 53 9 31q.5-4 5-4h44q4 0 3 4l-5 21q-1 4-6 4H9q-4 0-4-3" fill="#e8a63d" stroke="#ffd889" strokeWidth="2" />
     <path d="M13 34h40L10 49Z" fill="#ffd277" />
   </>,
-  placement: <>
-    <path d="m5 29 17-8 20 7 17-8v31l-17 8-20-7-17 8Z" fill="#2f5356" strokeWidth="2" />
-    <path d="M22 22v30m20-23v30M6 45l16-8 20 8 16-8" opacity=".55" strokeWidth="2" />
-    <path d="M32 41S17 26 17 17a15 15 0 1 1 30 0c0 9-15 24-15 24Z" fill="currentColor" stroke="#1c3236" strokeWidth="2" />
-    <circle cx="32" cy="17" r="6" fill="#1b3240" />
-  </>,
   web: <>
     <rect x="3" y="8" width="58" height="48" rx="5" fill="#304660" strokeWidth="2.5" />
     <path d="M3 21h58M11 15h.5m6 0h.5m6 0h.5" strokeWidth="3" />
@@ -116,11 +109,11 @@ const symbols = {
 
 const roles = {
   dev: 'game', prod: 'game', devApi: 'api', prodApi: 'api', devDb: 'database', prodDb: 'database',
-  management: 'management', entrance: 'entrance', web: 'web', placement: 'placement', control: 'control', devFiles: 'filebase', prodFiles: 'filebase',
+  management: 'management', entrance: 'entrance', web: 'web', control: 'control', devFiles: 'filebase', prodFiles: 'filebase',
 } as const
 const titles = {
   game: 'ゲーム', api: 'API', database: 'DB', entrance: '共通入口', web: '共通 Web',
-  management: '共通運営', placement: '配置 API', control: '運転管理', filebase: 'Filebase',
+  management: '共通運営', control: '運転管理', filebase: 'Filebase',
 }
 
 type GraphNode = Node<{ system: SystemId; compact: boolean; related: boolean; open: (id: SystemId) => void }, 'system'>

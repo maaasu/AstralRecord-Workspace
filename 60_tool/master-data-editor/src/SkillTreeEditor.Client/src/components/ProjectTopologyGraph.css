@@ -45,8 +45,6 @@
 }
 .pt-symbol-filebase .pt-graph-host { color: var(--text); }
 .pt-symbol-filebase strong { color: var(--pt-color); }
-.pt-symbol-placement { border-radius: 40px; border: 1px solid #416462; background: #253539; }
-.pt-symbol-placement > svg { width: 44px; height: 44px; }
 .pt-symbol-control, .pt-symbol-web { color: #bec8d9; }
 .pt-symbol-control > svg { color: #b7c3d5; }
 .pt-symbol-control .pt-graph-host, .pt-symbol-web .pt-graph-host { color: var(--text-muted); }

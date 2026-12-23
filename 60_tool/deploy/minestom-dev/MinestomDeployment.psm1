@@ -414,32 +414,8 @@ function Get-MinestomSaveSession([string]$Target) {
     return [pscustomobject]@{ State=$state; ServerSessionId=$boot }
 }
 
-function Ensure-WorldPlacementDevApiRunning([string]$Target) {
-    $apiConfigPath = Join-Path $Target 'config\api.json'
-    if (!(Test-Path -LiteralPath $apiConfigPath -PathType Leaf)) { return }
-    $apiConfig = Get-Content -Raw -Encoding UTF8 -LiteralPath $apiConfigPath | ConvertFrom-Json
-    $placementProp = $apiConfig.PSObject.Properties['placement_base']
-    if (!$placementProp -or [string]::IsNullOrWhiteSpace([string]$placementProp.Value)) { return }
-    $uri = $null
-    if (![Uri]::TryCreate([string]$placementProp.Value, [UriKind]::Absolute, [ref]$uri)) { return }
-    if (!$uri.IsLoopback -or $uri.Scheme -ne 'http') { return }
-    $listeners = @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object Port -EQ $uri.Port)
-    if ($listeners.Count -gt 0) { return }
-
-    $apiDir = Join-Path (Split-Path -Parent $Target) 'WorldPlacementApi'
-    $launcher = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\db\world-placement\start-dev-api.ps1'))
-    if (!(Test-Path -LiteralPath $apiDir -PathType Container)) { return }
-    if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) {
-        throw "ワールド配置APIが未起動ですが、起動スクリプトが見つかりません: $launcher"
-    }
-    Write-Host "WorldPlacementApi ($($uri.Authority)) が未起動のため自動起動します..."
-    $result = & $launcher -ApiDirectory $apiDir
-    Write-Host "WorldPlacementApi を起動しました (PID=$($result.ProcessId), URL=$($result.Url))。"
-}
-
 function Start-MinestomChecked([string]$Target, [string]$Transaction, [switch]$RequireSaveSession) {
     if (Test-MinestomWrapper) { throw 'Dev は起動または停止処理中です。' }
-    Ensure-WorldPlacementDevApiRunning -Target $Target
     $pwshPath = (Get-Process -Id $PID).Path
     $launcher = Join-Path $Target 'Start-Minestom.ps1'
     $logs = Join-Path $Target 'logs'

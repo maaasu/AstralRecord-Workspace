@@ -27,7 +27,7 @@ Windows デスクトップ版の起動・画面構成・リリース運用ガイ
 
 ## プロジェクト構成と移行の確認
 
-「構成図」と「反映早見表」は移行後の設計です。「実機確認」では配置ファイルの DB 名・SQL Server・本番の配置設定を照合し、旧 `ManagementDB_Dev` や配置環境未指定は「要移行」、読取不可は「未確認」と表示します。
+「構成図」と「反映早見表」は移行後の設計です。「実機確認」では配置ファイルの DB 名・SQL Server・Dev・本番の配置設定を照合し、旧 `ManagementDB_Dev` や配置環境未指定は「要移行」、読取不可は「未確認」と表示します。
 
 - 両 API 共用の `ManagementDB` に本人認証・入場ロール・BAN・寄付・通知・建築チケットを集約し、VIP 入場資格は本番を参照します。所持品・消費・防衛戦・履歴・マスタは各環境に分離します（[運営 DB の事前照合と移行](../db/migrate-management/README.md)）。
 - ワールド配置は Dev の `WorldPlacementDevDB` から Prod の `WorldPlacementDB` へ同期します（[旧配置の取り込み](../db/world-placement/README.md) · [Prod の channels 設定](../deploy/maintenance/README.md)）。

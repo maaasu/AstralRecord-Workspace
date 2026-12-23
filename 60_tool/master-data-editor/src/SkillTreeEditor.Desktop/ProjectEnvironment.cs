@@ -33,22 +33,30 @@ internal static class ProjectEnvironment
             TcpAsync("sql", "APP-01", 1433, token),
             TcpAsync("proxy", "MC-01", 25565, token),
             TcpAsync("lobby", "MC-01", 25569, token),
-            IsDevMachine ? TcpAsync("placement", "127.0.0.1", 5286, token)
-                : Task.FromResult(new Service("placement", "unknown", "DEV-01 のローカル接続のみ確認できます")),
             WebAsync("web", "https://astralrecord.com/", token),
             WebAsync("control", "https://control.astralrecord.com/health/live", token),
+            DevPlacementAsync(token),
             ProdPlacementAsync(token));
-        var databases = await Task.WhenAll(DatabasesAsync("dev", token), DatabasesAsync("prod", token),
-            DatabasesAsync("placement", token));
+        var databases = await Task.WhenAll(DatabasesAsync("dev", token), DatabasesAsync("prod", token));
         var results = await services;
         stop.ThrowIfCancellationRequested();
         return new(DateTimeOffset.Now, results, databases.SelectMany(rows => rows).ToArray());
     }
 
-    private static async Task<Service> ProdPlacementAsync(CancellationToken token)
+    private static Task<Service> DevPlacementAsync(CancellationToken token) =>
+        IsDevMachine
+            ? PlacementConfigAsync("devPlacement", @"C:\server\AstralRecord-Dev\10_Dev\config\api.json",
+                "dev", "dev", 1444, "Dev API（HTTPS 1444）", "DEV-01", token)
+            : Task.FromResult(new Service("devPlacement", "unknown", "DEV-01 の配置設定は DEV-01 上でのみ確認できます。"));
+
+    private static Task<Service> ProdPlacementAsync(CancellationToken token) =>
+        PlacementConfigAsync("prodPlacement", @"\\MC-01\mc-01\10_Prod\config\api.json",
+            "prod", "channels", 444, "本番 API（HTTPS 444）", "MC-01", token);
+
+    private static async Task<Service> PlacementConfigAsync(string id, string path, string expectedServerId,
+        string expectedEnvironment, int expectedPort, string apiLabel, string machineLabel, CancellationToken token)
     {
         // 固定した配置設定の適合だけを返す。URL、認証情報、JSON 本文は WebView に渡さない。
-        const string path = @"\\MC-01\mc-01\10_Prod\config\api.json";
         try
         {
             return await Task.Run(() =>
@@ -56,30 +64,32 @@ internal static class ProjectEnvironment
                 if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
                     throw new UnauthorizedAccessException();
                 using var file = OpenSettings(path);
-                return CheckPlacement(file.RootElement);
+                return CheckPlacement(file.RootElement, id, expectedServerId, expectedEnvironment, expectedPort, apiLabel);
             }, token).WaitAsync(token);
         }
         catch (Exception error)
         {
-            Report("prodPlacement", error);
-            return new("prodPlacement", "unknown", "MC-01 の配置設定を読み取れませんでした。");
+            Report(id, error);
+            return new(id, "unknown", $"{machineLabel} の配置設定を読み取れませんでした。");
         }
     }
 
-    internal static Service CheckPlacement(JsonElement root)
+    internal static Service CheckPlacement(JsonElement root, string id = "prodPlacement",
+        string expectedServerId = "prod", string expectedEnvironment = "channels", int expectedPort = 444,
+        string apiLabel = "本番 API（HTTPS 444）")
     {
         string? Field(string key) => root.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.String
             ? field.GetString() : null;
-        if (Field("placement_environment") != "channels")
-            return new("prodPlacement", "failed", "placement_environment が未指定または channels 以外です。");
-        if (!string.Equals(Field("server_id"), "prod", StringComparison.OrdinalIgnoreCase)
+        if (Field("placement_environment") != expectedEnvironment)
+            return new(id, "failed", $"placement_environment が未指定または {expectedEnvironment} 以外です。");
+        if (!string.Equals(Field("server_id"), expectedServerId, StringComparison.OrdinalIgnoreCase)
             || !Uri.TryCreate(Field("placement_base"), UriKind.Absolute, out var target)
-            || target.Scheme != Uri.UriSchemeHttps || target.Port != 444
+            || target.Scheme != Uri.UriSchemeHttps || target.Port != expectedPort
             || target.UserInfo.Length > 0 || target.Query.Length > 0 || target.Fragment.Length > 0
             || !target.AbsolutePath.TrimEnd('/').Equals("/api", StringComparison.OrdinalIgnoreCase)
             || !target.AbsoluteUri.TrimEnd('/').Equals(Field("api_base")?.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
-            return new("prodPlacement", "failed", "server_id と本番 API・配置 API の設定を確認してください。");
-        return new("prodPlacement", "ok", "prod・channels・本番 API（HTTPS 444）の指定を確認しました。");
+            return new(id, "failed", $"server_id と {apiLabel}・配置 API の設定を確認してください。");
+        return new(id, "ok", $"{expectedServerId}・{expectedEnvironment}・{apiLabel}の指定を確認しました。");
     }
 
     private static async Task<Service> TcpAsync(string id, string host, int port, CancellationToken token)
@@ -137,7 +147,6 @@ internal static class ProjectEnvironment
         {
             "dev" => @"\\APP-01\app-01\AstralRecordApiDev\appsettings.json",
             "prod" => @"\\APP-01\app-01\AstralRecordApi\appsettings.json",
-            "placement" when IsDevMachine => @"C:\server\AstralRecord-Dev\WorldPlacementApi\appsettings.json",
             _ => throw new ArgumentException()
         };
         if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
@@ -148,14 +157,12 @@ internal static class ProjectEnvironment
     private static bool Allowed(string id, string key) => id switch
     {
         "dev" or "prod" => key is "SqlServer" or "MasterData" or "History" or "Management" or "WorldPlacement" or "WorldPlacementDev",
-        "placement" => key == "WorldPlacementDev",
         _ => false
     };
 
     // UNC ファイルのオープン中は OS の待ち時間を中断できないため、UI とは別に読み、待機に上限を設ける。
     private static async Task<Database[]> DatabasesAsync(string id, CancellationToken token)
     {
-        if (id == "placement" && !IsDevMachine) return [];
         try
         {
             return await Task.Run(() =>

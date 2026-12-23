@@ -1,6 +1,6 @@
 import type { ToolId } from '../api/toolJobApi'
 
-export type Environment = 'dev' | 'prod' | 'placement'
+export type Environment = 'dev' | 'prod'
 export type Route = { tool?: ToolId; folder: string; command: string; note: string }
 export type Update = { label: string; sources: string[]; dev?: Route; prod?: Route; shared?: Route }
 const deploy = (folder: string, command: string, note: string, tool?: ToolId): Route =>
@@ -8,7 +8,7 @@ const deploy = (folder: string, command: string, note: string, tool?: ToolId): R
 
 export const placementTypes = 'モブスポナー・NPC・テレポーター・訓練用カカシ・採集スポナー・固定テキスト・記録看板'
 export const migrationGuide = 'check-operations.sql で権限・BAN・寄付などを照合し、不一致なら停止します。退避後、停止中に unify-operations.sql と builder.sql を順に適用し、建築チケットを取り込みます。両 API の Management 接続と本番 VIP ビューの読取権限を確認します。'
-export const placementGuide = '初回は旧データから採集・固定テキスト・記録看板を取り込み、配置同期を有効にします。Prod の placement_environment は channels、placement_base は本番 API と同じ HTTPS 444 の /api/ に設定します。初回同期後にゲームを起動してください。'
+export const placementGuide = '初回は旧データから採集・固定テキスト・記録看板を取り込み、配置同期を有効にします。Dev の placement_environment は dev（Dev API・HTTPS 1444）、Prod は channels（本番 API・HTTPS 444）の /api/ に設定します。初回同期後にゲームを起動してください。'
 
 // 運用メモと各ツールの実行入口をまとめ、構成図の詳細と早見表で共用する。
 export const updates = {
@@ -72,7 +72,7 @@ export const updates = {
   },
   placement: {
     label: '配置 DB の 7 種類', sources: ['60_tool/db/world-placement', '00_docs/40_Database設計書/table-definitions/WorldPlacementDB'],
-    dev: { folder: '60_tool/db/world-placement', command: 'start-dev-api.ps1', note: '配置専用 API と WorldPlacementDevDB を使用します。対象は' + placementTypes + 'です。' },
+    dev: { folder: '60_tool/db/world-placement', command: 'WorldPlacementDbTool', note: 'Dev API（APP-01:1444）と WorldPlacementDevDB を使用します。対象は' + placementTypes + 'です。' },
     prod: deploy('maintenance', 'run.bat', '本番の WorldPlacementDB へ確認済みのワールド版を同期します。' + placementGuide, '16'),
   },
   architect: {
@@ -87,7 +87,7 @@ export const releaseGuide = 'ゲーム版にはスキルツリー定義、ワー
 export const services = {
   proxy: ['MC-01', 'Velocity Proxy', '25565'], lobby: ['MC-01', 'Lobby', '25569'],
   prod: ['MC-01', 'Minestom Prod', '25575'], dev: ['DEV-01', 'Minestom Dev', '25574'],
-  placement: ['DEV-01', '配置 API', '5286'], devApi: ['APP-01', 'Dev API', '1444'],
+  devApi: ['APP-01', 'Dev API', '1444'],
   prodApi: ['APP-01', 'Prod API', '444'], sql: ['APP-01', 'SQL Server Express', '1433'],
   web: ['APP-01', 'AstralRecordWeb', ''], control: ['APP-01', 'Control Web', ''],
 } as const
@@ -102,15 +102,14 @@ const dbRole = '所持品・消費・防衛戦の進行と報酬は各環境の�
 export const systems = {
   management: { title: '共通運営 DB', host: 'APP-01', area: 'shared', service: 'sql', text: ['ManagementDB'], role: '両 API が同じ本人 UUID・ロール・BAN と Web ログインコードを参照します。寄付台帳、Discord 連携、公開通知、建築チケットも共通です。認証コードの消費、管理変更、課金、外部通知は Prod が担当します。Dev による仮付与は本番の入場資格に反映されません。', update: 'operations' },
   entrance: { title: '共通の入口', host: 'MC-01', area: 'shared', service: 'proxy', text: ['Velocity・Geyser', 'Lobby'], role: 'Java 版と統合版の接続を受け付け、ロビーから参加先の Minestom に転送します。入場権限は Web の /Admin/Network で管理します。Proxy・Lobby のローカル設定では指定できません。', update: 'network' },
-  dev: { title: 'Minestom Dev', host: 'DEV-01', area: 'dev', service: 'dev', text: ['開発・動作確認', '10_Dev'], role: 'Java 本体と TypeScript のスキル・モブを実行します。Dev API でキャラクターを保存し、専用 API から配置を取得します。', update: 'game' },
+  dev: { title: 'Minestom Dev', host: 'DEV-01', area: 'dev', service: 'dev', text: ['開発・動作確認', '10_Dev'], role: 'Java 本体と TypeScript のスキル・モブを実行します。Dev API でキャラクターの保存と配置の読み書きを行います。', update: 'game' },
   prod: { title: 'Minestom Prod', host: 'MC-01', area: 'prod', service: 'prod', text: ['本番・プレイ用', '10_Prod'], role: '本番のゲーム処理を担当します。プレイヤー保存と配置の参照には Prod API を使います。', update: 'game' },
-  devApi: { title: 'AstralRecordApiDev', host: 'APP-01', area: 'dev', service: 'devApi', settings: 'dev', text: ['開発用 REST API', 'キャラクター保存・マスタ配信'], role: '開発用 DB と 40_filebase-dev を使用します。共通 Web の参照先に Dev を選んだ場合は本人の進行・スキルツリー・図鑑も担当します。', update: 'api' },
+  devApi: { title: 'AstralRecordApiDev', host: 'APP-01', area: 'dev', service: 'devApi', settings: 'dev', text: ['開発用 REST API', '配置は dev'], role: '開発用 DB（WorldPlacementDevDB を含む）と 40_filebase-dev を使用します。共通 Web の参照先に Dev を選んだ場合は本人の進行・スキルツリー・図鑑も担当します。', update: 'api' },
   prodApi: { title: 'AstralRecordApi', host: 'APP-01', area: 'prod', service: 'prodApi', settings: 'prod', text: ['本番用 REST API', '配置は channels'], role: '本番ゲームと共通 Web が使う REST API。マスタは本番専用の 40_filebase から取り込みます。' + updates.placement.prod.note, update: 'api' },
-  devDb: { title: 'SQL Server・Dev', host: 'APP-01', area: 'dev', service: 'sql', settings: 'dev', text: sqlNames.map(s => s + '_Dev'), role: dbRole, update: 'db' },
+  devDb: { title: 'SQL Server・Dev', host: 'APP-01', area: 'dev', service: 'sql', settings: 'dev', text: [...sqlNames.map(s => s + '_Dev'), 'WorldPlacementDevDB'], role: dbRole + 'Dev の配置は dev の WorldPlacementDevDB に保存します。', update: 'db' },
   prodDb: { title: 'SQL Server・Prod', host: 'APP-01', area: 'prod', service: 'sql', settings: 'prod', text: [...sqlNames, 'WorldPlacementDB'], role: dbRole + '本番の配置は channels の WorldPlacementDB から読み込みます。', update: 'db' },
   devFiles: { title: 'Dev Filebase', host: 'APP-01', area: 'dev', text: ['40_filebase-dev', '開発専用'], role: '編集元 40_filebase から開発用に同期します。Dev API が DB 投入と直接読込に使用します。Prod 側のマスタは変更されません。', update: 'master' },
   prodFiles: { title: 'Prod Filebase', host: 'APP-01', area: 'prod', text: ['40_filebase', '本番専用'], role: '確認済みのマスタ版を本番用に配布します。Prod API が DB 投入と直接読込に使用します。' + releaseGuide, update: 'master' },
-  placement: { title: 'ワールド配置 API', host: 'DEV-01', area: 'dev', service: 'placement', settings: 'placement', text: ['WorldPlacementDevDB', '配置の読み書き'], role: 'Dev 配置を正本とし、' + placementTypes + 'を管理します。' + placementGuide, update: 'placement' },
   web: { title: '公開・管理 Web', host: 'APP-01', area: 'shared', service: 'web', text: ['AstralRecordWeb', '公開サイト・管理画面'], role: '同じ URL のまま全利用者のマイページ本人の進行、スキルツリーの表示・習得・取消、討伐モブ図鑑を Dev API（1444）と Prod API（444）で切り替えます。次のリクエストから有効です。ログイン・管理・公開プロフィール・建築・課金・リリースノートは Prod 固定です。', update: 'web' },
   control: { title: '運転管理・Control', host: 'APP-01', area: 'shared', service: 'control', text: ['各 PC の Agent・Runner', '専用 SQLite'], role: '管理画面から各 PC の Agent・Runner を通じ、起動・停止・予約・バックアップを管理します。独立した SQLite を使います。', update: 'control' },
 } satisfies Record<string, SystemInfo>
