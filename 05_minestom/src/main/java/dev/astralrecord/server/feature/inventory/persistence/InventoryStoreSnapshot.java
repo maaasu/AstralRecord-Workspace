@@ -66,7 +66,12 @@ final class InventoryStoreSnapshot {
         var stellaItems = new JsonArray();
         for (var id : new TreeSet<>(working.newStellaItems.keySet())) {
             if (baseline.newStellaItems.containsKey(id) || working.discardedStellaItems.contains(id)) continue;
-            stellaItems.add(working.newStellaItems.get(id).deepCopy());
+            var payload = working.newStellaItems.get(id);
+            var itemId = text(payload, "itemId");
+            if (itemId == null || after.values().stream().noneMatch(row -> id.equals(row.instanceId())
+                    && "STELLA_ITEM".equalsIgnoreCase(row.instanceType()) && itemId.equalsIgnoreCase(row.itemId())))
+                throw new IOException("新規ステラアイテム個体と所持行が一致しません");
+            stellaItems.add(payload.deepCopy());
         }
         var body = new JsonObject();
         if (!inventories.isEmpty()) body.add("inventories", inventories);

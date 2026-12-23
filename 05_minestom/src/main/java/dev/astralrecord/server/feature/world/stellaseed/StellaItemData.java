@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -278,15 +280,64 @@ public final class StellaItemData {
                     }
                 }
             }
-            return ItemStack.of(kind.icon)
+            return ItemAppearance.hideVanillaTooltip(ItemStack.of(kind.icon)
                     .with(DataComponents.CUSTOM_NAME, Component.text(titleText, kind.color, TextDecoration.BOLD)
                             .decoration(TextDecoration.ITALIC, false))
                     .with(DataComponents.LORE, lore.stream()
                             .map(c -> c.decoration(TextDecoration.ITALIC, false)).toList())
                     .with(DataComponents.CUSTOM_MODEL_DATA,
                             new CustomModelData(List.of((float) kind.customModelData), List.of(), List.of(), List.of()))
-                    .with(DataComponents.MAX_STACK_SIZE, 1);
+                    .with(DataComponents.MAX_STACK_SIZE, 1));
         }
+    }
+
+    /** 通常バッグ・倉庫・ゴミ箱で生成された ItemStack に、STELLA_ITEM の個体情報（成長度・能力・許容死亡回数）を追記する。 */
+    public static ItemStack decorateItemStack(ItemStack base, InventoryStore.Entry row) {
+        if (row == null) return base;
+        return decorateItemStack(base, row.instanceId(), row.instanceType(), row.itemId(), row.metadata());
+    }
+
+    public static ItemStack decorateItemStack(
+            ItemStack base, UUID instanceId, String instanceType, String itemId, String metadata) {
+        if (base == null || instanceId == null) return base;
+        if (!INSTANCE_TYPE.equalsIgnoreCase(Objects.toString(instanceType, ""))) return base;
+        Instance item = parseFromMetadata(instanceId, itemId, metadata);
+        if (item == null) return base;
+        String suffix = item.kind() == Kind.STELLA_SEED
+                ? " [成長度 " + item.growthLevel() + "]"
+                : (item.isPlainDisc() ? "（無印）" : "");
+        Component currentName = base.get(DataComponents.CUSTOM_NAME);
+        Component decoratedName = currentName != null && !suffix.isEmpty()
+                ? currentName.append(Component.text(suffix, item.kind().color).decoration(TextDecoration.ITALIC, false))
+                : currentName;
+        List<Component> lore = new ArrayList<>(base.get(DataComponents.LORE, List.of()));
+        lore.add(Component.empty());
+        if (item.kind() == Kind.STELLA_SEED) {
+            lore.add(Component.text("成長度: " + item.growthLevel() + " / " + MAX_GROWTH
+                    + "（" + item.sourceType().label + "）", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+        } else {
+            lore.add(Component.text("許容死亡回数: "
+                            + (item.allowedDeaths() == 0 ? "0回（1回死亡で失敗）" : item.allowedDeaths() + "回"),
+                    item.allowedDeaths() == 0 ? NamedTextColor.RED : NamedTextColor.YELLOW)
+                    .decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("入手経路: " + item.sourceType().label, NamedTextColor.DARK_GRAY)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        if (item.abilities().isEmpty()) {
+            lore.add(Component.text("特殊能力: なし", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
+        } else {
+            for (Ability a : item.abilities()) {
+                lore.add(Component.text("+ " + a.type().formatBenefit(a.value()), NamedTextColor.GREEN)
+                        .decoration(TextDecoration.ITALIC, false));
+                if (a.enemyValue() > 0) {
+                    lore.add(Component.text("- " + a.type().formatEnemy(a.enemyValue()), NamedTextColor.RED)
+                            .decoration(TextDecoration.ITALIC, false));
+                }
+            }
+        }
+        ItemStack updated = base.with(DataComponents.LORE, lore);
+        if (decoratedName != null) updated = updated.with(DataComponents.CUSTOM_NAME, decoratedName);
+        return updated;
     }
 
     /** metadata_json から個体情報を復元する。 */

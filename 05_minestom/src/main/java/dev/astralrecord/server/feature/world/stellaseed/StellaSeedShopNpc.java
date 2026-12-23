@@ -13,6 +13,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -67,9 +68,9 @@ final class StellaSeedShopNpc {
         this.label = label;
     }
 
-    static StellaSeedShopNpc spawn(Instance instance, Pos pos, MasterData.Source masterSource, Set<Entity> registry) {
-        JsonObject master = loadMaster(masterSource);
-        UUID uuid = UUID.nameUUIDFromBytes(("astralrecord:npc:" + NPC_MASTER_ID).getBytes(StandardCharsets.UTF_8));
+    static StellaSeedShopNpc spawn(Instance instance, Pos pos, UUID ownerUserId, JsonObject master, Set<Entity> registry) {
+        String key = "astralrecord:npc:" + NPC_MASTER_ID + ":" + (ownerUserId == null ? UUID.randomUUID() : ownerUserId);
+        UUID uuid = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
         LivingEntity npc = new LivingEntity(EntityType.MANNEQUIN, uuid);
         npc.setInvulnerable(true);
         npc.setHasPhysics(false);
@@ -160,7 +161,7 @@ final class StellaSeedShopNpc {
 
         // 商品1: 無印の観測盤
         menu.button(11,
-                ItemStack.of(StellaItemData.Kind.OBSERVATION_DISC.icon)
+                ItemAppearance.hideVanillaTooltip(ItemStack.of(StellaItemData.Kind.OBSERVATION_DISC.icon)
                         .with(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
                                 List.of((float) StellaItemData.CMD_OBSERVATION_DISC), List.of(), List.of(), List.of()))
                         .with(DataComponents.CUSTOM_NAME, Component.text("無印の観測盤", NamedTextColor.AQUA, TextDecoration.BOLD))
@@ -170,12 +171,12 @@ final class StellaSeedShopNpc {
                                 Component.text("効果なし・許容死亡回数 0回（1回死亡で失敗）", NamedTextColor.GRAY),
                                 Component.text("星標の中央にセットして挑戦を開く必須キーです。", NamedTextColor.GRAY),
                                 Component.empty(),
-                                Component.text("左クリックで購入", NamedTextColor.GREEN))),
+                                Component.text("左クリックで購入", NamedTextColor.GREEN)))),
                 () -> purchasePlainDisc(player, settlement, view, notify));
 
         // 商品2: ステラの種（ゴールド購入型・控えめランダム）
         menu.button(15,
-                ItemStack.of(StellaItemData.Kind.STELLA_SEED.icon)
+                ItemAppearance.hideVanillaTooltip(ItemStack.of(StellaItemData.Kind.STELLA_SEED.icon)
                         .with(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
                                 List.of((float) StellaItemData.CMD_STELLA_SEED), List.of(), List.of(), List.of()))
                         .with(DataComponents.CUSTOM_NAME, Component.text("ステラの種（購入型・ランダム）", NamedTextColor.GREEN, TextDecoration.BOLD))
@@ -185,7 +186,7 @@ final class StellaSeedShopNpc {
                                 Component.text("成長度 1 / ランダム能力（控えめ）または無能力", NamedTextColor.GRAY),
                                 Component.text("※ドロップ獲得の種より数値は控えめです。", NamedTextColor.DARK_GRAY),
                                 Component.empty(),
-                                Component.text("左クリックで購入", NamedTextColor.GREEN))),
+                                Component.text("左クリックで購入", NamedTextColor.GREEN)))),
                 () -> purchaseShopSeed(player, settlement, view, notify));
 
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu current
@@ -254,12 +255,13 @@ final class StellaSeedShopNpc {
                 });
     }
 
-    private static JsonObject loadMaster(MasterData.Source source) {
+    static JsonObject loadMaster(MasterData.Source source) {
         if (source == null) return null;
         try {
             JsonElement raw = source.get("Mob/" + NPC_MASTER_ID);
             return raw != null && raw.isJsonObject() ? raw.getAsJsonObject() : null;
-        } catch (IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException failure) {
+            ServerExceptions.report("StellaSeedShopNpc#loadMaster", failure);
             return null;
         }
     }

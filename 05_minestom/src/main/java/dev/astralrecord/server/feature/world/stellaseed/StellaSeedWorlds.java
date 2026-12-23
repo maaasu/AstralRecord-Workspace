@@ -1680,6 +1680,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         if (isAborted(world)) return;
         world.preparedTableSeq = world.progressMutationSeq.get();
         world.ensureTableData();
+        JsonObject shopNpcMaster = StellaSeedShopNpc.loadMaster(masterSource);
         attachInstanceListeners(world, instance);
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             ReturnPortal portal = world.returnPortal;
@@ -1688,7 +1689,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             }
             if (!closed && !world.disposed && world.instance != null && world.shopNpc == null) {
                 Pos npcPos = new Pos(-3.5, hubY, -3.5, -45f, 0f);
-                world.shopNpc = StellaSeedShopNpc.spawn(world.instance, npcPos, masterSource, shopNpcInteractions);
+                world.shopNpc = StellaSeedShopNpc.spawn(world.instance, npcPos, world.ownerUserId, shopNpcMaster, shopNpcInteractions);
             }
             if (!closed && !world.disposed) {
                 for (SectorNode node : world.obelisks.values()) {

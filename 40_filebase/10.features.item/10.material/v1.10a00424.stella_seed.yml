@@ -14,5 +14,5 @@ lore:
   - "&7観測盤の周囲3枠へセットして挑戦内容を変化させる種。"
   - "&7セットした種の成長度平均が挑戦ティアになる。"
   - "&7クリア時の融合に成功すると、最大成長度+1の種へ育つ。"
-unTradeable: false
+unTradeable: true
 unSellable: true

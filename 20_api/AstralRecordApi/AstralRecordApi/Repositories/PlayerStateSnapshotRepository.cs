@@ -2240,8 +2240,16 @@ public sealed class PlayerStateSnapshotRepository(
             || request.StellaItems is { } stellaItems
                 && (stellaItems.Any(s => s is null || s.InstanceId == Guid.Empty || !s.IsNew
                         || !ValidText(s.ItemId, 100) || !ValidText(s.ItemKind, 32)
-                        || !ValidText(s.SourceType, 32) || s.GrowthLevel < 0 || s.GrowthLevel > 10
-                        || !IsJsonOrNull(s.DetailsJson))
+                        || s.ItemKind.Trim().ToUpperInvariant() is not ("OBSERVATION_DISC" or "STELLA_SEED" or "FRUITED_DISC")
+                        || !ValidText(s.SourceType, 32)
+                        || s.SourceType.Trim().ToUpperInvariant() is not ("SHOP_GOLD" or "DROP" or "FUSION" or "FRUITED")
+                        || s.GrowthLevel < 0 || s.GrowthLevel > 10
+                        || !IsJsonOrNull(s.DetailsJson)
+                        || (request.DeletedStellaItemInstanceIds?.Contains(s.InstanceId) ?? false)
+                        || !request.Inventories.SelectMany(i => i.Entries).Any(e =>
+                            string.Equals(e.InstanceType?.Trim(), "STELLA_ITEM", StringComparison.OrdinalIgnoreCase)
+                            && e.InstanceId == s.InstanceId
+                            && string.Equals(e.ItemId?.Trim(), s.ItemId.Trim(), StringComparison.OrdinalIgnoreCase)))
                     || HasDuplicates(stellaItems.Select(s => s.InstanceId))))
             return false;
         if (!ValidateSections(request))

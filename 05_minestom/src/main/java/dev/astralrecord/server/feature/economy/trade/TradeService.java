@@ -56,6 +56,9 @@ public final class TradeService {
             return ItemDenial.UNAVAILABLE;
         JsonObject master = entry.itemId() == null ? null : definitions.item(entry.itemId());
         if (master == null || flag(master, "unTradeable")) return ItemDenial.UNAVAILABLE;
+        if ("STELLA_ITEM".equalsIgnoreCase(entry.instanceType())) {
+            return ItemDenial.UNAVAILABLE;
+        }
         if ("EQUIPMENT".equals(entry.instanceType())) {
             var gear = entry.instanceId() == null ? null : view.equipmentInstance(entry.instanceId());
             if (gear == null) return ItemDenial.UNAVAILABLE;

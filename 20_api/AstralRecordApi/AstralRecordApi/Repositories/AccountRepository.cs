@@ -469,6 +469,17 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             .Where(instance => instance.AccountId == sourceAccountId && !instance.IsDeleted
                 && referencedInstanceIds.Contains(instance.InstanceId)).ToArrayAsync();
         var petIds = pets.ToDictionary(instance => instance.InstanceId, _ => Guid.NewGuid());
+        var stellaItems = await dbContext.StellaItemInstances.AsNoTracking()
+            .Where(instance => instance.AccountId == sourceAccountId && !instance.IsDeleted
+                && referencedInstanceIds.Contains(instance.InstanceId)).ToArrayAsync();
+        var stellaIds = stellaItems.ToDictionary(instance => instance.InstanceId, _ => Guid.NewGuid());
+        await dbContext.StellaItemInstances.AddRangeAsync(stellaItems.Select(instance => new StellaItemInstanceEntity
+        {
+            InstanceId = stellaIds[instance.InstanceId], AccountId = targetAccountId,
+            ItemId = instance.ItemId, ItemKind = instance.ItemKind, GrowthLevel = instance.GrowthLevel,
+            SourceType = instance.SourceType, DetailsJson = instance.DetailsJson, Version = 1,
+            CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
+        }));
         await dbContext.PetInstances.AddRangeAsync(pets.Select(instance => new PetInstanceEntity
         {
             InstanceId = petIds[instance.InstanceId], AccountId = targetAccountId,
@@ -539,7 +550,8 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             InstanceType = entry.InstanceType,
             InstanceId = entry.InstanceId is Guid sourceInstanceId && equipmentIds.TryGetValue(sourceInstanceId, out var targetInstanceId)
                 ? targetInstanceId : entry.InstanceId is Guid sourcePetId && petIds.TryGetValue(sourcePetId, out var targetPetId)
-                    ? targetPetId : entry.InstanceId,
+                    ? targetPetId : entry.InstanceId is Guid sourceStellaId && stellaIds.TryGetValue(sourceStellaId, out var targetStellaId)
+                        ? targetStellaId : entry.InstanceId,
             Quantity = entry.Quantity, MetadataJson = entry.MetadataJson,
             CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
         }));

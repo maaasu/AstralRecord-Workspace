@@ -12,6 +12,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.feature.world.stellaseed.StellaItemData;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -1198,6 +1199,9 @@ public final class InventoryMenus {
                 javaPack, bedrock, instance,
                 id -> itemMaster(state, id),
                 state.data.masters() == null ? null : state.data.masters()::characterClass);
+        if (stack.individual()) {
+            display = StellaItemData.decorateItemStack(display, state.data.view().entryAt(slot));
+        }
         if (!stack.individual() || master == null || !(master.get("equipment") instanceof JsonObject gear)) return display;
         boolean broken = ItemAppearance.broken(instance);
         var denial = state.data.view().equipmentDenial(gear);

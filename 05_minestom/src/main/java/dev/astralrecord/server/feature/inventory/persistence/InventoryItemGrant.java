@@ -46,6 +46,8 @@ public final class InventoryItemGrant {
             throw new IOException("アイテムの定義または付与数が不正です");
         category = category.toLowerCase(Locale.ROOT);
         if (category.equals("currency")) return currency(view, id, requested);
+        if (dev.astralrecord.server.feature.world.stellaseed.StellaItemData.Kind.fromItemId(id) != null)
+            throw new IOException("ステラシード固有アイテムは専用の生成経路から付与してください");
         switch (category) {
             case "pet", "pet_egg" -> throw new IOException("ペット個体の作成には専用APIが必要です");
             case "orb" -> {

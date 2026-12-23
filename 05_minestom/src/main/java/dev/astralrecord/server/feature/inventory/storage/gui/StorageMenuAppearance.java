@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.inventory.storage.gui;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.server.feature.world.stellaseed.StellaItemData;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,8 +36,10 @@ final class StorageMenuAppearance {
                                 Function<String, JsonObject> items, Function<String, JsonObject> classes) {
         var entry = row.entry();
         String name = StorageMenuLayout.text(row.master(), "name", entry.itemId());
-        var item = ItemAppearance.displayStack(row.master(), entry.itemId(), name, entry.quantity(),
-                entry.instanceId() != null, javaPack, bedrock, instance, items, classes);
+        var item = StellaItemData.decorateItemStack(
+                ItemAppearance.displayStack(row.master(), entry.itemId(), name, entry.quantity(),
+                        entry.instanceId() != null, javaPack, bedrock, instance, items, classes),
+                entry.instanceId(), entry.instanceType(), entry.itemId(), entry.metadataJson());
         var lore = new ArrayList<>(item.get(DataComponents.LORE, List.of()));
         lore.add(text("スタック: " + entry.quantity(), NamedTextColor.GRAY));
         lore.add(text("獲得: " + row.acquiredLabel(), NamedTextColor.DARK_GRAY));
