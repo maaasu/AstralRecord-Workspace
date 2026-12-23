@@ -64,7 +64,9 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
         for (var worn : state.equipment()) {
             var item = equipment(masters, worn.item().id());
             var instance = worn.instance();
-            if (!eligible(item, instance, requirements) || (twoHanded && "SUBWEAPON".equalsIgnoreCase(text(item, "slot")))
+            String wornSlot = text(item, "slot").strip();
+            if (!eligible(item, instance, requirements)
+                    || (twoHanded && ("SUBWEAPON".equalsIgnoreCase(wornSlot) || "OFF_HAND".equalsIgnoreCase(wornSlot)))
                     || !seen.add(worn.item().instanceId())) continue;
             addStats(values, instance, item, masters);
             if (!"SKILLBOOK".equalsIgnoreCase(text(item, "slot"))) continue;

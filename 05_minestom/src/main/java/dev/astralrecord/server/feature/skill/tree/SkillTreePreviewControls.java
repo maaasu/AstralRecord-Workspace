@@ -485,9 +485,15 @@ public final class SkillTreePreviewControls {
                                     return;
                                 }
                                 try {
-                                    var updated = inventory.project(session.character.withTreeBonuses(bonuses.get()));
+                                    var syncedInventory = session.inventory.updateTreeBonuses(bonuses.get());
+                                    if (syncedInventory == null) {
+                                        profiles.load(player, session, false);
+                                        if (inTree) view.refresh(player);
+                                        return;
+                                    }
+                                    var updated = syncedInventory.project(session.character.withTreeBonuses(bonuses.get()));
                                     if (InventoryActions.projectInventory(player, session, updated, null)) {
-                                        inventories.menus.projectBag(player, InventoryActions.inventoryData(inventory,
+                                        inventories.menus.projectBag(player, InventoryActions.inventoryData(syncedInventory,
                                                 inventories.definitions(session), session, updated));
                                         refreshSkills.accept(player);
                                         if (inTree) view.refresh(player);
@@ -601,9 +607,14 @@ public final class SkillTreePreviewControls {
                                     return;
                                 }
                                 try {
-                                    var updated = inventory.project(session.character.withTreeBonuses(bonuses.get()));
+                                    var syncedInventory = session.inventory.updateTreeBonuses(bonuses.get());
+                                    if (syncedInventory == null) {
+                                        profiles.load(player, session, false);
+                                        return;
+                                    }
+                                    var updated = syncedInventory.project(session.character.withTreeBonuses(bonuses.get()));
                                     if (InventoryActions.projectInventory(player, session, updated, null)) {
-                                        inventories.menus.projectBag(player, InventoryActions.inventoryData(inventory,
+                                        inventories.menus.projectBag(player, InventoryActions.inventoryData(syncedInventory,
                                                 inventories.definitions(session), session, updated));
                                         refreshSkills.accept(player);
                                         view.refresh(player);

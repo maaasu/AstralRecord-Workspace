@@ -17,7 +17,7 @@ import java.util.function.Function;
 
 /** キャラクターと同じ世代のマスターで計算した、持ち替えごとの戦闘ステータス。 */
 public final class CharacterCombat {
-    private static final Set<String> WORN_SLOTS = Set.of("HEAD", "CHEST", "LEGS", "FEET", "ACCESSORY", "SUBWEAPON");
+    private static final Set<String> WORN_SLOTS = Set.of("HEAD", "CHEST", "LEGS", "FEET", "ACCESSORY", "SUBWEAPON", "OFF_HAND", "SKILLBOOK");
     private static final Set<String> STATS = Set.of(
             "ATTACK", "MELEE_ATTACK", "RANGED_ATTACK", "MAGIC_ATTACK", "STRENGTH", "DEXTERITY", "INTELLIGENCE",
             "ATTACK_SPEED", "AGILITY", "ATTACK_SPEED_RELATIVE_INCREASE",
@@ -98,12 +98,12 @@ public final class CharacterCombat {
             boolean twoHanded = weapon && "TWO".equalsIgnoreCase(EquipmentHealth.text(main.definition(), "handType").strip());
             var bonuses = new HashMap<>(main.bonus());
             for (Equipped piece : worn.values()) {
-                if (main.id().equals(piece.id()) || twoHanded && "SUBWEAPON".equals(piece.slot())) continue;
+                if (main.id().equals(piece.id()) || twoHanded && ("SUBWEAPON".equals(piece.slot()) || "OFF_HAND".equals(piece.slot()))) continue;
                 piece.bonus().forEach((stat, value) -> bonuses.merge(stat, value, Range::plus));
             }
             Map<String, Range> slotStats = stats(classBonuses, bonuses, tree);
             defenseBySlot.put(dbSlot - 1, defense(slotStats));
-            if (weapon) rewardsBySlot.put(dbSlot - 1, slotStats);
+            rewardsBySlot.put(dbSlot - 1, slotStats);
             if ("TOOL".equals(main.slot()) && "FISHING_ROD".equalsIgnoreCase(EquipmentHealth.text(main.definition(), "tag")))
                 rods.put(dbSlot - 1, new Rod(main.id(), main.bonus().getOrDefault("FISHING_LEVEL", Range.ZERO),
                         slotStats.get("CAST_DISTANCE"), main.bonus().getOrDefault("ATTACK", Range.ZERO)));

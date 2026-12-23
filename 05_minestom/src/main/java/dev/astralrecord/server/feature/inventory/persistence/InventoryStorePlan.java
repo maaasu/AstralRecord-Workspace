@@ -194,7 +194,7 @@ final class InventoryStorePlan {
         String slot = text(gear, "slot");
         boolean compatible = dest.type().equals(slot);
         if (dest.type().equals("ACCESSORY")) {
-            if (dest.index() == 0) compatible = "SUBWEAPON".equals(slot);
+            if (dest.index() == 0) compatible = "SUBWEAPON".equals(slot) || "OFF_HAND".equals(slot);
             else {
                 String tag =
                         switch (dest.index()) {
