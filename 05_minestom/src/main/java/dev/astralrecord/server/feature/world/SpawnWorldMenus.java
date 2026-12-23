@@ -123,8 +123,8 @@ public final class SpawnWorldMenus {
             var id = worlds.worldId(player.getInstance());
             if (id == null || !SpawnWorldNavigation.near(worlds.spawn(id), player.getPosition())) return;
             if (worlds.isBase(id)) open(player, () -> atOrigin(player, id));
-            else if (worlds.isOverworld(id) && worlds.contains(Worlds.FIRST_WORLD))
-                move(player, Worlds.FIRST_WORLD, () -> atOrigin(player, id) && worlds.isOverworld(id));
+            else if (worlds.canSneakReturnToBase(id))
+                move(player, Worlds.FIRST_WORLD, () -> atOrigin(player, id) && worlds.canSneakReturnToBase(id));
         });
     }
 

@@ -273,6 +273,7 @@
   "spawn_world_not_loaded": "&cこのワールドは現在読み込まれていません。",
   "spawn_world_consuming_unavailable": "&cアイテムを消費する移動には現在対応していません。",
   "spawn_world_click": "&aクリックで移動",
+  "spawn_world_return_prompt": "&b拠点へ戻る\n&eスニーク&fで拠点ワールドへ戻ります",
   "world_unavailable": "&cワールドまたは移動先の座標を取得できませんでした。",
   "request_pending": "&e処理中の操作があります。少し待ってからもう一度お試しください。",
   "P_5061": "&cこのコマンドを実行する権限がありません。",
