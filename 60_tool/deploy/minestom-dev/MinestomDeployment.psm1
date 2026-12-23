@@ -1135,6 +1135,11 @@ function Sync-DevCompanionArtifacts {
     }
 
     Write-DevCompanionSyncState $plan
+    $staleOverlayManifest = Join-Path $Target 'resourcepack\pack-manifest.json'
+    if (Test-Path -LiteralPath $staleOverlayManifest -PathType Leaf) {
+        Remove-Item -LiteralPath $staleOverlayManifest -Force
+        Write-Host "Dev リソースパック更新に伴い、古いオーバーレイマニフェストを削除しました: $staleOverlayManifest"
+    }
     return $plan
 }
 

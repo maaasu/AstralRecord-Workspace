@@ -41,6 +41,43 @@ const baseManifestName = rawBaseManifestName;
 const publicBase = String(args.get("--public-base") ?? `http://${host}:${port}`).replace(/\/$/, "");
 const outputManifest = args.get("--manifest") ? resolve(String(args.get("--manifest"))) : manifestPath;
 const maxRetainedOverlays = 5;
+// build-resourcepack.ps1 と同じテキスト資産を LF に揃えてベース ZIP との CRC32/サイズ比較を一致させる。
+const TEXT_LF_EXTENSIONS = [".json", ".mcmeta", ".txt", ".material", ".vsh", ".glsl"];
+
+function normalizePackBytes(relPath, data) {
+    if (TEXT_LF_EXTENSIONS.some(ext => relPath.endsWith(ext))) {
+        return Buffer.from(data.toString("utf8").replace(/\r\n/g, "\n"), "utf8");
+    }
+    return data;
+}
+
+/**
+ * 現行の Java コンテナ GUI 等は sources/java-gui-native からビルド時に収録され、
+ * assets/ 側にはアーカイブ済みの旧版が残る。重複する相対パスを検出し、オーバーレイでの上書きを防ぐ。
+ */
+async function collectNativeGuiOverrideSet() {
+    const nativeRoot = join(packRoot, "sources/java-gui-native");
+    const files = await collectFiles(nativeRoot);
+    return new Set(files.map(file => relative(nativeRoot, file).replace(/\\/g, "/")));
+}
+
+const UNPACKAGED_OVERLAY_ASSETS = new Set([
+    "assets/astralrecord/lang/ja_jp.json",
+    "assets/astralrecord/models/item/generated.json"
+]);
+
+/**
+ * フルビルド（build-resourcepack.ps1）で合成生成または別ソース差し替えされるパス、
+ * および配布パック本体へ収録されないビルド入力・プレースホルダ資産はオーバーレイ対象外とする。
+ */
+function isExcludedOverlayAsset(relPath, nativeGuiOverrides) {
+    if (/(^|\/)\.[^/]+$/.test(relPath)) return true;
+    if (relPath.startsWith("assets/minecraft/items/")) return true;
+    if (relPath.startsWith("assets/astralrecord/textures/buff_hud/")) return true;
+    if (UNPACKAGED_OVERLAY_ASSETS.has(relPath)) return true;
+    if (nativeGuiOverrides.has(relPath)) return true;
+    return false;
+}
 
 /**
  * 既存 ZIP の Central Directory だけを走査し、解凍せずに (path -> {crc32, size}) を高速抽出する。
@@ -104,10 +141,20 @@ async function readZipEntryFingerprints(zipPath) {
     return map;
 }
 
-async function resolveBaseZipPath() {
+async function computeFileSha1(filePath) {
+    const buf = await readFile(filePath);
+    return createHash("sha1").update(buf).digest("hex").toLowerCase();
+}
+
+async function resolveBaseZipInfo() {
     if (baseZipArg) {
         try {
-            if ((await stat(baseZipArg)).isFile()) return baseZipArg;
+            if ((await stat(baseZipArg)).isFile()) {
+                const fileName = baseZipArg.split(/[\\/]/).pop() ?? "";
+                const match = /^([0-9a-f]{40})\.zip$/i.exec(fileName);
+                const sha1 = match ? match[1].toLowerCase() : await computeFileSha1(baseZipArg);
+                return { path: baseZipArg, sha1 };
+            }
         } catch {
             return null;
         }
@@ -116,9 +163,12 @@ async function resolveBaseZipPath() {
         const manifestDoc = await readJsonSafe(join(publishDir, baseManifestName));
         const sha1 = manifestDoc?.java?.sha1;
         if (typeof sha1 === "string" && /^[0-9a-f]{40}$/i.test(sha1)) {
-            const candidate = join(publishDir, `${sha1.toLowerCase()}.zip`);
+            const normalizedSha1 = sha1.toLowerCase();
+            const candidate = join(publishDir, `${normalizedSha1}.zip`);
             try {
-                if ((await stat(candidate)).isFile()) return candidate;
+                if ((await stat(candidate)).isFile()) {
+                    return { path: candidate, sha1: normalizedSha1 };
+                }
             } catch {
                 // fall through
             }
@@ -126,7 +176,9 @@ async function resolveBaseZipPath() {
     }
     const localDistZip = join(distDir, "AstralRecordResourcePack.zip");
     try {
-        if ((await stat(localDistZip)).isFile()) return localDistZip;
+        if ((await stat(localDistZip)).isFile()) {
+            return { path: localDistZip, sha1: await computeFileSha1(localDistZip) };
+        }
     } catch {
         // optional
     }
@@ -338,21 +390,28 @@ let currentZip = { name: "", buffer: Buffer.alloc(0) };
 async function rebuildOverlay() {
     const entries = [];
     const mcmetaPath = join(packRoot, "pack.mcmeta");
-    entries.push({ name: "pack.mcmeta", data: await readFile(mcmetaPath) });
+    entries.push({ name: "pack.mcmeta", data: normalizePackBytes("pack.mcmeta", await readFile(mcmetaPath)) });
 
+    let baseInfo = null;
     let baseFingerprints = null;
     if (diffOnly) {
-        const baseZip = await resolveBaseZipPath();
-        if (baseZip) {
-            baseFingerprints = await readZipEntryFingerprints(baseZip);
+        baseInfo = await resolveBaseZipInfo();
+        if (baseInfo) {
+            baseFingerprints = await readZipEntryFingerprints(baseInfo.path);
         }
     }
 
+    const nativeGuiOverrides = await collectNativeGuiOverrideSet();
     const assetFiles = await collectFiles(join(packRoot, "assets"));
     let skipped = 0;
+    let excluded = 0;
     for (const file of assetFiles) {
         const rel = relative(packRoot, file).replace(/\\/g, "/");
-        const data = await readFile(file);
+        if (isExcludedOverlayAsset(rel, nativeGuiOverrides)) {
+            excluded++;
+            continue;
+        }
+        const data = normalizePackBytes(rel, await readFile(file));
         if (baseFingerprints) {
             const base = baseFingerprints.get(rel);
             if (base && base.size === data.length && base.crc === crc32(data)) {
@@ -361,6 +420,24 @@ async function rebuildOverlay() {
             }
         }
         entries.push({ name: rel, data });
+    }
+
+    const changedFiles = entries.length - 1;
+    const registries = await extractRegistries();
+    if (baseFingerprints && changedFiles === 0) {
+        currentZip = { name: "", buffer: Buffer.alloc(0) };
+        const manifest = {
+            schemaVersion: 1,
+            overlay: null,
+            baseSha1: baseInfo?.sha1 ?? null,
+            registries
+        };
+        await writeAtomic(outputManifest, JSON.stringify(manifest, null, 2) + "\n");
+        console.log(
+            `[resourcepack-overlay] mode=diff files=0 skipped=${skipped} excluded=${excluded} `
+            + `baseSha1=${(baseInfo?.sha1 ?? "").slice(0, 8)} (no overlay needed) -> ${outputManifest}`
+        );
+        return;
     }
 
     const zipBuffer = buildStoreZip(entries);
@@ -384,24 +461,31 @@ async function rebuildOverlay() {
         ? previousManifest.overlay.id
         : randomUUID();
 
+    const overlayDoc = {
+        id: overlayId,
+        url: `${publicBase}/${zipName}`,
+        sha1,
+        revision: effectiveRevision,
+        diffOnly: Boolean(baseFingerprints),
+        changedFiles,
+        skippedFiles: skipped,
+        excludedFiles: excluded,
+        bytes: zipBuffer.length
+    };
+    if (baseInfo?.sha1) {
+        overlayDoc.baseSha1 = baseInfo.sha1;
+    }
+
     const manifest = {
         schemaVersion: 1,
-        overlay: {
-            id: overlayId,
-            url: `${publicBase}/${zipName}`,
-            sha1,
-            revision: effectiveRevision,
-            diffOnly: Boolean(baseFingerprints),
-            changedFiles: entries.length - 1,
-            skippedFiles: skipped,
-            bytes: zipBuffer.length
-        },
-        registries: await extractRegistries()
+        overlay: overlayDoc,
+        registries
     };
     await writeAtomic(outputManifest, JSON.stringify(manifest, null, 2) + "\n");
     console.log(
         `[resourcepack-overlay] rev=${effectiveRevision} mode=${baseFingerprints ? "diff" : "full"} `
-        + `files=${entries.length - 1} skipped=${skipped} bytes=${zipBuffer.length} sha1=${sha1} -> ${outputManifest}`
+        + `files=${changedFiles} skipped=${skipped} excluded=${excluded} bytes=${zipBuffer.length} `
+        + `sha1=${sha1} baseSha1=${(baseInfo?.sha1 ?? "none").slice(0, 8)} -> ${outputManifest}`
     );
 }
 
@@ -411,7 +495,7 @@ async function main() {
 
     const server = createServer((req, res) => {
         const reqPath = (req.url ?? "/").split("?")[0].replace(/^\/+/, "");
-        if (reqPath === currentZip.name) {
+        if (currentZip.name && reqPath === currentZip.name) {
             res.writeHead(200, {
                 "Content-Type": "application/zip",
                 "Content-Length": String(currentZip.buffer.length),
