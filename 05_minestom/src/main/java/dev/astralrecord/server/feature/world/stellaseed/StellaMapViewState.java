@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * プレイヤーごと・訪問先ステラシードごとの地図表示状態（倍率・表示中心・選択中の星標）。
@@ -388,6 +389,20 @@ final class StellaMapViewState {
 
         private Path file(UUID ownerUserId) {
             return directory.resolve(ownerUserId + ".json");
+        }
+
+        /** ロード中（バックグラウンド）にビュー設定を先読みし、入場直後の tick でディスク I/O を起こさない。 */
+        void preloadOwner(UUID ownerUserId, BooleanSupplier aborted) {
+            synchronized (this) {
+                if (cache.containsKey(ownerUserId)) return;
+            }
+            if (aborted.getAsBoolean()) return;
+            Map<UUID, StellaMapViewState> loaded = loadOwner(ownerUserId);
+            synchronized (this) {
+                if (!aborted.getAsBoolean()) {
+                    cache.putIfAbsent(ownerUserId, loaded);
+                }
+            }
         }
 
         synchronized StellaMapViewState getOrCreate(
