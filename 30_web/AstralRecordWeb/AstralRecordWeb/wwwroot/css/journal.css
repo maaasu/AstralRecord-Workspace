@@ -928,14 +928,7 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 .ar-journal .ar-menu-section a span:last-child:not(.ar-menu-badge) { color: inherit; }
 .ar-journal .ar-menu-section a .ar-menu-badge { border-radius: 0; }
 .ar-journal :is(.ar-menu-close, .ar-video-dialog__close) { width: 48px; padding: 0; flex: none; }
-:is(.ar-menu-close, .ar-video-dialog__close)::after {
-    content: '';
-    width: 20px;
-    height: 20px;
-    background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat,
-                linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
-    transform: rotate(45deg);
-}
+:is(.ar-menu-close, .ar-video-dialog__close) > span { font: 700 26px/1 sans-serif; }
 .ar-journal .ar-confirm { color: var(--ar-text); background: var(--ar-surface); border-color: var(--ar-gold-deep); border-radius: 0; }
 .ar-journal .ar-action-confirm { width: min(32rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; overflow-wrap: anywhere; }
 .ar-action-confirm h2 { font: 600 22px/1.35 var(--ar-display); }
