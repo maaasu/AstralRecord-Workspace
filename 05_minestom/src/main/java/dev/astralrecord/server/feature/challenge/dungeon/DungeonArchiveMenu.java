@@ -477,7 +477,7 @@ public final class DungeonArchiveMenu {
                             definition.name(),
                             record.clearCount(),
                             record.lastClearedAt(),
-                            rewardsFor(definition, catalog.loot())
+                            rewardsFor(definition, catalog)
                     );
                 })
                 .filter(Objects::nonNull)
@@ -486,6 +486,18 @@ public final class DungeonArchiveMenu {
                         .reversed()
                         .thenComparing(ArchiveDungeon::displayName))
                 .toList();
+    }
+
+    public static List<ArchiveReward> rewardsFor(Definition definition, ChallengeCatalog catalog) {
+        List<ArchiveReward> rewards = new ArrayList<>(rewardsFor(definition, catalog == null ? null : catalog.loot()));
+        if (catalog != null) {
+            for (ChallengeCatalog.DerivedReward derived : catalog.mobClearRewards(definition)) {
+                if (derived.hidden()) continue;
+                ChallengeLoot.Entry entry = derived.entry();
+                rewards.add(new ArchiveReward(entry.itemId(), formatRange(entry.quantity()), entry.rate()));
+            }
+        }
+        return List.copyOf(rewards);
     }
 
     public static List<ArchiveReward> rewardsFor(Definition definition, ChallengeLoot loot) {

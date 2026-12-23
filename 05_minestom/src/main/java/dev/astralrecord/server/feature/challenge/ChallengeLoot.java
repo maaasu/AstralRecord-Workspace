@@ -117,16 +117,17 @@ public final class ChallengeLoot {
 
     private static List<Entry> entries(JsonObject object, String key, String owner, boolean field) {
         List<Entry> result = new ArrayList<>();
-        readRows(array(object, key), owner + "/" + key, field, element -> {
-            var entry = element.getAsJsonObject();
-            JsonElement luck = value(entry, "luckAffected");
-            if (luck != null && (!luck.isJsonPrimitive() || !luck.getAsJsonPrimitive().isBoolean())) {
-                throw new IllegalArgumentException("luckAffected は真偽値が必要です");
-            }
-            result.add(new Entry(ref(entry.get("itemId"), "item"), number(entry, "rate"),
-                    range(entry, "amount"), luck == null || luck.getAsBoolean()));
-        });
+        readRows(array(object, key), owner + "/" + key, field, element -> result.add(parseEntry(element.getAsJsonObject())));
         return List.copyOf(result);
+    }
+
+    public static Entry parseEntry(JsonObject entry) {
+        JsonElement luck = value(entry, "luckAffected");
+        if (luck != null && (!luck.isJsonPrimitive() || !luck.getAsJsonPrimitive().isBoolean())) {
+            throw new IllegalArgumentException("luckAffected は真偽値が必要です");
+        }
+        return new Entry(ref(entry.get("itemId"), "item"), number(entry, "rate"),
+                range(entry, "amount"), luck == null || luck.getAsBoolean());
     }
 
     public static Range range(JsonObject object, String field) {
@@ -153,6 +154,14 @@ public final class ChallengeLoot {
         rollDirect(entries(drops, "items", "", false), luck, dropRatePercent, random, rewards);
         Table table = requiredTable(drops);
         if (table != null) rollTable(table, dropRatePercent, random, rewards);
+        return List.copyOf(rewards);
+    }
+
+    /** 抽出済みの直接ドロップ候補リストをそのまま抽選する。 */
+    public static List<Reward> rollEntries(List<Entry> items, double luck, DoubleSupplier dropRatePercent,
+                                           RandomGenerator random) {
+        var rewards = new ArrayList<Reward>();
+        rollDirect(items, luck, dropRatePercent, random, rewards);
         return List.copyOf(rewards);
     }
 

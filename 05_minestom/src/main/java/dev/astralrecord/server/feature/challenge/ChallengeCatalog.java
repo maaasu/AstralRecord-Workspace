@@ -2,8 +2,10 @@ package dev.astralrecord.server.feature.challenge;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.infrastructure.master.RuntimeFilebaseCategory;
@@ -14,7 +16,9 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,22 +49,27 @@ public final class ChallengeCatalog {
         }
     }
 
+    /** ダンジョンの雑魚・エリートモブの直接ドロップから自動補完されたクリア報酬候補。 */
+    public record DerivedReward(ChallengeLoot.Entry entry, boolean hidden) {}
+
     private static final Gson GSON = new GsonBuilder().serializeNulls().create();
     public static final Material DEFAULT_DUNGEON_ICON = Material.MOSSY_STONE_BRICKS;
     private static final String DUNGEON_FOLDER = RuntimeFilebaseCategory.DUNGEON.directory() + "/";
     private final Map<ChallengeType, Map<String, Definition>> definitions;
     private final Map<String, JsonObject> mobs;
     private final ChallengeLoot loot;
+    private final Map<String, List<DerivedReward>> dungeonMobClearRewards;
 
     private ChallengeCatalog(Map<ChallengeType, Map<String, Definition>> definitions, Map<String, JsonObject> mobs,
-                             ChallengeLoot loot) {
+                             ChallengeLoot loot, Map<String, List<DerivedReward>> dungeonMobClearRewards) {
         this.definitions = Map.copyOf(definitions);
         this.mobs = Map.copyOf(mobs);
         this.loot = loot;
+        this.dungeonMobClearRewards = Map.copyOf(dungeonMobClearRewards);
     }
 
     public static ChallengeCatalog empty() {
-        return new ChallengeCatalog(Map.of(), Map.of(), new ChallengeLoot(Map.of()));
+        return new ChallengeCatalog(Map.of(), Map.of(), new ChallengeLoot(Map.of()), Map.of());
     }
 
     public static ChallengeCatalog load(AstralApi api) throws IOException {
@@ -105,11 +114,13 @@ public final class ChallengeCatalog {
                     loot.validate(object(level.getAsJsonObject(), "drops"));
                 }
             }
+            Map<String, List<DerivedReward>> dungeonMobClearRewards = new LinkedHashMap<>();
             for (Definition dungeon : dungeons.values()) {
                 loot.validate(object(dungeon.raw, "clearRewards"));
                 if (value(dungeon.raw, "treasureRewards") != null) {
                     loot.validate(object(dungeon.raw, "treasureRewards"));
                 }
+                dungeonMobClearRewards.put(dungeon.id(), deriveMobClearRewards(dungeon, mobs, loot));
             }
 
             if (!revision.equals(MasterData.seedRevision(source))) {
@@ -118,7 +129,7 @@ public final class ChallengeCatalog {
             var definitions = new EnumMap<ChallengeType, Map<String, Definition>>(ChallengeType.class);
             definitions.put(ChallengeType.BOSS, Map.copyOf(bosses));
             definitions.put(ChallengeType.DUNGEON, Map.copyOf(dungeons));
-            return new ChallengeCatalog(definitions, mobs, loot);
+            return new ChallengeCatalog(definitions, mobs, loot, dungeonMobClearRewards);
         } catch (RuntimeException invalid) {
             throw new IOException("挑戦マスターの形式が不正です: " + invalid.getMessage(), invalid);
         }
@@ -157,11 +168,25 @@ public final class ChallengeCatalog {
         return rewardsFor(definition, 0, () -> 100, random);
     }
 
+    /** ダンジョンの雑魚・エリートモブの直接ドロップからクリア報酬へ自動補完される候補。 */
+    public List<DerivedReward> mobClearRewards(Definition definition) {
+        if (definition == null || definition.type() != ChallengeType.DUNGEON) return List.of();
+        return dungeonMobClearRewards.getOrDefault(definition.id(), List.of());
+    }
+
     public List<ChallengeLoot.Reward> rewardsFor(Definition definition, double luck, DoubleSupplier dropRatePercent,
                                                   RandomGenerator random) {
         return switch (definition.type()) {
             case BOSS -> loot.roll(object(definition.raw, "drops"), luck, dropRatePercent, random);
-            case DUNGEON -> loot.roll(object(definition.raw, "clearRewards"), luck, dropRatePercent, random);
+            case DUNGEON -> {
+                var derived = mobClearRewards(definition);
+                var base = loot.roll(object(definition.raw, "clearRewards"), luck, dropRatePercent, random);
+                if (derived.isEmpty()) yield base;
+                var rewards = new ArrayList<>(base);
+                rewards.addAll(ChallengeLoot.rollEntries(
+                        derived.stream().map(DerivedReward::entry).toList(), luck, dropRatePercent, random));
+                yield List.copyOf(rewards);
+            }
         };
     }
 
@@ -258,6 +283,107 @@ public final class ChallengeCatalog {
             throw new IllegalArgumentException("icon の素材が不正です: " + raw.get("icon").getAsString());
         }
         return material;
+    }
+
+    private static List<DerivedReward> deriveMobClearRewards(Definition dungeon, Map<String, JsonObject> mobs,
+                                                             ChallengeLoot loot) {
+        Set<String> excluded = new HashSet<>();
+        JsonObject clearRewards = object(dungeon.raw, "clearRewards");
+        for (JsonElement element : array(clearRewards, "items")) {
+            if (element.isJsonObject()) excluded.add(ref(element.getAsJsonObject().get("itemId"), "item"));
+        }
+        String tableId = ChallengeLoot.tableId(clearRewards);
+        ChallengeLoot.Table table = tableId == null ? null : loot.table(tableId);
+        if (table != null) {
+            for (ChallengeLoot.Pool pool : table.pools()) {
+                for (ChallengeLoot.Entry entry : pool.entries()) excluded.add(entry.itemId());
+            }
+        }
+        JsonObject encounter = object(dungeon.raw, "encounter");
+        Map<String, DerivedReward> fromNormal = collectPoolDrops(array(encounter, "normalMobPool"), mobs, excluded);
+        Set<String> eliteExcluded = new HashSet<>(excluded);
+        eliteExcluded.addAll(fromNormal.keySet());
+        Map<String, DerivedReward> fromElite = collectPoolDrops(array(encounter, "eliteMobPool"), mobs, eliteExcluded);
+        if (fromNormal.isEmpty() && fromElite.isEmpty()) return List.of();
+        List<DerivedReward> combined = new ArrayList<>(fromNormal.size() + fromElite.size());
+        combined.addAll(fromNormal.values());
+        combined.addAll(fromElite.values());
+        return List.copyOf(combined);
+    }
+
+    private static Map<String, DerivedReward> collectPoolDrops(JsonArray pool, Map<String, JsonObject> mobs,
+                                                               Set<String> excluded) {
+        Map<String, DerivedReward> collected = new LinkedHashMap<>();
+        for (JsonElement rowElement : pool) {
+            JsonObject row = rowElement.getAsJsonObject();
+            String mobId = ref(row.get("mobId"), "mob");
+            JsonObject mob = mobs.get(mobId);
+            if (mob == null) continue;
+            JsonObject drops = resolveMobDrops(mob, integer(row, "level", 0));
+            for (JsonElement itemElement : array(drops, "items")) {
+                if (!itemElement.isJsonObject()) continue;
+                JsonObject rawItem = itemElement.getAsJsonObject();
+                ChallengeLoot.Entry entry = ChallengeLoot.parseEntry(rawItem);
+                if (excluded.contains(entry.itemId())) continue;
+                boolean hidden = rawItem.get("hidden") instanceof JsonPrimitive primitive
+                        && primitive.isBoolean() && primitive.getAsBoolean();
+                DerivedReward candidate = new DerivedReward(entry, hidden);
+                collected.merge(entry.itemId(), candidate, ChallengeCatalog::preferDerivedReward);
+            }
+        }
+        return collected;
+    }
+
+    private static DerivedReward preferDerivedReward(DerivedReward existing, DerivedReward candidate) {
+        boolean hidden = existing.hidden() && candidate.hidden();
+        double existingRate = existing.entry().rate();
+        double candidateRate = candidate.entry().rate();
+        if (candidateRate > existingRate) return new DerivedReward(candidate.entry(), hidden);
+        if (candidateRate < existingRate) return new DerivedReward(existing.entry(), hidden);
+        int existingMax = existing.entry().quantity().max();
+        int candidateMax = candidate.entry().quantity().max();
+        if (candidateMax < existingMax
+                || candidateMax == existingMax && candidate.entry().quantity().min() < existing.entry().quantity().min()) {
+            return new DerivedReward(candidate.entry(), hidden);
+        }
+        return new DerivedReward(existing.entry(), hidden);
+    }
+
+    private static JsonObject resolveMobDrops(JsonObject mob, int requestedLevel) {
+        JsonObject baseDrops = object(mob, "drops");
+        JsonArray levels = array(mob, "levels");
+        if (levels.isEmpty()) return baseDrops;
+        JsonObject selected = null;
+        int selectedLevel = Integer.MAX_VALUE;
+        for (JsonElement element : levels) {
+            if (!element.isJsonObject()) continue;
+            JsonObject profile = element.getAsJsonObject();
+            int level = integer(profile, "level", 0);
+            if (level <= 0) continue;
+            if (requestedLevel > 0 && level == requestedLevel) {
+                selected = profile;
+                break;
+            }
+            if (level < selectedLevel) {
+                selected = profile;
+                selectedLevel = level;
+            }
+        }
+        if (selected == null) return baseDrops;
+        if (selected.has("drops") && selected.get("drops").isJsonNull()) return new JsonObject();
+        if (value(selected, "drops") == null) return baseDrops;
+        return mergeObjects(baseDrops, object(selected, "drops"));
+    }
+
+    private static JsonObject mergeObjects(JsonObject base, JsonObject override) {
+        JsonObject merged = base.deepCopy();
+        for (var entry : override.entrySet()) {
+            JsonElement previous = merged.get(entry.getKey());
+            JsonElement added = entry.getValue();
+            merged.add(entry.getKey(), previous instanceof JsonObject oldObj && added instanceof JsonObject newObj
+                    ? mergeObjects(oldObj, newObj) : added.deepCopy());
+        }
+        return merged;
     }
 
     private static Pos position(JsonObject raw) {
