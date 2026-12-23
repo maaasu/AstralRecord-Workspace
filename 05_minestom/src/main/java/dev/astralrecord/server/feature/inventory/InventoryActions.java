@@ -64,6 +64,8 @@ import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingActions;
 
 public final class InventoryActions {
+    public static final int LOW_BAG_SPACE_THRESHOLD = 3;
+
     public final InventoryStore store;
     public final InventoryMenus menus;
     public final ExternalInventoryActions external;
@@ -360,12 +362,16 @@ public final class InventoryActions {
                     plan.wasRebirth() && !plan.rebirthCompleted(), plan.expPoints(), plan.rebirthCompleted());
             var masters = definitions(session);
             var baseline = session.inventory.questRewardBaseline();
+            int beforeFree = InventoryItemGrant.freeBagSlots(baseline);
             var working = InventoryQuestRewards.planAdministrativeExperience(baseline, progress, operation)
                     .withProgress(progress, masters.characterClass(snapshot.get("classId").getAsString()));
             if (!current.getAsBoolean()) throw new RewardUnavailable("read_only");
             session.inventory.saveProgressReward(store, masters, working, lease, operation, snapshot, confirmed -> {
                 session.uncertainInventory = false;
-                showQuestReward(player, session, confirmed, progress, applied);
+                showQuestReward(player, session, confirmed, progress, () -> {
+                    notifyLowBagSpace(player, session, beforeFree, InventoryItemGrant.freeBagSlots(confirmed));
+                    applied.run();
+                });
             });
         } catch (IOException failure) {
             if (session.inventory.rewardPending(operation)) session.uncertainInventory = true;
@@ -391,6 +397,7 @@ public final class InventoryActions {
             flush(session);
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             var baseline = session.inventory.questRewardBaseline();
+            int beforeFree = InventoryItemGrant.freeBagSlots(baseline);
             QuestRewardProgress progress = null;
             JsonObject clazz = null;
             if (experience > 0) {
@@ -405,7 +412,10 @@ public final class InventoryActions {
             try {
                 session.inventory.saveQuestReward(store, definitions(session), reward, session.leaseId, operation,
                         questState, progress == null ? null : progress.snapshot(), confirmed ->
-                                showQuestReward(player, session, confirmed, calculated, refreshTracking));
+                                showQuestReward(player, session, confirmed, calculated, () -> {
+                                    notifyLowBagSpace(player, session, beforeFree, InventoryItemGrant.freeBagSlots(confirmed));
+                                    refreshTracking.run();
+                                }));
                 session.uncertainInventory = false;
             } finally {
                 if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
@@ -443,6 +453,7 @@ public final class InventoryActions {
         try {
             flush(session);
             var baseline = session.inventory.questRewardBaseline();
+            int beforeFree = InventoryItemGrant.freeBagSlots(baseline);
             var progress = adventureProgress(player, session, account, experience);
             var loot = InventoryQuestRewards.planDefeat(baseline, progress, operation, gold, reservation.drops());
             var working = loot.view();
@@ -456,6 +467,8 @@ public final class InventoryActions {
                         reservation.release().run();
                         showQuestReward(player, session, confirmed, progress, () -> {
                             if (loot.bagFull() && !reservation.bagFull()) notifyDiscardedDrop(player, session);
+                            else if (!loot.bagFull() && !reservation.bagFull())
+                                notifyLowBagSpace(player, session, beforeFree, InventoryItemGrant.freeBagSlots(confirmed));
                             announceDrops(player, definitions(session), category, loot.received());
                             presented.accept(loot.received());
                         });
@@ -491,6 +504,7 @@ public final class InventoryActions {
         try {
             flush(session);
             var baseline = session.inventory.questRewardBaseline();
+            int beforeFree = InventoryItemGrant.freeBagSlots(baseline);
             var progress = adventureProgress(player, session, account, experience);
             var loot = InventoryQuestRewards.planGatheringDrops(
                     baseline, progress, operation, gold, reservation.drops(), capturedTool, wearTool);
@@ -509,6 +523,8 @@ public final class InventoryActions {
                 reservation.release().run();
                 showQuestReward(player, session, confirmed, progress, () -> {
                     if (loot.bagFull() && !reservation.bagFull()) notifyDiscardedDrop(player, session);
+                    else if (!loot.bagFull() && !reservation.bagFull())
+                        notifyLowBagSpace(player, session, beforeFree, InventoryItemGrant.freeBagSlots(confirmed));
                     announceDrops(player, definitions(session), "GATHERING", loot.received());
                     presented.accept(loot.received());
                 });
@@ -558,13 +574,17 @@ public final class InventoryActions {
         long recovery = session.inventory.recoveryRevision();
         try {
             flush(session);
-            var working = NexusScriptureGrant.plan(session.inventory.questRewardBaseline(), operation, origin);
+            var baseline = session.inventory.questRewardBaseline();
+            int beforeFree = InventoryItemGrant.freeBagSlots(baseline);
+            var working = NexusScriptureGrant.plan(baseline, operation, origin);
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             session.inventory.saveChallengeLoot(store, definitions(session), working, session.leaseId, operation,
                     confirmed -> showQuestReward(player, session, confirmed, null, () -> {
                         if (sessions.isCurrent(player, session) && session.character != null
-                                && account.equals(session.character.accountId()))
+                                && account.equals(session.character.accountId())) {
+                            notifyLowBagSpace(player, session, beforeFree, InventoryItemGrant.freeBagSlots(confirmed));
                             received.run();
+                        }
                     }), () -> {});
             session.uncertainInventory = false;
         } catch (IOException failure) {
@@ -620,6 +640,7 @@ public final class InventoryActions {
         try {
             flush(session);
             var working = session.inventory.questRewardBaseline();
+            int beforeFree = InventoryItemGrant.freeBagSlots(working);
             if (!account.equals(working.accountId())) throw new RewardUnavailable("read_only");
             for (var reward : grants) {
                 var placement = reward.instanceId() != null
@@ -637,7 +658,8 @@ public final class InventoryActions {
             section.addProperty("mailId", mail.id());
             section.addProperty("currencyAlreadyClaimed", mail.currencyClaimed());
             session.inventory.saveMailClaim(store, masters, working, session.leaseId, operation, section, existingEquipment, confirmed -> {
-                if (!grants.isEmpty()) showQuestReward(player, session, confirmed, null, () -> {});
+                if (!grants.isEmpty()) showQuestReward(player, session, confirmed, null,
+                        () -> notifyLowBagSpace(player, session, beforeFree, InventoryItemGrant.freeBagSlots(confirmed)));
                 applied.accept(!grants.isEmpty());
             }, rejected);
             session.uncertainInventory = false;
@@ -666,6 +688,7 @@ public final class InventoryActions {
         try {
             flush(session);
             var baseline = session.inventory.questRewardBaseline();
+            int beforeFree = InventoryItemGrant.freeBagSlots(baseline);
             if (!account.equals(baseline.accountId()) || !current.getAsBoolean()
                     || !canWriteInventory(player, session, account))
                 throw new RewardUnavailable("read_only");
@@ -678,7 +701,8 @@ public final class InventoryActions {
             // 日付は account 内で一意。同じ送信の再確認は operation (snapshotId) で行う。
             session.inventory.saveLoginBonus(store, definitions(session), prepared.view(), session.leaseId, operation,
                     date, date.toEpochDay(), confirmed -> {
-                        showQuestReward(player, session, confirmed, null, () -> {});
+                        showQuestReward(player, session, confirmed, null,
+                                () -> notifyLowBagSpace(player, session, beforeFree, InventoryItemGrant.freeBagSlots(confirmed)));
                         applied.accept(prepared.storedFreya());
                     }, rejected);
             session.uncertainInventory = false;
@@ -762,8 +786,27 @@ public final class InventoryActions {
         if (!dropNotices.isEmpty()) MinecraftServer.getSchedulerManager().scheduleNextTick(this::sendDropNotices);
     }
 
+    public static boolean crossedLowBagSpace(int beforeFree, int afterFree) {
+        return beforeFree > LOW_BAG_SPACE_THRESHOLD && afterFree <= LOW_BAG_SPACE_THRESHOLD;
+    }
+
+    public void notifyLowBagSpace(Player player, Session session, int beforeFree, int afterFree) {
+        if (!crossedLowBagSpace(beforeFree, afterFree)) return;
+        if (player == null || !player.isOnline() || session == null || !sessions.isCurrent(player, session)
+                || session.joining || session.transferring || session.reloading) return;
+        message(player, session, "P_5244", Component.text(afterFree));
+        GuiSound.DENY.play(player);
+    }
+
+    public void notifyLowBagSpace(Player player, Session session, InventoryStore.View before, InventoryStore.View after) {
+        if (before == null || after == null || before == after) return;
+        if (session == null || session.character == null || !after.accountId().equals(session.character.accountId())) return;
+        notifyLowBagSpace(player, session, InventoryItemGrant.freeBagSlots(before), InventoryItemGrant.freeBagSlots(after));
+    }
+
     public void notifyDiscardedDrop(Player player, Session session) {
         message(player, session, "mob_drops_discarded");
+        GuiSound.DENY.play(player);
     }
 
     private QuestRewardProgress adventureProgress(Player player, Session session, UUID account, long experience)
