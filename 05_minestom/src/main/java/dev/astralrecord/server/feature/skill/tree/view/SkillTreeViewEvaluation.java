@@ -5,9 +5,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -23,9 +25,14 @@ public final class SkillTreeViewEvaluation {
     private enum Points { PASSIVE_POINT, CLASS_POINT }
     private record Node(String id, long sortId, Points points, int cost, String requiredClass, int requiredLevel,
                         List<StatusOption> statuses, double selectedValue, Map<String, Modifier> fixedModifiers, boolean grantsSkill) {}
-    public record PointBalances(long passivePoints, Map<String, Long> classPoints) {
+    public record ClassPoint(String classId, long points) {}
+    public record PointBalances(long passivePoints, Map<String, Long> classPoints, List<ClassPoint> classLineage) {
+        public PointBalances(long passivePoints, Map<String, Long> classPoints) {
+            this(passivePoints, classPoints, List.of());
+        }
         public PointBalances {
             classPoints = Map.copyOf(classPoints);
+            classLineage = List.copyOf(classLineage);
         }
         public long classPointsFor(String classId) {
             if (classId == null) return 0L;
@@ -34,7 +41,7 @@ public final class SkillTreeViewEvaluation {
     }
     public record EvaluatedView(SkillTreeViewPlan.Viewer viewer, PointBalances points) {}
     private record Evaluation(SkillTreeViewPlan.Viewer viewer, Map<String, Long> classPointsLeft,
-                              long passivePointsLeft, Set<String> unlocked) {}
+                              long passivePointsLeft, Set<String> unlocked, List<ClassPoint> classLineage) {}
     public enum RelockCheck { ALLOWED, LOCKED_ALREADY, CONDITION_NOT_MET, WOULD_DISCONNECT }
     public record RelockDraft(UUID account, String generation, String nodeId, int expectedVersion, long goldCost, JsonArray remaining) {
         public RelockDraft {
@@ -85,10 +92,10 @@ public final class SkillTreeViewEvaluation {
     private final InitialPoints initial;
     private final Map<String, Node> nodes;
     private final Map<String, Set<String>> adjacent;
-    private final Map<String, Set<String>> parents;
+    private final Map<String, List<String>> parents;
 
     private SkillTreeViewEvaluation(String generation, String rootId, InitialPoints initial, Long relockGoldCost, Map<String, Node> nodes,
-                                    Map<String, Set<String>> adjacent, Map<String, Set<String>> parents) {
+                                    Map<String, Set<String>> adjacent, Map<String, List<String>> parents) {
         this.generation = generation;
         this.rootId = rootId;
         this.initial = initial;
@@ -104,16 +111,16 @@ public final class SkillTreeViewEvaluation {
         try {
             if (generation == null || generation.isBlank() || initial == null) return Optional.empty();
             var root = text(definition, "rootNodeId");
-            var parents = new HashMap<String, Set<String>>();
+            var parents = new HashMap<String, List<String>>();
             for (var row : definition.getAsJsonObject("classes").entrySet()) {
-                var ancestors = new HashSet<String>();
+                var ancestors = new LinkedHashSet<String>();
                 var prerequisites = row.getValue().getAsJsonObject().get("unlockClassLevel");
                 if (prerequisites != null && !prerequisites.isJsonNull()) {
                     for (var value : prerequisites.getAsJsonArray()) {
                         ancestors.add(classId(text(value.getAsJsonObject(), "classId")));
                     }
                 }
-                if (parents.putIfAbsent(classId(row.getKey()), Set.copyOf(ancestors)) != null) return Optional.empty();
+                if (parents.putIfAbsent(classId(row.getKey()), List.copyOf(ancestors)) != null) return Optional.empty();
             }
             if (parents.isEmpty() || parents.values().stream().anyMatch(ids -> !parents.keySet().containsAll(ids))) {
                 return Optional.empty();
@@ -190,7 +197,7 @@ public final class SkillTreeViewEvaluation {
     public Optional<EvaluatedView> evaluateWithPoints(Progress progress, JsonObject retainedState) {
         return assess(progress, retainedState).map(evaluated -> new EvaluatedView(
                 evaluated.viewer(),
-                new PointBalances(evaluated.passivePointsLeft(), evaluated.classPointsLeft())));
+                new PointBalances(evaluated.passivePointsLeft(), evaluated.classPointsLeft(), evaluated.classLineage())));
     }
 
     /** 解除で残る習得済みノードが起点から分断されないことを確認する。書き込みは行わない。 */
@@ -390,8 +397,11 @@ public final class SkillTreeViewEvaluation {
                 else affordable = node.cost() == 0 || cpLeft.values().stream().anyMatch(left -> left >= node.cost());
                 presentations.put(id, connected && affordable ? AVAILABLE : BLOCKED);
             }
+            var classLineage = lineageOf(current).stream()
+                    .map(id -> new ClassPoint(id, cpLeft.getOrDefault(id, 0L)))
+                    .toList();
             return Optional.of(new Evaluation(new SkillTreeViewPlan.Viewer(generation, presentations, chosen),
-                    Map.copyOf(cpLeft), ppLeft, Set.copyOf(unlocked)));
+                    Map.copyOf(cpLeft), ppLeft, Set.copyOf(unlocked), classLineage));
         } catch (RuntimeException invalid) {
             // 保持状態 JSON の形式不正時は未検証扱い（empty）とする。
             return Optional.empty();
@@ -419,14 +429,28 @@ public final class SkillTreeViewEvaluation {
         return level >= node.requiredLevel() && (node.requiredClass() == null || classScope.contains(node.requiredClass()));
     }
 
-    private static Set<String> reachable(String root, Set<String> permitted, Map<String, Set<String>> links) {
+    private List<String> lineageOf(String current) {
+        var visited = new LinkedHashSet<String>();
+        var pending = new ArrayDeque<String>();
+        pending.add(current);
+        while (!pending.isEmpty()) {
+            var id = pending.removeFirst();
+            if (!parents.containsKey(id) || !visited.add(id)) continue;
+            pending.addAll(parents.getOrDefault(id, List.of()));
+        }
+        return List.copyOf(visited);
+    }
+
+    private static Set<String> reachable(String root, Set<String> permitted,
+                                         Map<String, ? extends Collection<String>> links) {
         var visited = new HashSet<String>();
         var pending = new ArrayDeque<String>();
         pending.add(root);
         while (!pending.isEmpty()) {
             var id = pending.removeFirst();
             if (!permitted.contains(id) || !visited.add(id)) continue;
-            pending.addAll(links.getOrDefault(id, Set.of()));
+            var next = links.get(id);
+            if (next != null) pending.addAll(next);
         }
         return visited;
     }

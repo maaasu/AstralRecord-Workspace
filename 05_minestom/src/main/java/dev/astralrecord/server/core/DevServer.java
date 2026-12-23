@@ -260,7 +260,12 @@ public final class DevServer {
         }
         if (stellaSeedWorlds != null && stellaSeedWorlds.isStellaSeed(player.getInstance()))
             return stellaSeedWorlds.hudRows(player);
-        return stellaSeedChallenges == null ? List.of() : stellaSeedChallenges.hudRows(player);
+        if (stellaSeedChallenges != null) {
+            var rows = stellaSeedChallenges.hudRows(player);
+            if (!rows.isEmpty()) return rows;
+        }
+        var provider = skillTreePoints.get();
+        return provider == null ? List.of() : SkillTreeDisplays.hudRows(provider.apply(player));
     }
 
     private boolean hideQuestHud(Player player) {

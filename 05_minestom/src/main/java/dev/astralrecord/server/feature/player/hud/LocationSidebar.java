@@ -62,11 +62,13 @@ public final class LocationSidebar {
     public static Map<String, Component> withChallenge(Map<String, Component> base, List<ChallengeHud.Row> challenge) {
         if (challenge.isEmpty()) return base;
         var rows = new LinkedHashMap<>(base);
-        for (String optional : List.of("ping", "mspt", "gold", "class_exp")) {
+        for (String optional : List.of("ping", "mspt", "gold", "class_exp",
+                "buff_4", "buff_3", "buff_2", "buff_1", "buff_0")) {
             if (rows.size() + challenge.size() <= MAX_LINES) break;
             rows.remove(optional);
         }
         for (int index = 0; index < challenge.size(); index++) {
+            if (rows.size() >= MAX_LINES) break;
             var source = challenge.get(index);
             var line = challengeCell(source.left());
             if (source.right() != null) line = line.append(Component.text("  ")).append(challengeCell(source.right()));
@@ -142,16 +144,6 @@ public final class LocationSidebar {
             rows.put("gold", row("Gold", NamedTextColor.GOLD,
                     String.format(Locale.ROOT, "%,d", Math.max(0L, profile.gold())), NamedTextColor.WHITE)
                     .append(Component.text(" G", NamedTextColor.YELLOW, TextDecoration.BOLD)));
-        if (profile.skillTreePoints() != null) {
-            var points = profile.skillTreePoints();
-            rows.put("skill_points", Component.text("CP[" + points.className() + "]", NamedTextColor.AQUA)
-                    .append(Component.text(": ", NamedTextColor.GRAY))
-                    .append(Component.text(Math.max(0L, points.classPoints()), NamedTextColor.WHITE))
-                    .append(Component.text(" / ", NamedTextColor.GRAY))
-                    .append(Component.text("PP", NamedTextColor.LIGHT_PURPLE))
-                    .append(Component.text(": ", NamedTextColor.GRAY))
-                    .append(Component.text(Math.max(0L, points.passivePoints()), NamedTextColor.WHITE)));
-        }
     }
 
     private static NamedTextColor msptColor(double mspt) {
