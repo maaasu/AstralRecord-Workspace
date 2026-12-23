@@ -90,10 +90,13 @@ public final class Worlds {
         MissingTerrainException(String message) { super(message); }
     }
 
+    private record TemplateWorldMeta(String alias, String type, String displayName, boolean daylightCycle) {}
+
     private record WorldLayout(Map<String, Area> areas, Map<String, String> aliases,
                                Map<String, String> types, Map<String, String> paperNames,
                                Map<String, String> displayNames, Set<String> particleSpawns, Set<String> daylightWorlds,
-                               List<SpawnWorldNavigation.Destination> destinations, Set<String> temporaryIds) {
+                               List<SpawnWorldNavigation.Destination> destinations, Set<String> temporaryIds,
+                               Map<String, TemplateWorldMeta> templateWorlds) {
         String resolve(String reference) {
             if (reference == null) return null;
             String normalized = normalize(reference).toLowerCase(Locale.ROOT);
@@ -283,12 +286,13 @@ public final class Worlds {
     }
 
     private WorldLayout worldLayout(Map<String, Area> loaded, JsonArray definitions) {
-        return worldLayout(loaded, definitions, Set.of(), Map.of(), Set.of());
+        return worldLayout(loaded, definitions, Set.of(), Map.of(), Set.of(), Map.of());
     }
 
     private WorldLayout worldLayout(
             Map<String, Area> loaded, JsonArray definitions,
-            Set<String> temporaryIds, Map<String, String> temporaryDisplayNames, Set<String> temporaryDaylightWorlds) {
+            Set<String> temporaryIds, Map<String, String> temporaryDisplayNames, Set<String> temporaryDaylightWorlds,
+            Map<String, TemplateWorldMeta> templateWorlds) {
         Map<String, String> loadedAliases = new HashMap<>();
         Map<String, String> loadedTypes = new HashMap<>();
         Map<String, String> loadedPaperNames = new HashMap<>();
@@ -334,10 +338,29 @@ public final class Worlds {
                 daylightWorlds.add(tempId);
             }
         }
+        Map<String, TemplateWorldMeta> preservedTemplates = new LinkedHashMap<>();
+        for (var entry : templateWorlds.entrySet()) {
+            String templateId = entry.getKey();
+            TemplateWorldMeta meta = entry.getValue();
+            if (!loaded.containsKey(templateId)) continue;
+            preservedTemplates.put(templateId, meta);
+            if (meta.alias() != null && !meta.alias().isBlank()) {
+                loadedAliases.put(normalize(meta.alias()).toLowerCase(Locale.ROOT), templateId);
+            }
+            if (meta.type() != null && !meta.type().isBlank()) {
+                loadedTypes.put(templateId, meta.type());
+            }
+            if (meta.displayName() != null && !meta.displayName().isBlank()) {
+                loadedDisplayNames.put(templateId, meta.displayName());
+            }
+            if (meta.daylightCycle()) {
+                daylightWorlds.add(templateId);
+            }
+        }
         return new WorldLayout(Map.copyOf(loaded), Map.copyOf(loadedAliases),
                 Map.copyOf(loadedTypes), Map.copyOf(loadedPaperNames), Map.copyOf(loadedDisplayNames),
                 Set.copyOf(particleSpawns), Set.copyOf(daylightWorlds), SpawnWorldNavigation.destinations(definitions),
-                Set.copyOf(preservedTempIds));
+                Set.copyOf(preservedTempIds), Map.copyOf(preservedTemplates));
     }
 
     private static Area loadArea(Path folder, String id, Pos spawn) throws IOException {
@@ -370,7 +393,7 @@ public final class Worlds {
     }
 
     @SuppressWarnings("removal") // 旧 Paper の region が直下にある形式にも固定版のローダーで対応する。
-    static AnvilLoader anvilLoader(Path folder) {
+    public static AnvilLoader anvilLoader(Path folder) {
         return regions(folder).equals(folder.resolve("region"))
                 ? new AnvilLoader(folder) : new AnvilLoader(folder, DimensionType.OVERWORLD.key());
     }
@@ -389,7 +412,7 @@ public final class Worlds {
                 updated.put(id.toLowerCase(Locale.ROOT), prepared);
                 layout = new WorldLayout(Map.copyOf(updated), current.aliases(), current.types(), current.paperNames(),
                         current.displayNames(), current.particleSpawns(), current.daylightWorlds(), current.destinations(),
-                        current.temporaryIds());
+                        current.temporaryIds(), current.templateWorlds());
             }
         }
     }
@@ -436,7 +459,36 @@ public final class Worlds {
         tempIds.add(key);
         layout = new WorldLayout(Map.copyOf(areas), current.aliases(), Map.copyOf(types), current.paperNames(),
                 Map.copyOf(displayNames), current.particleSpawns(), Set.copyOf(daylight), current.destinations(),
-                Set.copyOf(tempIds));
+                Set.copyOf(tempIds), current.templateWorlds());
+    }
+
+    /** 常設テンプレートワールド（ステラシード等）を動的登録し、/world での移動・再読込保持に対応する。 */
+    public synchronized void registerTemplateWorld(
+            String id, String alias, Path folder, InstanceContainer instance, Pos spawn,
+            String displayName, String type, boolean daylightCycle) {
+        String key = id.toLowerCase(Locale.ROOT);
+        WorldLayout current = layout;
+        if (current.areas().containsKey(key)) {
+            throw new IllegalStateException("ワールド ID がすでに登録されています: " + key);
+        }
+        String normalizedAlias = alias == null || alias.isBlank() ? null : normalize(alias).toLowerCase(Locale.ROOT);
+        String resolvedName = displayName == null || displayName.isBlank() ? key : displayName;
+        String resolvedType = type == null || type.isBlank() ? "STELLA_SEED" : type;
+        var areas = new HashMap<>(current.areas());
+        areas.put(key, new Area(instance, spawn, folder));
+        var aliases = new HashMap<>(current.aliases());
+        if (normalizedAlias != null) aliases.put(normalizedAlias, key);
+        var types = new HashMap<>(current.types());
+        types.put(key, resolvedType);
+        var displayNames = new HashMap<>(current.displayNames());
+        displayNames.put(key, resolvedName);
+        var daylight = new LinkedHashSet<>(current.daylightWorlds());
+        if (daylightCycle) daylight.add(key);
+        var templates = new LinkedHashMap<>(current.templateWorlds());
+        templates.put(key, new TemplateWorldMeta(normalizedAlias, resolvedType, resolvedName, daylightCycle));
+        layout = new WorldLayout(Map.copyOf(areas), Map.copyOf(aliases), Map.copyOf(types), current.paperNames(),
+                Map.copyOf(displayNames), current.particleSpawns(), Set.copyOf(daylight), current.destinations(),
+                current.temporaryIds(), Map.copyOf(templates));
     }
 
     /** Dev 環境のテンポラリワールドを登録解除し、解放対象の InstanceContainer を返す。 */
@@ -458,7 +510,7 @@ public final class Worlds {
         tempIds.remove(key);
         layout = new WorldLayout(Map.copyOf(areas), current.aliases(), Map.copyOf(types), current.paperNames(),
                 Map.copyOf(displayNames), current.particleSpawns(), Set.copyOf(daylight), current.destinations(),
-                Set.copyOf(tempIds));
+                Set.copyOf(tempIds), current.templateWorlds());
         return removed.instance();
     }
 
@@ -585,6 +637,7 @@ public final class Worlds {
                 case "OVERWORLD" -> "オーバーワールド";
                 case "DUNGEON" -> "ダンジョン";
                 case "BOSS_FIELD" -> "ボスフィールド";
+                case "STELLA_SEED" -> "ステラシード";
                 case "TEMP" -> "一時ワールド";
                 default -> name;
             };
@@ -604,7 +657,7 @@ public final class Worlds {
     public boolean isFixedPlacementWorld(String id) {
         WorldLayout current = layout;
         String type = current.types().get(id);
-        return type != null && !"TEMP".equalsIgnoreCase(type);
+        return type != null && !"TEMP".equalsIgnoreCase(type) && !"STELLA_SEED".equalsIgnoreCase(type);
     }
 
     public void setTravelGuard(BiPredicate<Player, String> guard) {
@@ -771,7 +824,8 @@ public final class Worlds {
                 if (dn != null) tempDisplayNames.put(tempId, dn);
                 if (current.daylightWorlds().contains(tempId)) tempDaylight.add(tempId);
             }
-            layout = worldLayout(updated, definitions, current.temporaryIds(), tempDisplayNames, tempDaylight);
+            layout = worldLayout(updated, definitions, current.temporaryIds(), tempDisplayNames, tempDaylight,
+                    current.templateWorlds());
         }
         for (Runnable listener : layoutListeners) {
             try {
@@ -837,7 +891,7 @@ public final class Worlds {
                     String worldId = current.resolve(reference);
                     if (worldId == null || current.areas().get(worldId).instance() == origin) return null;
                     String type = current.types().get(worldId);
-                    if (type == null || "TEMP".equalsIgnoreCase(type)) return null;
+                    if (type == null || "TEMP".equalsIgnoreCase(type) || "STELLA_SEED".equalsIgnoreCase(type)) return null;
                     String name = guidePlainName(current.displayNames().get(worldId));
                     if (name.isBlank() || name.equalsIgnoreCase(worldId) || name.equalsIgnoreCase(reference)) return null;
                     return new GuideNpcWorld(guideValue(npc.data(), "name"), name);

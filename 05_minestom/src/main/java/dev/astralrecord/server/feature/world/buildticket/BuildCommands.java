@@ -93,6 +93,8 @@ public final class BuildCommands {
     private final Worlds worlds;
     private final WorldAdministration worldAdministration;
     private final TemporaryWorlds temporaryWorlds;
+    private final java.util.function.Supplier<List<WorldDefinition>> extraWorldDefinitions;
+    private final java.util.function.Consumer<String> onWorldBlocksModified;
     private final PlayerSessions sessions;
     private final AdminCommandAccess access;
     private final BuildTicketApiClient client;
@@ -106,11 +108,15 @@ public final class BuildCommands {
 
     private BuildCommands(
             Path root, Worlds worlds, WorldAdministration worldAdministration, TemporaryWorlds temporaryWorlds,
+            java.util.function.Supplier<List<WorldDefinition>> extraWorldDefinitions,
+            java.util.function.Consumer<String> onWorldBlocksModified,
             AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
         this.rollbackDir = root.resolve("data").resolve("build-tickets");
         this.worlds = worlds;
         this.worldAdministration = worldAdministration;
         this.temporaryWorlds = temporaryWorlds;
+        this.extraWorldDefinitions = extraWorldDefinitions == null ? List::of : extraWorldDefinitions;
+        this.onWorldBlocksModified = onWorldBlocksModified == null ? ignored -> {} : onWorldBlocksModified;
         this.sessions = sessions;
         this.access = access;
         this.client = new BuildTicketApiClient(api);
@@ -120,7 +126,16 @@ public final class BuildCommands {
     public static void register(
             Path root, Worlds worlds, WorldAdministration worldAdministration, TemporaryWorlds temporaryWorlds,
             AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
-        var commands = new BuildCommands(root, worlds, worldAdministration, temporaryWorlds, api, sessions, access);
+        register(root, worlds, worldAdministration, temporaryWorlds, List::of, ignored -> {}, api, sessions, access);
+    }
+
+    public static void register(
+            Path root, Worlds worlds, WorldAdministration worldAdministration, TemporaryWorlds temporaryWorlds,
+            java.util.function.Supplier<List<WorldDefinition>> extraWorldDefinitions,
+            java.util.function.Consumer<String> onWorldBlocksModified,
+            AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
+        var commands = new BuildCommands(root, worlds, worldAdministration, temporaryWorlds,
+                extraWorldDefinitions, onWorldBlocksModified, api, sessions, access);
         var manager = MinecraftServer.getCommandManager();
         manager.register(commands.buildCommand());
         // WorldEdit 互換ショートカット（//pos1, //pos2, //1, //2, //wand および /pos1, /pos2, /1, /2）
@@ -627,6 +642,14 @@ public final class BuildCommands {
                         meta.createdAtUtc()));
             } else {
                 WorldDefinition def = masterCatalog.get(worldId);
+                if (def == null) {
+                    for (WorldDefinition extra : extraWorldDefinitions.get()) {
+                        if (extra.id().equalsIgnoreCase(worldId)) {
+                            def = extra;
+                            break;
+                        }
+                    }
+                }
                 Pos spawn = worlds.findSpawn(worldId);
                 if (spawn == null) continue;
                 String displayName = def != null && !def.displayName().isBlank()
@@ -824,6 +847,7 @@ public final class BuildCommands {
                         Path worldFolder = worlds.folder(cmd.worldId());
                         byte[] snapshot = SpongeSchematicCodec.exportRegion(targetInstance, cmd.bounds(), isTemp);
                         var result = SpongeSchematicCodec.applyRegion(targetInstance, cmd.bounds(), candidate, worldFolder, isTemp);
+                        onWorldBlocksModified.accept(cmd.worldId());
                         rememberId(cmd.shortId());
                         Thread.startVirtualThread(() -> {
                             try {
@@ -912,6 +936,7 @@ public final class BuildCommands {
                         Path worldFolder = worlds.folder(ticket.worldId());
                         byte[] snapshot = SpongeSchematicCodec.exportRegion(targetInstance, ticket.bounds(), isTemp);
                         var result = SpongeSchematicCodec.applyRegion(targetInstance, ticket.bounds(), candidate, worldFolder, isTemp);
+                        onWorldBlocksModified.accept(ticket.worldId());
                         // ロールバック退避ファイルの書き込みと API ステータス更新は仮想スレッドへ逃がす
                         Thread.startVirtualThread(() -> {
                             try {
@@ -975,6 +1000,7 @@ public final class BuildCommands {
                         boolean isTemp = worlds.isTemporaryWorld(ticket.worldId());
                         Path worldFolder = worlds.folder(ticket.worldId());
                         var result = SpongeSchematicCodec.applyRegion(targetInstance, ticket.bounds(), snapshot, worldFolder, isTemp);
+                        onWorldBlocksModified.accept(ticket.worldId());
                         player.sendMessage(Component.text("チケット " + ticket.shortId()
                                 + " を適用前の状態へ戻しました（復元ブロック: " + result.changedBlocks() + "）。", NamedTextColor.GREEN));
                     } catch (IOException | RuntimeException ex) {

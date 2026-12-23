@@ -1,18 +1,17 @@
 package dev.astralrecord.server.feature.world.stellaseed;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.AnvilCompatibility;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -29,15 +28,14 @@ import net.minestom.server.instance.block.Block;
 import net.minestom.server.world.DimensionType;
 
 /**
- * AI 建築されたステラシード挑戦マップ（160x160〜176x176 の最大 8 スロット構成または単一マップ）を
- * 検出・抽出して独立した挑戦用 InstanceContainer へ複製し、床下マーカーを解析する。
+ * ステラシード挑戦マップ（160x160〜176x176 の最大 8 スロット構成または単一マップ）を
+ * 常設フォルダ {@code worlds/stella_seed/<areaId>} から抽出して独立した挑戦用
+ * {@link InstanceContainer} へ複製し、床下マーカーを解析する。
  *
  * <p>探索優先順:
  * <ol>
  *   <li>{@code worlds/stella_seed/<areaId>}（常設配置）</li>
- *   <li>{@code worlds/temp/*} 内の {@code astral-temp-world.json} で displayName が
- *       「ステラシード」かつエリアキーワード（例:「平原」）を含むワールド</li>
- *   <li>未構築エリアの場合は {@link StellaSeedArea#PLAINS} へフォールバック</li>
+ *   <li>未配置エリアの場合は {@link StellaSeedArea#PLAINS}（{@code worlds/stella_seed/plains}）へフォールバック</li>
  * </ol>
  */
 public final class StellaSeedMapTemplates {
@@ -46,8 +44,18 @@ public final class StellaSeedMapTemplates {
     public static final int GRID_ROWS = 2;
     public static final int SLOT_STRIDE = 200;
     public static final int SLOT_SIZE = 176;
+    public static final String PERMANENT_DIR_NAME = "stella_seed";
+    private static final int DIRECT_FLOOR_MAX_OFFSET = 4;
+    private static final int DRY_FALLBACK_RADIUS = 4;
+
+    @FunctionalInterface
+    public interface TemplateFlush {
+        void flush(StellaSeedArea area) throws IOException;
+    }
 
     private final Path worldsRoot;
+    private final TemplateFlush beforeRead;
+    private final Map<StellaSeedArea, Object> areaCopyLocks;
 
     public record TemplateSource(
             StellaSeedArea requestedArea,
@@ -65,10 +73,32 @@ public final class StellaSeedMapTemplates {
             List<Pos> mobPoints) {}
 
     public StellaSeedMapTemplates(Path serverRoot) {
-        this.worldsRoot = Objects.requireNonNull(serverRoot).resolve("worlds");
+        this(serverRoot, ignored -> {});
     }
 
-    /** 指定エリア用のテンプレートワールドを解決する（未構築時は平原・丘陵へフォールバック）。 */
+    public StellaSeedMapTemplates(Path serverRoot, TemplateFlush beforeRead) {
+        this.worldsRoot = Objects.requireNonNull(serverRoot).resolve("worlds");
+        this.beforeRead = Objects.requireNonNull(beforeRead);
+        EnumMap<StellaSeedArea, Object> locks = new EnumMap<>(StellaSeedArea.class);
+        for (StellaSeedArea area : StellaSeedArea.values()) {
+            locks.put(area, new Object());
+        }
+        this.areaCopyLocks = locks;
+    }
+
+    public static String worldId(StellaSeedArea area) {
+        return PERMANENT_DIR_NAME + "_" + Objects.requireNonNull(area).id();
+    }
+
+    public static String worldAlias(StellaSeedArea area) {
+        return PERMANENT_DIR_NAME + "/" + Objects.requireNonNull(area).id();
+    }
+
+    public static Path worldDir(Path worldsRoot, StellaSeedArea area) {
+        return Objects.requireNonNull(worldsRoot).resolve(PERMANENT_DIR_NAME).resolve(Objects.requireNonNull(area).id());
+    }
+
+    /** 指定エリア用のテンプレートワールドを常設フォルダから解決する（未配置時は平原・丘陵へフォールバック）。 */
     public TemplateSource resolveSource(StellaSeedArea requestedArea) {
         TemplateSource direct = findDirectSource(requestedArea);
         if (direct != null) return direct;
@@ -87,46 +117,20 @@ public final class StellaSeedMapTemplates {
     }
 
     private TemplateSource findDirectSource(StellaSeedArea area) {
-        Path permanent = worldsRoot.resolve("stella_seed").resolve(area.id());
+        Path permanent = worldDir(worldsRoot, area);
         if (isValidAnvilWorld(permanent)) {
-            return new TemplateSource(area, area, permanent, "stella_seed/" + area.id(), false);
-        }
-        Path tempRoot = worldsRoot.resolve("temp");
-        if (!Files.isDirectory(tempRoot)) return null;
-        try (var dirs = Files.list(tempRoot)) {
-            List<Path> candidates = dirs.filter(Files::isDirectory)
-                    .sorted(Comparator.comparing(path -> path.getFileName().toString()))
-                    .toList();
-            for (Path dir : candidates) {
-                if (!isValidAnvilWorld(dir)) continue;
-                Path metaFile = dir.resolve("astral-temp-world.json");
-                if (!Files.isRegularFile(metaFile)) continue;
-                try {
-                    String content = Files.readString(metaFile, StandardCharsets.UTF_8);
-                    JsonObject meta = JsonParser.parseString(content).getAsJsonObject();
-                    String displayName = meta.has("displayName") && meta.get("displayName").isJsonPrimitive()
-                            ? meta.get("displayName").getAsString()
-                            : "";
-                    if (displayName.contains("ステラシード") && displayName.contains(area.worldKeyword())) {
-                        return new TemplateSource(area, area, dir, displayName, false);
-                    }
-                } catch (IOException | RuntimeException failure) {
-                    ServerExceptions.report("StellaSeedMapTemplates#readTempMeta:" + dir.getFileName(), failure);
-                }
-            }
-        } catch (IOException failure) {
-            ServerExceptions.report("StellaSeedMapTemplates#scanTempWorlds", failure);
+            return new TemplateSource(area, area, permanent, worldAlias(area), false);
         }
         return null;
     }
 
-    private static boolean isValidAnvilWorld(Path worldDir) {
+    public static boolean isValidAnvilWorld(Path worldDir) {
         if (!Files.isRegularFile(worldDir.resolve("level.dat"))) return false;
         Path region = resolveRegionDir(worldDir);
         return region != null && Files.isDirectory(region);
     }
 
-    private static Path resolveRegionDir(Path worldDir) {
+    static Path resolveRegionDir(Path worldDir) {
         Path nested = worldDir.resolve("dimensions/minecraft/overworld/region");
         if (Files.isDirectory(nested)) return nested;
         Path flat = worldDir.resolve("region");
@@ -147,12 +151,6 @@ public final class StellaSeedMapTemplates {
             throw new IOException("挑戦マップの region フォルダが見つかりません: " + source.worldDir());
         }
 
-        // 先にリージョンファイルから存在し得るスロット候補を絞り、空きスロットを避ける。
-        List<Integer> candidateSlots = candidateSlotsByRegionFiles(regionDir);
-        if (candidateSlots.isEmpty()) {
-            candidateSlots = List.of(0);
-        }
-
         Path tempCopy = Files.createTempDirectory("astral-stella-map-" + runId + "-");
         AnvilLoader loader = null;
         InstanceContainer readerInstance = null;
@@ -160,7 +158,17 @@ public final class StellaSeedMapTemplates {
         List<Chunk> allLoadedSourceChunks = new ArrayList<>();
         Set<Long> touchedRegions = new HashSet<>();
         try {
-            copyRelevantRegions(source.worldDir(), regionDir, tempCopy, candidateSlots);
+            List<Integer> candidateSlots;
+            // 同一エリアに対する保存フラッシュと .mca コピーを排他し、書込途中の不完全コピーを防ぐ。
+            synchronized (areaCopyLocks.get(source.resolvedArea())) {
+                beforeRead.flush(source.resolvedArea());
+                // 先にリージョンファイルから存在し得るスロット候補を絞り、空きスロットを避ける。
+                candidateSlots = candidateSlotsByRegionFiles(regionDir);
+                if (candidateSlots.isEmpty()) {
+                    candidateSlots = List.of(0);
+                }
+                copyRelevantRegions(source.worldDir(), regionDir, tempCopy, candidateSlots);
+            }
             loader = new AnvilLoader(tempCopy, DimensionType.OVERWORLD.key());
             readerInstance = MinecraftServer.getInstanceManager().createInstanceContainer(loader);
 
@@ -443,23 +451,79 @@ public final class StellaSeedMapTemplates {
         return standableAbove(instance, first.blockX(), first.blockY(), first.blockZ());
     }
 
-    /** マーカーが床下に埋設されていても、その直上の歩行可能な地表座標を算出する。 */
-    private static Pos standableAbove(InstanceContainer instance, int x, int markerY, int z) {
+    /**
+     * マーカーが床下に埋設されていても、その直上の歩行可能な地表座標を算出する。
+     * 浅瀬など直上が水没している場合は近傍の乾いた陸地を優先探索し、固体ブロック内への誤配置を防ぐ。
+     */
+    static Pos standableAbove(InstanceContainer instance, int x, int markerY, int z) {
         int clampedX = Math.clamp(x, 0, SLOT_SIZE - 1);
         int clampedZ = Math.clamp(z, 0, SLOT_SIZE - 1);
         if (!instance.isChunkLoaded(clampedX >> 4, clampedZ >> 4)) {
             return new Pos(clampedX + 0.5, markerY + 1.0, clampedZ + 0.5, 0f, 0f);
         }
-        for (int y = markerY; y <= Math.min(316, markerY + 12); y++) {
+        // 二層洞窟・樹冠・橋の下で上階へ飛び移らないよう、まず同一階層（+4m まで）を探索する。
+        Pos direct = findDryStandableVertical(
+                instance, clampedX, markerY, clampedZ, markerY, Math.min(316, markerY + DIRECT_FLOOR_MAX_OFFSET));
+        if (direct != null) return direct;
+
+        // 直上が浅瀬・水路等で乾いた足場がない場合、周囲 4m 以内の同一階層陸地を探す。
+        int minY = Math.max(-60, markerY - 2);
+        int maxY = Math.min(316, markerY + DIRECT_FLOOR_MAX_OFFSET);
+        int preferredFloorY = markerY + 1;
+        for (int radius = 1; radius <= DRY_FALLBACK_RADIUS; radius++) {
+            Pos best = null;
+            int bestScore = Integer.MAX_VALUE;
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
+                    int nx = clampedX + dx;
+                    int nz = clampedZ + dz;
+                    if (nx < 0 || nx >= SLOT_SIZE || nz < 0 || nz >= SLOT_SIZE) continue;
+                    if (!instance.isChunkLoaded(nx >> 4, nz >> 4)) continue;
+                    Pos candidate = findDryStandableVertical(instance, nx, preferredFloorY, nz, minY, maxY);
+                    if (candidate == null) continue;
+                    int dy = Math.abs((candidate.blockY() - 1) - preferredFloorY);
+                    int score = (dx * dx + dz * dz) * 16 + dy;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = candidate;
+                    }
+                }
+            }
+            if (best != null) return best;
+        }
+
+        // 周囲も一面が浅瀬なら、固体ブロック内へ埋めずに水深 1 の浅瀬上へ配置する。
+        for (int y = markerY; y <= Math.min(316, markerY + DIRECT_FLOOR_MAX_OFFSET); y++) {
             Block floor = instance.getBlock(clampedX, y, clampedZ);
             if (!floor.solid() || floor.liquid()) continue;
             Block feet = instance.getBlock(clampedX, y + 1, clampedZ);
             Block head = instance.getBlock(clampedX, y + 2, clampedZ);
-            if (!feet.solid() && !feet.liquid() && !head.solid() && !head.liquid()) {
+            if (!feet.solid() && !head.solid() && !head.liquid()) {
                 return new Pos(clampedX + 0.5, y + 1.0, clampedZ + 0.5, 0f, 0f);
             }
         }
         return new Pos(clampedX + 0.5, markerY + 1.0, clampedZ + 0.5, 0f, 0f);
+    }
+
+    private static Pos findDryStandableVertical(
+            InstanceContainer instance, int x, int preferredFloorY, int z, int minY, int maxY) {
+        Pos best = null;
+        int bestDist = Integer.MAX_VALUE;
+        for (int y = minY; y <= maxY; y++) {
+            Block floor = instance.getBlock(x, y, z);
+            if (!floor.solid() || floor.liquid()) continue;
+            Block feet = instance.getBlock(x, y + 1, z);
+            Block head = instance.getBlock(x, y + 2, z);
+            if (!feet.solid() && !feet.liquid() && !head.solid() && !head.liquid()) {
+                int dist = Math.abs(y - preferredFloorY);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = new Pos(x + 0.5, y + 1.0, z + 0.5, 0f, 0f);
+                }
+            }
+        }
+        return best;
     }
 
     private static void unregisterSafely(InstanceContainer instance) {
