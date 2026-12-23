@@ -54,6 +54,7 @@ public final class WorldAdminCommands {
     private final Worlds worlds;
     private final WorldAdministration administration;
     private final TemporaryWorlds temporaryWorlds;
+    private final Supplier<List<WorldDefinition>> extraWorldDefinitions;
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final AdminCommandAccess access;
@@ -61,10 +62,12 @@ public final class WorldAdminCommands {
     private final AtomicBoolean reloading = new AtomicBoolean();
 
     private WorldAdminCommands(
-            Worlds worlds, TemporaryWorlds temporaryWorlds, AstralApi api, PlayerSessions sessions,
+            Worlds worlds, TemporaryWorlds temporaryWorlds, Supplier<List<WorldDefinition>> extraWorldDefinitions,
+            AstralApi api, PlayerSessions sessions,
             AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
         this.worlds = worlds;
         this.temporaryWorlds = temporaryWorlds;
+        this.extraWorldDefinitions = extraWorldDefinitions == null ? List::of : extraWorldDefinitions;
         this.sessions = sessions;
         this.api = api;
         messages = api.messages();
@@ -75,7 +78,15 @@ public final class WorldAdminCommands {
     public static WorldAdministration register(
             Worlds worlds, TemporaryWorlds temporaryWorlds, AstralApi api, PlayerSessions sessions,
             AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
-        var actions = new WorldAdminCommands(worlds, temporaryWorlds, api, sessions, access, initial, refreshWorldDisplays);
+        return register(worlds, temporaryWorlds, List::of, api, sessions, access, initial, refreshWorldDisplays);
+    }
+
+    public static WorldAdministration register(
+            Worlds worlds, TemporaryWorlds temporaryWorlds, Supplier<List<WorldDefinition>> extraWorldDefinitions,
+            AstralApi api, PlayerSessions sessions,
+            AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
+        var actions = new WorldAdminCommands(worlds, temporaryWorlds, extraWorldDefinitions, api, sessions,
+                access, initial, refreshWorldDisplays);
         var clockPeriod = TaskSchedule.tick(WorldAdministration.COMMON_CLOCK_PERIOD);
         MinecraftServer.getSchedulerManager().scheduleTask(actions.administration::tickCommonClock, clockPeriod, clockPeriod);
         MinecraftServer.getCommandManager().register(actions.worldCommand(), actions.teleportCommand(),
@@ -140,10 +151,20 @@ public final class WorldAdminCommands {
 
     private Iterable<String> allKnownWorldIds() {
         Set<String> ids = new LinkedHashSet<>(administration.catalog().keySet());
+        for (WorldDefinition extra : extraWorldDefinitions.get()) {
+            ids.add(extra.id());
+        }
         if (temporaryWorlds != null && temporaryWorlds.isEnabled()) {
             temporaryWorlds.listMetas().forEach(m -> ids.add(m.worldId()));
         }
         return ids;
+    }
+
+    private WorldDefinition findExtraDefinition(String id) {
+        for (WorldDefinition extra : extraWorldDefinitions.get()) {
+            if (extra.id().equalsIgnoreCase(id)) return extra;
+        }
+        return null;
     }
 
     private Iterable<String> tempWorldIds() {
@@ -339,12 +360,16 @@ public final class WorldAdminCommands {
 
     private void list(Player player, Session session) {
         var catalog = administration.catalog();
-        if (catalog.isEmpty()) {
+        List<WorldDefinition> all = new ArrayList<>(catalog.values());
+        for (WorldDefinition extra : extraWorldDefinitions.get()) {
+            if (!catalog.containsKey(extra.id())) all.add(extra);
+        }
+        if (all.isEmpty()) {
             send(player, session, "P_5751");
             return;
         }
-        send(player, session, "P_5752", Component.text(catalog.size()));
-        for (var definition : catalog.values()) {
+        send(player, session, "P_5752", Component.text(all.size()));
+        for (var definition : all) {
             send(player, session, "P_5753", Component.text(definition.id()), definition.display(),
                     label(session, definition.category().labelKey()), enabled(session, definition.instanceEnabled()));
         }
@@ -353,6 +378,9 @@ public final class WorldAdminCommands {
     private void info(Player player, Session session, String name) {
         String id = administration.commandId(name);
         var definition = administration.catalog().get(id);
+        if (definition == null) {
+            definition = findExtraDefinition(id);
+        }
         if (definition == null && temporaryWorlds != null) {
             definition = temporaryWorlds.findDefinition(id);
         }
@@ -377,6 +405,9 @@ public final class WorldAdminCommands {
     private void teleport(Player player, Session session, String name) {
         String id = administration.commandId(name);
         var definition = administration.catalog().get(id);
+        if (definition == null) {
+            definition = findExtraDefinition(id);
+        }
         if (definition == null && temporaryWorlds != null) {
             definition = temporaryWorlds.findDefinition(id);
         }
@@ -477,7 +508,11 @@ public final class WorldAdminCommands {
     }
 
     private void openMenu(Player player, Session session) {
-        List<WorldDefinition> all = new ArrayList<>(administration.catalog().values());
+        var catalog = administration.catalog();
+        List<WorldDefinition> all = new ArrayList<>(catalog.values());
+        for (WorldDefinition extra : extraWorldDefinitions.get()) {
+            if (!catalog.containsKey(extra.id())) all.add(extra);
+        }
         if (temporaryWorlds != null && temporaryWorlds.isEnabled()) {
             all.addAll(temporaryWorlds.definitions());
         }

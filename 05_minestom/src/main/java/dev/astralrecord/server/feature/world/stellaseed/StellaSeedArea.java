@@ -22,7 +22,6 @@ public enum StellaSeedArea {
             "plains",
             "平原・丘陵",
             "汎用・物理・移動系",
-            "平原",
             Material.GRASS_BLOCK,
             NamedTextColor.AQUA,
             Block.STONE_BRICKS,
@@ -37,7 +36,6 @@ public enum StellaSeedArea {
             "forest",
             "森林・湿地",
             "自然・毒・持続・バフ系",
-            "森林",
             Material.MOSS_BLOCK,
             NamedTextColor.GREEN,
             Block.MOSSY_COBBLESTONE,
@@ -52,7 +50,6 @@ public enum StellaSeedArea {
             "desert",
             "砂漠・渓谷",
             "炎・爆発・投射物系",
-            "砂漠",
             Material.SMOOTH_SANDSTONE,
             NamedTextColor.GOLD,
             Block.SMOOTH_SANDSTONE,
@@ -67,7 +64,6 @@ public enum StellaSeedArea {
             "snow",
             "雪山・氷河",
             "氷・冷却・範囲制圧系",
-            "雪山",
             Material.PACKED_ICE,
             NamedTextColor.WHITE,
             Block.POLISHED_DIORITE,
@@ -82,7 +78,6 @@ public enum StellaSeedArea {
             "ruins",
             "廃墟都市",
             "雷・詠唱速度・会心系",
-            "廃墟",
             Material.CRACKED_STONE_BRICKS,
             NamedTextColor.LIGHT_PURPLE,
             Block.CRACKED_STONE_BRICKS,
@@ -97,7 +92,6 @@ public enum StellaSeedArea {
             "crystal_cave",
             "水晶洞窟",
             "スキル特化・高難度",
-            "水晶",
             Material.AMETHYST_CLUSTER,
             NamedTextColor.DARK_PURPLE,
             Block.COBBLED_DEEPSLATE,
@@ -106,13 +100,12 @@ public enum StellaSeedArea {
             Block.PURPLE_STAINED_GLASS_PANE,
             0xA855F7,
             true,
-            List.of("arneria_nightbone", "moss_tomb_ruin_guard", "moss_tomb_ruin_archer", "moss_tomb_elite_stalker"),
+            List.of("arneria_nightbone", "moss_tomb_ruin_guard", "moss_tomb_ruin_archer", "arneria_clay_sentinel"),
             List.of("moss_tomb_elite_warden", "moss_tomb_elite_stalker"));
 
     private final String id;
     private final String displayName;
     private final String sigilHint;
-    private final String worldKeyword;
     private final Material icon;
     private final NamedTextColor accentColor;
     private final Block pedestalPrimary;
@@ -128,7 +121,6 @@ public enum StellaSeedArea {
             String id,
             String displayName,
             String sigilHint,
-            String worldKeyword,
             Material icon,
             NamedTextColor accentColor,
             Block pedestalPrimary,
@@ -142,7 +134,6 @@ public enum StellaSeedArea {
         this.id = id;
         this.displayName = displayName;
         this.sigilHint = sigilHint;
-        this.worldKeyword = worldKeyword;
         this.icon = icon;
         this.accentColor = accentColor;
         this.pedestalPrimary = pedestalPrimary;
@@ -158,7 +149,6 @@ public enum StellaSeedArea {
     public String id() { return id; }
     public String displayName() { return displayName; }
     public String sigilHint() { return sigilHint; }
-    public String worldKeyword() { return worldKeyword; }
     public Material icon() { return icon; }
     public NamedTextColor accentColor() { return accentColor; }
     public Block pedestalPrimary() { return pedestalPrimary; }

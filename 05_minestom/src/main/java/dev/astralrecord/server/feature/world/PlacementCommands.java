@@ -317,7 +317,7 @@ public final class PlacementCommands implements AutoCloseable {
     public JsonObject createRow(String kind, String id, String worldName, double x, double y, double z, float yaw, float pitch)
             throws IOException {
         String worldId = worlds.resolve(worldName);
-        if (worldId == null || worlds.isTemporaryWorld(worldName))
+        if (worldId == null || !worlds.isFixedPlacementWorld(worldId))
             throw new IOException("固定ワールドの配置だけを保存できます。");
         var row = new JsonObject();
         row.addProperty("placementId", id == null ? UUID.randomUUID().toString() : id);

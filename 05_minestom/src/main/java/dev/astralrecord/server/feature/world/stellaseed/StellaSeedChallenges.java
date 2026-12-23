@@ -169,7 +169,19 @@ public final class StellaSeedChallenges implements AutoCloseable {
             MessageCatalog messages,
             Function<Player, CombatDefense> playerDefense,
             Predicate<Player> javaPackReady) {
-        this.templates = new StellaSeedMapTemplates(serverRoot);
+        this(serverRoot, masterSource, worlds, sessions, messages, playerDefense, javaPackReady, ignored -> {});
+    }
+
+    public StellaSeedChallenges(
+            Path serverRoot,
+            MasterData.Source masterSource,
+            Worlds worlds,
+            PlayerSessions sessions,
+            MessageCatalog messages,
+            Function<Player, CombatDefense> playerDefense,
+            Predicate<Player> javaPackReady,
+            StellaSeedMapTemplates.TemplateFlush beforeTemplateRead) {
+        this.templates = new StellaSeedMapTemplates(serverRoot, beforeTemplateRead);
         this.masterSource = Objects.requireNonNull(masterSource);
         this.worlds = Objects.requireNonNull(worlds);
         this.sessions = Objects.requireNonNull(sessions);
@@ -1081,9 +1093,11 @@ public final class StellaSeedChallenges implements AutoCloseable {
         int bz = desired.blockZ();
         if (!instance.isChunkLoaded(bx >> 4, bz >> 4)) return fallback;
         int baseY = desired.blockY();
-        for (int dy = 0; dy <= 8; dy++) {
-            for (int sign : new int[] {1, -1}) {
-                int y = baseY + (dy * sign);
+        // 二層洞窟や樹冠・高架橋の下で上階へ飛び移らないよう、同一階層付近（±4m）を優先探索する。
+        for (int dy = 0; dy <= 4; dy++) {
+            int[] offsets = dy == 0 ? new int[] {0} : new int[] {-dy, dy};
+            for (int offset : offsets) {
+                int y = baseY + offset;
                 if (y < -60 || y > 314) continue;
                 var floor = instance.getBlock(bx, y - 1, bz);
                 var feet = instance.getBlock(bx, y, bz);

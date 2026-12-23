@@ -144,6 +144,7 @@ import dev.astralrecord.server.feature.world.stellaseed.StellaSeedChallenges;
 import dev.astralrecord.server.feature.world.stellaseed.StellaCartography;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedCommands;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedPortals;
+import dev.astralrecord.server.feature.world.stellaseed.StellaSeedTemplateWorlds;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedWorlds;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
@@ -617,10 +618,15 @@ public final class DevServer {
         if (temporaryWorlds.isEnabled()) {
             MinecraftServer.getSchedulerManager().buildShutdownTask(temporaryWorlds::saveAll);
         }
+        var stellaSeedTemplateWorlds = new StellaSeedTemplateWorlds(worlds);
+        stellaSeedTemplateWorlds.loadAllFromDisk();
         var worldAdministration = WorldAdminCommands.register(
-                worlds, temporaryWorlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
+                worlds, temporaryWorlds, stellaSeedTemplateWorlds::definitions,
+                api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
         TeleportCommands.register(worlds, api, sessions, adminAccess);
-        BuildCommands.register(root, worlds, worldAdministration, temporaryWorlds, api, sessions, adminAccess);
+        BuildCommands.register(root, worlds, worldAdministration, temporaryWorlds,
+                stellaSeedTemplateWorlds::definitions, stellaSeedTemplateWorlds::markDirtyByWorldId,
+                api, sessions, adminAccess);
         worlds.setTravelGuard(displays::allowTravel);
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
                 layout -> preparePlacements(npcManagement, dummies, gatherings, displays, layout));
@@ -876,7 +882,7 @@ public final class DevServer {
                         || challengeBedrockPack.stellaMapTableReady(player),
                 challengeBedrockPack::stellaMapTableV3Ready);
         stellaSeedChallenges = new StellaSeedChallenges(root, api::readMaster, worlds, sessions,
-                stellaMessages, this::playerDefense, stellaPortalPack);
+                stellaMessages, this::playerDefense, stellaPortalPack, stellaSeedTemplateWorlds::flushAreaToDisk);
         stellaSeedWorlds.connectChallenges(stellaSeedChallenges);
         var stellaMap = new StellaCartography(stellaSeedWorlds, stellaSeedChallenges, sessions, masters, this::closeActionRing);
         stellaMap.register();
