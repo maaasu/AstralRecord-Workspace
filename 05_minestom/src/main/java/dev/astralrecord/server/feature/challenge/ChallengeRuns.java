@@ -200,6 +200,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private final ChallengeBossHealth bossHealth = new ChallengeBossHealth();
         private final Set<UUID> transfers = new HashSet<>();
         private final Set<UUID> leaving = new HashSet<>();
+        private final Set<UUID> evacuations = new HashSet<>();
         private final Map<UUID, Integer> reconnectSeconds = new HashMap<>();
         private final Set<UUID> gateUsers = new HashSet<>();
         private final Set<UUID> spectators = new HashSet<>();
@@ -861,11 +862,25 @@ public final class ChallengeRuns implements AutoCloseable {
                 }
                 if (run.state == State.CLOSED || run.state == State.CLOSING) return;
             }
-            if (run.instance() != null)
-                for (Player p : List.copyOf(run.instance().getPlayers())) {
-                    if (!run.members.containsKey(p.getUuid())
-                            && !run.spectators.contains(p.getUuid())) evacuate(run, p);
+            // 起動中に管理者等がテレポートで滞在している場合は戻さず、離脱処理の再試行対象だけを退避する。
+            // 会場削除時（CLOSING）の全滞在者の退避は reclaim で行う。
+            if (run.instance() != null && !run.evacuations.isEmpty()) {
+                var occupants = new HashMap<UUID, Player>();
+                for (Player p : run.instance().getPlayers()) occupants.put(p.getUuid(), p);
+                for (UUID id : List.copyOf(run.evacuations)) {
+                    if (run.members.containsKey(id) || run.spectators.contains(id)) {
+                        run.evacuations.remove(id);
+                        continue;
+                    }
+                    Player p = occupants.get(id);
+                    if (p != null) {
+                        evacuate(run, p);
+                    } else if (!run.transfers.contains(id) && !run.leaving.contains(id)) {
+                        run.evacuations.remove(id);
+                        clearDepartedState(run, id);
+                    }
                 }
+            }
             if (run.state == State.COUNTDOWN && --run.seconds <= 0) {
                 if (run.members().size() < run.definition.minimumPlayers()) {
                     finish(run, Outcome.ABANDONED);
@@ -891,7 +906,7 @@ public final class ChallengeRuns implements AutoCloseable {
                         run.reconnectSeconds.remove(id);
                         var expired = run.revive.remove(id);
                         if (expired != null) notifyRevivalEnded(run, expired.player, false);
-                        participants.remove(id, run);
+                        clearDepartedState(run, id);
                     }
                 }
                 if (run.members().isEmpty() && run.reconnectSeconds.isEmpty()) {
@@ -1430,7 +1445,9 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized boolean spectate(Player player, Run run) {
         if (!player.isOnline()
                 || participants.containsKey(player.getUuid())
-                || run.state != State.RUNNING) return false;
+                || run.state != State.RUNNING
+                || run.instance() == null
+                || player.getInstance() == run.instance()) return false;
         remember(run, player);
         run.spectators.add(player.getUuid());
         run.spectatorReturns.add(player.getUuid());
@@ -1460,6 +1477,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 return false;
             }
         }
+        run.evacuations.remove(id);
         run.reconnectSeconds.remove(id);
         synchronized (run) {
             run.members.put(id, player);
@@ -2102,6 +2120,7 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     private void remember(Run run, Player p) {
+        run.evacuations.remove(p.getUuid());
         run.spectatorReturns.remove(p.getUuid());
         participants.put(p.getUuid(), run);
         run.returns.put(p.getUuid(), new Return(p.getInstance(), p.getPosition(), p.getGameMode()));
@@ -2167,10 +2186,13 @@ public final class ChallengeRuns implements AutoCloseable {
         run.emergencyInvitations.remove(id);
         run.currentRooms.remove(id);
         run.entryProtectionUntil.remove(id);
-        if (run.spectators.contains(id)) {
-            if (disconnected) participants.remove(id, run);
-            else evacuate(run, player);
-            run.spectators.remove(id);
+        if (run.spectators.remove(id)) {
+            if (disconnected) {
+                run.evacuations.remove(id);
+                clearDepartedState(run, id);
+            } else {
+                evacuate(run, player);
+            }
             return;
         }
         synchronized (run) {
@@ -2191,7 +2213,10 @@ public final class ChallengeRuns implements AutoCloseable {
         var removedRevival = run.revive.remove(player.getUuid());
         if (removedRevival != null) notifyRevivalEnded(run, player, false);
         if (!disconnected) evacuate(run, player);
-        else participants.remove(player.getUuid(), run);
+        else {
+            run.evacuations.remove(id);
+            clearDepartedState(run, id);
+        }
         if (run.members().isEmpty() && run.reconnectSeconds.isEmpty()
                 || run.state == State.PREPARING
                 || run.state == State.COUNTDOWN) {
@@ -2315,10 +2340,14 @@ public final class ChallengeRuns implements AutoCloseable {
 
     private void evacuate(Run run, Player p) {
         UUID id = p.getUuid();
-        if (run.transfers.contains(id) || run.leaving.contains(id)) return;
+        if (run.transfers.contains(id) || run.leaving.contains(id)) {
+            run.evacuations.add(id);
+            return;
+        }
         Return back = run.returns.get(id);
         if (!p.isOnline() || run.instance() == null || p.getInstance() != run.instance()) {
-            if (!run.members.containsKey(id)) participants.remove(id, run);
+            run.evacuations.remove(id);
+            clearDepartedState(run, id);
             if (p.isOnline() && back != null && p.getGameMode() == GameMode.SPECTATOR) {
                 DeathSpectate.end(p);
                 p.setGameMode(back.mode());
@@ -2327,6 +2356,7 @@ public final class ChallengeRuns implements AutoCloseable {
         }
         var destination = returnDestination(run, id);
         if (destination == null || destination.instance() == run.instance()) return;
+        run.evacuations.add(id);
         run.leaving.add(id);
         DeathSpectate.end(p);
         if (back != null) p.setGameMode(back.mode());
@@ -2339,8 +2369,8 @@ public final class ChallengeRuns implements AutoCloseable {
                                                 synchronized (this) {
                                                     run.leaving.remove(id);
                                                     if (e == null) {
-                                                        if (!run.members.containsKey(id))
-                                                            participants.remove(id, run);
+                                                        run.evacuations.remove(id);
+                                                        clearDepartedState(run, id);
                                                         reclaim(run);
                                                     } else
                                                         System.err.println("挑戦からの帰還を再試行します: " + e);
@@ -2352,6 +2382,16 @@ public final class ChallengeRuns implements AutoCloseable {
         }
     }
 
+    private void clearDepartedState(Run run, UUID id) {
+        if (!run.members.containsKey(id)) {
+            participants.remove(id, run);
+            if (!run.spectators.contains(id) && !run.reconnectSeconds.containsKey(id)) {
+                run.returns.remove(id);
+                run.spectatorReturns.remove(id);
+            }
+        }
+    }
+
     private Return returnDestination(Run run, UUID id) {
         var back = run.returns.get(id);
         var entrance = run.definition.entrance();
@@ -2359,7 +2399,16 @@ public final class ChallengeRuns implements AutoCloseable {
             if (!run.spectatorReturns.contains(id) && worlds != null && worlds.contains(entrance.world())) {
                 return new Return(worlds.instance(entrance.world()), entrance.position(), back.mode());
             }
-            return back;
+            Instance backInstance = back.instance();
+            Run otherRun = backInstance == null ? null : byInstance.get(backInstance);
+            if (backInstance != null
+                    && backInstance != run.instance()
+                    && backInstance.isRegistered()
+                    && (otherRun == null || otherRun.state != State.CLOSING && otherRun.state != State.CLOSED)) {
+                return back;
+            }
+            return worlds == null ? null :
+                    new Return(worlds.instance(Worlds.FIRST_WORLD), worlds.spawn(Worlds.FIRST_WORLD), back.mode());
         }
         return worlds == null ? null :
                 new Return(worlds.instance(Worlds.FIRST_WORLD), worlds.spawn(Worlds.FIRST_WORLD), GameMode.ADVENTURE);
