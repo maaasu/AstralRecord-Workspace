@@ -977,7 +977,6 @@ function Publish-ResourcePacks {
                 'assets/astralrecord/textures/item/world/stella_seed_portal.png'
                 'assets/astralrecord/textures/item/world/stella_seed_portal_animation.png'
                 'assets/astralrecord/textures/item/world/stella_seed_portal_animation.png.mcmeta'
-                'assets/minecraft/shaders/include/fog.glsl'
             )) {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing Stella Seed portal asset in Java pack: $asset" }

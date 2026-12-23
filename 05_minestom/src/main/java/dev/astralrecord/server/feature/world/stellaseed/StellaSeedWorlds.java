@@ -95,11 +95,11 @@ import net.minestom.server.world.biome.BiomeEffects;
 
 /**
  * ユーザー単位（userId）のステラシード個人空間を Terra で実験生成し、
- * 入退場・Java シェーダー霧バイオーム・Bedrock フェイクブロック境界・生成制限を管理する。
+ * 入退場・霧バイオーム・Bedrock フェイクブロック境界・生成制限を管理する。
  */
 public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChallenges.Host {
-    /** 50_resourcepack/assets/minecraft/shaders/include/fog.glsl が検知する専用霧色マーカー（非バニラ青緑）。 */
-    public static final int SHADER_FOG_COLOR_RGB = 0x154B4A;
+    /** ステラシード未解放区画バイオームの霧色（青緑）。Sodium 互換のためサーバー側 EnvironmentAttribute のみで制御する。 */
+    public static final int SHADER_FOG_COLOR_RGB = 0x123F41;
 
     static final String PORTAL_ITEM_MODEL = "astralrecord:stella_seed_portal";
     static final long BEDROCK_PORTAL_MARKER = 0x415354535350544CL;
@@ -1256,7 +1256,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         return registry.register(STELLA_BIOME_KEY, biome);
     }
 
-    /** 解放済み区画用バイオーム。霧色マーカー (#154B4A) を避け、空色と遠景霧が自然になじむ通常視界へ設定する。 */
+    /** 解放済み区画用バイオーム。空色と遠景霧が自然になじむ通常視界へ設定する。 */
     private RegistryKey<Biome> registerStellaSeedOpenBiome() {
         var registry = MinecraftServer.getBiomeRegistry();
         RegistryKey<Biome> existing = registry.getKey(STELLA_OPEN_BIOME_KEY);
@@ -1430,7 +1430,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
 
         InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
         if (!instance.getCachedDimensionType().hasFixedTime() && instance.defaultClock() != null) {
-            // Java 霧色マーカーが昼夜サイクルで変化しないよう正午に固定する。
+            // 昼夜サイクルで霧色・空色が変化しないよう正午に固定する。
             instance.setTime(6000L);
             instance.defaultClock().pause();
             instance.refreshTime();

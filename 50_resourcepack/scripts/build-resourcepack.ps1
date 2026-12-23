@@ -117,7 +117,6 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/font/quest_hud_pixel_text.json'
     'assets/astralrecord/textures/font/quest_hud_pixel_text.png'
     'assets/minecraft/shaders/core/rendertype_text.vsh'
-    'assets/minecraft/shaders/include/fog.glsl'
     'assets/minecraft/textures/gui/container/inventory.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar_selection.png'
