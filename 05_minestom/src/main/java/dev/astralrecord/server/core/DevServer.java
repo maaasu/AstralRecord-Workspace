@@ -591,13 +591,6 @@ public final class DevServer {
                 }
             }
         });
-        if (dynamicResourcePack != null) {
-            MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.player.PlayerSpawnEvent.class, event -> {
-                if (event.isFirstSpawn()) {
-                    dynamicResourcePack.applyToPlayer(event.getPlayer());
-                }
-            });
-        }
         guideHasPackHud = player -> packFeatures.questTracking() && ServerResourcePack.isApplied(player)
                 && player.isActive() && !player.isDead() && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR
                 && !BedrockInventoryBridge.isBedrock(player)
@@ -903,6 +896,14 @@ public final class DevServer {
         });
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess, worlds);
+        if (dynamicResourcePack != null) {
+            // ベースパック（replace=true）の送信後にオーバーレイ（replace=false）を重ねる。
+            MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.player.PlayerSpawnEvent.class, event -> {
+                if (event.isFirstSpawn()) {
+                    dynamicResourcePack.applyToPlayer(event.getPlayer());
+                }
+            });
+        }
         adminAccess.start();
         new TabProfiles(sessions, masters, api.channelName(), afk,
                 new TabAccountBenefits(api::loadAccountBenefits)).register();
