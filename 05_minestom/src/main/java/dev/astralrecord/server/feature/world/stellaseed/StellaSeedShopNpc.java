@@ -1,7 +1,7 @@
 package dev.astralrecord.server.feature.world.stellaseed;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.economy.currency.EconomySettlement;
 import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
@@ -9,13 +9,12 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.feature.world.NpcSkin;
+import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -24,6 +23,7 @@ import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
@@ -31,7 +31,7 @@ import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.avatar.MannequinMeta;
-import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
+import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.instance.Instance;
@@ -42,13 +42,20 @@ import net.minestom.server.item.component.CustomModelData;
 
 /**
  * ステラシード拠点（測量卓のそば）に配置する専用商人 NPC。
- * スキンは runtime/stella-seed/shop-npc-skin.json（{"texture": "...", "signature": "..."}）へ配置するだけで
- * 後から差し替えられる。無印の観測盤と、ゴールド購入型のステラの種を販売する。
+ * 他 NPC（Worlds#place）と同じ Mannequin + Interaction(0.6x1.8) + 影付き透明名札(高さ+2.0) 構造で生成し、
+ * マスター定義 40_filebase/40.features.mob/npc/v1.stella_merchant.yml（Mob/stella_merchant）の
+ * 名前・スキンを参照する（未配信時は同一スキンをフォールバック使用）。
  */
 final class StellaSeedShopNpc {
+    static final String NPC_MASTER_ID = "stella_merchant";
     static final long PRICE_PLAIN_DISC = 500L;
     static final long PRICE_SHOP_SEED = 300L;
-    private static final String SKIN_FILE_NAME = "shop-npc-skin.json";
+
+    private static final String FALLBACK_NAME = "&6ステラ観測商人";
+    private static final String FALLBACK_SKIN_TEXTURE =
+            "ewogICJ0aW1lc3RhbXAiIDogMTc5Nzk2NDg5ODc5NSwKICAicHJvZmlsZUlkIiA6ICI3Mjc2ZThmYzVkNjE0ODNjYmMwN2IxYjIzNjI3MDA4ZSIsCiAgInByb2ZpbGVOYW1lIiA6ICJXYWJvV2ViaSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9mODE3MDNkODRjODE0MDc3ZjI3NDliNDE3NGIzYWM2OTA5NTM1NDc2MzUyNGQyMmNlMDgxZWJlNTdjMmY3NDRkIiwKICAgICAgIm1ldGFkYXRhIiA6IHsKICAgICAgICAibW9kZWwiIDogInNsaW0iCiAgICAgIH0KICAgIH0KICB9Cn0=";
+    private static final String FALLBACK_SKIN_SIGNATURE =
+            "XZBZVNWDWMgdvqVUqteAw3Lx9f3AM5ZDbbOOIQD9OurzNnVmQCikTwK96p0p/nnWyc7VGZau2q5wQy9Ogw/3HXYA+xfSjv420HbRrCItTuTPpH7WT/zMZTtQ4DRuThhQUhcCHMiEt6i1W7QCJB2uasZ2fgSj7LXcD84HOljO7l3lvn/AscFTrn8PbkvjZEVb3PLZaR2OmU+NyKgsNldSMPbJKyyGihpNvN7cD+W8IaEU6C4iaHfy9vtt7nKLwsIKYuVbsAxyVnk8F0TqM0SMk5k5H2B2iPDSOAKxr7GCusO752wHJPq0V4IieVi/Q2q9WG0y91J8G1J5DMlTL/IsC7cppcG6f4Xg5Ynm7BXZ1Dg6bAIzVWfOzyWKqLY7wqOpTr6vKDr9g/WGMWDoV6pIbES45F4uaarD6ApOti74zR8rXmwPlEgeqxxqgePzlUUumnElBVZHR9eBW+pv9NvgNMEcCZHpsIqxjlXJ3DY9VIRjF/3w8uq9oHWhGWNdaPjirMlPSSWygC+rDiQTHnVdBIBhCkal0cwBviTZwRfmy+Y14i7jxGnwp/k7CFcE3MSpC9RlXXIcpcQOCzxEkmBii4hz4c20g630VdwAQ8zRa5Gq/ZBFFklbw67ZC9EephodG7LrOJ6MtNijMFSVrnKCtMJpfZZt9Wg9PYzkGGHOJ/g=";
 
     private final Entity body;
     private final Entity hitbox;
@@ -60,37 +67,51 @@ final class StellaSeedShopNpc {
         this.label = label;
     }
 
-    static StellaSeedShopNpc spawn(Instance instance, Pos pos, Path stellaDataFolder, Set<Entity> registry) {
-        LivingEntity npc = new LivingEntity(EntityType.MANNEQUIN);
-        npc.setNoGravity(true);
+    static StellaSeedShopNpc spawn(Instance instance, Pos pos, MasterData.Source masterSource, Set<Entity> registry) {
+        JsonObject master = loadMaster(masterSource);
+        UUID uuid = UUID.nameUUIDFromBytes(("astralrecord:npc:" + NPC_MASTER_ID).getBytes(StandardCharsets.UTF_8));
+        LivingEntity npc = new LivingEntity(EntityType.MANNEQUIN, uuid);
         npc.setInvulnerable(true);
-        JsonObject skinJson = loadSkinConfig(stellaDataFolder);
-        if (skinJson != null) {
-            NpcSkin.profile(UUID.nameUUIDFromBytes("stella-seed-shop-npc".getBytes(StandardCharsets.UTF_8)), skinJson)
-                    .ifPresent(profile -> npc.editEntityMeta(MannequinMeta.class, meta -> meta.setProfile(profile)));
+        npc.setHasPhysics(false);
+        npc.setNoGravity(true);
+        npc.setSilent(true);
+        if (npc.getEntityMeta() instanceof MannequinMeta mannequin) {
+            mannequin.setImmovable(true);
+            mannequin.setDescription(null);
+            JsonElement skin = master != null && master.has("skin") ? master.get("skin") : fallbackSkinJson();
+            NpcSkin.profile(uuid, skin).ifPresent(mannequin::setProfile);
         }
         ServerExceptions.observe("StellaSeedShopNpc#spawnBody", npc.setInstance(instance, pos));
 
         Entity hitbox = new Entity(EntityType.INTERACTION);
+        hitbox.setBoundingBox(0.6, 1.8, 0.6);
+        hitbox.setHasPhysics(false);
         hitbox.setNoGravity(true);
         hitbox.editEntityMeta(InteractionMeta.class, meta -> {
-            meta.setWidth(0.9f);
-            meta.setHeight(2.0f);
+            meta.setWidth(0.6f);
+            meta.setHeight(1.8f);
             meta.setResponse(true);
         });
         ServerExceptions.observe("StellaSeedShopNpc#spawnHitbox", hitbox.setInstance(instance, pos));
 
+        String rawName = master != null && master.has("name") && master.get("name").isJsonPrimitive()
+                ? master.get("name").getAsString()
+                : FALLBACK_NAME;
+        Component displayName = LegacyComponentSerializer.legacyAmpersand().deserialize(rawName.replace('§', '&'));
         Entity label = new Entity(EntityType.TEXT_DISPLAY);
         label.setNoGravity(true);
+        label.setHasPhysics(false);
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
-            meta.setText(Component.text("ステラ観測商人", NamedTextColor.GOLD, TextDecoration.BOLD)
-                    .append(Component.newline())
-                    .append(Component.text("クリックして観測盤・種を購入", NamedTextColor.GRAY)));
-            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-            meta.setBackgroundColor(0x6604101C);
-            meta.setViewRange(1.8f);
+            meta.setText(displayName);
+            meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
+            meta.setLineWidth(240);
+            meta.setViewRange(1f);
+            meta.setShadow(true);
+            meta.setUseDefaultBackground(false);
+            meta.setBackgroundColor(0);
+            meta.setSeeThrough(false);
         });
-        ServerExceptions.observe("StellaSeedShopNpc#spawnLabel", label.setInstance(instance, pos.add(0.0, 2.35, 0.0)));
+        ServerExceptions.observe("StellaSeedShopNpc#spawnLabel", label.setInstance(instance, pos.add(0.0, 2.0, 0.0)));
 
         registry.add(npc);
         registry.add(hitbox);
@@ -233,17 +254,20 @@ final class StellaSeedShopNpc {
                 });
     }
 
-    private static JsonObject loadSkinConfig(Path stellaDataFolder) {
-        if (stellaDataFolder == null) return null;
-        Path file = stellaDataFolder.resolve(SKIN_FILE_NAME);
-        if (!Files.isRegularFile(file)) return null;
+    private static JsonObject loadMaster(MasterData.Source source) {
+        if (source == null) return null;
         try {
-            String raw = Files.readString(file, StandardCharsets.UTF_8);
-            var parsed = JsonParser.parseString(raw);
-            return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
-        } catch (IOException | RuntimeException failure) {
-            ServerExceptions.report("StellaSeedShopNpc#loadSkinConfig", failure);
+            JsonElement raw = source.get("Mob/" + NPC_MASTER_ID);
+            return raw != null && raw.isJsonObject() ? raw.getAsJsonObject() : null;
+        } catch (IOException | RuntimeException ignored) {
             return null;
         }
+    }
+
+    private static JsonObject fallbackSkinJson() {
+        JsonObject skin = new JsonObject();
+        skin.addProperty("texture", FALLBACK_SKIN_TEXTURE);
+        skin.addProperty("signature", FALLBACK_SKIN_SIGNATURE);
+        return skin;
     }
 }

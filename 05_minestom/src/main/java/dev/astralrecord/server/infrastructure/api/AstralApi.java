@@ -2153,7 +2153,8 @@ public final class AstralApi {
     }
 
     private static final Set<String> INVENTORY_SECTIONS = Set.of(
-            "inventories", "loadouts", "equipment", "deletedEquipmentInstanceIds", "deletedPetInstanceIds");
+            "inventories", "loadouts", "equipment", "stellaItems",
+            "deletedEquipmentInstanceIds", "deletedPetInstanceIds", "deletedStellaItemInstanceIds");
 
     /** 所持品とロードアウト、個体破棄、ウェイストーン解放を一括保存する。 */
     public JsonObject saveInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation, JsonObject sections) throws IOException {

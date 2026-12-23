@@ -1,0 +1,33 @@
+# design:
+#   motif: "ステラシード / 観測盤と種を扱う商人"
+#   progression: 1
+schemaVersion: 1
+id: stella_merchant
+type: MOB
+category: NPC
+name: "&6ステラ観測商人"
+title: "&7観測盤・ステラの種"
+level: 1
+entityType: PLAYER
+skin:
+  texture: "ewogICJ0aW1lc3RhbXAiIDogMTc5Nzk2NDg5ODc5NSwKICAicHJvZmlsZUlkIiA6ICI3Mjc2ZThmYzVkNjE0ODNjYmMwN2IxYjIzNjI3MDA4ZSIsCiAgInByb2ZpbGVOYW1lIiA6ICJXYWJvV2ViaSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9mODE3MDNkODRjODE0MDc3ZjI3NDliNDE3NGIzYWM2OTA5NTM1NDc2MzUyNGQyMmNlMDgxZWJlNTdjMmY3NDRkIiwKICAgICAgIm1ldGFkYXRhIiA6IHsKICAgICAgICAibW9kZWwiIDogInNsaW0iCiAgICAgIH0KICAgIH0KICB9Cn0="
+  signature: "XZBZVNWDWMgdvqVUqteAw3Lx9f3AM5ZDbbOOIQD9OurzNnVmQCikTwK96p0p/nnWyc7VGZau2q5wQy9Ogw/3HXYA+xfSjv420HbRrCItTuTPpH7WT/zMZTtQ4DRuThhQUhcCHMiEt6i1W7QCJB2uasZ2fgSj7LXcD84HOljO7l3lvn/AscFTrn8PbkvjZEVb3PLZaR2OmU+NyKgsNldSMPbJKyyGihpNvN7cD+W8IaEU6C4iaHfy9vtt7nKLwsIKYuVbsAxyVnk8F0TqM0SMk5k5H2B2iPDSOAKxr7GCusO752wHJPq0V4IieVi/Q2q9WG0y91J8G1J5DMlTL/IsC7cppcG6f4Xg5Ynm7BXZ1Dg6bAIzVWfOzyWKqLY7wqOpTr6vKDr9g/WGMWDoV6pIbES45F4uaarD6ApOti74zR8rXmwPlEgeqxxqgePzlUUumnElBVZHR9eBW+pv9NvgNMEcCZHpsIqxjlXJ3DY9VIRjF/3w8uq9oHWhGWNdaPjirMlPSSWygC+rDiQTHnVdBIBhCkal0cwBviTZwRfmy+Y14i7jxGnwp/k7CFcE3MSpC9RlXXIcpcQOCzxEkmBii4hz4c20g630VdwAQ8zRa5Gq/ZBFFklbw67ZC9EephodG7LrOJ6MtNijMFSVrnKCtMJpfZZt9Wg9PYzkGGHOJ/g="
+nameVisible: true
+damageImmune: true
+icon: RECOVERY_COMPASS
+lore:
+  - "&7ステラシード拠点で観測盤とステラの種を扱う商人。"
+  - "&7クリックで専用ショップを開ける。"
+tags:
+  - npc
+  - shop
+
+baseStats:
+  - status: MAX_HEALTH
+    value: 100
+  - status: MOVEMENT_SPEED
+    value: 0
+
+ai:
+  idle:
+    behavior: STATIONARY
