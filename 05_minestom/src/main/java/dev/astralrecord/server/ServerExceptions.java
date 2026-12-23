@@ -26,6 +26,8 @@ import net.minestom.server.network.player.PlayerSocketConnection;
 /** Minestom サーバー全体の例外記録と接続切断の診断出力を一元化する。 */
 public final class ServerExceptions {
     static final String SUPPRESS_IO_ERRORS_PROPERTY = "minestom.suppress-connection-io-errors";
+    static final String KEEP_ALIVE_KICK_PROPERTY = "minestom.keep-alive-kick";
+    static final String DEFAULT_KEEP_ALIVE_KICK_MS = "30000";
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static volatile Function<Instance, String> worldNameResolver =
             instance -> instance == null ? "none" : instance.getUuid().toString();
@@ -33,12 +35,16 @@ public final class ServerExceptions {
     private ServerExceptions() {}
 
     /**
-     * {@link MinecraftServer#init} より前に呼び出し、ソケット I/O 例外の既定抑制を解除する。
+     * {@link MinecraftServer#init} より前に呼び出し、ソケット I/O 例外の既定抑制解除と
+     * KeepAlive タイムアウトの既定値（30 秒・バニラ／Velocity 標準相当）を設定する。
      * 既に明示指定がある場合はそちらを尊重する。
      */
     public static void configureSystemProperties() {
         if (System.getProperty(SUPPRESS_IO_ERRORS_PROPERTY) == null) {
             System.setProperty(SUPPRESS_IO_ERRORS_PROPERTY, "false");
+        }
+        if (System.getProperty(KEEP_ALIVE_KICK_PROPERTY) == null) {
+            System.setProperty(KEEP_ALIVE_KICK_PROPERTY, DEFAULT_KEEP_ALIVE_KICK_MS);
         }
     }
 
@@ -156,19 +162,37 @@ public final class ServerExceptions {
                 .orElse("unknown"));
     }
 
+    /** KeepAlive タイムアウトによる kick かどうかを判定する。 */
+    static boolean isKeepAliveTimeoutKick(String caller) {
+        return caller != null && caller.startsWith("net.minestom.server.network.ConnectionManager#handleKeepAlive:");
+    }
+
     /** クライアント側の応答途絶や正常停止など、サーバー障害ではない kick かどうかを判定する。 */
     static boolean isNonErrorKick(String caller) {
         if (caller == null || caller.isBlank()) return false;
-        return caller.startsWith("net.minestom.server.network.ConnectionManager#handleKeepAlive:")
+        return isKeepAliveTimeoutKick(caller)
                 || caller.startsWith("net.minestom.server.listener.common.KeepAliveListener#")
                 || caller.startsWith("net.minestom.server.network.ConnectionManager#shutdown:")
                 || caller.startsWith("dev.astralrecord.server.core.PlayerProfiles#kickDuringShutdown:");
+    }
+
+    /** KeepAlive タイムアウト切断時に、全通信途絶か KeepAlive 未応答のみかを切り分ける補足情報を整形する。 */
+    static String describeKeepAliveTimeout(Player player, long lastReadNano, long nowNano) {
+        long lastReadAgoMs = Math.max(0L, (nowNano - lastReadNano) / 1_000_000L);
+        if (player == null) {
+            return String.format(Locale.ROOT, " lastReadAgoMs=%d", lastReadAgoMs);
+        }
+        long lastKeepAlive = player.getLastKeepAlive();
+        long keepAliveAgoMs = lastKeepAlive == 0L ? -1L : Math.max(0L, (nowNano - lastKeepAlive) / 1_000_000L);
+        return String.format(Locale.ROOT, " lastReadAgoMs=%d keepAliveAgoMs=%d answered=%s latencyMs=%d",
+                lastReadAgoMs, keepAliveAgoMs, player.didAnswerKeepAlive(), player.getLatency());
     }
 
     /** ソケット I/O 失敗・kick・予期しない切断の診断コンテキストを残す接続実装。 */
     static final class DiagnosticSocketConnection extends PlayerSocketConnection {
         private final AtomicReference<String> closeCause = new AtomicReference<>("unknown");
         private final AtomicBoolean disconnectLogged = new AtomicBoolean();
+        private volatile long lastReadNano = System.nanoTime();
 
         DiagnosticSocketConnection(SocketChannel channel, SocketAddress remoteAddress,
                                    Thread readThread, Thread writeThread) {
@@ -179,6 +203,7 @@ public final class ServerExceptions {
         public void read(PacketParser<ClientPacket> packetParser) throws IOException {
             try {
                 super.read(packetParser);
+                lastReadNano = System.nanoTime();
             } catch (EOFException | ClosedChannelException eof) {
                 closeCause.compareAndSet("unknown", "read_" + eof.getClass().getSimpleName());
                 throw eof;
@@ -221,9 +246,12 @@ public final class ServerExceptions {
                     .replace('\r', ' ').replace('\n', ' ');
             closeCause.compareAndSet("unknown", "kick:" + reason);
             String caller = summarizeCaller();
+            String extra = isKeepAliveTimeoutKick(caller)
+                    ? describeKeepAliveTimeout(getPlayer(), lastReadNano, System.nanoTime())
+                    : "";
             PrintStream out = isNonErrorKick(caller) ? System.out : System.err;
-            out.printf(Locale.ROOT, "[接続切断] kick %s reason=\"%s\" caller=%s%n",
-                    describeConnection(this), reason, caller);
+            out.printf(Locale.ROOT, "[接続切断] kick %s reason=\"%s\"%s caller=%s%n",
+                    describeConnection(this), reason, extra, caller);
             super.kick(message);
         }
 
