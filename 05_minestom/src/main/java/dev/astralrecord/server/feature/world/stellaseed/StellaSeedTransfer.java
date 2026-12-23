@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -133,12 +134,23 @@ public final class StellaSeedTransfer {
         destination = target;
         try {
             request.get().whenComplete((ignored, failure) -> {
-                if (failure != null && !(failure instanceof CancellationException)) {
-                    ServerExceptions.report("StellaSeedTransfer#move:" + player.getUuid(), failure);
+                Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null
+                        ? ce.getCause() : failure;
+                boolean cancelled = cause instanceof CancellationException;
+                if (cause != null && !cancelled) {
+                    ServerExceptions.report("StellaSeedTransfer#move:" + player.getUuid(), cause);
                 }
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                     boolean arrived = failure == null && arrived(target);
-                    if (finish(arrived) && arrived) onArrival.run();
+                    if (finish(arrived)) {
+                        if (arrived) {
+                            onArrival.run();
+                        } else if (cause != null && !cancelled && player.isOnline()) {
+                            player.sendMessage(Component.text(
+                                    "移動に失敗しました。時間をおいてもう一度お試しください。",
+                                    NamedTextColor.RED));
+                        }
+                    }
                 });
             });
         } catch (RuntimeException failure) {

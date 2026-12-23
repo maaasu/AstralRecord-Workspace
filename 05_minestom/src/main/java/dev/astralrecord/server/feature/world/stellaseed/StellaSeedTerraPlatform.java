@@ -243,6 +243,11 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
         return Minestom26BlockState.wrap(block);
     }
 
+    /** stateId からキャッシュ済みの Terra BlockState を直接取得する（ゼロアロケーション経路）。 */
+    static BlockState wrapStateId(int stateId) {
+        return Minestom26BlockState.wrapStateId(stateId);
+    }
+
     @Override
     public void register(TypeRegistry registry) {
         super.register(registry);
@@ -315,6 +320,10 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
     }
 
     private static final class Minestom26BlockState implements BlockState {
+        private static final int STATE_CACHE_LIMIT = 65536;
+        private static final int TYPE_CACHE_LIMIT = 4096;
+        private static final Minestom26BlockState[] STATE_CACHE = new Minestom26BlockState[STATE_CACHE_LIMIT];
+        private static final Minestom26BlockType[] TYPE_CACHE = new Minestom26BlockType[TYPE_CACHE_LIMIT];
         static final Minestom26BlockState AIR = new Minestom26BlockState(Block.AIR);
         // Minecraft 1.21.9+ / 26.3 で改名されたブロック ID を Terra 同梱パックから解決するためのエイリアス。
         private static final Map<String, String> LEGACY_BLOCK_ALIASES = Map.of(
@@ -324,14 +333,47 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
                 "grass", "minecraft:short_grass");
 
         private final Block block;
+        private final Minestom26BlockType blockType;
 
         private Minestom26BlockState(Block block) {
             this.block = block == null ? Block.AIR : block;
+            this.blockType = blockTypeFor(this.block);
+        }
+
+        private static Minestom26BlockType blockTypeFor(Block block) {
+            int id = block.id();
+            if (id >= 0 && id < TYPE_CACHE_LIMIT) {
+                Minestom26BlockType cached = TYPE_CACHE[id];
+                if (cached != null) return cached;
+                Block base = Block.fromBlockId(id);
+                Minestom26BlockType created = new Minestom26BlockType(base != null ? base : block);
+                TYPE_CACHE[id] = created;
+                return created;
+            }
+            return new Minestom26BlockType(block);
         }
 
         static Minestom26BlockState wrap(Block block) {
             if (block == null || block == Block.AIR) return AIR;
+            int stateId = block.stateId();
+            if (!block.hasNbt() && block.handler() == null && stateId >= 0 && stateId < STATE_CACHE_LIMIT) {
+                Minestom26BlockState cached = STATE_CACHE[stateId];
+                if (cached != null) return cached;
+                Minestom26BlockState created = new Minestom26BlockState(block);
+                STATE_CACHE[stateId] = created;
+                return created;
+            }
             return new Minestom26BlockState(block);
+        }
+
+        static Minestom26BlockState wrapStateId(int stateId) {
+            if (stateId <= 0) return AIR;
+            if (stateId < STATE_CACHE_LIMIT) {
+                Minestom26BlockState cached = STATE_CACHE[stateId];
+                if (cached != null) return cached;
+            }
+            Block block = Block.fromStateId(stateId);
+            return block == null || block.air() ? AIR : wrap(block);
         }
 
         private static Block resolveBlock(String key) {
@@ -393,7 +435,7 @@ public final class StellaSeedTerraPlatform extends AbstractPlatform {
 
         @Override
         public BlockType getBlockType() {
-            return new Minestom26BlockType(block);
+            return blockType;
         }
 
         @Override

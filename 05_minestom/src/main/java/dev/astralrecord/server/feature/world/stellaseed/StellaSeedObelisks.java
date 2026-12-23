@@ -775,6 +775,7 @@ final class StellaSeedObelisks {
     }
 
     private static void prepareFooting(Instance instance, int x, int y, int z, Block floor, Block base, int height) {
+        if (!instance.isChunkLoaded(x >> 4, z >> 4)) return;
         for (int below = y - 1; below > MIN_Y; below--) {
             Block block = instance.getBlock(x, below, z);
             if (!StellaSeedWorlds.isVegetationOrCanopy(block) && !block.liquid()) break;
