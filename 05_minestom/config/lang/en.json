@@ -267,6 +267,7 @@
   "spawn_world_not_loaded": "&cThis world is not currently loaded.",
   "spawn_world_consuming_unavailable": "&cTransfers that consume items are not currently supported.",
   "spawn_world_click": "&aClick to travel",
+  "spawn_world_return_prompt": "&bReturn to Base\n&eSneak&f to return to the base world",
   "world_unavailable": "&cCould not retrieve the world or destination coordinates.",
   "request_pending": "&eAn operation is currently in progress. Please wait a moment and try again.",
   "P_5061": "&cYou do not have permission to execute this command.",

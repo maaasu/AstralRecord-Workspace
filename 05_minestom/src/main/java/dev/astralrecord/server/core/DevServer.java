@@ -875,9 +875,9 @@ public final class DevServer {
             }, gatheringRewards::complete);
         };
         GameEvents.combatDisplay(combatDisplay);
-        dev.astralrecord.server.feature.world.WorldSpawnRing.register(worlds);
-        Predicate<Player> stellaPortalPack = player -> ServerResourcePack.javaStellaSeedPortalReady(player, packFeatures);
         var stellaMessages = api.messages().withPackagedJapaneseFallback();
+        var worldSpawnRing = dev.astralrecord.server.feature.world.WorldSpawnRing.register(worlds, stellaMessages);
+        Predicate<Player> stellaPortalPack = player -> ServerResourcePack.javaStellaSeedPortalReady(player, packFeatures);
         stellaSeedWorlds = new StellaSeedWorlds(root, worlds, sessions, stellaMessages, stellaPortalPack,
                 player -> ServerResourcePack.javaStellaMapTableReady(player, packFeatures)
                         || challengeBedrockPack.stellaMapTableReady(player),
@@ -1049,6 +1049,7 @@ public final class DevServer {
         scheduler.buildShutdownTask(placements::close);
         scheduler.buildShutdownTask(displays::close);
         scheduler.buildShutdownTask(returnToBase::close);
+        scheduler.buildShutdownTask(worldSpawnRing::close);
         logStartupTime("ゲーム機能とコマンドの初期化が完了しました", gameplayStartedAt);
     }
 

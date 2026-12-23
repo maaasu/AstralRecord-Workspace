@@ -609,6 +609,11 @@ public final class Worlds {
         layoutListeners.add(Objects.requireNonNull(listener));
     }
 
+    /** 登録済みのレイアウト変更通知リスナーを解除します。 */
+    public void removeLayoutListener(Runnable listener) {
+        layoutListeners.remove(listener);
+    }
+
     /** 旧 Paper でも同じワールドを引き直せる名前を返します。 */
     public String paperWorldName(String reference) {
         WorldLayout current = layout;
@@ -698,6 +703,16 @@ public final class Worlds {
         return false;
     }
 
+    /** 初期スポーン地点でスニークにより拠点ワールドへ戻れるワールドかを返します。 */
+    public boolean canSneakReturnToBase(String id) {
+        if (id == null) return false;
+        var current = layout;
+        String mounted = current.resolve(id);
+        if (mounted == null || current.resolve(FIRST_WORLD) == null) return false;
+        String type = current.types().get(mounted);
+        return !"BASE".equalsIgnoreCase(type) && "OVERWORLD".equalsIgnoreCase(type);
+    }
+
     /** 解除されたワールドや別インスタンスにはスポーン演出を送らない。 */
     public Pos particleSpawn(Instance instance) {
         var current = layout;
@@ -706,6 +721,22 @@ public final class Worlds {
             if (candidate.instance() == instance) return candidate.spawn();
         }
         return null;
+    }
+
+    /** 初期スポーン地点にパーティクル表示があり、拠点ワールド以外でスニーク帰還できるワールド一覧を返します。 */
+    public Map<String, ManagedWorld> sneakReturnParticleSpawns() {
+        var current = layout;
+        if (current.resolve(FIRST_WORLD) == null) return Map.of();
+        Map<String, ManagedWorld> targets = new LinkedHashMap<>();
+        for (String id : current.particleSpawns()) {
+            String type = current.types().get(id);
+            if ("BASE".equalsIgnoreCase(type) || !"OVERWORLD".equalsIgnoreCase(type)) continue;
+            Area area = current.areas().get(id);
+            if (area != null) {
+                targets.put(id, new ManagedWorld(area.instance(), area.spawn()));
+            }
+        }
+        return Map.copyOf(targets);
     }
 
     public CompletableFuture<Void> travel(Player player, String id) {
