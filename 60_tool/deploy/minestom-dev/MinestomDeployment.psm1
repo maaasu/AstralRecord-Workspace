@@ -439,11 +439,24 @@ function Invoke-WithMinestomDevStopped {
 function Get-MinestomListenerProcess {
     $listening = @(Get-NetTCPConnection -LocalPort $script:port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
     if ($listening.Count -ne 1) { return $null }
-    $process = Get-Process -Id $listening[0] -ErrorAction SilentlyContinue
-    if (!$process) { return $null }
-    try { return [pscustomobject]@{ Id=$process.Id; StartedAtUtc=$process.StartTime.ToUniversalTime() } }
-    catch { return $null }
-    finally { $process.Dispose() }
+    $processId = [int]$listening[0]
+    $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
+    if ($process) {
+        try {
+            if ($process.StartTime) {
+                return [pscustomobject]@{ Id=$processId; StartedAtUtc=$process.StartTime.ToUniversalTime() }
+            }
+        } catch {
+            # Control Runner サービス権限のプロセスは一般ユーザーから StartTime を読めないため CIM へフォールバックする。
+        } finally { $process.Dispose() }
+    }
+    try {
+        $cim = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $processId" -ErrorAction SilentlyContinue
+        if ($cim -and $cim.CreationDate) {
+            return [pscustomobject]@{ Id=$processId; StartedAtUtc=$cim.CreationDate.ToUniversalTime() }
+        }
+    } catch {}
+    return $null
 }
 
 function Get-MinestomSaveSession([string]$Target) {
