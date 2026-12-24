@@ -353,14 +353,8 @@ public final class QuestActions {
                 "クエスト操作を完了できませんでした。", error);
         sessions.onTick(player, session, () -> {
             if (!currentQuestRequest(player, session, account, generation)) return;
-            Component notice;
-            try {
-                notice = api.messages().system(session.language, "quest_unavailable");
-            } catch (IllegalArgumentException missing) {
-                // メッセージキー未定義時のフォールバック表示。
-                notice = colored("&8[&6AstralRecord&8]&r クエストの状態を確認できませんでした。もう一度開いて進行を確認してください。");
-            }
-            player.sendMessage(notice);
+            api.messages().sendSystemOrDefault(player, session.language, "quest_unavailable",
+                    "&cクエストの状態を確認できませんでした。もう一度開いて進行を確認してください。");
         });
     }
 }

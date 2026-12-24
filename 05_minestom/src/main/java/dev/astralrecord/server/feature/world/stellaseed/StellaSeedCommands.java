@@ -62,7 +62,7 @@ public final class StellaSeedCommands {
 
     private void sendSystem(CommandSender sender, Component body) {
         String language = sender instanceof Player player ? sessions.language(player) : "ja";
-        sender.sendMessage(messages.withSystemPrefix(language, body));
+        messages.sendSystemBody(sender, language, body);
     }
 
     private Command buildCommand() {
@@ -392,10 +392,9 @@ public final class StellaSeedCommands {
     }
 
     private void sendUsage(CommandSender sender) {
-        if (sender instanceof Player player && !access.maySuggestBuilder(player)) {
-            sendSystem(sender, Component.text("使用方法: /stellaseed return", NamedTextColor.GRAY));
-            return;
-        }
-        sendSystem(sender, Component.text("使用方法: " + USAGE, NamedTextColor.GRAY));
+        String language = sender instanceof Player player ? sessions.language(player) : "ja";
+        String syntax = sender instanceof Player player && !access.maySuggestBuilder(player)
+                ? "/stellaseed return" : USAGE;
+        messages.sendSystemColored(sender, language, "command_usage", "usage", syntax);
     }
 }

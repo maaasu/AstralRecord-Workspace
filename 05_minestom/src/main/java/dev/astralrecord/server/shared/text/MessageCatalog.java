@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
@@ -22,6 +23,8 @@ import java.util.regex.Pattern;
 
 /** Dev の日本語辞書と、キー単位で日本語にフォールバックする任意の英語辞書。 */
 public final class MessageCatalog {
+    public static final String SYSTEM_PREFIX_KEY = "P_5940";
+    private static final String SYSTEM_PREFIX_FALLBACK = "&8[&6AstralRecord&8]&r";
     private static final Pattern NAMED = Pattern.compile("\\{([a-zA-Z_][a-zA-Z0-9_]*)}");
     private static final Pattern POSITIONAL = Pattern.compile("\\{([0-9]+)}");
     private static final LegacyComponentSerializer COLORS =
@@ -112,20 +115,58 @@ public final class MessageCatalog {
 
     public boolean englishAvailable() { return !english.isEmpty(); }
 
+    /** サーバー共通のレガシー色コード（&amp; / § / hex）パーサー。 */
+    public static Component legacy(String text) {
+        return COLORS.deserialize(text.replace('§', '&'));
+    }
+
     public Component component(String language, String key, Component... values) {
-        return insert(COLORS.deserialize(text(language, key).replace('§', '&')), values);
+        return insert(legacy(text(language, key)), values);
+    }
+
+    /** 辞書インスタンス未接続時のフォールバック用に既定の接頭辞を付与する。 */
+    public static Component withDefaultSystemPrefix(Component body) {
+        return Component.empty().append(legacy(SYSTEM_PREFIX_FALLBACK)).append(Component.space()).append(body);
+    }
+
+    /** システムチャットの共通接頭辞タグ（P_5940）を返す。未定義時も同じ既定タグへフォールバックする。 */
+    public Component systemPrefix(String language) {
+        String raw = findText(language, SYSTEM_PREFIX_KEY);
+        return legacy(raw != null ? raw : SYSTEM_PREFIX_FALLBACK);
     }
 
     public Component withSystemPrefix(String language, Component body) {
-        return Component.empty().append(component(language, "P_5940")).append(Component.space()).append(body);
+        return Component.empty().append(systemPrefix(language)).append(Component.space()).append(body);
     }
 
     public Component system(String language, String key, Component... values) {
         return withSystemPrefix(language, component(language, key, values));
     }
 
-    public void sendSystem(Player player, String language, String key, Component... values) {
-        if (player.isOnline()) player.sendMessage(system(language, key, values));
+    /** 辞書キーが存在しない場合でも共通接頭辞付きでフォールバック文言を組み立てる。 */
+    public Component systemOrDefault(String language, String key, String fallback, Component... values) {
+        String raw = findText(language, key);
+        return withSystemPrefix(language, insert(legacy(raw != null ? raw : fallback), values));
+    }
+
+    private static boolean canSend(Audience recipient) {
+        return recipient != null && (!(recipient instanceof Player player) || player.isOnline());
+    }
+
+    /** システムチャットの共通送信入口。オンライン判定と共通接頭辞付与を一元化する。 */
+    public void sendSystemBody(Audience recipient, String language, Component body) {
+        if (!canSend(recipient)) return;
+        recipient.sendMessage(withSystemPrefix(language, body));
+    }
+
+    public void sendSystem(Audience recipient, String language, String key, Component... values) {
+        if (!canSend(recipient)) return;
+        recipient.sendMessage(system(language, key, values));
+    }
+
+    public void sendSystemOrDefault(Audience recipient, String language, String key, String fallback, Component... values) {
+        if (!canSend(recipient)) return;
+        recipient.sendMessage(systemOrDefault(language, key, fallback, values));
     }
 
     public Component systemColored(String language, String key, Map<String, ?> values) {
@@ -136,8 +177,9 @@ public final class MessageCatalog {
         return withSystemPrefix(language, coloredComponent(language, key, pairs));
     }
 
-    public void sendSystemColored(Player player, String language, String key, Object... pairs) {
-        if (player.isOnline()) player.sendMessage(systemColored(language, key, pairs));
+    public void sendSystemColored(Audience recipient, String language, String key, Object... pairs) {
+        if (!canSend(recipient)) return;
+        recipient.sendMessage(systemColored(language, key, pairs));
     }
 
     /** 引数に含まれる波括弧、バックスラッシュ、ドル記号はそのまま表示する。 */
@@ -181,7 +223,7 @@ public final class MessageCatalog {
      * 引数の文字列に含まれる色コードは解釈しないため、プレイヤー入力の埋め込みに安全に使える。
      */
     public Component coloredComponent(String language, String key, Map<String, ?> values) {
-        Component template = COLORS.deserialize(text(language, key).replace('§', '&'));
+        Component template = legacy(text(language, key));
         if (values.isEmpty()) return template;
         return template.replaceText(builder -> builder.match(NAMED).replacement((match, placeholder) -> {
             String name = match.group(1);
@@ -192,7 +234,7 @@ public final class MessageCatalog {
     }
 
     public Component coloredComponent(String language, String key, Object... pairs) {
-        if (pairs.length == 0) return COLORS.deserialize(text(language, key).replace('§', '&'));
+        if (pairs.length == 0) return legacy(text(language, key));
         if ((pairs.length & 1) != 0) throw new IllegalArgumentException("置換引数はキーと値の組で指定してください: " + key);
         Map<String, Object> values = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) values.putIfAbsent(String.valueOf(pairs[i]), pairs[i + 1]);

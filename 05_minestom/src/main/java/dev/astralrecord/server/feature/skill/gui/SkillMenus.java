@@ -484,8 +484,8 @@ public final class SkillMenus {
                     () -> {
                         if (!hasRequiredIngredients(definition, false)) {
                             GuiSound.DENY.play(player);
-                            player.sendMessage(messages.withSystemPrefix(language,
-                                    Component.text("スキルの素材が不足しています", NamedTextColor.RED)));
+                            messages.sendSystemBody(player, language,
+                                    Component.text("スキルの素材が不足しています", NamedTextColor.RED));
                             return;
                         }
                         GuiSound.CONFIRM.play(player);
@@ -497,8 +497,8 @@ public final class SkillMenus {
                         () -> {
                             if (!hasRequiredIngredients(definition, true)) {
                                 GuiSound.DENY.play(player);
-                                player.sendMessage(messages.withSystemPrefix(language,
-                                        Component.text("スキルの素材が不足しています", NamedTextColor.RED)));
+                                messages.sendSystemBody(player, language,
+                                        Component.text("スキルの素材が不足しています", NamedTextColor.RED));
                                 return;
                             }
                             GuiSound.CONFIRM.play(player);

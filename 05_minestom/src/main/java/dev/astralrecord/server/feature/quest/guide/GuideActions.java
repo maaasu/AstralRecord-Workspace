@@ -47,7 +47,7 @@ public final class GuideActions {
         reminderDefinitions = new GuideReminderDefinitions(masters, api::guideRequest);
         var service = new GuideService(api::guideRequest, reminderDefinitions);
         menus = new GuideMenus(service, this::submit, menuAction, this::navigate,
-                api::message, id -> {
+                api.messages(), id -> {
                     var item = masters.snapshot().item(id);
                     return item == null ? id : item.get("name").getAsString();
                 });

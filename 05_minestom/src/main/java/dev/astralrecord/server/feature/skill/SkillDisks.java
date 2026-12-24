@@ -210,7 +210,6 @@ public final class SkillDisks {
     public void forget(Player player) { pending.remove(player); }
 
     private void message(Player player, Held held, String key) {
-        player.sendMessage(api.messages().withSystemPrefix(held.session().language,
-                api.messages().component(held.session().language, key).colorIfAbsent(NamedTextColor.RED)));
+        api.messages().sendSystem(player, held.session().language, key);
     }
 }

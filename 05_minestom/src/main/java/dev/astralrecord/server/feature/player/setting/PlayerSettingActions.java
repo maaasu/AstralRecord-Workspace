@@ -186,7 +186,8 @@ public final class PlayerSettingActions {
         // 画面更新や通知は、保存キューが登録された後に行う。
         var saved = sessions.scheduleSettingsSave(session, api, () -> {
             if (announce) sessions.onTick(player, session, () ->
-                    settingNotice(player, "設定の保存を確認できませんでした。", () -> send(player, "P_5326")));
+                    messages.sendSystemOrDefault(player, sessions.language(player), "P_5326",
+                            "&c設定の保存を確認できませんでした。"));
         });
         player.setTag(PlayerSettings.TAG, session.settings);
         if (changes.containsKey(NIGHT_VISION)) syncNightVision(player);
@@ -194,20 +195,19 @@ public final class PlayerSettingActions {
             PlayerSettingPresentation.refreshEquipment(player);
         CombatDisplay.invalidateHud(player);
         if (announce && changes.containsKey(SPAWNER_VISUAL_MODE)) displays.settingsUpdated(player);
-        if (announce) changes.forEach((key, value) -> settingNotice(player,
-                "設定を変更しました（" + key.label(value) + "）。",
-                () -> send(player, "P_5321", name(player, key), Component.text(key.label(value)))));
+        if (announce) changes.forEach((key, value) -> sendSettingUpdated(player, key, value));
         return saved;
     }
 
-    private static void settingNotice(Player player, String fallback, Runnable notify) {
+    private void sendSettingUpdated(Player player, PlayerSettingKey key, String value) {
         if (!player.isOnline()) return;
+        String language = sessions.language(player);
         try {
-            notify.run();
+            messages.sendSystem(player, language, "P_5321", name(player, key), Component.text(key.label(value)));
         } catch (IllegalArgumentException missing) {
-            // メッセージキー未定義時のフォールバック表示。
-            player.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
-                    .deserialize("&8[&6AstralRecord&8]&r " + fallback));
+            // メッセージキー未定義時も設定変更の案内を止めない。
+            messages.sendSystemBody(player, language,
+                    MessageCatalog.legacy("&a設定を変更しました（" + key.label(value) + "）。"));
         }
     }
 
@@ -217,5 +217,9 @@ public final class PlayerSettingActions {
 
     public void send(Player player, String key, Component... args) {
         messages.sendSystem(player, sessions.language(player), key, args);
+    }
+
+    public void sendOrDefault(Player player, String key, String fallback, Component... args) {
+        messages.sendSystemOrDefault(player, sessions.language(player), key, fallback, args);
     }
 }

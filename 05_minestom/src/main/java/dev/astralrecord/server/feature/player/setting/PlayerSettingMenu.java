@@ -183,10 +183,8 @@ public final class PlayerSettingMenu {
         synchronized (session) {
             if (!needsActionRingZeroConfirm()) return;
             draft.remove(ACTION_RING_OPACITY);
-            if (player.isOnline()) {
-                player.sendMessage(Component.text("アクションリング透明度 0% は確認操作が必要なため保存せず取り消しました。",
-                        NamedTextColor.YELLOW));
-            }
+            settings.sendOrDefault(player, "setting_action_ring_zero_cancelled",
+                    "&eアクションリング透明度 0% は確認操作が必要なため保存せず取り消しました。");
         }
     }
 

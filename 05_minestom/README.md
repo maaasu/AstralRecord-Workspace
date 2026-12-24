@@ -70,7 +70,7 @@ pwsh -File .\Start-Minestom.ps1 -Action Stop
 ## 関連ドキュメント
 
 - [設計目次](docs/ARCHITECTURE.md)
-- [コマンドのタブ補完](docs/コマンドのタブ補完.md) · [例外と切断ログ](docs/例外と切断ログ.md) · [プレイヤー状態の保存](docs/プレイヤー状態の保存.md) · [GUIの可否表示](docs/GUIの可否表示.md) · [GUIの演出とサウンド規約](docs/GUIの演出とサウンド規約.md)
+- [コマンドのタブ補完](docs/コマンドのタブ補完.md) · [例外と切断ログ](docs/例外と切断ログ.md) · [プレイヤー状態の保存](docs/プレイヤー状態の保存.md) · [GUIの可否表示](docs/GUIの可否表示.md) · [GUIの演出とサウンド規約](docs/GUIの演出とサウンド規約.md) · [システムチャット規約](docs/システムチャット規約.md)
 - [TypeScript スキル開発・ビルド](scripts/README.md)
 - [隔離負荷ベンチマーク](benchmarks/README.md)
 - [リソースパック](../50_resourcepack/README.md)

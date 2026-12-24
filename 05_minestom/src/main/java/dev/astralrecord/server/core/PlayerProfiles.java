@@ -574,7 +574,8 @@ public final class PlayerProfiles {
         if (loaded.profile() != null) {
             loaded.profile()
                     .getAsJsonArray("lines")
-                    .forEach(line -> player.sendMessage(Component.text(line.getAsString())));
+                    .forEach(line -> api.messages().sendSystemBody(player, session.language,
+                            dev.astralrecord.server.shared.text.MessageCatalog.legacy(line.getAsString())));
         }
         CharacterState previous = session.character;
         if (loaded.character().status() != CharacterLoad.Status.READY) {

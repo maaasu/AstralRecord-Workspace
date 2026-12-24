@@ -477,18 +477,9 @@ public final class SpawnWorldMenus {
                     }
                     MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                         if (pending.remove(player, guard) && failure != null && sameCharacter.getAsBoolean())
-                            player.sendMessage(travelFailure(session.language));
+                            messages.sendSystemOrDefault(player, session.language, "P_7812",
+                                    "&c移動できませんでした。時間をおいてもう一度お試しください。");
                     });
                 });
-    }
-
-    private Component travelFailure(String language) {
-        try {
-            return messages.system(language, "P_7812");
-        } catch (IllegalArgumentException missing) {
-            // メッセージキー未定義時のフォールバック表示。
-            return LegacyComponentSerializer.legacyAmpersand().deserialize(
-                    "&8[&6AstralRecord&8]&r &c移動できませんでした。時間をおいてもう一度お試しください。");
-        }
     }
 }

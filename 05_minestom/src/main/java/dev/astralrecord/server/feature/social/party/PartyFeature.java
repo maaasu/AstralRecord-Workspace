@@ -376,7 +376,7 @@ public final class PartyFeature {
     private void listOwn(Player player) {
         View party = roster.party(player.getUuid());
         if (party == null) send(player, "P_5902");
-        else player.sendMessage(listMembers(player, party));
+        else messages.sendSystemBody(player, language.apply(player), listMembers(player, party));
     }
 
     private void listAll(Player player) {
@@ -447,11 +447,12 @@ public final class PartyFeature {
         for (Notice notice : notices) {
             Player player = online(notice.recipient());
             if (player == null || !canUse(player)) continue;
-            Component message = messages.system(language.apply(player), notice.key(), values(player, notice.args()));
+            String lang = language.apply(player);
+            Component body = messages.component(lang, notice.key(), values(player, notice.args()));
             if (notice.action() != null) {
-                message = message.clickEvent(ClickEvent.runCommand("/party " + notice.action() + " " + name(notice.target())));
+                body = body.clickEvent(ClickEvent.runCommand("/party " + notice.action() + " " + name(notice.target())));
             }
-            player.sendMessage(message);
+            messages.sendSystemBody(player, lang, body);
         }
     }
 

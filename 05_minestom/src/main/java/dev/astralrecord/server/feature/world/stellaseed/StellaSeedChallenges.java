@@ -324,7 +324,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
         Long until = enterCooldown.get(player.getUuid());
         if (until != null && now < until) return;
         var node = gate.node;
-        var transfer = StellaSeedTransfer.begin(player, sessions, node.ownerUserId, success -> {
+        var transfer = StellaSeedTransfer.begin(player, sessions, messages, node.ownerUserId, success -> {
             if (!success) enterCooldown.remove(player.getUuid());
         });
         if (transfer == null) return;
@@ -370,8 +370,8 @@ public final class StellaSeedChallenges implements AutoCloseable {
     }
 
     private void sendSystem(Player player, Component body) {
-        if (player == null || !player.isOnline()) return;
-        player.sendMessage(messages.withSystemPrefix(sessions.language(player), body));
+        if (player == null) return;
+        messages.sendSystemBody(player, sessions.language(player), body);
     }
 
     private void registerGlobalListeners() {

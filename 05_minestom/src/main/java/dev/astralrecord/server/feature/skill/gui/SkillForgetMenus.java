@@ -151,20 +151,20 @@ public final class SkillForgetMenus {
         menu.button(13, paidButton(quote), () -> {
             if (quote == null) {
                 GuiSound.DENY.play(player);
-                player.sendMessage(messages.withSystemPrefix(language,
-                        Component.text("返却素材を確認できないため有償忘却を利用できません。", NamedTextColor.RED)));
+                messages.sendSystemBody(player, language,
+                        Component.text("返却素材を確認できないため有償忘却を利用できません。", NamedTextColor.RED));
                 return;
             }
             if (quote.ownedAstrald() < PAID_FORGET_COST) {
                 GuiSound.DENY.play(player);
-                player.sendMessage(messages.withSystemPrefix(language,
-                        Component.text("アストラルドが不足しています。（必要: " + PAID_FORGET_COST + "）", NamedTextColor.RED)));
+                messages.sendSystemBody(player, language,
+                        Component.text("アストラルドが不足しています。（必要: " + PAID_FORGET_COST + "）", NamedTextColor.RED));
                 return;
             }
             if (!quote.hasSpace()) {
                 GuiSound.DENY.play(player);
-                player.sendMessage(messages.withSystemPrefix(language,
-                        Component.text("バッグの空き枠が不足しています。", NamedTextColor.RED)));
+                messages.sendSystemBody(player, language,
+                        Component.text("バッグの空き枠が不足しています。", NamedTextColor.RED));
                 return;
             }
             GuiSound.CONFIRM.play(player);

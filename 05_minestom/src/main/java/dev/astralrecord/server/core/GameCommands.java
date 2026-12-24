@@ -155,19 +155,20 @@ public final class GameCommands {
                     else
                         character
                                 .describe(api.messages(), session.language)
-                                .forEach(line -> p.sendMessage(api.messages().withSystemPrefix(session.language, Component.text(line))));
+                                .forEach(line -> api.messages().sendSystemBody(p, session.language,
+                                        dev.astralrecord.server.shared.text.MessageCatalog.legacy(line)));
                 },
                 Literal("character"));
         astral.setDefaultExecutor(
                 (sender, ctx) -> {
                     if (sender instanceof Player p) profiles.load(p, sessions.get(p), false);
-                    else sender.sendMessage(api.messages().system("ja", "player_only"));
+                    else api.messages().sendSystem(sender, "ja", "player_only");
                 });
         for (String language : List.of("ja", "en")) {
             astral.addSyntax(
                     (sender, ctx) -> {
                         if (sender instanceof Player p) navigation.changeLanguage(p, language);
-                        else sender.sendMessage(api.messages().system("ja", "player_only"));
+                        else api.messages().sendSystem(sender, "ja", "player_only");
                     },
                     Literal("language"),
                     Literal(language));
@@ -181,7 +182,7 @@ public final class GameCommands {
             astral.addSyntax(
                     (sender, ctx) -> {
                         if (!(sender instanceof Player p)) {
-                            sender.sendMessage(api.messages().system("ja", "player_only"));
+                            api.messages().sendSystem(sender, "ja", "player_only");
                             return;
                         }
                         Session session = sessions.gameplay(p);
@@ -212,8 +213,8 @@ public final class GameCommands {
                 (sender, ctx) -> {
                     Session session = sender instanceof Player p ? sessions.get(p) : null;
                     String language = session == null ? "ja" : session.language;
-                    sender.sendMessage(api.messages().withSystemPrefix(language,
-                            Component.text(npcStatus.apply(language))));
+                    api.messages().sendSystemBody(sender, language,
+                            dev.astralrecord.server.shared.text.MessageCatalog.legacy(npcStatus.apply(language)));
                 },
                 Literal("npcs"));
         MinecraftServer.getCommandManager().register(astral);

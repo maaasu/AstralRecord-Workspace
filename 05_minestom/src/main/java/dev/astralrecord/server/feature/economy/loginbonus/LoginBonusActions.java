@@ -130,14 +130,9 @@ public final class LoginBonusActions {
                 return Component.text("フレイヤのオーブ");
             }
         });
-        try {
-            return messages.system(language, "P_5078", name, Component.text(amount));
-        } catch (IllegalArgumentException missing) {
-            // 報酬は確定済み。旧辞書で表示だけに失敗しても案内とカレンダー更新を止めない。
-            var colors = LegacyComponentSerializer.legacyAmpersand();
-            return colors.deserialize("&8[&6AstralRecord&8]&r &aログインボーナスの").append(name)
-                    .append(colors.deserialize("&aを&f" + amount + "個&aストレージに送りました。"));
-        }
+        return messages.systemOrDefault(language, "P_5078",
+                "&aログインボーナスの{0}&r&aを&f{1}個&aストレージに送りました。",
+                name, Component.text(amount));
     }
 
     private void claim(Player player, PlayerSessions.Session session, UUID account, BooleanSupplier current,
