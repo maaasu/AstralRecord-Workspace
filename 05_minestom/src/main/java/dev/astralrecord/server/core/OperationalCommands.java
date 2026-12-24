@@ -56,6 +56,7 @@ public final class OperationalCommands implements AutoCloseable {
     private final EventListener<PlayerSpawnEvent> joins;
     private volatile AnnouncementObserver announcementObserver;
     private volatile BiConsumer<Player, Float> flySpeedObserver;
+    private volatile Runnable masterRefreshObserver;
     private volatile AdminCommandAccess registeredAccess;
     private volatile boolean closed;
 
@@ -89,6 +90,10 @@ public final class OperationalCommands implements AutoCloseable {
 
     public void flySpeedObserver(BiConsumer<Player, Float> observer) {
         this.flySpeedObserver = observer;
+    }
+
+    public void masterRefreshObserver(Runnable observer) {
+        this.masterRefreshObserver = observer;
     }
 
     public void register(AdminCommandAccess access, MessageCatalog messages) {
@@ -179,12 +184,16 @@ public final class OperationalCommands implements AutoCloseable {
                             Component.text(stage.percent()), Component.text(stage.description()));
                 });
                 masterUpdateFailureLog.recordSuccess();
-                if (!closed) caller.send("operations_master_finished", Component.text(masterStatus.get()));
+                if (!closed) {
+                    notifyMasterRefreshed();
+                    caller.send("operations_master_finished", Component.text(masterStatus.get()));
+                }
             } else {
                 boolean changed = masters.refreshIfChanged();
                 masterUpdateFailureLog.recordSuccess();
                 if (changed && !closed) {
                     System.out.println(masterStatus.get());
+                    notifyMasterRefreshed();
                 }
             }
         } catch (Exception failed) {
@@ -198,6 +207,16 @@ public final class OperationalCommands implements AutoCloseable {
             }
         } finally {
             masterRefreshActive.set(false);
+        }
+    }
+
+    private void notifyMasterRefreshed() {
+        var observer = masterRefreshObserver;
+        if (observer == null) return;
+        try {
+            observer.run();
+        } catch (RuntimeException failure) {
+            ServerExceptions.report("OperationalCommands#notifyMasterRefreshed", failure);
         }
     }
 

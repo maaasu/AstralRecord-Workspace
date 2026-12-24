@@ -124,17 +124,23 @@ public final class PlayerProfiles {
     public void profileReloadStarted(Consumer<Player> listener) { profileReloadStarted = listener; }
 
     public void load(Player player, Session session, boolean joining) {
-        load(player, session, joining, () -> {});
+        load(player, session, joining, !joining, () -> {});
     }
 
     public void reloadInventoryDefinitions(Player player, Session session, Runnable afterReload) {
-        load(player, session, false, afterReload);
+        load(player, session, false, true, afterReload);
     }
 
-    private void load(Player player, Session session, boolean joining, Runnable afterReload) {
+    /** マスターデータ更新後に、ログインバナーを再出力せずセッションの所持品・定義だけ最新世代へ揃える。 */
+    public void reloadForMasterUpdate(Player player, Session session, Runnable afterReload) {
+        load(player, session, false, false, afterReload);
+    }
+
+    private void load(Player player, Session session, boolean joining, boolean includeProfile, Runnable afterReload) {
         if (session == null) return;
         synchronized (session) {
-            if (session.transferring || session.reloading || session.economyBusy) return;
+            if (session.transferring || session.reloading || session.economyBusy
+                    || (!joining && (session.joining || session.inventoryOperationPending()))) return;
             PlayerSettingMenu.finish(player);
             session.reloading = true;
             session.characterGeneration++;
@@ -151,7 +157,7 @@ public final class PlayerProfiles {
                         () -> {
                             if (!sessions.isCurrent(player, session)) return;
                             try {
-                                Loaded loaded = read(player, session, joining);
+                                Loaded loaded = read(player, session, joining, includeProfile);
                                 if (joining) {
                                     prepareLogin(player, session, loaded, bedrock, null);
                                     return;
@@ -510,14 +516,14 @@ public final class PlayerProfiles {
     }
 
     // REST照会と保存権限の更新は、この接続のキュー内でのみ実行する。
-    private Loaded read(Player player, Session session, boolean joining) throws IOException {
+    private Loaded read(Player player, Session session, boolean joining, boolean includeProfile) throws IOException {
         UUID id = player.getUuid();
         if (joining || session.character == null) {
             var change = accountChanges.get(id);
             if (change != null) result(change);
             sessions.awaitPriorDeparture(id);
         } else inventory.flushCharacter(session);
-        JsonObject profile = joining ? null : api.player(id, false, session.language);
+        JsonObject profile = includeProfile ? api.player(id, false, session.language) : null;
         return readState(player, session, joining, profile);
     }
 
