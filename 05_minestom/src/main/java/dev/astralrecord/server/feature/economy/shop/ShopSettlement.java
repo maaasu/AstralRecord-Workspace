@@ -101,7 +101,7 @@ public final class ShopSettlement {
         for (var cost : product.costs()) {
             long needed = Math.multiplyExact(cost.amount(), quantity);
             boolean currency = cost.category().equals("currency");
-            if (currency && GoldCurrency.denomination(cost.itemId()) == GoldCurrency.Denomination.NUGGET) {
+            if (currency && GoldCurrency.isGold(cost.itemId())) {
                 gold = Math.addExact(gold, needed);
                 continue;
             }

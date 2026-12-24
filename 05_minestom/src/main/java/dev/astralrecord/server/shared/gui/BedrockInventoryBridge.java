@@ -75,16 +75,19 @@ public final class BedrockInventoryBridge {
         if (!isBedrock(player)) return openWindow(player, target);
         boolean shared = chest(target.getInventoryType());
         AbstractInventory current = player.getOpenInventory();
+        boolean fromGui = current instanceof ActionMenu || DialogMenus.isOpen(player);
         if (shared && current instanceof ActionMenu display && display.hasTag(PAGE)) {
             ActionMenu previous = logical(display);
             // Redrawing the same read-only page doesn't move the item held on the cursor.
             // Preserve this visit and the window ID even while the cursor is occupied.
             if (previous == target) {
+                GuiSound.recordOpen(player, true);
                 displayPage(display, target);
                 return display;
             }
             if (player.getInventory().getCursorItem().isAir()) {
                 player.removeTag(PAGE_REQUEST);
+                GuiSound.recordOpen(player, true);
                 displayPage(display, target);
                 replaced(previous, target);
                 return display;
@@ -97,22 +100,29 @@ public final class BedrockInventoryBridge {
         if (!cursor.isAir()) inventory.setCursorItem(ItemStack.AIR);
         try {
             if (current != null) {
-                player.closeInventory();
+                GuiSound.runWithoutCloseSound(player, player::closeInventory);
                 if (!player.isOnline() || player.getOpenInventory() != null) return null;
             }
-            if (!shared) return openWindow(player, target);
+            if (!shared) return openWindow(player, target, fromGui);
             var display = new ActionMenu(InventoryType.CHEST_6_ROW, TITLE);
             displayPage(display, target);
-            return openWindow(player, display);
+            return openWindow(player, display, fromGui);
         } finally {
             if (!cursor.isAir()) inventory.setCursorItem(cursor);
         }
     }
 
     public static ActionMenu openWindow(Player player, ActionMenu menu) {
+        boolean fromGui = player.getOpenInventory() instanceof ActionMenu || DialogMenus.isOpen(player);
+        return openWindow(player, menu, fromGui);
+    }
+
+    private static ActionMenu openWindow(Player player, ActionMenu menu, boolean fromGui) {
         var previousWindow = player.getOpenInventory();
         var previous = page(previousWindow);
-        player.openInventory(menu);
+        GuiSound.recordOpen(player, fromGui);
+        if (fromGui) GuiSound.runWithoutCloseSound(player, () -> player.openInventory(menu));
+        else player.openInventory(menu);
         var current = player.getOpenInventory();
         if (current != previousWindow) player.removeTag(PAGE_REQUEST);
         if (current != menu) return null;

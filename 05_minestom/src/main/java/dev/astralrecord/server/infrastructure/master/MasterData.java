@@ -348,7 +348,7 @@ public final class MasterData {
     private record NpcMenus(Map<NpcClick, String> receptions, Map<NpcClick, EconomyNpc> economy,
                             Set<NpcClick> loginBonus, Set<NpcClick> skillForget,
                             Map<String, JsonObject> npcs) {}
-    public enum EconomyNpcType { SELL, SHOP, MARKET, CURRENCY_EXCHANGE }
+    public enum EconomyNpcType { SELL, SHOP, MARKET }
     public record EconomyNpc(EconomyNpcType type, String shopId) {}
 
     private Map<String, JsonObject> loadOrbEnchants(Map<String, JsonObject> items) throws IOException {
@@ -523,7 +523,6 @@ public final class MasterData {
                     JsonObject params = action.getAsJsonObject("params");
                     if (params == null) continue;
                     String type = Objects.toString(optionalText(params.get("type")), "").toUpperCase(Locale.ROOT);
-                    if (type.equals("EXCHANGE")) type = "CURRENCY_EXCHANGE";
                     var key = new NpcClick(id, click);
                     if (type.equals("LOGIN_BONUS")) {
                         loginBonus.add(key);
@@ -539,7 +538,7 @@ public final class MasterData {
                         if (!shops.isEmpty() && !shops.containsKey(shop))
                             throw new IOException("NPC のショップが未定義です: " + shop);
                         economy.putIfAbsent(key, new EconomyNpc(EconomyNpcType.SHOP, shop));
-                    } else if (type.equals("SELL") || type.equals("MARKET") || type.equals("CURRENCY_EXCHANGE")) {
+                    } else if (type.equals("SELL") || type.equals("MARKET")) {
                         economy.putIfAbsent(key, new EconomyNpc(EconomyNpcType.valueOf(type), null));
                     }
                 }

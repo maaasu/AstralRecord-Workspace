@@ -1,0 +1,19 @@
+# design:
+#   motif: "交易 / 基礎通貨"
+#   progression: 0
+schemaVersion: 1
+id: 99a00001
+category: currency
+name: "&6ルーンの金片"
+icon: GOLD_NUGGET
+rarity: COMMON
+maxStack: 64
+saleValue: 0
+lore:
+  - "&7各国で広く流通する基礎通貨。"
+  - "&7ショップや取引、各種手数料の支払いに使える。"
+unTradeable: false
+unSellable: true
+currency:
+  type: GOLD
+  group: gold

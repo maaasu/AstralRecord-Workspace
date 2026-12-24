@@ -431,7 +431,9 @@ public final class DialogMenus {
         private long display(Player player, Dialog dialog) {
             if (!canUse(player)) return 0L;
             beforeOpen.accept(player);
-            dismissInventory(player);
+            boolean fromGui = player.getOpenInventory() instanceof ActionMenu || isOpen(player);
+            GuiSound.recordOpen(player, fromGui);
+            GuiSound.runWithoutCloseSound(player, () -> dismissInventory(player));
             player.setTag(ACTIVE, new Session(token, category, Map.copyOf(handlers), onRefresh));
             player.showDialog(dialog);
             return token;

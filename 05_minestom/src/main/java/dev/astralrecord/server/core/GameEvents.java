@@ -231,7 +231,6 @@ public final class GameEvents {
         java.util.function.BooleanSupplier reachable = () -> economyNpcInRange(player, target)
                 && worlds.npc(target) == npc;
         switch (action.type()) {
-            case CURRENCY_EXCHANGE -> currency.exchangeFromNpc(player, reachable);
             case SELL -> sell.openFromNpc(player, reachable);
             case SHOP -> shops.openFromNpc(player, action.shopId(), reachable);
             case MARKET -> market.openFromNpc(player);

@@ -18,37 +18,35 @@ public final class AdminItemCatalog {
             Map.entry("orb", "オーブ"), Map.entry("consumable", "消耗品"), Map.entry("rune", "ルーン"),
             Map.entry("sigil", "シジル"));
     private static final List<BuiltInCurrency> BUILT_IN_CURRENCIES = List.of(
-            new BuiltInCurrency("99a00001", "ルーンの金片", "GOLD_NUGGET", 1, List.of("gold", "ast_gold")),
-            new BuiltInCurrency("99a00002", "ヴァルハラの金貨", "RAW_GOLD", 10, List.of("gold_coin")),
-            new BuiltInCurrency("99a00003", "ミズガルズの黄金インゴット", "GOLD_INGOT", 100, List.of("gold_ingot")),
-            new BuiltInCurrency("99a00004", "アースガルズの黄金ブロック", "GOLD_BLOCK", 1_000, List.of("gold_block")),
-            new BuiltInCurrency("99a00005", "ビフレストのダイヤ", "DIAMOND", 10_000, List.of("gold_diamond")),
-            new BuiltInCurrency("99a00006", "神域のダイヤ結晶", "DIAMOND_BLOCK", 100_000, List.of("gold_diamond_block")),
-            new BuiltInCurrency("99a00007", "ユグドラシルの星核", "NETHER_STAR", 1_000_000, List.of("yggdrasil_star_core")),
-            new BuiltInCurrency("99a00008", "アストラルド", "AMETHYST_SHARD", 0, List.of("astrald")));
+            new BuiltInCurrency("99a00001", "&6ルーンの金片", "GOLD_NUGGET", true, List.of("gold", "ast_gold")),
+            new BuiltInCurrency("99a00008", "アストラルド", "AMETHYST_SHARD", false, List.of("astrald")));
     private static final Map<String, String> CURRENCY_IDS = currencyIds();
 
-    private record BuiltInCurrency(String id, String name, String icon, long goldValue, List<String> aliases) {
+    private record BuiltInCurrency(String id, String name, String icon, boolean gold, List<String> aliases) {
         JsonObject model() {
-            boolean astrald = goldValue == 0;
             var model = new JsonObject();
             model.addProperty("schemaVersion", 1);
             model.addProperty("id", id);
             model.addProperty("name", name);
             model.addProperty("category", "currency");
             model.addProperty("icon", icon);
-            model.addProperty("rarity", astrald ? "rare" : "common");
+            model.addProperty("rarity", gold ? "common" : "rare");
             model.addProperty("maxStack", 64);
             model.addProperty("saleValue", 0);
-            model.addProperty("unTradeable", astrald);
+            model.addProperty("unTradeable", !gold);
             model.addProperty("unSellable", true);
-            if (astrald) model.addProperty("customModelData", 233008);
+            if (!gold) model.addProperty("customModelData", 233008);
             var currency = new JsonObject();
-            currency.addProperty("type", astrald ? "astrald" : "gold");
-            currency.addProperty("group", astrald ? "donation" : "denomination");
+            currency.addProperty("type", gold ? "GOLD" : "astrald");
+            currency.addProperty("group", gold ? "gold" : "donation");
             model.add("currency", currency);
             var lore = new JsonArray();
-            lore.add(astrald ? "サーバへの支援で受け取れる特別な通貨です。" : goldValue + "ゴールド相当の取引通貨です。");
+            if (gold) {
+                lore.add("&7各国で広く流通する基礎通貨。");
+                lore.add("&7ショップや取引、各種手数料の支払いに使える。");
+            } else {
+                lore.add("サーバへの支援で受け取れる特別な通貨です。");
+            }
             model.add("lore", lore);
             return model;
         }

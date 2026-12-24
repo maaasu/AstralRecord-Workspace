@@ -37,18 +37,12 @@ internal static class GoldCurrencyBalanceSupport
 
     private static readonly (string ItemId, long Value)[] CanonicalGold =
     [
-        ("99a00007", 1_000_000L),
-        ("99a00006", 100_000L),
-        ("99a00005", 10_000L),
-        ("99a00004", 1_000L),
-        ("99a00003", 100L),
-        ("99a00002", 10L),
         (BaseGoldItemId, 1L),
     ];
 
-    /// <summary>Plugin が組み込みで提供する正規の Gold 額面 ID かを判定します。</summary>
+    /// <summary>統一後の正規ゴールド ID（99a00001: ルーンの金片）かを判定します。</summary>
     internal static bool IsCanonicalGoldItem(string itemId)
-        => CanonicalGold.Any(denomination => IdEquals(itemId, denomination.ItemId));
+        => IdEquals(itemId, BaseGoldItemId);
 
     internal static bool IsMarketGoldCurrency(string? currencyId)
         => string.Equals(currencyId?.Trim(), MarketCurrencyId, StringComparison.OrdinalIgnoreCase);

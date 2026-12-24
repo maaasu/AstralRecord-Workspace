@@ -475,7 +475,7 @@ public final class MailMenus {
         private String rewardName(String itemId, JsonObject master) {
             // 通貨報酬の数量は額面で表示する。組み込み通貨は配布マスターの有無に依存しない。
             String currencyId = GoldCurrency.canonicalId(itemId);
-            if (GoldCurrency.Denomination.NUGGET.itemId().equals(currencyId)) return "ゴールド";
+            if (GoldCurrency.GOLD_ITEM_ID.equals(currencyId)) return "ゴールド";
             if (GoldCurrency.ASTRALD_ITEM_ID.equals(currencyId)) return "アストラルド";
             if (master != null && master.get("name") instanceof JsonPrimitive name
                     && name.isString() && !name.getAsString().isBlank()) return name.getAsString();

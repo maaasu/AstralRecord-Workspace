@@ -35,6 +35,8 @@ public enum GuiSound {
     CLOSE("close", "block.chest.close", .50f, .85f);
 
     private static final Tag<Boolean> APPLIED = Tag.Boolean("astralrecord:gui_sounds_applied").defaultValue(false);
+    private static final Tag<Long> TRANSITION_OPEN_TICK = Tag.Transient("astralrecord:gui_transition_open_tick");
+    private static final Tag<Boolean> SUPPRESS_CLOSE_SOUND = Tag.Transient("astralrecord:gui_suppress_close_sound");
     private final Key packed;
     private final Key vanilla;
     private final float volume;
@@ -55,7 +57,32 @@ public enum GuiSound {
         return player.getTag(APPLIED);
     }
 
+    /** GUI から別 GUI への遷移時に、直後の OPEN 音を自動抑止する。 */
+    public static void recordOpen(Player player, boolean fromGui) {
+        if (player == null) return;
+        if (fromGui) player.setTag(TRANSITION_OPEN_TICK, player.getAliveTicks());
+        else player.removeTag(TRANSITION_OPEN_TICK);
+    }
+
+    /** GUI 差し替えに伴う内部クローズ処理の CLOSE 音を抑止する。 */
+    public static void runWithoutCloseSound(Player player, Runnable action) {
+        if (player == null) {
+            action.run();
+            return;
+        }
+        boolean previous = Boolean.TRUE.equals(player.getTag(SUPPRESS_CLOSE_SOUND));
+        player.setTag(SUPPRESS_CLOSE_SOUND, Boolean.TRUE);
+        try {
+            action.run();
+        } finally {
+            if (previous) player.setTag(SUPPRESS_CLOSE_SOUND, Boolean.TRUE);
+            else player.removeTag(SUPPRESS_CLOSE_SOUND);
+        }
+    }
+
     public void play(Player player) {
+        if (this == OPEN && java.util.Objects.equals(player.getTag(TRANSITION_OPEN_TICK), player.getAliveTicks())) return;
+        if (this == CLOSE && Boolean.TRUE.equals(player.getTag(SUPPRESS_CLOSE_SOUND))) return;
         boolean custom = packed != null && isApplied(player) && !BedrockInventoryBridge.isBedrock(player);
         var pos = player.getPosition();
         player.playSound(Sound.sound(custom ? packed : vanilla, Sound.Source.PLAYER,
