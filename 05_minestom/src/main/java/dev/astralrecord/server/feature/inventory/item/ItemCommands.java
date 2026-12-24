@@ -446,8 +446,6 @@ public final class ItemCommands {
 
     private void send(CommandSender sender, String key, Component... args) {
         var session = session(sender);
-        if (sender instanceof Player player)
-            api.messages().sendSystem(player, session == null ? "ja" : session.language, key, args);
-        else sender.sendMessage(api.messages().component("ja", key, args));
+        api.messages().sendSystem(sender, session == null ? "ja" : session.language, key, args);
     }
 }

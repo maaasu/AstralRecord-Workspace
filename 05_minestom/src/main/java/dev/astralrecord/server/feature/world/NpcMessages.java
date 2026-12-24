@@ -6,7 +6,6 @@ import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
@@ -60,8 +59,7 @@ public final class NpcMessages {
                     || !(action.get("params") instanceof JsonObject params)) continue;
             String content = text(params, "message");
             if (content.isBlank()) continue;
-            lines.add(catalog.component(language, "P_5940").append(Component.space()).append(
-                    LegacyComponentSerializer.legacyAmpersand().deserialize(content.replace('§', '&'))));
+            lines.add(catalog.withSystemPrefix(language, MessageCatalog.legacy(content)));
         }
         return List.copyOf(lines);
     }

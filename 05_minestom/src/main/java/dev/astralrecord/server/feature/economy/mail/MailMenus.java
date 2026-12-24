@@ -180,7 +180,7 @@ public final class MailMenus {
                     ServerExceptions.report("MailMenus#submit", unavailable);
                     result = () -> {
                         GuiSound.DENY.play(player);
-                        player.sendMessage(label("mail_unavailable"));
+                        messages.sendSystem(player, context.language(), "mail_unavailable");
                     };
                 }
                 Runnable display = result;
@@ -192,7 +192,7 @@ public final class MailMenus {
             if (!accepted) {
                 pending = false;
                 GuiSound.DENY.play(player);
-                player.sendMessage(label("busy"));
+                messages.sendSystem(player, context.language(), "busy");
             }
         }
 
@@ -258,7 +258,7 @@ public final class MailMenus {
                 Visible mail = service.findVisible(inbox, displayed, context.accountId(), context.current());
                 if (mail == null) return () -> {
                     GuiSound.DENY.play(player);
-                    player.sendMessage(label("missing"));
+                    messages.sendSystem(player, context.language(), "missing");
                 };
                 Entry entry = mail.entry();
                 var lines = MailText.lines(entry.body());
@@ -314,13 +314,13 @@ public final class MailMenus {
                         if (!showing(shown)) return;
                         if (result == null) {
                             GuiSound.DENY.play(player);
-                            player.sendMessage(label("missing"));
+                            messages.sendSystem(player, context.language(), "missing");
                             load(shown, filter, listIndex);
                             return;
                         }
                         if (result.readFailed()) {
                             GuiSound.DENY.play(player);
-                            player.sendMessage(label("read_failed"));
+                            messages.sendSystem(player, context.language(), "read_failed");
                             return;
                         }
                         updateCard(result.entry());
@@ -328,7 +328,7 @@ public final class MailMenus {
                 });
                 if (!accepted) {
                     GuiSound.DENY.play(player);
-                    player.sendMessage(label("read_failed"));
+                    messages.sendSystem(player, context.language(), "read_failed");
                 }
             }
 
@@ -349,13 +349,8 @@ public final class MailMenus {
                 if (result == ClaimResult.CLAIMED) GuiSound.CLAIM.play(player);
                 else if (result != ClaimResult.READ && result != ClaimResult.CONFIRMING) GuiSound.DENY.play(player);
                 if (result.message == null) return;
-                NamedTextColor color = switch (result) {
-                    case CLAIMED -> NamedTextColor.GREEN;
-                    case CONFIRMING -> NamedTextColor.YELLOW;
-                    default -> NamedTextColor.RED;
-                };
                 String title = PlainTextComponentSerializer.plainText().serialize(MailText.parse(entry.title()));
-                player.sendMessage(label(result.message, "title", title).color(color));
+                messages.sendSystemColored(player, context.language(), result.message, "title", title);
             }
 
             private void updateCard(Entry updated) {

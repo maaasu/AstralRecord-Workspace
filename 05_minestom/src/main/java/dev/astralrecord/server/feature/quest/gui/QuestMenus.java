@@ -102,7 +102,7 @@ public final class QuestMenus {
 
     private boolean near(Player p, BoardVisit visit, String lang) {
         if (visit == null || visit.near.getAsBoolean()) return true;
-        p.sendMessage(component(msg(lang, "away")));
+        messages.sendSystem(p, lang, "away");
         return false;
     }
 
@@ -114,7 +114,7 @@ public final class QuestMenus {
         var context = visit.board();
         var board = context == null ? null : page.catalog().board(context.board());
         if (context != null && board == null) {
-            p.sendMessage(component(msg(lang, "board_missing")));
+            messages.sendSystem(p, lang, "board_missing");
             return;
         }
         List<QuestCatalog.Entry> entries = board == null ? activeEntries(page) : board.entries();
@@ -409,9 +409,9 @@ public final class QuestMenus {
         dispatch.submit(p, (owner, account, lease, limit, lang) -> {
             if (!account.toString().equalsIgnoreCase(old.state().get("accountId").getAsString()))
                 return () -> { if (inventory.isCurrent(p)) open(p, visit); };
-            if (lease == null) return () -> p.sendMessage(component(msg(lang, "read_only")));
+            if (lease == null) return () -> messages.sendSystem(p, lang, "read_only");
             if (board != null && !board.near.getAsBoolean())
-                return () -> p.sendMessage(component(msg(lang, "away")));
+                return () -> messages.sendSystem(p, lang, "away");
             QuestService.Page result = switch (change) {
                 case ACCEPT -> quests.accept(owner, account, lease, limit, old.version(), board.board, board.npc, quest.id());
                 case ABANDON -> quests.abandon(owner, account, lease, limit, old.version(), quest.id());
@@ -422,7 +422,7 @@ public final class QuestMenus {
             return () -> {
                 String notice = result.notice();
                 if (notice != null) {
-                    p.sendMessage(component(msg(lang, notice)));
+                    messages.sendSystem(p, lang, notice);
                     switch (notice) {
                         case "accepted" -> GuiSound.QUEST_ACCEPT.play(p);
                         case "completed" -> GuiSound.QUEST_COMPLETE.play(p);

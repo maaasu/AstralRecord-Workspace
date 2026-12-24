@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.world.stellaseed;
 
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -13,8 +14,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.key.Key;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
@@ -55,6 +54,7 @@ public final class StellaSeedTransfer {
     private final Player player;
     private final PlayerSessions sessions;
     private final PlayerSessions.Session session;
+    private final MessageCatalog messages;
     private final long characterGeneration;
     private final UUID owner;
     private final Instance source;
@@ -64,10 +64,11 @@ public final class StellaSeedTransfer {
     private volatile Instance destination;
 
     private StellaSeedTransfer(Player player, PlayerSessions sessions, PlayerSessions.Session session,
-                               UUID owner, Consumer<Boolean> cleanup) {
+                               MessageCatalog messages, UUID owner, Consumer<Boolean> cleanup) {
         this.player = player;
         this.sessions = sessions;
         this.session = session;
+        this.messages = messages;
         this.characterGeneration = session.characterGeneration;
         this.owner = owner;
         this.source = player.getInstance();
@@ -75,11 +76,12 @@ public final class StellaSeedTransfer {
         this.cleanup = cleanup;
     }
 
-    static StellaSeedTransfer begin(Player player, PlayerSessions sessions, UUID owner, Consumer<Boolean> cleanup) {
+    static StellaSeedTransfer begin(Player player, PlayerSessions sessions, MessageCatalog messages,
+                                    UUID owner, Consumer<Boolean> cleanup) {
         PlayerSessions.Session session = sessions.get(player);
         if (session == null || !sessions.worldManagementReady(player) || player.isDead() || !player.isOnline()
                 || player.getInstance() == null) return null;
-        var reservation = new StellaSeedTransfer(player, sessions, session, owner, cleanup);
+        var reservation = new StellaSeedTransfer(player, sessions, session, messages, owner, cleanup);
         if (pending.putIfAbsent(player, reservation) != null) return null;
         reservation.session.attackInput.take();
         applyFreeze(player);
@@ -146,9 +148,9 @@ public final class StellaSeedTransfer {
                         if (arrived) {
                             onArrival.run();
                         } else if (cause != null && !cancelled && player.isOnline()) {
-                            player.sendMessage(Component.text(
-                                    "移動に失敗しました。時間をおいてもう一度お試しください。",
-                                    NamedTextColor.RED));
+                            messages.sendSystemOrDefault(player, sessions.language(player),
+                                    "stellaseed_transfer_failed",
+                                    "&c移動に失敗しました。時間をおいてもう一度お試しください。");
                         }
                     }
                 });
@@ -173,7 +175,9 @@ public final class StellaSeedTransfer {
             if (!move.current() || (instance != move.source && instance != move.destination)) {
                 move.finish(false);
             } else if (System.nanoTime() - move.deadline >= 0 && move.finish(false)) {
-                move.player.sendMessage(Component.text("読み込みに時間がかかったため、移動を中止しました。", NamedTextColor.RED));
+                move.messages.sendSystemOrDefault(move.player, move.sessions.language(move.player),
+                        "stellaseed_transfer_timeout",
+                        "&c読み込みに時間がかかったため、移動を中止しました。");
             }
         }
     }

@@ -522,11 +522,14 @@ public final class ServerResourcePack {
         GuiSound.applied(player, loaded && guiSounds);
         inventories.themeChanged(player);
         if (!loaded && status != ResourcePackStatus.DECLINED) logFailure(player, status);
-        player.sendMessage(switch (status) {
-            case SUCCESSFULLY_LOADED -> notice(api, session.language, "pack_loaded", "リソースパックを適用しました。");
-            case DECLINED -> notice(api, session.language, "pack_declined", "リソースパックの適用を辞退しました。");
-            default -> notice(api, session.language, "pack_failed", "リソースパックを適用できませんでした。");
-        });
+        switch (status) {
+            case SUCCESSFULLY_LOADED -> api.messages().sendSystemOrDefault(
+                    player, session.language, "pack_loaded", "&aリソースパックを適用しました。");
+            case DECLINED -> api.messages().sendSystemOrDefault(
+                    player, session.language, "pack_declined", "&eリソースパックの適用を辞退しました。");
+            default -> api.messages().sendSystemOrDefault(
+                    player, session.language, "pack_failed", "&cリソースパックを適用できませんでした。");
+        }
     }
 
     private static void logFailure(Player player, ResourcePackStatus status) {

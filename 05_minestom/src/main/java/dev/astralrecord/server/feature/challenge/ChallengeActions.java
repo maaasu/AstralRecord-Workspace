@@ -1012,14 +1012,11 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     public static Component timedRunNotice(MessageCatalog messages, String language, ChallengeRuns.Notice notice, int value) {
         boolean countdown = notice == ChallengeRuns.Notice.COUNTDOWN_START;
         String key = countdown ? "challenge_countdown_announced" : "challenge_dungeon_doors_opened";
-        try {
-            return countdown ? playerNotice(messages, language, key, value) : playerNotice(messages, language, key);
-        } catch (IllegalArgumentException missing) {
-            var prefix = LEGACY.deserialize("&8[&6AstralRecord&8]&r");
-            var text = LEGACY.deserialize(countdown ? "&e挑戦を" + value + "秒後に開始します。"
-                    : "&a扉が開きました。次の部屋へ進んでください。");
-            return prefix.append(Component.space()).append(text);
+        if (countdown) {
+            return messages.systemOrDefault(language, key, "&e挑戦を{0}秒後に開始します。",
+                    Component.text(MessageFormat.format("{0}", value)));
         }
+        return messages.systemOrDefault(language, key, "&a扉が開きました。次の部屋へ進んでください。");
     }
 
     @Override public void notice(Player player, ChallengeRuns.Notice notice, int value) {

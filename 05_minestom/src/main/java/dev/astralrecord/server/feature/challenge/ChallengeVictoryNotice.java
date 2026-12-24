@@ -30,8 +30,7 @@ public final class ChallengeVictoryNotice {
         lines.add(boss ? messages.component(language, "P_6511", name(name), Component.text(result.elapsedSeconds()))
                 : elapsed(messages, language, result));
         for (var group : standings(messages, language, result)) lines.addAll(group);
-        var prefix = messages.component(language, "P_5940").append(Component.space());
-        return lines.stream().map(prefix::append).toList();
+        return lines.stream().map(line -> messages.withSystemPrefix(language, line)).toList();
     }
 
     public static PlaqueBook plaqueBook(MessageCatalog messages, String language, boolean boss, String name,

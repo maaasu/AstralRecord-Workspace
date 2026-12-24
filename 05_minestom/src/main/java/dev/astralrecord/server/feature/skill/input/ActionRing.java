@@ -7,6 +7,7 @@ import dev.astralrecord.server.feature.world.NpcAttackTargeting;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.InputSeat;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -175,6 +176,8 @@ public final class ActionRing {
     private volatile boolean javaRingVfx;
     private volatile Predicate<Player> hudOpacityReady = ignored -> false;
     private final Predicate<Entity> npc;
+    private final MessageCatalog messages;
+    private final Function<Player, String> language;
     private final Map<Player, Session> sessions = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastBedrockClick = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastRingAttack = new ConcurrentHashMap<>();
@@ -193,10 +196,17 @@ public final class ActionRing {
 
     public ActionRing(Function<Player, Context> current, BiPredicate<Player, String> cast, boolean javaRingLabel,
                       Predicate<Entity> npc) {
+        this(current, cast, javaRingLabel, npc, null, ignored -> "ja");
+    }
+
+    public ActionRing(Function<Player, Context> current, BiPredicate<Player, String> cast, boolean javaRingLabel,
+                      Predicate<Entity> npc, MessageCatalog messages, Function<Player, String> language) {
         this.current = Objects.requireNonNull(current);
         this.cast = Objects.requireNonNull(cast);
         this.javaRingLabel = javaRingLabel;
         this.npc = Objects.requireNonNull(npc);
+        this.messages = messages;
+        this.language = language == null ? ignored -> "ja" : language;
     }
 
     /** アクションリング v2（シェーダーVFX・飛行アニメーション・照準外ドック・アイコン付きラベル）の有効状態を設定する。 */
@@ -419,8 +429,8 @@ public final class ActionRing {
             renderJava(player, session, configured);
             GuiSound.OPEN.play(player);
         } else {
-            player.sendMessage(Component.text("アクションリングを表示するにはリソースパックを読み込んでください。",
-                    NamedTextColor.YELLOW));
+            sendSystem(player, "action_ring_pack_required",
+                    "&eアクションリングを表示するにはリソースパックを読み込んでください。", null);
         }
         return true;
     }
@@ -621,10 +631,27 @@ public final class ActionRing {
         return true;
     }
 
-    private static void unset(Player player) {
+    private void unset(Player player) {
         GuiSound.DENY.play(player);
-        player.sendMessage(Component.text("アクションスキルを設定してください。スキルマネージャーを開く",
-                NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/skill gui")));
+        sendSystem(player, "action_ring_skill_unset",
+                "&eアクションスキルを設定してください。スキルマネージャーを開く",
+                ClickEvent.runCommand("/skill gui"));
+    }
+
+    private void sendSystem(Player player, String key, String fallback, ClickEvent clickEvent) {
+        if (!player.isOnline()) return;
+        String lang = language.apply(player);
+        Component body;
+        if (messages != null) {
+            String raw = messages.textOrDefault(lang, key, fallback);
+            body = MessageCatalog.legacy(raw);
+            if (clickEvent != null) body = body.clickEvent(clickEvent);
+            messages.sendSystemBody(player, lang, body);
+        } else {
+            body = MessageCatalog.legacy(fallback);
+            if (clickEvent != null) body = body.clickEvent(clickEvent);
+            player.sendMessage(MessageCatalog.withDefaultSystemPrefix(body));
+        }
     }
 
     private boolean bedrockCoolingDown(Player player) {

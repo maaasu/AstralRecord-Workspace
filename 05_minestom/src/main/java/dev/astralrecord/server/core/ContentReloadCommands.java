@@ -540,11 +540,7 @@ public final class ContentReloadCommands implements AutoCloseable {
 
     private record Caller(CommandSender sender, String language, MessageCatalog messages) {
         void send(String key, Component... values) {
-            if (sender instanceof Player player) {
-                messages.sendSystem(player, language, key, values);
-            } else {
-                sender.sendMessage(messages.component(language, key, values));
-            }
+            messages.sendSystem(sender, language, key, values);
         }
     }
 }

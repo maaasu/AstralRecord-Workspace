@@ -1167,7 +1167,7 @@ public final class DevServer {
             guide.refreshReminderDefinitions();
         }), 30, 30, TimeUnit.SECONDS);
         logStartupTime("運用サービスの起動処理にかかった時間", servicesStartedAt);
-        System.out.println(npcStatus("ja"));
+        System.out.println(npcStatusPlain("ja"));
         System.out.println(masterStatus());
         logStartupTime(api.characterRuntimeReady() ? "Dev 起動完了　所要時間"
                 : "Dev の参加受付は準備中です。保存セッションは未確立です　起動処理の所要時間", startupStartedAt);
@@ -1247,6 +1247,11 @@ public final class DevServer {
                 .replace("{visible}", Integer.toString(worlds.npcCount()));
     }
 
+    private String npcStatusPlain(String language) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(dev.astralrecord.server.shared.text.MessageCatalog.legacy(npcStatus(language)));
+    }
+
     private void readConsole() throws IOException {
         BufferedReader input =
                 new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
@@ -1303,7 +1308,7 @@ public final class DevServer {
                     }
                     return;
                 }
-                case "npcs", "astral npcs", "/astral npcs" -> System.out.println(npcStatus("ja"));
+                case "npcs", "astral npcs", "/astral npcs" -> System.out.println(npcStatusPlain("ja"));
                 case "masters" -> System.out.println(masterStatus());
                 case "scripts status" -> {
                     if (dynamicContent != null && dynamicContent.current() != null) {

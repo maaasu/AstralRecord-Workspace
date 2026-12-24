@@ -236,8 +236,8 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     private void sendSystem(Player player, Component body) {
-        if (player == null || !player.isOnline()) return;
-        player.sendMessage(messages.withSystemPrefix(sessions.language(player), body));
+        if (player == null) return;
+        messages.sendSystemBody(player, sessions.language(player), body);
     }
 
     private UserWorld worldOf(Instance instance) {
@@ -504,7 +504,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 : world.obelisks.get(travel) == null ? null : world.obelisks.get(travel).returnPos;
         if (immediate != null && instance.isChunkLoaded(immediate.chunkX(), immediate.chunkZ())
                 && isSafeLanding(instance, immediate)) {
-            var move = StellaSeedTransfer.begin(player, sessions, world.ownerUserId, success -> {
+            var move = StellaSeedTransfer.begin(player, sessions, messages, world.ownerUserId, success -> {
                 if (success) {
                     world.setDestination(player.getUuid(), goal);
                     world.viewOf(player.getUuid()).select(goal != null ? goal : travel, false, world.bounds());
@@ -517,7 +517,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
             return true;
         }
         // 遠方のクリア済み星標はチャンク未読込でもオンデマンドで読み込んで安全にファストトラベルする。
-        var move = StellaSeedTransfer.begin(player, sessions, world.ownerUserId, success -> {
+        var move = StellaSeedTransfer.begin(player, sessions, messages, world.ownerUserId, success -> {
             if (success) {
                 world.setDestination(player.getUuid(), goal);
                 world.viewOf(player.getUuid()).select(goal != null ? goal : travel, false, world.bounds());
@@ -1234,7 +1234,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         Long until = enterCooldown.get(player.getUuid());
         if (returnSector == null && until != null && now < until) return false;
 
-        StellaSeedTransfer transfer = StellaSeedTransfer.begin(player, sessions, ownerUserId, success -> {
+        StellaSeedTransfer transfer = StellaSeedTransfer.begin(player, sessions, messages, ownerUserId, success -> {
             LoadingSession loading = loadingSessions.get(player.getUuid());
             if (loading != null && loading.player == player) finishLoading(player, loading, success);
             if (!success) enterCooldown.remove(player.getUuid());
@@ -2133,7 +2133,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     }
 
     private void travelToBase(UUID owner, Player player) {
-        var transfer = StellaSeedTransfer.begin(player, sessions, owner, success -> {});
+        var transfer = StellaSeedTransfer.begin(player, sessions, messages, owner, success -> {});
         if (transfer == null) return;
         player.playSound(Sound.sound(Key.key("minecraft:entity.enderman.teleport"),
                 Sound.Source.PLAYER, 0.72f, 1.18f), Sound.Emitter.self());

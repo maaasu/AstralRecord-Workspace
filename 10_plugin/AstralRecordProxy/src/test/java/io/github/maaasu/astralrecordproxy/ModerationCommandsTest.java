@@ -32,12 +32,38 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 import org.slf4j.helpers.NOPLogger;
 
 class ModerationCommandsTest {
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-09-16T00:00:00Z"), ZoneOffset.UTC);
+
+    @Test
+    void proxySystemMessagesFormatPrefixAndRoleColors() {
+        Component success = ProxySystemMessages.success("完了しました。");
+        assertEquals("[AstralRecord] 完了しました。", PlainTextComponentSerializer.plainText().serialize(success));
+        assertNull(success.color());
+        assertEquals(3, success.children().size());
+        Component prefix = success.children().get(0);
+        assertEquals(NamedTextColor.DARK_GRAY, prefix.color());
+        assertEquals("[", ((TextComponent) prefix).content());
+        assertEquals(NamedTextColor.GOLD, prefix.children().get(0).color());
+        assertEquals("AstralRecord", ((TextComponent) prefix.children().get(0)).content());
+        assertEquals(NamedTextColor.DARK_GRAY, prefix.children().get(1).color());
+        assertEquals("]", ((TextComponent) prefix.children().get(1)).content());
+        assertNull(success.children().get(1).color());
+        assertEquals(NamedTextColor.GREEN, success.children().get(2).color());
+
+        assertEquals(NamedTextColor.YELLOW, ProxySystemMessages.warn("注意").children().get(2).color());
+        assertEquals(NamedTextColor.RED, ProxySystemMessages.error("エラー").children().get(2).color());
+        assertEquals(NamedTextColor.GRAY, ProxySystemMessages.info("補足").children().get(2).color());
+        Component usage = ProxySystemMessages.usage("/server");
+        assertEquals("[AstralRecord] 使い方: /server", PlainTextComponentSerializer.plainText().serialize(usage));
+        assertEquals(NamedTextColor.YELLOW, usage.children().get(2).color());
+    }
 
     @Test
     void parsesBanDurationsAndRejectsInvalidValues() {
@@ -82,15 +108,21 @@ class ModerationCommandsTest {
         assertEquals(List.of("TargetUser"), kick.suggest(invocation(admin, "kick", "tar")));
         assertEquals(List.of(), kick.suggest(invocation(guest, "kick", "")));
 
+        kick.execute(invocation(admin, "kick"));
+        assertEquals("[AstralRecord] 使い方: /kick <プレイヤー名> [理由]",
+            adminMessages.get(adminMessages.size() - 1));
+
         kick.execute(invocation(admin, "kick", "AdminUser"));
         assertNull(targetDisconnect.get());
-        assertTrue(adminMessages.get(adminMessages.size() - 1).contains("自分自身"));
+        assertEquals("[AstralRecord] 自分自身をキックすることはできません。",
+            adminMessages.get(adminMessages.size() - 1));
 
         kick.execute(invocation(admin, "kick", "TargetUser", "迷惑行為"));
         assertNotNull(targetDisconnect.get());
         assertEquals("サーバーからキックされました。\n理由: 迷惑行為",
             PlainTextComponentSerializer.plainText().serialize(targetDisconnect.get()));
-        assertTrue(adminMessages.get(adminMessages.size() - 1).contains("TargetUser をキックしました。"));
+        assertEquals("[AstralRecord] TargetUser をキックしました。（理由: 迷惑行為）",
+            adminMessages.get(adminMessages.size() - 1));
     }
 
     @Test
@@ -182,7 +214,7 @@ class ModerationCommandsTest {
             assertTrue(unbanDone.await(5, TimeUnit.SECONDS));
             assertEquals(false, lastPutBody.get().get("isBanned").getAsBoolean());
             assertTrue(activeBans.isEmpty());
-            assertTrue(adminMessages.stream().anyMatch(msg -> msg.contains("TargetUser の BAN を解除しました。")));
+            assertTrue(adminMessages.stream().anyMatch(msg -> msg.equals("[AstralRecord] TargetUser の BAN を解除しました。")));
         } finally {
             server.stop(0);
         }

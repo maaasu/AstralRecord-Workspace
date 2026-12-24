@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.challenge;
 
 import dev.astralrecord.server.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 import net.minestom.server.entity.Player;
 
@@ -165,14 +166,14 @@ public final class ChallengeAdmission implements AutoCloseable {
             if (party.partyId() != null) byParty.put(party.partyId(), booking);
             for (Participant participant : members.values())
                 if (participant.player() != player)
-                    send(participant.player(), "invite", definition.name());
+                    send(participant.player(), "invite", MessageCatalog.legacy(definition.name()));
         }
         booking.confirmed().add(id);
         if (booking.confirmed().size() < booking.members().size()) {
             send(
                     player,
                     "waiting",
-                    definition.name(),
+                    MessageCatalog.legacy(definition.name()),
                     booking.confirmed().size(),
                     booking.members().size());
             return;
@@ -255,7 +256,7 @@ public final class ChallengeAdmission implements AutoCloseable {
                         send(previous.getValue().player(), "changed");
                 for (var member : members.entrySet())
                     if (!booking.members().containsKey(member.getKey()))
-                        send(member.getValue().player(), "invite", booking.definition().name());
+                        send(member.getValue().player(), "invite", MessageCatalog.legacy(booking.definition().name()));
                 return updated;
             }
         }

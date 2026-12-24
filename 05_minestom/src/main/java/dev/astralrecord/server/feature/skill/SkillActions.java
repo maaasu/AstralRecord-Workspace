@@ -277,7 +277,7 @@ public final class SkillActions {
                 && AttackActions.combatTarget(target, npc, attacks::isDummy);
         effects = new SkillEffects(this::supportStats, enemy, resources);
         disks = new SkillDisks(api, masters, sessions, inventory, this);
-        ring = new ActionRing(this::ringContext, this::cast, javaRingLabel, npc);
+        ring = new ActionRing(this::ringContext, this::cast, javaRingLabel, npc, api.messages(), sessions::language);
         attacks.skills(disks::isHeld, this::leftClick, player -> {
             var state = players.get(player);
             if (state != null) state.lastAttackTick.set(player.getAliveTicks());
@@ -1846,8 +1846,8 @@ public final class SkillActions {
                                     String msg = paidForget
                                             ? displayName + " を忘却し、初回習得素材を受け取りました。"
                                             : displayName + " を忘却しました。";
-                                    player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
-                                            Component.text(msg, NamedTextColor.GREEN)));
+                                    api.messages().sendSystemBody(player, state.connection.language,
+                                            Component.text(msg, NamedTextColor.GREEN));
                                 }
                             });
                         } else {
@@ -1856,8 +1856,9 @@ public final class SkillActions {
                                 sessions.onTick(player, state.connection, () -> {
                                     if (current(player) == state) {
                                         dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
-                                        player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
-                                                Component.text(denied.getMessage(), NamedTextColor.RED)));
+                                        api.messages().sendSystemBody(player, state.connection.language,
+                                                dev.astralrecord.server.shared.text.MessageCatalog.legacy(denied.getMessage())
+                                                        .colorIfAbsent(NamedTextColor.RED));
                                     }
                                 });
                             } else {
@@ -1882,8 +1883,9 @@ public final class SkillActions {
                 sessions.onTick(player, state.connection, () -> {
                     if (current(player) == state) {
                         dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
-                        player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
-                                Component.text(denied.getMessage(), NamedTextColor.RED)));
+                        api.messages().sendSystemBody(player, state.connection.language,
+                                dev.astralrecord.server.shared.text.MessageCatalog.legacy(denied.getMessage())
+                                        .colorIfAbsent(NamedTextColor.RED));
                     }
                 });
             } catch (IOException | RuntimeException failed) {
@@ -1948,7 +1950,10 @@ public final class SkillActions {
                 var snapshot = inventory.definitions(state.connection);
                 if (mutation.kind() == SkillMenus.Kind.LEARN
                         && !permitted(state, state.build(character, slot, snapshot), mutation.skillId())) {
-                    throw new InventoryStore.InvalidMove(api.message(state.connection.language, "skill_forbidden"));
+                    sessions.onTick(player, state.connection, () -> {
+                        if (current(player) == state) deny(player, state, "skill_forbidden");
+                    });
+                    return;
                 }
                 var result = inventory.stageSkill(player, state.connection, state.account, lease, operation,
                         view -> switch (mutation.kind()) {
@@ -1990,8 +1995,9 @@ public final class SkillActions {
                 sessions.onTick(player, state.connection, () -> {
                     if (current(player) == state) {
                         dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
-                        player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
-                                Component.text(denied.getMessage(), NamedTextColor.RED)));
+                        api.messages().sendSystemBody(player, state.connection.language,
+                                dev.astralrecord.server.shared.text.MessageCatalog.legacy(denied.getMessage())
+                                        .colorIfAbsent(NamedTextColor.RED));
                     }
                 });
             } catch (IOException | RuntimeException failed) {
@@ -2105,8 +2111,7 @@ public final class SkillActions {
 
     private boolean deny(Player player, Runtime state, String key) {
         dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
-        player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
-                api.messages().component(state.connection.language, key).colorIfAbsent(NamedTextColor.RED)));
+        api.messages().sendSystem(player, state.connection.language, key);
         return false;
     }
 }

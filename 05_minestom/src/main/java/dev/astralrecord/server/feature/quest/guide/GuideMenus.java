@@ -30,7 +30,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
-import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -95,18 +94,18 @@ public final class GuideMenus {
     private final Submit submit;
     private final BiConsumer<Player, String> menuAction;
     private final BiConsumer<Player, String> npcAction;
-    private final BiFunction<String, String, String> message;
+    private final MessageCatalog messages;
     private final Function<String, String> itemName;
     private final ConcurrentHashMap<Player, State> players = new ConcurrentHashMap<>();
 
     public GuideMenus(GuideService service, Submit submit, BiConsumer<Player, String> menuAction,
-                      BiConsumer<Player, String> npcAction, BiFunction<String, String, String> message,
+                      BiConsumer<Player, String> npcAction, MessageCatalog messages,
                       Function<String, String> itemName) {
         this.service = service;
         this.submit = submit;
         this.menuAction = menuAction;
         this.npcAction = npcAction;
-        this.message = message;
+        this.messages = messages;
         this.itemName = itemName;
     }
 
@@ -178,20 +177,20 @@ public final class GuideMenus {
             if (!current(player, state) || state.completed == null || !state.progress.accountId.equals(accountId)) return;
             reminder = GuideService.reminder(loaded.chapters(), state.completed, state.guideOpened);
         }
-        var messages = new ArrayList<Component>(3);
+        var bodies = new ArrayList<Component>(3);
         if (reminder.showLink()) {
             Component link = label(language, "P_5600").clickEvent(ClickEvent.runCommand(GUIDE_COMMAND));
-            messages.add(systemMessage(language, link));
+            bodies.add(link);
         }
         // Paperと同じく、Javaの専用HUDで表示する番号付きの章だけ重複するチャットを省く。
         ChapterView chapter = reminder.nextChapter();
         if (chapter != null && !(javaGuideHud && chapter.chapter().number() > 0)) {
-            messages.add(systemMessage(language, label(language, "P_5185", masterText(chapter.chapter().title()))));
-            messages.add(systemMessage(language, label(language, "P_5186", masterText(chapter.next().text()))));
+            bodies.add(label(language, "P_5185", masterText(chapter.chapter().title())));
+            bodies.add(label(language, "P_5186", masterText(chapter.next().text())));
         }
-        for (Component message : messages) {
+        for (Component body : bodies) {
             if (definitions.current() != loaded) return;
-            player.sendMessage(message);
+            messages.sendSystemBody(player, language, body);
         }
     }
 
@@ -282,8 +281,8 @@ public final class GuideMenus {
             }
             return () -> {
                 if (!current(player, state)) return;
-                if (opening != null && opening.currentVisit().getAsBoolean()) player.sendMessage(systemMessage(context.language(),
-                        label(context.language(), "guide_unavailable")));
+                if (opening != null && opening.currentVisit().getAsBoolean())
+                    messages.sendSystem(player, context.language(), "guide_unavailable");
                 retry(player, state);
             };
         }
@@ -311,9 +310,9 @@ public final class GuideMenus {
             boolean guideVisible = PlayerSettings.enabled(player, GUIDE_DISPLAY);
             if (guideVisible && !loggedIn) {
                 for (Step step : updated.newlyCompleted()) {
-                    player.sendMessage(systemMessage(state.language,
+                    messages.sendSystemBody(player, state.language,
                             label(state.language, "guide_step_notice", masterText(step.text()))
-                                    .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND))));
+                                    .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND)));
                     GuiSound.GUIDE_STEP.play(player);
                 }
             }
@@ -323,8 +322,7 @@ public final class GuideMenus {
                 sendNextStepHint(player, state.language, next);
             }
             for (Chapter chapter : updated.rewardsSent()) {
-                player.sendMessage(systemMessage(state.language,
-                        label(state.language, "guide_reward_sent", masterText(chapter.title()))));
+                messages.sendSystem(player, state.language, "guide_reward_sent", masterText(chapter.title()));
             }
             synchronized (state) {
                 if (state.open == null && state.pending.isEmpty()) {
@@ -365,8 +363,8 @@ public final class GuideMenus {
     }
 
     private void sendNextStepHint(Player player, String language, Step next) {
-        player.sendMessage(systemMessage(language, label(language, "guide_next_step", masterText(next.text()))
-                .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND))));
+        messages.sendSystemBody(player, language, label(language, "guide_next_step", masterText(next.text()))
+                .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND)));
     }
 
     private boolean current(Player player, State state) {
@@ -550,11 +548,7 @@ public final class GuideMenus {
     }
 
     private Component label(String language, String key, Component... inserts) {
-        return MessageCatalog.insert(COLORS.deserialize(message.apply(language, key)), inserts);
-    }
-
-    private Component systemMessage(String language, Component body) {
-        return Component.empty().append(label(language, "P_5940")).append(Component.space()).append(body);
+        return messages.component(language, key, inserts);
     }
 
     private static ItemStack item(Material material, Component title, List<Component> lore) {

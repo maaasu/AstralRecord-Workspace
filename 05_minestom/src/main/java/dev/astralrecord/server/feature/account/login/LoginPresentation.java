@@ -16,7 +16,6 @@ import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
@@ -25,7 +24,6 @@ import net.minestom.server.timer.TaskSchedule;
 
 /** 通常参加専用。再照会やキャラクター更新では開始せず、ゲームスレッドから完了させる。 */
 public final class LoginPresentation {
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private static final Title.Times TITLE_TIME = Title.Times.times(Duration.ZERO, Duration.ofSeconds(6), Duration.ofMillis(500));
     private static final String WEBSITE = "https://astralrecord.com/";
     private final MessageCatalog messages;
@@ -33,7 +31,7 @@ public final class LoginPresentation {
 
     public LoginPresentation(Path root, MasterData masters) throws IOException {
         this.masters = masters;
-        messages = MessageCatalog.load(root).requireKeys("prefix", "loading", "loaded", "loading_title",
+        messages = MessageCatalog.load(root).requireKeys(MessageCatalog.SYSTEM_PREFIX_KEY, "loading", "loaded", "loading_title",
                 "joined", "terms", "same_ip", "login_unread", "user_missing", "no_selection", "selected_missing",
                 "failure", "class_tag", "unknown_class", "channel", "slot", "level", "max");
     }
@@ -98,7 +96,7 @@ public final class LoginPresentation {
                     ? job.get("shortName").getAsString() : className;
             boolean maximum = job != null && job.has("maxLevel") && !job.get("maxLevel").isJsonNull()
                     && level >= job.get("maxLevel").getAsInt();
-            Component classLabel = shortName == null || shortName.isBlank() ? line(language,"unknown_class") : COLORS.deserialize(shortName);
+            Component classLabel = shortName == null || shortName.isBlank() ? line(language,"unknown_class") : MessageCatalog.legacy(shortName);
             result = result.append(line(language, "class_tag", classLabel,
                     maximum ? line(language,"max") : line(language,"level", Component.text(level)))).appendSpace();
         }
@@ -148,10 +146,10 @@ public final class LoginPresentation {
     }
 
     private void system(Audience player, String language, Component message) {
-        player.sendMessage(line(language,"prefix").appendSpace().append(message));
+        messages.sendSystemBody(player, language, message);
     }
 
     private Component line(String language, String key, Component... values) {
-        return MessageCatalog.insert(COLORS.deserialize(messages.text(language, key)), values);
+        return messages.component(language, key, values);
     }
 }

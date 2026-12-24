@@ -183,8 +183,8 @@ final class ModerationCommands {
 
     private void sendResolveError(CommandSource source, String actionLabel, Throwable failure) {
         if (NetworkApiClient.isStatus(failure, 409)) {
-            source.sendMessage(Component.text(
-                "同じ MCID のプレイヤーが複数見つかりました。UUID で指定してください。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(source,
+                "同じ MCID のプレイヤーが複数見つかりました。UUID で指定してください。");
             return;
         }
         sendApiError(source, actionLabel, failure);
@@ -192,21 +192,16 @@ final class ModerationCommands {
 
     private void sendApiError(CommandSource source, String actionLabel, Throwable failure) {
         if (NetworkApiClient.isStatus(failure, 401)) {
-            source.sendMessage(Component.text(
-                actionLabel + "に失敗しました。BAN 操作用の認証キー（api.moderationKey）が API 設定と一致していません。",
-                NamedTextColor.RED));
+            ProxySystemMessages.sendError(source,
+                actionLabel + "に失敗しました。BAN 操作用の認証キー（api.moderationKey）が API 設定と一致していません。");
         } else if (NetworkApiClient.isStatus(failure, 403)) {
-            source.sendMessage(Component.text(
-                actionLabel + "を実行する権限がありません。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(source, actionLabel + "を実行する権限がありません。");
         } else if (NetworkApiClient.isStatus(failure, 404)) {
-            source.sendMessage(Component.text(
-                "対象のプレイヤーが見つかりません。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(source, "対象のプレイヤーが見つかりません。");
         } else if (NetworkApiClient.isStatus(failure, 409)) {
-            source.sendMessage(Component.text(
-                "他の管理操作と競合しました。もう一度実行してください。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(source, "他の管理操作と競合しました。もう一度実行してください。");
         } else {
-            source.sendMessage(Component.text(
-                actionLabel + "に失敗しました。時間をおいて再度お試しください。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(source, actionLabel + "に失敗しました。時間をおいて再度お試しください。");
         }
     }
 
@@ -242,32 +237,32 @@ final class ModerationCommands {
         public void execute(Invocation invocation) {
             CommandSource source = invocation.source();
             if (!isAuthorized(source)) {
-                source.sendMessage(Component.text("このコマンドを実行する権限がありません。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "このコマンドを実行する権限がありません。");
                 return;
             }
             String[] args = invocation.arguments();
             if (args.length == 0 || args[0].isBlank()) {
-                source.sendMessage(Component.text("使用方法: /kick <プレイヤー名> [理由]", NamedTextColor.YELLOW));
+                ProxySystemMessages.sendUsage(source, "/kick <プレイヤー名> [理由]");
                 return;
             }
             String targetInput = args[0].trim();
             String reason = joinReason(args, 1);
             if (reason != null && reason.length() > MAX_REASON_LENGTH) {
-                source.sendMessage(Component.text("理由は " + MAX_REASON_LENGTH + " 文字以内で指定してください。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "理由は " + MAX_REASON_LENGTH + " 文字以内で指定してください。");
                 return;
             }
             Player target = findOnlinePlayer(targetInput).orElse(null);
             if (target == null) {
-                source.sendMessage(Component.text("オンライン中のプレイヤーが見つかりません: " + targetInput, NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "オンライン中のプレイヤーが見つかりません: " + targetInput);
                 return;
             }
             if (source instanceof Player actor && actor.getUniqueId().equals(target.getUniqueId())) {
-                source.sendMessage(Component.text("自分自身をキックすることはできません。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "自分自身をキックすることはできません。");
                 return;
             }
             target.disconnect(kickDisconnectReason(reason));
             String suffix = reason == null ? "" : "（理由: " + reason + "）";
-            source.sendMessage(Component.text(target.getUsername() + " をキックしました。" + suffix, NamedTextColor.GREEN));
+            ProxySystemMessages.sendSuccess(source, target.getUsername() + " をキックしました。" + suffix);
             if (logger != null) {
                 logger.info("[Moderation] {} kicked {} ({}) reason={}",
                     actorLabel(source), target.getUsername(), target.getUniqueId(), reason == null ? "-" : reason);
@@ -295,32 +290,30 @@ final class ModerationCommands {
         public void execute(Invocation invocation) {
             CommandSource source = invocation.source();
             if (!isAuthorized(source)) {
-                source.sendMessage(Component.text("このコマンドを実行する権限がありません。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "このコマンドを実行する権限がありません。");
                 return;
             }
             String[] args = invocation.arguments();
             if (args.length < 2 || args[0].isBlank()) {
-                source.sendMessage(Component.text(
-                    "使用方法: /ban <プレイヤー名|UUID> <permanent|日数> [理由]", NamedTextColor.YELLOW));
+                ProxySystemMessages.sendUsage(source, "/ban <プレイヤー名|UUID> <permanent|日数> [理由]");
                 return;
             }
             String targetInput = args[0].trim();
             BanDurationSpec duration = parseBanDuration(args[1]);
             if (duration == null) {
-                source.sendMessage(Component.text(
-                    "期間は permanent または 1〜" + MAX_BAN_DAYS + " の日数で指定してください。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source,
+                    "期間は permanent または 1〜" + MAX_BAN_DAYS + " の日数で指定してください。");
                 return;
             }
             String reason = joinReason(args, 2);
             if (reason != null && reason.length() > MAX_REASON_LENGTH) {
-                source.sendMessage(Component.text("理由は " + MAX_REASON_LENGTH + " 文字以内で指定してください。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "理由は " + MAX_REASON_LENGTH + " 文字以内で指定してください。");
                 return;
             }
             NetworkApiClient api = apiSupplier.get();
             if (api == null || !api.hasModerationKey()) {
-                source.sendMessage(Component.text(
-                    "BAN 操作用の認証キー（api.moderationKey）が未設定、または共通 apiKey と同一です。設定を確認してください。",
-                    NamedTextColor.RED));
+                ProxySystemMessages.sendError(source,
+                    "BAN 操作用の認証キー（api.moderationKey）が未設定、または共通 apiKey と同一です。設定を確認してください。");
                 if (logger != null) {
                     logger.warn("[Moderation] /ban rejected because api.moderationKey is missing or matches apiKey.");
                 }
@@ -335,16 +328,16 @@ final class ModerationCommands {
                         return;
                     }
                     if (resolvedOpt.isEmpty()) {
-                        source.sendMessage(Component.text("対象のプレイヤーが見つかりません: " + targetInput, NamedTextColor.RED));
+                        ProxySystemMessages.sendError(source, "対象のプレイヤーが見つかりません: " + targetInput);
                         return;
                     }
                     ResolvedTarget target = resolvedOpt.get();
                     if (source instanceof Player actor && actor.getUniqueId().equals(target.playerId())) {
-                        source.sendMessage(Component.text("自分自身を BAN することはできません。", NamedTextColor.RED));
+                        ProxySystemMessages.sendError(source, "自分自身を BAN することはできません。");
                         return;
                     }
                     if (!pendingBanTargets.add(target.playerId())) {
-                        source.sendMessage(Component.text("このプレイヤーの BAN 操作を処理中です。完了までお待ちください。", NamedTextColor.RED));
+                        ProxySystemMessages.sendError(source, "このプレイヤーの BAN 操作を処理中です。完了までお待ちください。");
                         return;
                     }
                     try {
@@ -355,14 +348,12 @@ final class ModerationCommands {
                             logger.warn("[Moderation] Unexpected failure starting BAN for {} ({})",
                                 target.mcid(), target.playerId(), exception);
                         }
-                        source.sendMessage(Component.text(
-                            "BAN の登録に失敗しました。時間をおいて再度お試しください。", NamedTextColor.RED));
+                        ProxySystemMessages.sendError(source, "BAN の登録に失敗しました。時間をおいて再度お試しください。");
                     }
                 });
             } catch (RuntimeException exception) {
                 if (logger != null) logger.warn("[Moderation] Unexpected failure resolving BAN target {}", targetInput, exception);
-                source.sendMessage(Component.text(
-                    "BAN 対象の検索に失敗しました。時間をおいて再度お試しください。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "BAN 対象の検索に失敗しました。時間をおいて再度お試しください。");
             }
         }
 
@@ -420,7 +411,7 @@ final class ModerationCommands {
                     return;
                 }
                 if (updatedOpt.isEmpty()) {
-                    source.sendMessage(Component.text("対象のプレイヤーが見つかりません: " + target.mcid(), NamedTextColor.RED));
+                    ProxySystemMessages.sendError(source, "対象のプレイヤーが見つかりません: " + target.mcid());
                     return;
                 }
                 NetworkApiClient.BanState updated = updatedOpt.get();
@@ -433,13 +424,12 @@ final class ModerationCommands {
                 String reasonSuffix = updated.reason() == null || updated.reason().isBlank()
                     ? "" : "（理由: " + updated.reason() + "）";
                 if (updated.indefinite() || updated.expiresAtUtc() == null) {
-                    source.sendMessage(Component.text(
-                        displayName + " を無期限 BAN に設定しました。" + reasonSuffix, NamedTextColor.GREEN));
+                    ProxySystemMessages.sendSuccess(source,
+                        displayName + " を無期限 BAN に設定しました。" + reasonSuffix);
                 } else {
-                    source.sendMessage(Component.text(
+                    ProxySystemMessages.sendSuccess(source,
                         displayName + " を " + duration.days() + " 日間の有期限 BAN に設定しました（解除日時: "
-                            + DISPLAY_EXPIRY_FORMAT.format(updated.expiresAtUtc()) + "）。" + reasonSuffix,
-                        NamedTextColor.GREEN));
+                            + DISPLAY_EXPIRY_FORMAT.format(updated.expiresAtUtc()) + "）。" + reasonSuffix);
                 }
                 if (logger != null) {
                     logger.info("[Moderation] {} banned {} ({}) indefinite={} expiresAtUtc={} reason={}",
@@ -469,20 +459,19 @@ final class ModerationCommands {
         public void execute(Invocation invocation) {
             CommandSource source = invocation.source();
             if (!isAuthorized(source)) {
-                source.sendMessage(Component.text("このコマンドを実行する権限がありません。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "このコマンドを実行する権限がありません。");
                 return;
             }
             String[] args = invocation.arguments();
             if (args.length != 1 || args[0].isBlank()) {
-                source.sendMessage(Component.text("使用方法: /unban <プレイヤー名|UUID>", NamedTextColor.YELLOW));
+                ProxySystemMessages.sendUsage(source, "/unban <プレイヤー名|UUID>");
                 return;
             }
             String targetInput = args[0].trim();
             NetworkApiClient api = apiSupplier.get();
             if (api == null || !api.hasModerationKey()) {
-                source.sendMessage(Component.text(
-                    "BAN 操作用の認証キー（api.moderationKey）が未設定、または共通 apiKey と同一です。設定を確認してください。",
-                    NamedTextColor.RED));
+                ProxySystemMessages.sendError(source,
+                    "BAN 操作用の認証キー（api.moderationKey）が未設定、または共通 apiKey と同一です。設定を確認してください。");
                 if (logger != null) {
                     logger.warn("[Moderation] /unban rejected because api.moderationKey is missing or matches apiKey.");
                 }
@@ -497,12 +486,12 @@ final class ModerationCommands {
                         return;
                     }
                     if (resolvedOpt.isEmpty()) {
-                        source.sendMessage(Component.text("対象のプレイヤーが見つかりません: " + targetInput, NamedTextColor.RED));
+                        ProxySystemMessages.sendError(source, "対象のプレイヤーが見つかりません: " + targetInput);
                         return;
                     }
                     ResolvedTarget target = resolvedOpt.get();
                     if (!pendingBanTargets.add(target.playerId())) {
-                        source.sendMessage(Component.text("このプレイヤーの BAN 操作を処理中です。完了までお待ちください。", NamedTextColor.RED));
+                        ProxySystemMessages.sendError(source, "このプレイヤーの BAN 操作を処理中です。完了までお待ちください。");
                         return;
                     }
                     try {
@@ -513,14 +502,12 @@ final class ModerationCommands {
                             logger.warn("[Moderation] Unexpected failure starting UNBAN for {} ({})",
                                 target.mcid(), target.playerId(), exception);
                         }
-                        source.sendMessage(Component.text(
-                            "BAN の解除に失敗しました。時間をおいて再度お試しください。", NamedTextColor.RED));
+                        ProxySystemMessages.sendError(source, "BAN の解除に失敗しました。時間をおいて再度お試しください。");
                     }
                 });
             } catch (RuntimeException exception) {
                 if (logger != null) logger.warn("[Moderation] Unexpected failure resolving UNBAN target {}", targetInput, exception);
-                source.sendMessage(Component.text(
-                    "BAN 解除対象の検索に失敗しました。時間をおいて再度お試しください。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(source, "BAN 解除対象の検索に失敗しました。時間をおいて再度お試しください。");
             }
         }
 
@@ -566,17 +553,17 @@ final class ModerationCommands {
                     return;
                 }
                 if (outcome.notFound) {
-                    source.sendMessage(Component.text("対象のプレイヤーが見つかりません: " + target.mcid(), NamedTextColor.RED));
+                    ProxySystemMessages.sendError(source, "対象のプレイヤーが見つかりません: " + target.mcid());
                     return;
                 }
                 if (outcome.notBanned) {
-                    source.sendMessage(Component.text(outcome.displayName + " は現在 BAN されていません。", NamedTextColor.YELLOW));
+                    ProxySystemMessages.sendWarn(source, outcome.displayName + " は現在 BAN されていません。");
                     return;
                 }
                 NetworkApiClient.BanState cleared = outcome.state;
                 banStateUpdated.accept(cleared);
                 String displayName = cleared.mcid().isBlank() ? target.mcid() : cleared.mcid();
-                source.sendMessage(Component.text(displayName + " の BAN を解除しました。", NamedTextColor.GREEN));
+                ProxySystemMessages.sendSuccess(source, displayName + " の BAN を解除しました。");
                 if (logger != null) {
                     logger.info("[Moderation] {} unbanned {} ({})", actorLabel(source), displayName, cleared.playerId());
                 }

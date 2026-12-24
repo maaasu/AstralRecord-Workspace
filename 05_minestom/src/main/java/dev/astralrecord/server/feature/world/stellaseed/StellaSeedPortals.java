@@ -98,8 +98,8 @@ public final class StellaSeedPortals implements AutoCloseable {
     }
 
     private void sendSystem(Player player, Component body) {
-        if (player == null || !player.isOnline()) return;
-        player.sendMessage(messages.withSystemPrefix(sessions.language(player), body));
+        if (player == null) return;
+        messages.sendSystemBody(player, sessions.language(player), body);
     }
 
     /** 6 等分（60 度刻み）におけるオーナーのスロット番号（0..5）を算出する。ソロおよびリーダーは常に 0（正面）。 */

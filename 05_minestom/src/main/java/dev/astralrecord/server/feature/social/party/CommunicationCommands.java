@@ -101,8 +101,8 @@ public final class CommunicationCommands {
         Object uuidValue = sender instanceof Player
                 ? ChatActions.copyable(uuid, api.messages(), language)
                 : uuid;
-        sender.sendMessage(api.messages().systemColored(language, "command_uuid_line",
-                "player", target.getUsername(), "uuid", uuidValue));
+        api.messages().sendSystemColored(sender, language, "command_uuid_line",
+                "player", target.getUsername(), "uuid", uuidValue);
     }
 
     private Command messageCommand() {
@@ -213,7 +213,7 @@ public final class CommunicationCommands {
         try {
             if (!hasWebLoginConnection(player, session)) return;
             if (challenge == null) send(player, "web_login_failed");
-            else player.sendMessage(renderChallengeComponent(session.language, challenge));
+            else api.messages().sendSystemBody(player, session.language, renderChallengeComponent(session.language, challenge));
         } finally {
             // 再接続も含め、先行応答の処理が終わるまで同じユーザーの再発行を待つ。
             webLoginPending.remove(player.getUuid());
@@ -245,8 +245,9 @@ public final class CommunicationCommands {
     }
 
     private String renderChallenge(String language, WebLoginChallenge challenge) {
-        return api.messages().format(language, "web_login_challenge", "code", challenge.code(),
-                "expires", WEB_EXPIRATION.format(challenge.expiresAt()), "url", challenge.url());
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(
+                api.messages().coloredComponent(language, "web_login_challenge", "code", challenge.code(),
+                        "expires", WEB_EXPIRATION.format(challenge.expiresAt()), "url", challenge.url()));
     }
 
     private Component renderChallengeComponent(String language, WebLoginChallenge challenge) {
@@ -258,7 +259,7 @@ public final class CommunicationCommands {
         Component clickableUrl = ChatActions.openUrl(
                 Component.text(url, NamedTextColor.AQUA, TextDecoration.UNDERLINED),
                 url, api.messages(), language);
-        return api.messages().formatComponent(language, "web_login_challenge",
+        return api.messages().coloredComponent(language, "web_login_challenge",
                 "code", copyableCode,
                 "expires", WEB_EXPIRATION.format(challenge.expiresAt()),
                 "url", clickableUrl);
@@ -307,15 +308,10 @@ public final class CommunicationCommands {
     private void send(CommandSender sender, String key, Object... values) {
         String language = language(sender);
         Component message = api.messages().coloredComponent(language, key, values);
-        NamedTextColor fallbackColor = switch (key) {
-            case "command_player_not_found", "command_target_required" -> NamedTextColor.RED;
-            case "request_pending" -> NamedTextColor.YELLOW;
-            default -> null;
-        };
-        Component line = fallbackColor != null ? message.colorIfAbsent(fallbackColor) : message;
-        if (!"command_message_sent".equals(key) && !"command_message_received".equals(key)) {
-            line = api.messages().withSystemPrefix(language, line);
+        if ("command_message_sent".equals(key) || "command_message_received".equals(key)) {
+            sender.sendMessage(message);
+        } else {
+            api.messages().sendSystemBody(sender, language, message);
         }
-        sender.sendMessage(line);
     }
 }

@@ -421,7 +421,8 @@ public final class AstralRecordProxyPlugin {
                 player.createConnectionRequest(lobby).connect().whenComplete((result, connectFailure) -> {
                     enforcingAccessPlayers.remove(playerId);
                     if (connectFailure == null && result != null && result.isSuccessful()) {
-                        player.sendMessage(permissionEvacuationNotice(settings.channelName(currentServerId), admission));
+                        ProxySystemMessages.send(player,
+                            permissionEvacuationNotice(settings.channelName(currentServerId), admission));
                         if (logger != null) {
                             logger.info("[Access] Evacuated {} ({}) from {} to {} due to {}",
                                 player.getUsername(), playerId, currentServerId, settings.lobbyServer(), admission.denyReason());
@@ -517,7 +518,7 @@ public final class AstralRecordProxyPlugin {
                 } else if (failure != null || !admission.admitted() || editingPlayers.get().contains(playerId)) {
                     event.setResult(ServerPreConnectEvent.ServerResult.denied());
                     if (event.getPlayer().getCurrentServer().isPresent()) {
-                        event.getPlayer().sendMessage(editingPlayers.get().contains(playerId)
+                        ProxySystemMessages.send(event.getPlayer(), editingPlayers.get().contains(playerId)
                             ? editingDisconnectReason()
                             : failure == null ? admissionDenyComponent(admission)
                                 : Component.text("認証サーバーに接続できません。", NamedTextColor.RED));
@@ -578,7 +579,7 @@ public final class AstralRecordProxyPlugin {
         }
         proxy.getServer(settings.lobbyServer()).ifPresentOrElse(
             lobby -> event.setResult(KickedFromServerEvent.RedirectPlayer.create(
-                lobby, Component.text("ロビーへ移動しました。", NamedTextColor.YELLOW))),
+                lobby, ProxySystemMessages.warn("ロビーへ移動しました。"))),
             () -> event.setResult(KickedFromServerEvent.DisconnectPlayer.create(
                 Component.text("ロビーサーバーへ接続できません。", NamedTextColor.RED))));
     }
@@ -1021,18 +1022,18 @@ public final class AstralRecordProxyPlugin {
     /** backend切替の直前にManagement DBのBAN・サーバー入場権限を再照会する。 */
     private void requestConnectionWithAdmission(Player player, ServerConnection source, String targetServer) {
         if (editingPlayers.get().contains(player.getUniqueId())) {
-            player.sendMessage(editingDisconnectReason());
+            ProxySystemMessages.send(player, editingDisconnectReason());
             return;
         }
         if (player.getCurrentServer().orElse(null) != source) return;
         if (!allowsRoute(settings(), source, targetServer)) {
-            player.sendMessage(Component.text("この接続先は利用できません。ゲームに入るにはロビーをご利用ください。", NamedTextColor.YELLOW));
+            ProxySystemMessages.sendWarn(player, "この接続先は利用できません。ゲームに入るにはロビーをご利用ください。");
             return;
         }
         api.getAdmission(player.getUniqueId(), targetServer).whenComplete((admission, failure) -> {
             if (player.getCurrentServer().orElse(null) != source || !allowsRoute(settings(), source, targetServer)) return;
             if (failure != null) {
-                player.sendMessage(Component.text("認証サーバーに接続できません。しばらくしてから再度お試しください。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(player, "認証サーバーに接続できません。しばらくしてから再度お試しください。");
                 return;
             }
             if ("player_editing".equalsIgnoreCase(admission.denyReason())) {
@@ -1044,7 +1045,7 @@ public final class AstralRecordProxyPlugin {
                 if (!editingPlayers.get().contains(player.getUniqueId()) && isBanDeny(admission)) {
                     player.disconnect(reason);
                 } else {
-                    player.sendMessage(reason);
+                    ProxySystemMessages.send(player, reason);
                 }
                 return;
             }
@@ -1077,24 +1078,24 @@ public final class AstralRecordProxyPlugin {
         boolean isDevTarget = SingleGameRoute.isGameTarget(targetServer, dev);
         RegisteredServer target = proxy.getServer(targetServer).orElse(null);
         if (target == null) {
-            player.sendMessage(Component.text("接続先サーバーが見つかりません。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(player, "接続先サーバーが見つかりません。");
             return;
         }
         if (SingleGameRoute.isGameTarget(targetServer, gameServer(settings)) || isDevTarget) {
             long remaining = cooldownRemaining(player.getUniqueId());
             if (remaining > 0L) {
-                player.sendMessage(Component.text("再接続まで " + remaining + " 秒お待ちください。", NamedTextColor.YELLOW));
+                ProxySystemMessages.sendWarn(player, "再接続まで " + remaining + " 秒お待ちください。");
                 return;
             }
             if (!pendingGameConnections.add(player.getUniqueId())) {
-                player.sendMessage(Component.text("サーバーへ接続中です。", NamedTextColor.YELLOW));
+                ProxySystemMessages.sendWarn(player, "サーバーへ接続中です。");
                 return;
             }
             ProxyConfig.ServerCapacity capacity = settings.capacity(targetServer);
             int connectionLimit = capacity.limitFor(permission, activeVip);
             if (connectionLimit > 0 && !reserveServerSlot(targetServer, target, connectionLimit)) {
                 pendingGameConnections.remove(player.getUniqueId());
-                player.sendMessage(Component.text("ゲームサーバーは満員です。", NamedTextColor.YELLOW));
+                ProxySystemMessages.sendWarn(player, "ゲームサーバーは満員です。");
                 return;
             }
             connectToGameServer(player, target, targetServer, connectionLimit > 0);
@@ -1102,7 +1103,7 @@ public final class AstralRecordProxyPlugin {
         }
         player.createConnectionRequest(target).connect().thenAccept(result -> {
             if (!result.isSuccessful()) {
-                player.sendMessage(Component.text("サーバーへの接続に失敗しました。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(player, "サーバーへの接続に失敗しました。");
             }
         });
     }
@@ -1111,7 +1112,7 @@ public final class AstralRecordProxyPlugin {
     private void requestAuthorityServerCommand(Player player, String requestedTarget) {
         NetworkSettings settings = settings();
         if (settings == null) {
-            player.sendMessage(Component.text("認証サーバーに接続できません。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(player, "認証サーバーに接続できません。");
             return;
         }
         String game = gameServer(settings);
@@ -1119,12 +1120,12 @@ public final class AstralRecordProxyPlugin {
         String resolvedTarget = SingleGameRoute.isGameTarget(requestedTarget, game) ? game
             : SingleGameRoute.isGameTarget(requestedTarget, dev) ? dev : "";
         if (!settings.isServerAuthority(player.getUniqueId()) || resolvedTarget.isEmpty()) {
-            player.sendMessage(Component.text("ゲームへの接続はロビーで /server を使用してください。", NamedTextColor.YELLOW));
+            ProxySystemMessages.sendWarn(player, "ゲームへの接続はロビーで /server を使用してください。");
             return;
         }
         ServerConnection source = player.getCurrentServer().orElse(null);
         if (!allowsRoute(settings, source, resolvedTarget)) {
-            player.sendMessage(Component.text("ロビーへ戻るには /lobby を使用してください。", NamedTextColor.YELLOW));
+            ProxySystemMessages.sendWarn(player, "ロビーへ戻るには /lobby を使用してください。");
             return;
         }
         requestConnectionWithAdmission(player, source, resolvedTarget);
@@ -1151,7 +1152,7 @@ public final class AstralRecordProxyPlugin {
                     return;
                 }
             }
-            player.sendMessage(Component.text("サーバーへの接続に失敗しました。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(player, "サーバーへの接続に失敗しました。");
         });
     }
 
@@ -1198,7 +1199,7 @@ public final class AstralRecordProxyPlugin {
         player.getCurrentServer().ifPresent(connection -> {
             if (!connection.getServerInfo().getName().equalsIgnoreCase(settings.lobbyServer())
                 || !connection.sendPluginMessage(CHANNEL, BackendProtocol.openMenu())) {
-                player.sendMessage(Component.text("ゲーム参加画面を開けませんでした。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(player, "ゲーム参加画面を開けませんでした。");
             }
         });
     }
@@ -1329,12 +1330,11 @@ public final class AstralRecordProxyPlugin {
             .findFirst()
             .orElse(null);
         if (target == null) {
-            sender.sendMessage(Component.text(
-                "指定したプレイヤーが見つかりません: " + message.targetName(), NamedTextColor.RED));
+            ProxySystemMessages.sendError(sender, "指定したプレイヤーが見つかりません: " + message.targetName());
             return;
         }
         if (sender.getUniqueId().equals(target.getUniqueId())) {
-            sender.sendMessage(Component.text("自分自身にはDMを送信できません。", NamedTextColor.RED));
+            ProxySystemMessages.sendError(sender, "自分自身にはDMを送信できません。");
             return;
         }
         PlayerMetadata targetMetadata = metadata.get(target.getUniqueId());
@@ -1554,15 +1554,16 @@ public final class AstralRecordProxyPlugin {
         String tier = event.has("vipTier") && !event.get("vipTier").isJsonNull()
             ? event.get("vipTier").getAsString() : "NONE";
         Component name = vipName(event.get("accountName").getAsString(), tier);
-        Component message = Component.text("[AstralRecord] ", NamedTextColor.LIGHT_PURPLE)
+        Component body = Component.empty()
             .append(name)
             .append(Component.text("さんが" + label + "ブースト" + event.get("multiplier").getAsDouble() + "倍を発動しました。期限: "
                 + DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm").withZone(JAPAN_ZONE)
                     .format(Instant.parse(event.get("expiresAt").getAsString())), NamedTextColor.YELLOW));
-        proxy.getAllPlayers().stream()
+        List<Player> lobbyPlayers = proxy.getAllPlayers().stream()
             .filter(player -> player.getCurrentServer().map(connection -> connection.getServerInfo().getName()
                 .equalsIgnoreCase(settings.lobbyServer())).orElse(false))
-            .forEach(player -> player.sendMessage(message));
+            .toList();
+        ProxySystemMessages.sendAll(lobbyPlayers, body);
     }
 
     private static Component vipName(String name, String tier) {
@@ -2053,9 +2054,9 @@ public final class AstralRecordProxyPlugin {
     private final class ServerInfoCommand implements SimpleCommand {
         @Override
         public void execute(Invocation invocation) {
-            invocation.source().sendMessage(Component.text("EXP/DROPブースト状況:", NamedTextColor.YELLOW));
+            ProxySystemMessages.sendWarn(invocation.source(), "EXP/DROPブースト状況:");
             for (String line : ProxyChannelBoosts.lines(boostSnapshot, Instant.now(), gameServer(settings())))
-                invocation.source().sendMessage(Component.text(line, NamedTextColor.GRAY));
+                ProxySystemMessages.sendInfo(invocation.source(), line);
         }
     }
 
@@ -2063,7 +2064,7 @@ public final class AstralRecordProxyPlugin {
         @Override
         public void execute(Invocation invocation) {
             if (!(invocation.source() instanceof Player player)) {
-                invocation.source().sendMessage(Component.text("プレイヤー専用コマンドです。"));
+                ProxySystemMessages.sendError(invocation.source(), "プレイヤー専用コマンドです。");
                 return;
             }
             String[] arguments = invocation.arguments();
@@ -2072,12 +2073,12 @@ public final class AstralRecordProxyPlugin {
                 return;
             }
             if (arguments.length > 0) {
-                player.sendMessage(Component.text("使用方法: /server", NamedTextColor.YELLOW));
+                ProxySystemMessages.sendUsage(player, "/server");
                 return;
             }
             NetworkSettings settings = settings();
             if (settings == null) {
-                player.sendMessage(Component.text("認証サーバーに接続できません。", NamedTextColor.RED));
+                ProxySystemMessages.sendError(player, "認証サーバーに接続できません。");
                 return;
             }
             String current = player.getCurrentServer()
@@ -2086,7 +2087,7 @@ public final class AstralRecordProxyPlugin {
                 sendOpenMenu(player);
                 return;
             }
-            player.sendMessage(Component.text("RPGサーバーから戻る場合は /lobby を使用してください。", NamedTextColor.YELLOW));
+            ProxySystemMessages.sendWarn(player, "RPGサーバーから戻る場合は /lobby を使用してください。");
         }
 
     }
