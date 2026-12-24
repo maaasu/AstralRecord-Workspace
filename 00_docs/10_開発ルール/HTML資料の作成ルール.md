@@ -16,9 +16,9 @@
 
 | 基準 HTML | 参照する実装（構造・部品の正本） |
 |---|---|
-| [01-DPS指標.html](01-DPS指標.html) | ページ骨格（`main` → `.doc-nav` → `header` → `.doc-lead` → `.doc-layout`）、単一グラフ、レベル別表、計算方法の章、基準値の帯 |
-| [02-ステータス指標.html](02-ステータス指標.html) | 所有者・役割による章立て、章内目次（`.ch-toc`）、カード型グラフと表、追従レベル操作（`.st-tools`）、計算式カード（`.fx-card`）、標準構成の配分内訳 |
-| [03-装備ステータス基準.html](03-装備ステータス基準.html) | 部位・武器種・補助装備別の付与候補カード、解禁 Lv と 7 分類タグの常時表示、巻末内訳への参照 |
+| [01-DPS指標.html](../20_ゲームデザイン設計書/01-DPS指標.html) | ページ骨格（`main` → `.doc-nav` → `header` → `.doc-lead` → `.doc-layout`）、単一グラフ、レベル別表、計算方法の章、基準値の帯 |
+| [02-ステータス指標.html](../20_ゲームデザイン設計書/02-ステータス指標.html) | 所有者・役割による章立て、章内目次（`.ch-toc`）、カード型グラフと表、追従レベル操作（`.st-tools`）、計算式カード（`.fx-card`）、標準構成の配分内訳 |
+| [03-装備ステータス基準.html](../20_ゲームデザイン設計書/03-装備ステータス基準.html) | 部位・武器種・補助装備別の付与候補カード、解禁 Lv と 7 分類タグの常時表示、巻末内訳への参照 |
 
 ## 2. 共通部品・ファイル名・資料タブ
 
@@ -26,12 +26,12 @@
   - CSS の `/* ===== 共通: 資料タブ・目次・章番号・能力の色分け ===== */` 〜 `/* ===== 共通ここまで ===== */`
   - `// 目次:` スクリプト、`.spot-slot` / `.spot-field` のスポットライト CSS・スクリプト、目次直前のページ内検索
 - 共通セレクタ `:where(#dps-stat-guide, #stat-guide, #equipment-stat-guide)` には全資料の `main` ID を列挙し、資料固有クラスには接頭辞（`dg-` / `st-` / `es-` 等）を付ける。共通接頭辞（`doc-` `toc-` `ch-` `cat` `fx-`）を固有用途へ流用しない。
-- ファイル名は欠番なしの 2 桁連番 `NN-資料名.html`。最上部の資料タブ（`.doc-nav`）に全資料を番号付き・同一順で並べ、表示中の資料に `aria-current="page"` を付ける（実装例は [01-DPS指標.html](01-DPS指標.html) 参照）。
+- ファイル名は欠番なしの 2 桁連番 `NN-資料名.html`。最上部の資料タブ（`.doc-nav`）に全資料を番号付き・同一順で並べ、表示中の資料に `aria-current="page"` を付ける（実装例は [01-DPS指標.html](../20_ゲームデザイン設計書/01-DPS指標.html) 参照）。
 
 ## 3. ページ骨格・章立て・目次
 
 - 要素順は `main` → `.doc-nav` → `header > h1` → `.doc-lead`（1 文リード + 7 分類凡例 `.cat-key`）→ `.doc-layout`（左 `.doc-toc` + 右 `.doc-body`）で固定する。`.doc-body` 内はレベル操作 → 本文の章 → 付録の章 → 計算方法の章（必ず最後）の順とする。
-- 章は `<span class="ch-num">1</span>`、節は `<span class="sub-num">1.1</span>` で採番し、所有者ごとの章には見出し直後に章内目次（`.ch-toc`）を置く（実装例は [02-ステータス指標.html](02-ステータス指標.html) 参照）。
+- 章は `<span class="ch-num">1</span>`、節は `<span class="sub-num">1.1</span>` で採番し、所有者ごとの章には見出し直後に章内目次（`.ch-toc`）を置く（実装例は [02-ステータス指標.html](../20_ゲームデザイン設計書/02-ステータス指標.html) 参照）。
 - 所有者色は章の `--actor` にのみ使用（プレイヤー `--blue`、標準モブ `--gold`、所有者なしは `--axis`）。カード内は「攻撃側 → 被弾側｜条件」＋分類タグ → `h4` → 注記 1 文 → 凡例 → グラフ → 表の順に並べる。
 
 ## 4. ステータス 7 分類と配色
@@ -58,7 +58,7 @@
 
 ## 6. 計算式カード・レベル連動・グラフ
 
-- **計算式カード**（`.fx-card`、実装例は [02-ステータス指標.html](02-ステータス指標.html)）: `.fx` 内に変数（`var.fx-var.cat-<分類>`）、演算子（`.fx-op`/`.fx-paren`/`.fx-num`）、縦分数（`.fx-frac`、`÷` 不使用）を配置し、直下にレベル連動の計算例（`.fx-example` + `data-fx` + `updateFormulas(level)`）、必要に応じ曲線（`.fx-chart`）・流れ図（`.fx-flow`）・基準値帯（`.fx-anchors`）・補足（`.fx-notes`）を添える。
+- **計算式カード**（`.fx-card`、実装例は [02-ステータス指標.html](../20_ゲームデザイン設計書/02-ステータス指標.html)）: `.fx` 内に変数（`var.fx-var.cat-<分類>`）、演算子（`.fx-op`/`.fx-paren`/`.fx-num`）、縦分数（`.fx-frac`、`÷` 不使用）を配置し、直下にレベル連動の計算例（`.fx-example` + `data-fx` + `updateFormulas(level)`）、必要に応じ曲線（`.fx-chart`）・流れ図（`.fx-flow`）・基準値帯（`.fx-anchors`）・補足（`.fx-notes`）を添える。
 - **レベル選択**: ページ内で選択レベルは 1 つ。変更時はレベル表示・凡例・グラフ選択点・表選択行・計算例を一括更新する。強調要素はすべて操作可能にする（表は `clickable-rows`、基準値帯は `<button data-level>`）。追従レベル操作（`.st-tools`）を使う資料は章・節に `scroll-margin-top`（PC 84px / 760px 以下 124px）を設定する。表は主要 Lv（1・25・50・75・100）＋展開時 5 刻み＋選択中 Lv を常時表示する。
 - **グラフ**: 参考 CSS は [styles.css](../../60_tool/master-data-editor/src/SkillTreeEditor.Client/src/styles.css) と [masterData.css](../../60_tool/master-data-editor/src/SkillTreeEditor.Client/src/masterData.css)。線幅 1.5〜2px（主系列: 実線+丸、比較: 破線+ひし形、3 本目以降: 点線+三角、一点鎖線+四角）。凡例ホバー/フォーカスで強調、タップで固定/解除。吹き出しは系列名・レベル・値のみ表示し図内に収める。カードは共通スポットライトで拡大（`prefers-reduced-motion` 時はアニメ停止）。
 
@@ -70,7 +70,7 @@
 ## 8. 各資料の正本と同期コマンド
 
 - 01（総 DPS 目標・上限・測定条件）、02（プレイヤー・標準モブのステータスと標準構成配分）、03（部位・武器種別の付与候補と解禁条件）で正本を分担し、重複参照時は正本を明記する。03 は両手固定武器（ハンマー・長弓・スタッフ）を武器章先頭にまとめ、オフハンド制限と補正例を示す。
-- 曲線・目標値は 02 の `stat-model`、対象系列・配分規則・装備候補は [v1.stat_design.yml](data/v1.stat_design.yml) で管理し、変更後は PyYAML と Node.js 環境で [refresh_stat_design.py](data/refresh_stat_design.py) を実行・検証する。
+- 曲線・目標値は 02 の `stat-model`、対象系列・配分規則・装備候補は [v1.stat_design.yml](../20_ゲームデザイン設計書/data/v1.stat_design.yml) で管理し、変更後は PyYAML と Node.js 環境で [refresh_stat_design.py](../20_ゲームデザイン設計書/data/refresh_stat_design.py) を実行・検証する。
 
 ```sh
 python "00_docs/20_ゲームデザイン設計書/data/refresh_stat_design.py"

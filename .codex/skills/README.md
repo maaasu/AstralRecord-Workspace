@@ -6,7 +6,7 @@
 
 ## 共通ルーティング
 
-変更作業の入口と例外はルート `AGENTS.md` の実行ルールで選びます。ゲームサーバーの新機能・修正・テストは `05_minestom` で行います。下表の担当スキルは、統合入口で分類した後に読みます。[Minestom の実装・検証手順](astralrecord-code/references/minestom-code.md)
+変更作業の入口と例外はルート `AGENTS.md` の実行ルールで選びます。作業別に読む資料は [開発ルールの案内表](../../00_docs/10_開発ルール/README.md) を参照します。ゲームサーバーの新機能・修正・テストは `05_minestom` で行います。下表の担当スキルは、統合入口で分類した後に読みます。[Minestom の実装・検証手順](astralrecord-code/references/minestom-code.md)
 
 | 目的 | スキル |
 |:--|:--|
@@ -14,6 +14,7 @@
 | ローカル作業ツリーでの実装・検証と develop への反映 | `$astralrecord-code-version-commit-develop` |
 | 実装、挙動・契約変更の担当 | `$astralrecord-code` |
 | Minecraft 内スキルの担当 | `$astralrecord-skill-author` |
+| モブ・アイテム・素材・ダンジョンの種類や名前、ドロップと用途の案出し（差分なし） | `$astralrecord-game-design-idea` |
 | 本番 ファイルベース 作成の担当 | `$astralrecord-master-data-author` |
 | 指定 ファイルベース の高速直接作成（単一ライターの例外経路） | `$astralrecord-master-data-create-direct` |
 | スキル定義・参照・スクリプト更新の担当 | `$skill-creator` |

@@ -2,7 +2,7 @@
 
 武器・防具・アクセサリ・スキルブック・ツールの固有項目を定義します。共通項目（`schemaVersion` / `id` / `category` / `name` 等）は [アイテム共通スキーマ](../docs.item.YAMLスキーマ定義.md) を参照してください。
 
-装備設計基準・強化標準率は [Equipment 設計](../../docs/feature/16-equipment.md)、必要能力値の決め方は [必要能力値](../../docs/必要能力値.md)、釣り竿の挙動は [Fishing 設計](../../docs/feature/50-fishing.md) を参照してください。実例は [`v1.20a00001.simple_weapon.yml`](v1.20a00001.simple_weapon.yml)・[`v1.20a00002.nox_sword.yml`](v1.20a00002.nox_sword.yml) を参照してください。
+装備設計基準・強化標準率は [Equipment 設計](../../docs/feature/16-equipment.md)、必要能力値の決め方は [必要能力値](../../../00_docs/20_ゲームデザイン設計書/必要能力値.md)、釣り竿の挙動は [Fishing 設計](../../docs/feature/50-fishing.md) を参照してください。実例は [`v1.20a00001.simple_weapon.yml`](v1.20a00001.simple_weapon.yml)・[`v1.20a00002.nox_sword.yml`](v1.20a00002.nox_sword.yml) を参照してください。
 
 > **参照カタログ**: `status` は [`v1.status_types.yml`](../../75.shared.status/v1.status_types.yml)、`equipment.tag` は [`v1.tags.yml`](../../76.shared.tag/v1.tags.yml) の `EQUIPMENT` 対象 ID を使用します。
 
