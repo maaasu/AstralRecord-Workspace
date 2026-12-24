@@ -2,7 +2,7 @@
 
 ゲーム内ガイド GUI に表示する手順・達成条件・案内アクションを定義します。報酬オブジェクトの構造検証の正本は [`schemas/guide-rewards.v3.schema.json`](schemas/guide-rewards.v3.schema.json) です。
 
-章構成や個別ガイドの設計方針は [Guide 設計](../docs/feature/09-guide.md)、表示文の書き方は [プレイヤー向け表示文](../docs/プレイヤー向け表示文.md)、実例は [`v3.beginner_grassboar_hunt.yml`](v3.beginner_grassboar_hunt.yml) を参照してください。
+章構成や個別ガイドの設計方針は [Guide 設計](../docs/feature/09-guide.md)、表示文の書き方は [プレイヤー向け文言](../../00_docs/10_開発ルール/プレイヤー向け文言.md)、実例は [`v3.beginner_grassboar_hunt.yml`](v3.beginner_grassboar_hunt.yml) を参照してください。
 
 ## スキーマ定義
 

@@ -33,6 +33,12 @@ npm run watch
 
 `catalog.json` は廃止されており、`src/{skills,mobs,bosses}/**/*.ts` に配置したファイルは自動的に検出・型検査・バンドルされます。
 
+## 定義の書き方
+
+- スキル・モブ・ボス定義は `@astralrecord/kit`（`cmd` / `vfx` / `vec` / `param`）の共通関数で簡潔に保つ。TypeScript に慣れていない人でも調整できるよう、各設定項目・数値・演出指定に「何の設定か・なぜこの値か」の日本語コメントを残す。
+- モブは、着地点の決定やそこへ向かう動きなど他のモブでも使える処理だけを共通化し、固有の技の流れ・数値・演出は各モブ定義に残す。
+- 演出は 3D モデル・コアシェーダー VFX だけにせず、Java 版の閲覧者にも控えめなパーティクルを併用して立体感と手応えを補う（`vfx` 共通ヘルパーや `particleViewers: "all"`）。
+
 ## 開発環境での高速リロード
 
 開発環境（Dev）では、ゲーム内で `/content reload [all|skill|master|pack]` を実行することで、以下を並列に実行して再起動なしで即時反映できます（CLI からは `60_tool/deploy/dev-content-reload/reload.bat`）。

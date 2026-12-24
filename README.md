@@ -1,6 +1,6 @@
 # AstralRecord Workspace
 
-AstralRecord のモノレポです。ゲームサーバーの新規開発と通常の修正は `05_minestom/` で行います。作業の進め方・Skill の選択は [AGENTS.md](AGENTS.md) を参照し、各プロジェクトのルール・設計・運用手順は下のプロジェクト一覧から直接参照してください。
+AstralRecord のモノレポです。ゲームサーバーの新規開発と通常の修正は `05_minestom/` で行います。作業の進め方・Skill の選択は [AGENTS.md](AGENTS.md)、作業別に読む資料は [開発ルールの案内表](00_docs/10_開発ルール/README.md) を参照し、各プロジェクトのルール・設計・運用手順は下のプロジェクト一覧から直接参照してください。
 
 ## プロジェクト一覧
 
@@ -16,7 +16,8 @@ AstralRecord のモノレポです。ゲームサーバーの新規開発と通�
 | `20_api/AstralRecordApi/` | ゲームサーバー・Web・ネットワークプラグインが共用する REST API | [API の探し方](20_api/AstralRecordApi/README.md) |
 | `30_web/AstralRecordWeb/` | 管理・公開用 Web UI（ASP.NET Core Razor Pages） | [AstralRecordWeb README](30_web/AstralRecordWeb/README.md) · [Web ビルド・配布](60_tool/deploy/web/README.md) |
 | `30_web/AstralRecordControl/` | サーバー運転・予約・バックアップの独立管理系 | [AstralRecordControl README](30_web/AstralRecordControl/README.md) |
-| `00_docs/20_ゲームデザイン設計書/` | ゲームデザイン設計書・バランス指標・HTML 資料 | [DPS 指標](00_docs/20_ゲームデザイン設計書/DPS指標.md) · [HTML 資料の作成ルール](00_docs/20_ゲームデザイン設計書/HTML資料の作成ルール.md) |
+| `00_docs/10_開発ルール/` | 複数プロジェクト・企画判断にまたがるルールと、作業別に読む資料の案内 | [開発ルールの案内表](00_docs/10_開発ルール/README.md) |
+| `00_docs/20_ゲームデザイン設計書/` | ゲームデザイン設計書・バランス指標・HTML 資料 | [DPS 指標](00_docs/20_ゲームデザイン設計書/DPS指標.md) · [必要能力値](00_docs/20_ゲームデザイン設計書/必要能力値.md) |
 | `00_docs/40_Database設計書/` | SQL Server のスキーマ・テーブル定義 | [Database 設計書](00_docs/40_Database設計書/README.md) |
 | `40_filebase/` | YAML・JSON のマスタデータ | [ファイルベースの作業ガイド](40_filebase/README.md) |
 | `50_resourcepack/` | Java / Bedrock 向けリソースパック | [Resource Pack README](50_resourcepack/README.md) · [作業ルール](50_resourcepack/docs/作業ルール.md) |

@@ -1,0 +1,4 @@
+interface:
+  display_name: "AstralRecord 企画の案出し"
+  short_description: "モブ・アイテム・素材・ダンジョンの種類や名前、ドロップと用途の案を規則に沿って出す"
+  default_prompt: "$astralrecord-game-design-idea を使って、対象地域のモブの種類・名前・ドロップ品と用途の案を出してください。"

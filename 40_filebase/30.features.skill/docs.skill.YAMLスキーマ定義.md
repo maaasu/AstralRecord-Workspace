@@ -2,7 +2,7 @@
 
 `40_filebase/30.features.skill/v<schemaVersion>.<id>.yml` に配置するスキル定義のスキーマです。
 
-本資料はスキル YAML のカラム仕様・共通制約・説明文の記述規則のみを扱います。スキル設計方針は [Skill 設計](../docs/feature/30-skill.md)、必要能力値の決め方は [必要能力値](../docs/必要能力値.md)、個別スキルの実装と固有 `params` は `05_minestom/scripts/src/skills/` と各スキル YAML（例: [`v1.adventurer_smash.yml`](v1.adventurer_smash.yml)）を参照してください。
+本資料はスキル YAML のカラム仕様・共通制約・説明文の記述規則のみを扱います。スキル設計方針は [Skill 設計](../docs/feature/30-skill.md)、必要能力値の決め方は [必要能力値](../../00_docs/20_ゲームデザイン設計書/必要能力値.md)、個別スキルの実装と固有 `params` は `05_minestom/scripts/src/skills/` と各スキル YAML（例: [`v1.adventurer_smash.yml`](v1.adventurer_smash.yml)）を参照してください。
 
 ## カラム定義
 
