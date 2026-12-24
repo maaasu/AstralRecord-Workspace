@@ -43,7 +43,8 @@ public final class ServerResourcePack {
         player.setTag(PACK_APPLIED, success);
         player.setTag(APPLIED_SHA1, success ? hash : "");
         ChestGuiTitle.applied(player, success && guiTheme, success && guiTheme && orbRemotePanel,
-                success && guiTheme && statusSheetPanel, success && guiTheme && equipmentPanel);
+                success && guiTheme && statusSheetPanel, success && guiTheme && equipmentPanel,
+                success && guiTheme && skillAndBestiaryPanels);
     }
 
     /** 専用スキル演出は、この接続が対応版を適用済みの場合だけ選ぶ。 */
@@ -176,7 +177,8 @@ public final class ServerResourcePack {
                     String mobCombatCuesSha1, String mobCombatCuesV3Sha1, String hotbarEmptySlotSha1,
                     String dungeonReturnPortalSha1, String stellaSeedPortalSha1, String skillCastHudSha1,
                     String hudOpacitySha1, String orbRemotePanelSha1, String statusSheetPanelSha1,
-                    String stellaMapTableSha1, String gatheringPresentationSha1, String equipmentPanelSha1) {
+                    String stellaMapTableSha1, String gatheringPresentationSha1, String equipmentPanelSha1,
+                    String skillAndBestiaryPanelsSha1) {
         public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
                  int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
                  boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation,
@@ -197,7 +199,7 @@ public final class ServerResourcePack {
                     receptionDisplaySha1, challengePanelSha1, combatRewardPlaqueSha1, skillTooltipsSha1,
                     mobCombatCuesSha1, mobCombatCuesV3Sha1, hotbarEmptySlotSha1, dungeonReturnPortalSha1,
                     stellaSeedPortalSha1, skillCastHudSha1, hudOpacitySha1, orbRemotePanelSha1,
-                    statusSheetPanelSha1, stellaMapTableSha1, gatheringPresentationSha1, "");
+                    statusSheetPanelSha1, stellaMapTableSha1, gatheringPresentationSha1, "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
                  int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
@@ -315,6 +317,7 @@ public final class ServerResourcePack {
     private final boolean orbRemotePanel;
     private final boolean statusSheetPanel;
     private final boolean equipmentPanel;
+    private final boolean skillAndBestiaryPanels;
 
     public ServerResourcePack(JsonObject pack) throws IOException {
         this(pack, null);
@@ -348,6 +351,11 @@ public final class ServerResourcePack {
                 : pack.get("published_features") instanceof JsonObject published
                         && sha1.equalsIgnoreCase(property(published, "sha1"))
                         && "1".equals(property(published, "equipmentPanel"));
+        skillAndBestiaryPanels = features != null
+                ? sha1.equalsIgnoreCase(features.skillAndBestiaryPanelsSha1())
+                : pack.get("published_features") instanceof JsonObject published
+                        && sha1.equalsIgnoreCase(property(published, "sha1"))
+                        && "1".equals(property(published, "skillAndBestiaryPanels"));
     }
 
     public void configure(Player player, AstralApi api) {
@@ -476,7 +484,8 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "statusSheetPanel", sha1),
                 "2".equals(property(published, "stellaMapTable")) ? sha1 : "",
                 versionOneSha1(published, "gatheringPresentation", sha1),
-                versionOneSha1(published, "equipmentPanel", sha1));
+                versionOneSha1(published, "equipmentPanel", sha1),
+                versionOneSha1(published, "skillAndBestiaryPanels", sha1));
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {

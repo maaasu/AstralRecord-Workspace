@@ -27,6 +27,7 @@ public final class ActionMenu extends Inventory {
     private static final Tag<Boolean> ORB_REMOTE_PANEL = Tag.Transient("astralrecord.gui_orb_remote_panel");
     private static final Tag<Boolean> STELLA_RITUAL_PANEL = Tag.Transient("astralrecord.gui_stella_ritual_panel");
     private static final Tag<String> STATUS_SHEET_PANEL = Tag.Transient("astralrecord.gui_status_sheet_panel");
+    private static final Tag<String> SKILL_OR_BESTIARY_GLYPH = Tag.Transient("astralrecord.gui_skill_or_bestiary_glyph");
     private static final Tag<Boolean> EQUIPMENT_PANEL = Tag.Transient("astralrecord.gui_equipment_panel");
     private final Map<Integer, Runnable> buttons = new HashMap<>();
     private final Map<Integer, Runnable> dropButtons = new HashMap<>();
@@ -87,6 +88,14 @@ public final class ActionMenu extends Inventory {
         return Boolean.TRUE.equals(getTag(EQUIPMENT_PANEL));
     }
 
+    public void useSkillManagerPanel() {
+        setTag(SKILL_OR_BESTIARY_GLYPH, ChestGuiTitle.SKILL_MANAGER_GLYPH);
+    }
+
+    public void useBestiaryPanel() {
+        setTag(SKILL_OR_BESTIARY_GLYPH, ChestGuiTitle.BESTIARY_GLYPH);
+    }
+
     private void sendWindow(Player player, boolean themed) {
         InventoryType type = getInventoryType();
         String customGlyph = null;
@@ -102,6 +111,9 @@ public final class ActionMenu extends Inventory {
             } else if (usesEquipmentPanel() && type == InventoryType.CHEST_6_ROW
                     && ChestGuiTitle.isEquipmentPanelApplied(player)) {
                 customGlyph = ChestGuiTitle.EQUIPMENT_GLYPH;
+            } else if (type == InventoryType.CHEST_6_ROW
+                    && ChestGuiTitle.isSkillAndBestiaryPanelsApplied(player)) {
+                customGlyph = getTag(SKILL_OR_BESTIARY_GLYPH);
             }
         }
         Component title = themed ? ChestGuiTitle.decorate(type, getTitle(), customGlyph) : getTitle();
@@ -173,7 +185,8 @@ public final class ActionMenu extends Inventory {
                 || usesOrbRemotePanel() != content.usesOrbRemotePanel()
                 || usesStellaRitualPanel() != content.usesStellaRitualPanel()
                 || !Objects.equals(statusSheetPanelGlyph(), content.statusSheetPanelGlyph())
-                || usesEquipmentPanel() != content.usesEquipmentPanel()) return false;
+                || usesEquipmentPanel() != content.usesEquipmentPanel()
+                || !Objects.equals(getTag(SKILL_OR_BESTIARY_GLYPH), content.getTag(SKILL_OR_BESTIARY_GLYPH))) return false;
         if (this == content) return true;
         buttons.clear();
         buttons.putAll(content.buttons);

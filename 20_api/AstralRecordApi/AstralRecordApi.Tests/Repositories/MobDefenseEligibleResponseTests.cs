@@ -41,7 +41,7 @@ public class MobDefenseEligibleResponseTests
         };
         await using (var setupContext = new MasterDataDbContext(options))
         {
-            await MasterDataTestSeed.CreateSchemaAsync(setupContext);
+            await setupContext.Database.EnsureCreatedAsync();
             await MasterDataTestSeed.SeedInlinePayloadAsync(
                 setupContext,
                 BuildPayload(category, rawFlag, flagBeforeCategory),
@@ -62,6 +62,7 @@ public class MobDefenseEligibleResponseTests
         using var detailJson = JsonDocument.Parse(JsonSerializer.Serialize(detail, responseOptions));
         using var summaryJson = JsonDocument.Parse(JsonSerializer.Serialize(summary, responseOptions));
         Assert.Equal(expected, detailJson.RootElement.GetProperty("defenseEligible").GetBoolean());
+        Assert.Equal(0, summaryJson.RootElement.GetProperty("spawnSources").GetArrayLength());
         Assert.Equal(expected, summaryJson.RootElement.GetProperty("defenseEligible").GetBoolean());
     }
 

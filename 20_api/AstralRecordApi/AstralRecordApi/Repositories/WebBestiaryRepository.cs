@@ -13,7 +13,6 @@ namespace AstralRecordApi.Repositories;
 public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDataDbContext masterDb) : IWebBestiaryRepository
 {
     private static readonly string[] MobMasterTypes = ["mob.enemy", "mob.boss"];
-    private static readonly string[] SpawnSourceMasterTypes = ["mob_spawner", "dungeon"];
 
     public async Task<WebBestiaryListResponse?> GetListAsync(Guid viewerUserUuid, Guid? accountId)
     {
@@ -26,7 +25,7 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
             .OrderByDescending(record => record.LastDefeatedAt).ThenBy(record => record.MobId)
             .ToListAsync();
         var mobs = await LoadMobsAsync(records.Select(record => record.MobId));
-        var spawnSources = await LoadSpawnSourcesAsync(mobs);
+        var spawnSources = await MobSpawnSources.LoadAsync(masterDb, mobs.Keys.ToArray());
         return new WebBestiaryListResponse
         {
             CurrentAccount = MapAccount(selection.Current),
@@ -39,7 +38,7 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
                     MobId = mob.Id, Category = mob.Category, Name = StripLegacyColors(mobs[record.MobId].Name), Level = mob.Level,
                     EntityType = mob.EntityType, Icon = mob.Icon, IconTexture = mob.IconTexture,
                     Equipment = mob.Equipment,
-                    SpawnSources = spawnSources.GetValueOrDefault(mob.Id) ?? [],
+                    SpawnSources = spawnSources.Resolve(mob),
                     DefeatCount = record.DefeatCount, LastDefeatedAt = Utc(record.LastDefeatedAt),
                 };
             }).ToList(),
@@ -60,7 +59,7 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
         if (mob is null) return null;
         var levels = ResolveLevels(mob);
         var items = await LoadItemsAsync(levels.SelectMany(level => level.Drops?.Items.Where(item => !item.Hidden).Select(item => item.ItemId) ?? []));
-        var spawnSources = await LoadSpawnSourcesAsync(new Dictionary<string, MobResponse>(StringComparer.Ordinal) { [mob.Id] = mob });
+        var spawnSources = await MobSpawnSources.LoadAsync(masterDb, [mob.Id]);
         var totalDefeats = await gameDb.AccountMobRecords.AsNoTracking()
             .Where(candidate => candidate.AccountId == selection.Current.Uuid && !candidate.IsDeleted)
             .SumAsync(candidate => (long?)candidate.DefeatCount) ?? 0L;
@@ -70,7 +69,7 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
             CurrentAccount = MapAccount(selection.Current),
             Accounts = selection.Accounts.Select(MapAccount).ToList(),
             TotalDefeats = totalDefeats,
-            Mob = MapDetail(levels[0], levels, record, items, spawnSources.GetValueOrDefault(mob.Id) ?? []),
+            Mob = MapDetail(levels[0], levels, record, items, spawnSources.Resolve(mob)),
         };
     }
 
@@ -106,46 +105,6 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
             .Select(entry => entry.PayloadJson).ToListAsync();
         return entries.Select(MasterDataPayloadJson.Deserialize<ItemResponse>).Where(item => item is not null)
             .Cast<ItemResponse>().ToDictionary(item => item.Id, StringComparer.Ordinal);
-    }
-
-    private async Task<Dictionary<string, IReadOnlyList<string>>> LoadSpawnSourcesAsync(
-        IReadOnlyDictionary<string, MobResponse> mobs)
-    {
-        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        if (mobs.Count == 0) return result;
-
-        var mobIds = mobs.Keys.ToArray();
-        var refs = await masterDb.References.AsNoTracking()
-            .Where(reference => !reference.IsDeleted
-                && reference.ReferenceType == "mob"
-                && SpawnSourceMasterTypes.Contains(reference.FromMasterType)
-                && mobIds.Contains(reference.ReferenceIdValue))
-            .Select(reference => new { reference.FromMasterType, reference.ReferenceIdValue })
-            .ToListAsync();
-
-        var fieldIds = new HashSet<string>(StringComparer.Ordinal);
-        var dungeonIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var reference in refs)
-        {
-            if (string.Equals(reference.FromMasterType, "mob_spawner", StringComparison.OrdinalIgnoreCase))
-                fieldIds.Add(reference.ReferenceIdValue);
-            else if (string.Equals(reference.FromMasterType, "dungeon", StringComparison.OrdinalIgnoreCase))
-                dungeonIds.Add(reference.ReferenceIdValue);
-        }
-
-        foreach (var (mobId, mob) in mobs)
-        {
-            var sources = new List<string>(3);
-            if (fieldIds.Contains(mobId))
-                sources.Add("FIELD");
-            if (dungeonIds.Contains(mobId)
-                || mob.Tags.Any(tag => string.Equals(tag, "dungeon", StringComparison.OrdinalIgnoreCase)))
-                sources.Add("DUNGEON");
-            if (mob.Challenge is not null)
-                sources.Add("BOSS_INSTANCE");
-            result[mobId] = sources;
-        }
-        return result;
     }
 
     private static WebBestiaryListResponse Empty(IReadOnlyList<AccountEntity> accounts) => new()

@@ -522,6 +522,79 @@ PICTOGRAMS: dict[str, tuple[str, ...]] = {
         "...WWSSsssi...",
         "...iiiiiiii...",
     ),
+    # スキル管理の空き枠。右下の個数表示を避け、芽と稲妻で種類を区別する。
+    "skill_left": (
+        "...HH.Sss...", "..HWH.SSss..", ".HWHH.SSSsi.", ".HHHG.SSSsi.",
+        ".HHGG.SSSsi.", ".GGGG.SSssi.", ".iiiiiiiiii.", ".SSSSSSSSsi.",
+        ".SSSSSSSssi.", ".sSSSSSsssi.", "..sSSSsssi..", "...sssssi...",
+    ),
+    "skill_passive": (
+        ".......MMMM.", "......MWHMM.", "......MHMMm.", "......MMmm..",
+        ".MMMM.mm....", ".MHMMmm.....", ".mMMMmm.....", "..mmmMm.....",
+        ".....Mm.....", ".....Mm.....", "....mmm.....", "............",
+    ),
+    "skill_active": (
+        ".....LLLBB..", "....LWLBB...", "...LWLBB....", "..LWLBB.....",
+        ".LLWLLLLLBb.", ".BBBBBLLBb..", ".....LLBb...", "....LLBb....",
+        "...LLBb.....", "...LBb......", "..Bb........", ".b..........",
+    ),
+    "skill_locked": (
+        "....SSSS....", "...SWWWSs...", "..SWs..SSs..", "..SS....Ss..",
+        "..SS....Ss..", ".SSSSSSSSSs.", ".Sssssssssi.", ".SsssKKsssi.",
+        ".SsssKKsssi.", ".Sssssssssi.", ".iiiiiiiiii.", "............",
+    ),
+    "skill_preset_selected": (
+        "..WHHHHHHHG.", ".HGGGGGGGGg.", ".HGguuuugGg.", ".HGguuuuIHg.",
+        ".HGIHuuIHGg.", ".HGHIIIHgGg.", ".HGgHIHugGg.", ".HGGGGGGGGg.",
+        ".Hggggggggg.", ".GIWWWWWWWg.", ".GSSSSSSSSg.", "..Ggggggggg.",
+    ),
+    "skill_preset": (
+        "..SSSSSSSSs.", ".Sssssssssi.", ".Ssiuuuuisi.", ".Ssissssisi.",
+        ".Ssiuuuuisi.", ".Ssissssisi.", ".Ssiuuuuisi.", ".Sssssssssi.",
+        ".Siiiiiiiii.", ".sWSSSSSSSi.", ".sssssssssi.", "..iiiiiiiii.",
+    ),
+    # 冒険記録。集計・探索先・絞り込みの絵柄と未発見の石板。
+    "bestiary_summary": (
+        "..............", ".WWWWW..WWWWW.", "OWHHHHUUHHHHWo", "OWIIIHUUHIIIWo",
+        "OWIIAHUUHuuuWo", "OWIIAHUUHIIIWo", "OWIMAHUUHuuuWo", "OWIMAHUUHIIIWo",
+        "OWOMAHUUHuuIWo", "OWOMAHUUHIIIWo", "OHHHHHUUHHHHHo", "ooooooRRoooooo",
+        "......Rr......", "......R.......",
+    ),
+    "bestiary_field": (
+        ".....MMM....", "...MMMHMMM..", ".MMMHHMMMMm.", "MMMMMMMMmmmM",
+        "mMMMMMmmmmmm", "umMMmmmmmumu", "Uomummuumuou", "oUUUomuoouoo",
+        "UouUuUuouuou", ".UUoouuouuo.", "...UUUuou...", ".....Uu.....",
+    ),
+    "bestiary_dungeon": (
+        "..MMSSSSSSSS..", ".MmmiSSSSiSSs.", "MmmmiSSSSiSSss", "miiiiiiiiiiiis",
+        "sSSSSiWWiSSSSs", "sSSsiiiiiiSSss", "iiis......siii", "sSsi......iSSs",
+        "sSsi......iSss", "iiii......imii", "sMsi......immM", "MmmSssssssSMmm",
+    ),
+    "bestiary_instance": (
+        "H............H", "HG..........GH", "WHG.SSSSSS.GHW", ".GOiSssssSiOG.",
+        "..gSssSSssSg..", "..ssiissiiis..", "..siRRiiRRis..", "..siiriiriis..",
+        "...sssiisss...", "....SiSSiS....", "....siSSis....", ".....iiii.....",
+    ),
+    "bestiary_all": (
+        "HHHHHHHHHHHH", "Uoooooooooou", "UKrKKBMKPPKu", "UrRHKBMKPpRu",
+        "URRgGbmgppRu", "UOOOOOOOOOOu", "Uuuuuuuuuuuu", "UKKHBKKKrBKu",
+        "UBMHBRHrrBMu", "UbmgbrgRRbmu", "UOOOOOOOOOOu", "oooooooooooo",
+    ),
+    "bestiary_filter": (
+        "..............", ".WWSSSSSSSSSS.", "WSSssssssssssi", "Siiiiiiiiiiisi",
+        "SSSSSSSSSSSSsi", ".ssSSSSSSsssi.", "..sSSssssssi..", "...sSSssssi...",
+        "....sSSssi....", ".....SSsi.....", ".....SSsi.....", ".....issi.....",
+    ),
+    "bestiary_search": (
+        "...HHHH.....", "..HGGGGG....", ".HGbLLabG...", "HGbLWLAabg..",
+        "HGLLLAAaag..", "GGaAAAaaag..", ".Gbaaaabgg..", "..GgggggHg..",
+        "...gggg.HGg..", ".........HOo.", "..........OOo", "...........ou",
+    ),
+    "bestiary_unknown": (
+        ".ssssssssss.", "siiiiiiiiiis", "siisSSSSsiis", "siSSiiiiSSis",
+        "sissiiiiSSis", "siiiiiSSSiis", "siiiiSSiiiis", "siiiiiiiiiis",
+        "siiiiSSiiiis", "siiiiSSiiiis", "siiiiiiiiiis", ".ssssssssss.",
+    ),
     "skill_unavailable": (
         "....rrr.....", "...rRRRr....", "..rR...Rr...", "..rR...Rr...",
         "..rR...Rr...", ".rrrrrrrrr..", "rRRRRRRRRRR.", "rRRRWWRRRRR.",

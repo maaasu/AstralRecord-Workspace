@@ -292,12 +292,13 @@ def fantasy_gem(draw, x, y, size=2):
         draw.point((x, y - 1), TEAL_GLINT)
 
 
-def fantasy_slot(draw, x, y):
-    draw.rectangle((x - 1, y - 1, x + 16, y + 16), SLOT_FACE)
-    draw.line((x - 1, y - 1, x + 15, y - 1), SLOT_SHADE)
-    draw.line((x - 1, y - 1, x - 1, y + 15), SLOT_SHADE)
-    draw.line((x, y + 16, x + 16, y + 16), SLOT_LIGHT)
-    draw.line((x + 16, y, x + 16, y + 16), SLOT_LIGHT)
+def fantasy_slot(draw, x, y, tones=(SLOT_FACE, SLOT_SHADE, SLOT_LIGHT)):
+    face, shade, light = tones
+    draw.rectangle((x - 1, y - 1, x + 16, y + 16), face)
+    draw.line((x - 1, y - 1, x + 15, y - 1), shade)
+    draw.line((x - 1, y - 1, x - 1, y + 15), shade)
+    draw.line((x, y + 16, x + 16, y + 16), light)
+    draw.line((x + 16, y, x + 16, y + 16), light)
 
 
 def dark_fantasy_slot(draw, x, y):
@@ -311,7 +312,7 @@ def dark_fantasy_slot(draw, x, y):
     draw.point((x + 16, y + 16), BRONZE)
 
 
-def ribbon(draw, width, top, bottom):
+def ribbon(draw, width, top, bottom, surface=PANEL_FACE):
     """題名の行（文字は y 6〜13）を覆う暗いワインレッドの帯。両端は燕尾に切り込む。"""
     left, right = 4, width - 5
     draw.rectangle((left, top, right, bottom), OUTLINE)
@@ -327,7 +328,7 @@ def ribbon(draw, width, top, bottom):
         for edge, step in ((left, 1), (right, -1)):
             draw.point((edge + step, y), RIBBON_FOLD)
             for d in range(depth + 1):
-                draw.point((edge + step * d, y), OUTLINE if d == depth else PANEL_FACE)
+                draw.point((edge + step * d, y), OUTLINE if d == depth else surface)
 
 
 def fantasy_corners(draw, width, height):
@@ -619,13 +620,9 @@ STATUS_WELL_STONE = "#3b3530"
 STATUS_SLOT_FACE, STATUS_SLOT_SHADE, STATUS_SLOT_LIGHT = "#3d3630", "#1a1613", "#6f655c"
 
 
-def status_slot(draw, col, row, gold_ring=False):
+def status_slot(draw, col, row, gold_ring=False, tones=(STATUS_SLOT_FACE, STATUS_SLOT_SHADE, STATUS_SLOT_LIGHT)):
     x, y = 8 + 18 * col, 18 + 18 * row
-    draw.rectangle((x - 1, y - 1, x + 16, y + 16), STATUS_SLOT_FACE)
-    draw.line((x - 1, y - 1, x + 15, y - 1), STATUS_SLOT_SHADE)
-    draw.line((x - 1, y - 1, x - 1, y + 15), STATUS_SLOT_SHADE)
-    draw.line((x, y + 16, x + 16, y + 16), STATUS_SLOT_LIGHT)
-    draw.line((x + 16, y, x + 16, y + 16), STATUS_SLOT_LIGHT)
+    fantasy_slot(draw, x, y, tones)
     if gold_ring:
         draw.line((x - 2, y - 2, x + 17, y - 2), BRONZE_LIGHT)
         draw.line((x - 2, y + 17, x + 17, y + 17), BRONZE)
@@ -640,11 +637,8 @@ def status_well(draw, x0, y0, x1, y1, fill):
     cut_rect(draw, (x0 + 2, y0 + 2, x1 - 2, y1 - 2), fill, 1)
 
 
-def status_sheet_panel(kind: str, active_tab: int) -> Raster:
-    """5-row tabbed status sheet for player profile and adventure mob details."""
-    rows = 5
+def sheet_frame(rows, seed, *, inventory=True):
     width, height = 176, 114 + 18 * rows
-    seed = 521 if kind == "player" else 613
     draw = Raster(width, height)
     fantasy_wood_frame(draw, width, height, seed)
 
@@ -661,22 +655,19 @@ def status_sheet_panel(kind: str, active_tab: int) -> Raster:
     draw.line((6, height - 6, width - 6, height - 6), PANEL_SHADE)
     draw.line((width - 6, upper_bottom + 2, width - 6, height - 6), PANEL_SHADE)
 
-    # タイトル帯（ワインレッド＋金ステッチ）
-    left, right, top, bottom = 4, width - 5, 3, 15
-    draw.rectangle((left, top, right, bottom), OUTLINE)
-    draw.rectangle((left + 1, top + 1, right - 1, bottom - 1), RIBBON)
-    draw.line((left + 1, top + 1, right - 1, top + 1), RIBBON_LIGHT)
-    draw.line((left + 1, bottom - 1, right - 1, bottom - 1), RIBBON_DARK)
-    for x in range(left + 3, right - 3, 4):
-        draw.line((x, top + 1, x + 1, top + 1), STITCH)
-        draw.line((x, bottom - 1, x + 1, bottom - 1), STITCH)
-    middle = (top + bottom) // 2
-    for y in range(top + 1, bottom):
-        depth = max(0, 2 - abs(y - middle))
-        for edge, step in ((left, 1), (right, -1)):
-            draw.point((edge + step, y), RIBBON_FOLD)
-            for d in range(depth + 1):
-                draw.point((edge + step * d, y), OUTLINE if d == depth else STATUS_UPPER_TONES[0])
+    ribbon(draw, width, 3, 15, STATUS_UPPER_TONES[0])
+    if inventory:
+        bag_top = 31 + 18 * rows
+        for y in (bag_top, bag_top + 18, bag_top + 36, bag_top + 58):
+            for col in range(9):
+                fantasy_slot(draw, 8 + 18 * col, y)
+    fantasy_corners(draw, width, height)
+    return draw
+
+
+def status_sheet_panel(kind: str, active_tab: int) -> Raster:
+    """5-row tabbed status sheet for player profile and adventure mob details."""
+    draw = sheet_frame(5, 521 if kind == "player" else 613)
 
     # 1行目: 左端にプロフィール頭（col 0）、右 7 枠（cols 2..8）にカテゴリタブ
     status_slot(draw, 0, 0, gold_ring=True)
@@ -712,122 +703,127 @@ def status_sheet_panel(kind: str, active_tab: int) -> Raster:
     for col in footer_cols:
         status_slot(draw, col, 4, gold_ring=(col == 4))
 
-    # プレイヤー所持品スロット
-    bag_top = 31 + 18 * rows
-    for y in (bag_top, bag_top + 18, bag_top + 36, bag_top + 58):
-        for col in range(9):
-            fantasy_slot(draw, 8 + 18 * col, y)
-
-    fantasy_corners(draw, width, height)
     return draw
 
 
-# 装備画面（6 行）。左の身に着ける装備と右のアクセサリーを枠の色で分け、未実装の枠は沈めて描く。
-EQUIP_ARMOR_LIGHT, EQUIP_ARMOR_SHADE = "#7f9cb6", "#1b2430"
-EQUIP_ACCESSORY_LIGHT, EQUIP_ACCESSORY_SHADE = "#58aeb4", "#13282a"
-EQUIP_LOCKED_FACE, EQUIP_LOCKED_SHADE, EQUIP_LOCKED_LIGHT = "#2b2622", "#14110f", "#3e3732"
-EQUIP_ARMOR_CELLS = ((1, 1), (2, 1), (1, 2), (2, 2), (3, 2), (2, 3), (2, 4))
-EQUIP_ACCESSORY_CELLS = ((5, 2), (4, 3), (5, 3), (6, 3), (3, 4), (4, 4), (5, 4), (6, 4), (7, 4))
-EQUIP_LOCKED_CELLS = ((0, 3), (0, 4), (8, 2), (8, 3), (8, 4))
+# プレイヤー情報と共通の9px記号に合わせた、固定見出し用のドット文字。
+PANEL_LETTERS = {
+    "武": (".....#.#.", ".###.#...", "#########", "...#.#...", ".#.###...", ".#.#..#..", ".#.#..#.#", ".####..##", "#.......#"),
+    "具": (".#######.", ".#.....#.", ".#######.", ".#.....#.", ".#######.", ".#.....#.", "#########", "..#...#..", ".#.....#."),
+    "ア": (".........", "#########", "........#", "....#..#.", "....#.#..", "....#....", "...#.....", "..#......", ".#......."),
+    "ク": ("...#.....", "...#.....", "..######.", "..#....#.", ".#.....#.", "......#..", ".....#...", "...##....", "..#......"),
+    "セ": ("..#......", "..#......", "..#...###", "######..#", "..#....#.", "..#...#..", "..#......", "..#......", "...#####."),
+    "サ": ("..#...#..", "..#...#..", "#########", "..#...#..", "..#...#..", "......#..", ".....#...", "....#....", "..##....."),
+    "リ": ("......#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "......#..", ".....#...", "....#....", "..##....."),
+    "ー": (".........", ".........", ".........", ".........", "#########", ".........", ".........", ".........", "........."),
+    "左": ("...#.....", "...#.....", "#########", "..#......", "..#######", ".#...#...", "#....#...", ".....#...", "..#######"),
+    "ッ": (".........", ".........", ".........", "...#...#.", ".#..#..#.", "..#....#.", "......#..", ".....#...", "...##...."),
+    # 画数の多い「通常攻撃」は11pxで収める。
+    "通": ("#...#######", ".#....#..#.", ".......##..", "....#######", "....#..#..#", "##..#######",
+           ".#..#..#..#", ".#..#######", ".#..#..#.##", "#.#........", "...########"),
+    "常": ("..#..#..#..", "...#.#.#...", "###########", "#.........#", "..#######..", "..#.....#..",
+           "..#######..", ".....#.....", ".#########.", ".#...#...#.", ".#...#..##."),
+    "攻": ("......#....", "#####.#....", "..#...#####", "..#..#...#.", "..#.#.#..#.", "..#...#..#.",
+           "..#....##..", "...##..##..", "###...#..#.", ".....#....#", "....#......"),
+    "撃": ("#####..##..", "..#...#..#.", "#####.#..##", "#.#.#..##..", "#####.#..#.", "..#..#....#",
+           "..#######..", ".....#.....", ".#########.", ".....#.....", "...###....."),
+}
 
 
-def equipment_slot(draw, col, row, light=STATUS_SLOT_LIGHT, shade=STATUS_SLOT_SHADE, face=STATUS_SLOT_FACE):
-    x, y = 8 + 18 * col, 18 + 18 * row
-    draw.rectangle((x - 1, y - 1, x + 16, y + 16), face)
-    draw.line((x - 1, y - 1, x + 15, y - 1), shade)
-    draw.line((x - 1, y - 1, x - 1, y + 15), shade)
-    draw.line((x, y + 16, x + 16, y + 16), light)
-    draw.line((x + 16, y, x + 16, y + 16), light)
+def panel_label(draw, x, y, text, color):
+    for letter in text:
+        for dy, row in enumerate(PANEL_LETTERS[letter]):
+            for dx, pixel in enumerate(row):
+                if pixel == "#":
+                    draw.point((x + dx, y + dy + 1), OUTLINE)
+                    draw.point((x + dx, y + dy), color)
+        x += len(PANEL_LETTERS[letter][0]) + 1
+
+
+GOLD_SLOT = ("#4c3922", "#25170b", BRIGHT)
 
 
 def equipment_panel() -> Raster:
-    """6-row equipment screen: worn gear on the left, accessory tiers on the right."""
-    rows = 6
-    width, height = 176, 114 + 18 * rows
-    seed = 733
-    draw = Raster(width, height)
-    fantasy_wood_frame(draw, width, height, seed)
+    draw = sheet_frame(6, 733)
+    status_symbol(draw, 2, 31, 21)
+    status_symbol(draw, 3, 42, 21)
+    panel_label(draw, 55, 21, "武具", "#c3e1ff")
+    status_symbol(draw, 4, 86, 21)
+    panel_label(draw, 99, 21, "アクセサリー", "#94efe1")
 
-    upper_bottom = 18 + 18 * rows + 3
-    stone_surface(draw, (5, 5, width - 6, upper_bottom), STATUS_UPPER_TONES, seed + 31)
-    draw.line((5, 5, width - 7, 5), "#696058")
-    draw.line((5, 5, 5, upper_bottom - 1), "#696058")
-    draw.line((5, upper_bottom, width - 6, upper_bottom), OUTLINE)
-
-    stone_surface(draw, (5, upper_bottom + 1, width - 6, height - 6), PANEL_TONES, seed + 71)
-    draw.line((5, upper_bottom + 1, width - 6, upper_bottom + 1), BRONZE)
-    draw.line((5, upper_bottom + 2, width - 7, upper_bottom + 2), PANEL_LIGHT)
-    draw.line((5, upper_bottom + 2, 5, height - 7), PANEL_LIGHT)
-    draw.line((6, height - 6, width - 6, height - 6), PANEL_SHADE)
-    draw.line((width - 6, upper_bottom + 2, width - 6, height - 6), PANEL_SHADE)
-
-    # タイトル帯（プレイヤー情報と同じワインレッド＋金ステッチ）
-    left, right, top, bottom = 4, width - 5, 3, 15
-    draw.rectangle((left, top, right, bottom), OUTLINE)
-    draw.rectangle((left + 1, top + 1, right - 1, bottom - 1), RIBBON)
-    draw.line((left + 1, top + 1, right - 1, top + 1), RIBBON_LIGHT)
-    draw.line((left + 1, bottom - 1, right - 1, bottom - 1), RIBBON_DARK)
-    for x in range(left + 3, right - 3, 4):
-        draw.line((x, top + 1, x + 1, top + 1), STITCH)
-        draw.line((x, bottom - 1, x + 1, bottom - 1), STITCH)
-    middle = (top + bottom) // 2
-    for y in range(top + 1, bottom):
-        depth = max(0, 2 - abs(y - middle))
-        for edge, step in ((left, 1), (right, -1)):
-            draw.point((edge + step, y), RIBBON_FOLD)
-            for d in range(depth + 1):
-                draw.point((edge + step * d, y), OUTLINE if d == depth else STATUS_UPPER_TONES[0])
-
-    # 1行目: 左端のプロフィール頭（金枠）と、右へ伸びる真鍮の飾り帯
-    draw.line((30, 25, 165, 25), BRONZE_DARK)
-    draw.line((30, 26, 165, 26), BRONZE)
-    for x in (52, 74, 120, 142):
-        diamond(draw, x, 25, 1, BRONZE_LIGHT)
-    fantasy_gem(draw, 97, 25, 2)
-
-    # 2〜5行目: 中央 7x4 の装備ウェル
-    status_well(draw, 22, 32, 153, 109, STATUS_WELL_DARK)
-    # 空き区画の飾り。ペット枠へ続く上段の帯、アミュレットへ向かう線、左右の柱。
-    draw.line((64, 43, 130, 43), BRONZE_DARK)
-    draw.line((64, 44, 130, 44), BRONZE)
-    fantasy_gem(draw, 97, 43, 2)
-    for x0, x1 in ((82, 95), (116, 129)):
-        draw.line((x0, 61, x1, 61), BRONZE_DARK)
-        draw.line((x0, 62, x1, 62), BRONZE)
-    diamond(draw, 84, 61, 1, BRONZE_LIGHT)
-    diamond(draw, 127, 61, 1, BRONZE_LIGHT)
-    for x, y0, y1 in ((34, 74, 103), (142, 56, 85)):
-        draw.line((x, y0, x, y1), BRONZE_DARK)
-        draw.line((x + 1, y0, x + 1, y1), BRONZE)
-    for x, y in ((34, 80), (34, 98), (142, 62), (142, 80)):
-        diamond(draw, x, y, 1, BRONZE_LIGHT)
-    fantasy_gem(draw, 70, 80, 1)
-
-    for col, row in EQUIP_ARMOR_CELLS:
-        equipment_slot(draw, col, row, EQUIP_ARMOR_LIGHT, EQUIP_ARMOR_SHADE)
-    for col, row in EQUIP_ACCESSORY_CELLS:
-        equipment_slot(draw, col, row, EQUIP_ACCESSORY_LIGHT, EQUIP_ACCESSORY_SHADE)
-    for col, row in EQUIP_LOCKED_CELLS:
-        equipment_slot(draw, col, row, EQUIP_LOCKED_LIGHT, EQUIP_LOCKED_SHADE, EQUIP_LOCKED_FACE)
-    # 金枠は隣の枠に上書きされないよう、孤立した枠へ最後に描く。
+    # 両端のロック枠を含む9列。内側は x=7..168、y=35..106 で18px角の枠に一致。
+    status_well(draw, 5, 33, 170, 108, STATUS_WELL_DARK)
     status_slot(draw, 0, 0, gold_ring=True)
-    status_slot(draw, 7, 1, gold_ring=True)
+    for index in (10, 11, 19, 20, 21, 29, 38):
+        status_slot(draw, index % 9, index // 9, tones=("#303d4c", "#0d141c", "#91b3d0"))
+    for index in (23, 31, 32, 33, 39, 40, 41, 42, 43):
+        status_slot(draw, index % 9, index // 9, tones=("#233f3b", "#091c19", "#69baae"))
+    for index in (27, 36, 26, 35, 44):
+        status_slot(draw, index % 9, index // 9, tones=("#231f1c", "#100e0c", "#514942"))
+    status_slot(draw, 7, 1, tones=GOLD_SLOT)  # ペット
+    status_slot(draw, 4, 5, tones=GOLD_SLOT)
+    return draw
 
-    # 6行目: 左右の真鍮帯と中央の戻るボタン
-    for x0, x1 in ((12, 74), (101, 163)):
-        draw.line((x0, 116, x1, 116), BRONZE_DARK)
-        draw.line((x0, 117, x1, 117), BRONZE)
-    for x in (32, 56, 119, 143):
-        diamond(draw, x, 116, 1, BRONZE_LIGHT)
-    status_slot(draw, 4, 5, gold_ring=True)
 
-    # プレイヤー所持品スロット
-    bag_top = 31 + 18 * rows
-    for y in (bag_top, bag_top + 18, bag_top + 36, bag_top + 58):
+def skill_manager_panel() -> Raster:
+    draw = sheet_frame(6, 811, inventory=False)
+    # 上段のスキル一覧とページ操作。47番は割り当て先の選択中だけ現れる。
+    status_well(draw, 5, 15, 170, 108, STATUS_WELL_DARK)
+    for row in range(5):
         for col in range(9):
-            fantasy_slot(draw, 8 + 18 * col, y)
+            status_slot(draw, col, row, tones=("#433d36", "#191510", "#978a7c"))
+    for col in (0, 8):
+        status_slot(draw, col, 5)
+    status_slot(draw, 4, 5, tones=GOLD_SLOT)
 
-    fantasy_corners(draw, width, height)
+    # 下段は所持品の表示を置換する。左クリックと通常攻撃、パッシブ、アクション、プリセットの順。
+    top = 31 + 18 * 6
+    status_well(draw, 5, top - 3, 170, top + 54, STATUS_WELL_DARK)
+    for col in (0, 8):
+        fantasy_slot(draw, 8 + 18 * col, top)
+    panel_label(draw, 30, top + 3, "左クリック", CREAM)
+    status_symbol(draw, 2, 87, top + 3)
+    panel_label(draw, 100, top + 2, "通常攻撃", CREAM)
+    for col in range(9):
+        x = 8 + 18 * col
+        fantasy_slot(draw, x, top + 18, ("#2e4733", "#122118", "#87bd73"))
+        fantasy_slot(draw, x, top + 36, ("#283d54", "#101927", "#80b7ed"))
+        fantasy_slot(draw, x, top + 58, ("#52422c", "#25190c", "#dcb260"))
+    return draw
+
+
+def bestiary_panel() -> Raster:
+    """冒険記録。概要、出現元4種、検索2種の下に9×4の収集枠を並べる。"""
+    draw = sheet_frame(6, 907)
+    status_well(draw, 5, 15, 170, 126, STATUS_WELL_DARK)
+    status_slot(draw, 0, 0, tones=GOLD_SLOT)
+    for col in range(2, 6):
+        status_slot(draw, col, 0, tones=("#41342e", "#21130c", "#cf9562"))
+    for col in (7, 8):
+        status_slot(draw, col, 0, tones=("#294440", "#0d201f", "#79cbbd"))
+    # 上端の左右に革の綴じ紐。アイコンのない列にだけ配置する。
+    for x in (34, 124):
+        draw.rectangle((x - 3, 17, x + 2, 34), WOOD_DARK)
+        draw.rectangle((x - 2, 17, x + 1, 34), GOLD_DARK)
+        for y in (20, 26, 32):
+            draw.line((x - 4, y, x + 3, y), OUTLINE)
+            draw.line((x - 4, y - 1, x + 3, y - 1), BRIGHT)
+
+    for row in range(1, 5):
+        for col in range(9):
+            status_slot(draw, col, row, tones=("#564735", "#271c13", "#ad9270"))
+
+    # 開いた本のページの縁と中央の赤いしおり。戻るボタンをしおりに揃える。
+    for left, right in ((25, 78), (97, 150)):
+        cut_rect(draw, (left, 107, right, 124), GOLD_DARK)
+        cut_rect(draw, (left + 1, 107, right - 1, 122), BRIGHT)
+        for y in (110, 114, 118):
+            draw.line((left + 1, y, right - 1, y), GOLD)
+            draw.line((left + 2, y + 1, right - 2, y + 1), CREAM)
+    draw.rectangle((76, 107, 99, 124), RIBBON)
+    for col in (0, 8):
+        status_slot(draw, col, 5)
+    status_slot(draw, 4, 5, tones=GOLD_SLOT)
     return draw
 
 
@@ -870,16 +866,19 @@ STATUS_MINI_GLYPHS = (
 )
 
 
+def status_symbol(draw, index, left, top):
+    for y, row in enumerate(STATUS_MINI_GLYPHS[index]):
+        for x, ch in enumerate(row):
+            color = STATUS_MINI_PALETTE[ch]
+            if color is not None:
+                draw.point((left + x, top + y), color)
+
+
 def status_tooltip_icons() -> Raster:
     """63x9 horizontal bitmap strip of seven 9x9 status category tooltip icons."""
     draw = Raster(9 * len(STATUS_MINI_GLYPHS), 9)
-    for index, glyph in enumerate(STATUS_MINI_GLYPHS):
-        ox = index * 9
-        for y, row in enumerate(glyph):
-            for x, ch in enumerate(row):
-                color = STATUS_MINI_PALETTE[ch]
-                if color is not None:
-                    draw.point((ox + x, y), color)
+    for index in range(len(STATUS_MINI_GLYPHS)):
+        status_symbol(draw, index, index * 9, 0)
     return draw
 
 
@@ -1043,15 +1042,18 @@ def assets() -> dict[Path, bytes]:
         "ascent": 13,
         "chars": ["\uea27"],
     })
-    equipment = equipment_panel()
-    result[ROOT / "assets/astralrecord/textures/gui/panel_equipment.png"] = png(equipment.pixels)
-    providers.append({
-        "type": "bitmap",
-        "file": "astralrecord:gui/panel_equipment.png",
-        "height": equipment.height,
-        "ascent": 13,
-        "chars": ["\uea28"],
-    })
+    for name, image, glyph in (("equipment", equipment_panel(), "\uea28"),
+                               ("skill_manager", skill_manager_panel(), "\uea29"),
+                               ("bestiary", bestiary_panel(), "\uea2a")):
+        texture = f"gui/panel_{name}.png"
+        result[ROOT / f"assets/astralrecord/textures/{texture}"] = png(image.pixels)
+        providers.append({
+            "type": "bitmap",
+            "file": f"astralrecord:{texture}",
+            "height": image.height,
+            "ascent": 13,
+            "chars": [glyph],
+        })
     for kind, base_code in (("player", 0xEA30), ("adventure", 0xEA38)):
         for tab in range(7):
             sheet = status_sheet_panel(kind, tab)

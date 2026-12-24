@@ -19,7 +19,7 @@ public class MobRepositoryPayloadTests
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
         await using var dbContext = new MasterDataDbContext(options);
-        await MasterDataTestSeed.CreateSchemaAsync(dbContext);
+        await dbContext.Database.EnsureCreatedAsync();
         await MasterDataTestSeed.SeedInlinePayloadAsync(dbContext, """
             {
               "schemaVersion": 1, "id": "wolf", "type": "MOB", "category": "ENEMY",

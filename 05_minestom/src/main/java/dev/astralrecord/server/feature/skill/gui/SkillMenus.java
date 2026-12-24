@@ -147,6 +147,7 @@ public final class SkillMenus {
                 ? "スキルマネージャー " + (page + 1) + "/" + totalPages
                 : "スキルマネージャー";
         var menu = menu(InventoryType.CHEST_6_ROW, titleText);
+        menu.useSkillManagerPanel();
         fill(menu);
 
         var bottom = new ArrayList<>(java.util.Collections.nCopies(36, fillerPane()));
@@ -155,7 +156,8 @@ public final class SkillMenus {
         for (var option : loadout.presets()) {
             boolean selected = option.index() == loadout.selectedPresetIndex();
             var entry = (option.unlocked()
-                    ? button(selected ? Material.LIME_DYE : Material.LIGHT_BLUE_DYE, "プリセット " + option.index())
+                    ? styled(selected ? "skill_preset_selected" : "skill_preset",
+                            selected ? Material.LIME_DYE : Material.LIGHT_BLUE_DYE, "プリセット " + option.index())
                     : styled("unset", Material.GRAY_DYE, "プリセット " + option.index()))
                     .withAmount(option.index())
                     .withCustomName(Component.text("プリセット " + option.index(),
@@ -292,7 +294,7 @@ public final class SkillMenus {
                              boolean unlocked) {
         boolean enabled = unlocked && preset.unlocked();
         boolean isSelected = selectedSlot != null && selectedSlot.category() == category && selectedSlot.slot() == slot;
-        var item = bindingSlotIcon(bindingIcon(binding, enabled), label, category, slot, binding != null, enabled, isSelected);
+        var item = bindingSlotIcon(bindingIcon(category, binding, enabled), label, category, slot, binding != null, enabled, isSelected);
         if (binding == null && category != Slot.LEFT_CLICK) item = item.withAmount(slot + 1);
         if (isSelected) item = item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
 
@@ -348,15 +350,25 @@ public final class SkillMenus {
         return ItemAppearance.hideVanillaTooltip(renamed.withLore(lore.stream().map(SkillGuiIcons::noItalic).toList()));
     }
 
-    private ItemStack bindingIcon(String binding, boolean enabled) {
-        if (binding == null) return button(enabled ? Material.LIGHT_GRAY_STAINED_GLASS_PANE : Material.IRON_BARS, "未設定");
-        if (binding.equals(SkillLoadout.NORMAL_ATTACK))
-            return normalAttack(enabled ? Material.STICK : Material.IRON_BARS, enabled);
+    private ItemStack bindingIcon(Slot category, String binding, boolean enabled) {
+        if (binding == null) {
+            if (!enabled) return styled("skill_locked", Material.IRON_BARS, "未設定");
+            String role = switch (category) {
+                case LEFT_CLICK -> "skill_left";
+                case PASSIVE -> "skill_passive";
+                case ACTIVE -> "skill_active";
+            };
+            return styled(role, Material.LIGHT_GRAY_STAINED_GLASS_PANE, "未設定");
+        }
+        if (binding.equals(SkillLoadout.NORMAL_ATTACK)) {
+            return enabled ? normalAttack(Material.STICK, true)
+                    : InventoryMenusPaperArt.icon("skill_locked", normalAttack(Material.IRON_BARS, false));
+        }
         var learned = loadout.learned(binding);
         if (learned == null) return SkillGuiIcons.skill(binding, button(Material.BOOK, "未習得スキル"), false, null, false);
         var icon = skillIcon(learned.id(), learned, true);
         if (enabled || icon.material() == Material.BARRIER) return icon;
-        ItemStack locked = button(Material.IRON_BARS, "設定を保持中")
+        ItemStack locked = styled("skill_locked", Material.IRON_BARS, "設定を保持中")
                 .withCustomName(icon.get(DataComponents.CUSTOM_NAME))
                 .withLore(icon.get(DataComponents.LORE, List.of()));
         return SkillGuiIcons.copyTooltipStyle(icon, locked);

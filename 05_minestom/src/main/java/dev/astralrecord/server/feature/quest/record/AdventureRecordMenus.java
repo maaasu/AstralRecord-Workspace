@@ -59,6 +59,7 @@ public final class AdventureRecordMenus {
     private static final String TOOLTIP_STYLE = StatusSheetKit.TOOLTIP_STYLE;
     private static final Component DIVIDER = StatusSheetKit.DIVIDER;
     private static final int PAGE_SIZE = 45;
+    private static final int BESTIARY_PAGE_SIZE = 36;
     private static final int MAX_DROP_LORE_LINES = 15;
     private static final int MAX_MOB_FETCH_CONCURRENCY = 16;
 
@@ -71,6 +72,27 @@ public final class AdventureRecordMenus {
 
     private static final List<StatusDef> STATUSES = StatusSheetKit.statuses();
     private static final Set<String> KNOWN_STATUS_IDS = StatusSheetKit.knownStatusIds();
+
+    private enum Source {
+        FIELD(2, "bestiary_field", Material.GRASS_BLOCK),
+        DUNGEON(3, "bestiary_dungeon", Material.STONE_BRICKS),
+        BOSS_INSTANCE(4, "bestiary_instance", Material.WITHER_SKELETON_SKULL),
+        ALL(5, "bestiary_all", Material.BOOKSHELF);
+
+        final int slot;
+        final String role;
+        final Material material;
+
+        Source(int slot, String role, Material material) {
+            this.slot = slot;
+            this.role = role;
+            this.material = material;
+        }
+
+        boolean includes(MobEntry mob) {
+            return this == ALL || mob.sources().contains(this);
+        }
+    }
 
     private enum Filter { ALL, ENEMY, BOSS, DEFEATED, UNDEFEATED }
 
@@ -87,7 +109,9 @@ public final class AdventureRecordMenus {
 
     private record MobEntry(String id, String name, String category, String entityType, String icon, String iconModel,
                             String iconTexture, String variantKind,
-                            List<LevelProfile> levels, Set<String> allDropIds) {}
+                            List<LevelProfile> levels, Set<String> allDropIds, Set<Source> sources) {}
+
+    private record NumberedMob(int number, MobEntry mob, long defeats) {}
 
     private record DefeatRecord(String mobId, long defeatCount, String firstDefeatedAt, String lastDefeatedAt) {}
 
@@ -95,17 +119,26 @@ public final class AdventureRecordMenus {
 
     private record State(Catalog catalog, Map<String, DefeatRecord> records, MasterData.Snapshot defs,
                          boolean superMode, boolean javaPack, boolean bedrock, String lang,
-                         Filter filter, String searchItemId, int listPage, Runnable back) {
+                         Source source, Filter filter, String searchItemId, int listPage, Runnable back) {
+        long defeats(MobEntry mob) {
+            DefeatRecord record = records.get(mob.id());
+            return record == null ? 0L : record.defeatCount();
+        }
+
+        State withSource(Source next) {
+            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, next, filter, searchItemId, 0, back);
+        }
+
         State withFilter(Filter next) {
-            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, next, null, 0, back);
+            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, next, searchItemId, 0, back);
         }
 
         State withSearch(String itemId) {
-            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, Filter.ALL, itemId, 0, back);
+            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, filter, itemId, 0, back);
         }
 
         State withListPage(int page) {
-            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, filter, searchItemId, page, back);
+            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, filter, searchItemId, page, back);
         }
     }
 
@@ -146,7 +179,7 @@ public final class AdventureRecordMenus {
             try {
                 Catalog catalog = loadCatalog(defs);
                 Map<String, DefeatRecord> records = loadRecords(accountId);
-                return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, Filter.ALL, null, 0, back);
+                return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, Source.FIELD, Filter.ALL, null, 0, back);
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
@@ -240,15 +273,14 @@ public final class AdventureRecordMenus {
     private CatalogBuild buildCatalog(MasterData.Snapshot defs) throws IOException {
         String revision = defs.revision();
         JsonArray summaries = api.readMaster("Mob").getAsJsonArray();
-        List<String> targetIds = new ArrayList<>();
-        Set<String> seenIds = new LinkedHashSet<>();
+        Map<String, JsonObject> summariesById = new LinkedHashMap<>();
         for (JsonElement element : summaries) {
             if (!element.isJsonObject()) continue;
             JsonObject summary = element.getAsJsonObject();
             String id = text(summary, "id", "");
             String category = text(summary, "category", "").trim().toUpperCase(Locale.ROOT);
             if (!id.matches("[a-zA-Z0-9_-]+") || (!"ENEMY".equals(category) && !"BOSS".equals(category))) continue;
-            if (seenIds.add(id)) targetIds.add(id);
+            summariesById.putIfAbsent(id, summary);
         }
 
         ChallengeLoot loot = null;
@@ -261,11 +293,11 @@ public final class AdventureRecordMenus {
             ServerExceptions.report("AdventureRecordMenus#loadCatalog", failure);
         }
 
-        List<JsonObject> rawDetails = fetchMobDetails(targetIds);
+        List<JsonObject> rawDetails = fetchMobDetails(List.copyOf(summariesById.keySet()));
         List<MobEntry> mobs = new ArrayList<>();
         Set<String> droppable = new LinkedHashSet<>();
         for (JsonObject detail : rawDetails) {
-            MobEntry entry = parseMob(detail, loot, defs);
+            MobEntry entry = parseMob(detail, summariesById.get(text(detail, "id", "")), loot, defs);
             if (entry != null) {
                 mobs.add(entry);
                 droppable.addAll(entry.allDropIds());
@@ -334,27 +366,49 @@ public final class AdventureRecordMenus {
     }
 
     private void showMobList(Player player, State state, GuiSound cue) {
-        List<MobEntry> filtered = filterMobs(state);
-        int totalPages = Math.max(1, Math.ceilDiv(filtered.size(), PAGE_SIZE));
+        List<NumberedMob> filtered = filterMobs(state);
+        int totalPages = Math.max(1, Math.ceilDiv(filtered.size(), BESTIARY_PAGE_SIZE));
         int page = Math.clamp(state.listPage(), 0, totalPages - 1);
         State current = page == state.listPage() ? state : state.withListPage(page);
         String lang = current.lang();
 
         Component title = ChestGuiTitle.plain(msg(lang, "adventure_title")
-                .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
+                .append(Component.space()).append(msg(lang, current.source().role))
+                .append(Component.text(" " + (page + 1) + "/" + totalPages)));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        menu.useBestiaryPanel();
         ItemStack panel = blankPanel();
         for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
 
-        int start = page * PAGE_SIZE;
-        int end = Math.min(start + PAGE_SIZE, filtered.size());
+        for (Source source : Source.values()) {
+            boolean selected = source == current.source();
+            var mobs = current.catalog().mobs().stream().filter(source::includes).toList();
+            long discovered = mobs.stream().filter(mob -> current.defeats(mob) > 0).count();
+            menu.button(source.slot, InventoryMenusPaperArt.icon(source.role,
+                    control(source.material, msg(lang, source.role)
+                                    .color(selected ? NamedTextColor.GREEN : NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
+                            DIVIDER,
+                            msg(lang, "adventure_summary_discovered", Component.text(discovered), Component.text(mobs.size()))
+                                    .color(NamedTextColor.YELLOW),
+                            msg(lang, selected ? "adventure_filter_selected" : "adventure_filter_click")
+                                    .color(selected ? NamedTextColor.GREEN : NamedTextColor.GRAY)))
+                    .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, selected)
+                    .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE),
+                    () -> showMobList(player, current.withSource(source), GuiSound.TOGGLE));
+        }
+
+        if (filtered.isEmpty()) {
+            menu.setItemStack(22, control(Material.PAPER, msg(lang, "bestiary_empty").color(NamedTextColor.YELLOW),
+                    msg(lang, "bestiary_empty_hint").color(NamedTextColor.GRAY)));
+        }
+        int start = page * BESTIARY_PAGE_SIZE;
+        int end = Math.min(start + BESTIARY_PAGE_SIZE, filtered.size());
         for (int i = start; i < end; i++) {
-            MobEntry mob = filtered.get(i);
-            DefeatRecord rec = current.records().get(mob.id());
-            long defeats = rec == null ? 0L : rec.defeatCount();
-            boolean known = current.superMode() || defeats > 0;
-            ItemStack icon = mobListIcon(mob, defeats, known, lang);
-            menu.button(i - start, icon, () -> {
+            NumberedMob entry = filtered.get(i);
+            MobEntry mob = entry.mob();
+            boolean known = current.superMode() || entry.defeats() > 0;
+            ItemStack icon = mobListIcon(entry, known, lang);
+            menu.button(9 + i - start, icon, () -> {
                 if (!known) {
                     GuiSound.DENY.play(player);
                     return;
@@ -372,11 +426,12 @@ public final class AdventureRecordMenus {
                 page + 1 < totalPages ? () -> showMobList(player, current.withListPage(page + 1), GuiSound.PAGE)
                         : () -> GuiSound.DENY.play(player));
 
-        menu.button(47, InventoryMenusPaperArt.icon("adventure",
-                control(Material.SPYGLASS, msg(lang, "adventure_filter_button").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
+        menu.button(7, InventoryMenusPaperArt.icon("bestiary_filter",
+                control(Material.HOPPER, msg(lang, "adventure_filter_button").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
                         DIVIDER,
                         msg(lang, "adventure_filter_current", Component.text(filterLabel(lang, current.filter()))).color(NamedTextColor.YELLOW),
                         msg(lang, "adventure_filter_hint").color(NamedTextColor.GRAY)))
+                .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, current.filter() != Filter.ALL)
                 .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE), () -> {
             GuiSound.SELECT.play(player);
             showFilter(player, current);
@@ -385,11 +440,12 @@ public final class AdventureRecordMenus {
         String searchLabel = current.searchItemId() == null
                 ? msgPlain(lang, "adventure_search_none")
                 : itemName(current.defs(), current.searchItemId());
-        menu.button(48, InventoryMenusPaperArt.icon("guide",
-                control(Material.KNOWLEDGE_BOOK, msg(lang, "adventure_search_button").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD),
+        menu.button(8, InventoryMenusPaperArt.icon("bestiary_search",
+                control(Material.SPYGLASS, msg(lang, "adventure_search_button").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD),
                         DIVIDER,
                         msg(lang, "adventure_search_current", Component.text(searchLabel)).color(NamedTextColor.YELLOW),
                         msg(lang, "adventure_search_hint").color(NamedTextColor.GRAY)))
+                .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, current.searchItemId() != null)
                 .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE), () -> {
             GuiSound.SELECT.play(player);
             showItemSearch(player, current, 0);
@@ -411,19 +467,18 @@ public final class AdventureRecordMenus {
             });
         }
 
-        long discovered = current.catalog().mobs().stream()
-                .filter(m -> {
-                    var rec = current.records().get(m.id());
-                    return rec != null && rec.defeatCount() > 0;
-                })
-                .count();
+        long discovered = current.catalog().mobs().stream().filter(m -> current.defeats(m) > 0).count();
         long totalDefeats = current.records().values().stream().mapToLong(DefeatRecord::defeatCount).sum();
-        menu.setItemStack(50, InventoryMenusPaperArt.icon("adventure",
-                control(Material.SPYGLASS, msg(lang, "adventure_summary_title").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
+        menu.setItemStack(0, InventoryMenusPaperArt.icon("bestiary_summary",
+                control(Material.WRITABLE_BOOK, msg(lang, "adventure_summary_title").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
                         DIVIDER,
                         msg(lang, "adventure_summary_discovered", Component.text(discovered),
                                 Component.text(current.catalog().mobs().size())).color(NamedTextColor.YELLOW),
-                        msg(lang, "adventure_summary_total_defeats", Component.text(formatWhole(totalDefeats))).color(NamedTextColor.GRAY)))
+                        msg(lang, "adventure_summary_total_defeats", Component.text(formatWhole(totalDefeats))).color(NamedTextColor.GRAY),
+                        DIVIDER,
+                        msg(lang, "bestiary_results", Component.text(filtered.size())).color(NamedTextColor.AQUA),
+                        msg(lang, "adventure_filter_current", Component.text(filterLabel(lang, current.filter()))).color(NamedTextColor.GRAY),
+                        msg(lang, "adventure_search_current", Component.text(searchLabel)).color(NamedTextColor.GRAY)))
                 .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
 
         if (BedrockInventoryBridge.open(player, menu) != null && cue != null) cue.play(player);
@@ -441,15 +496,21 @@ public final class AdventureRecordMenus {
         int[] slots = { 10, 11, 13, 15, 16 };
         for (int i = 0; i < options.length; i++) {
             Filter opt = options[i];
-            boolean selected = state.filter() == opt && state.searchItemId() == null;
-            Material mat = selected ? Material.LIME_CONCRETE : Material.SPYGLASS;
-            String role = selected ? "confirm" : "adventure";
-            menu.button(slots[i], InventoryMenusPaperArt.icon(role,
+            boolean selected = state.filter() == opt;
+            Material mat = switch (opt) {
+                case ALL -> Material.BOOK;
+                case ENEMY -> Material.ZOMBIE_HEAD;
+                case BOSS -> Material.DRAGON_HEAD;
+                case DEFEATED -> Material.IRON_SWORD;
+                case UNDEFEATED -> Material.GRAY_DYE;
+            };
+            menu.button(slots[i],
                     control(mat, Component.text(filterLabel(lang, opt),
                                     selected ? NamedTextColor.GREEN : NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
                             DIVIDER,
                             msg(lang, selected ? "adventure_filter_selected" : "adventure_filter_click")
-                                    .color(selected ? NamedTextColor.GREEN : NamedTextColor.GRAY)))
+                                    .color(selected ? NamedTextColor.GREEN : NamedTextColor.GRAY))
+                    .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, selected)
                     .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE), () -> {
                 showMobList(player, state.withFilter(opt), GuiSound.TOGGLE);
             });
@@ -865,15 +926,15 @@ public final class AdventureRecordMenus {
                 : drop.minAmount() + "〜" + drop.maxAmount();
     }
 
-    private List<MobEntry> filterMobs(State state) {
-        List<MobEntry> result = new ArrayList<>();
+    private static List<NumberedMob> filterMobs(State state) {
+        List<NumberedMob> result = new ArrayList<>();
+        int number = 0;
         for (MobEntry mob : state.catalog().mobs()) {
-            if (state.searchItemId() != null) {
-                if (mob.allDropIds().contains(state.searchItemId())) result.add(mob);
-                continue;
-            }
-            var rec = state.records().get(mob.id());
-            long defeats = rec == null ? 0L : rec.defeatCount();
+            if (!state.source().includes(mob)) continue;
+            // 出現元の中で先に採番し、討伐状態・検索条件で図鑑番号を変えない。
+            number++;
+            if (state.searchItemId() != null && !mob.allDropIds().contains(state.searchItemId())) continue;
+            long defeats = state.defeats(mob);
             boolean match = switch (state.filter()) {
                 case ALL -> true;
                 case ENEMY -> "ENEMY".equals(mob.category());
@@ -881,15 +942,18 @@ public final class AdventureRecordMenus {
                 case DEFEATED -> defeats > 0;
                 case UNDEFEATED -> defeats == 0;
             };
-            if (match) result.add(mob);
+            if (match) result.add(new NumberedMob(number, mob, defeats));
         }
         return result;
     }
 
-    private ItemStack mobListIcon(MobEntry mob, long defeats, boolean known, String lang) {
+    private ItemStack mobListIcon(NumberedMob entry, boolean known, String lang) {
+        MobEntry mob = entry.mob();
+        long defeats = entry.defeats();
+        Component number = Component.text(String.format(Locale.ROOT, "No.%03d ", entry.number()), NamedTextColor.GRAY);
         if (!known) {
-            return InventoryMenusPaperArt.icon("unset",
-                    control(Material.GRAY_DYE, Component.text("???", NamedTextColor.DARK_GRAY).decorate(TextDecoration.BOLD),
+            return InventoryMenusPaperArt.icon("bestiary_unknown",
+                    control(Material.GRAY_DYE, number.append(Component.text("???", NamedTextColor.GRAY).decorate(TextDecoration.BOLD)),
                             DIVIDER,
                             msg(lang, "adventure_category_line", Component.text(categoryLabel(lang, mob.category())))
                                     .color(NamedTextColor.DARK_GRAY),
@@ -911,7 +975,7 @@ public final class AdventureRecordMenus {
         lore.add(msg(lang, "adventure_click_detail").color(NamedTextColor.GREEN));
         return AdventureRecordMobIcon.create(mob.id(), mob.entityType(), mob.icon(), mob.iconModel(),
                 mob.iconTexture(), mob.variantKind(),
-                legacy(mob.name()).colorIfAbsent(NamedTextColor.GOLD).decorate(TextDecoration.BOLD), lore);
+                number.append(legacy(mob.name()).colorIfAbsent(NamedTextColor.GOLD).decorate(TextDecoration.BOLD)), lore);
     }
 
     private ItemStack itemPreview(State state, String itemId, List<Component> extraLore) {
@@ -946,7 +1010,32 @@ public final class AdventureRecordMenus {
         return PlainTextComponentSerializer.plainText().serialize(legacy(raw)).strip();
     }
 
-    private static MobEntry parseMob(JsonObject raw, ChallengeLoot loot, MasterData.Snapshot defs) {
+    private static Set<Source> spawnSources(JsonObject summary, JsonObject detail) {
+        var sources = java.util.EnumSet.noneOf(Source.class);
+        // 空配列は出現元なし。旧 API で項目がないときだけ詳細から補完する。
+        if (summary != null && summary.has("spawnSources")) {
+            if (summary.get("spawnSources") instanceof JsonArray values) {
+                for (JsonElement value : values) {
+                    if (!(value instanceof JsonPrimitive key) || !key.isString()) continue;
+                    for (Source source : Source.values()) {
+                        if (source != Source.ALL && source.name().equals(key.getAsString())) sources.add(source);
+                    }
+                }
+            }
+        } else {
+            if (detail.get("tags") instanceof JsonArray tags) {
+                for (JsonElement tag : tags) {
+                    if (tag instanceof JsonPrimitive name && "dungeon".equalsIgnoreCase(name.getAsString()))
+                        sources.add(Source.DUNGEON);
+                }
+            }
+            if (detail.get("challenge") instanceof JsonObject) sources.add(Source.BOSS_INSTANCE);
+            if (sources.isEmpty()) sources.add(Source.FIELD);
+        }
+        return Set.copyOf(sources);
+    }
+
+    private static MobEntry parseMob(JsonObject raw, JsonObject summary, ChallengeLoot loot, MasterData.Snapshot defs) {
         String id = text(raw, "id", "");
         String category = text(raw, "category", "ENEMY").trim().toUpperCase(Locale.ROOT);
         if (id.isBlank() || (!"ENEMY".equals(category) && !"BOSS".equals(category))) return null;
@@ -981,7 +1070,7 @@ public final class AdventureRecordMenus {
             for (DropEntry drop : lp.drops()) allDrops.add(drop.itemId());
         }
         return new MobEntry(id, name, category, entityType, icon, iconModel, iconTexture, variantKind,
-                profiles, Set.copyOf(allDrops));
+                profiles, Set.copyOf(allDrops), spawnSources(summary, raw));
     }
 
     private static LevelProfile parseLevelProfile(String mobId, int level, JsonObject merged,

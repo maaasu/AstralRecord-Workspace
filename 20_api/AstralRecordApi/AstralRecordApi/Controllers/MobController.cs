@@ -8,7 +8,7 @@ namespace AstralRecordApi.Controllers;
 [Route("api/[controller]")]
 public class MobController(IMobRepository mobRepository, ILogger<MobController> logger) : ControllerBase
 {
-    /// <summary>Mob 一覧取得（主要項目のみ）</summary>
+    /// <summary>Mob 一覧取得（主要項目と図鑑の出現場所区分）</summary>
     /// <param name="category">フィルタ。<c>BOSS</c> / <c>ENEMY</c> / <c>NPC</c>。未指定なら全カテゴリ</param>
     /// <response code="200">Mob 一覧取得成功</response>
     /// <response code="400">不正な category 値</response>
