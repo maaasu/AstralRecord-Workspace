@@ -1854,6 +1854,90 @@
       "role": "equipment_slot_locked",
       "base_item": "minecraft:spawner",
       "custom_model_data": 910309
+    },
+    {
+      "id": "gui_skill_left_light_gray_stained_glass_pane",
+      "role": "skill_left",
+      "base_item": "minecraft:light_gray_stained_glass_pane",
+      "custom_model_data": 910310
+    },
+    {
+      "id": "gui_skill_passive_light_gray_stained_glass_pane",
+      "role": "skill_passive",
+      "base_item": "minecraft:light_gray_stained_glass_pane",
+      "custom_model_data": 910311
+    },
+    {
+      "id": "gui_skill_active_light_gray_stained_glass_pane",
+      "role": "skill_active",
+      "base_item": "minecraft:light_gray_stained_glass_pane",
+      "custom_model_data": 910312
+    },
+    {
+      "id": "gui_skill_locked_iron_bars",
+      "role": "skill_locked",
+      "base_item": "minecraft:iron_bars",
+      "custom_model_data": 910313
+    },
+    {
+      "id": "gui_skill_preset_selected_lime_dye",
+      "role": "skill_preset_selected",
+      "base_item": "minecraft:lime_dye",
+      "custom_model_data": 910314
+    },
+    {
+      "id": "gui_skill_preset_light_blue_dye",
+      "role": "skill_preset",
+      "base_item": "minecraft:light_blue_dye",
+      "custom_model_data": 910315
+    },
+    {
+      "id": "gui_bestiary_summary_writable_book",
+      "role": "bestiary_summary",
+      "base_item": "minecraft:writable_book",
+      "custom_model_data": 910316
+    },
+    {
+      "id": "gui_bestiary_field_grass_block",
+      "role": "bestiary_field",
+      "base_item": "minecraft:grass_block",
+      "custom_model_data": 910317
+    },
+    {
+      "id": "gui_bestiary_dungeon_stone_bricks",
+      "role": "bestiary_dungeon",
+      "base_item": "minecraft:stone_bricks",
+      "custom_model_data": 910318
+    },
+    {
+      "id": "gui_bestiary_instance_wither_skeleton_skull",
+      "role": "bestiary_instance",
+      "base_item": "minecraft:wither_skeleton_skull",
+      "custom_model_data": 910319
+    },
+    {
+      "id": "gui_bestiary_all_bookshelf",
+      "role": "bestiary_all",
+      "base_item": "minecraft:bookshelf",
+      "custom_model_data": 910320
+    },
+    {
+      "id": "gui_bestiary_filter_hopper",
+      "role": "bestiary_filter",
+      "base_item": "minecraft:hopper",
+      "custom_model_data": 910321
+    },
+    {
+      "id": "gui_bestiary_search_spyglass",
+      "role": "bestiary_search",
+      "base_item": "minecraft:spyglass",
+      "custom_model_data": 910322
+    },
+    {
+      "id": "gui_bestiary_unknown_gray_dye",
+      "role": "bestiary_unknown",
+      "base_item": "minecraft:gray_dye",
+      "custom_model_data": 910323
     }
   ]
 }

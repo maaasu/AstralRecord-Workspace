@@ -478,6 +478,7 @@ Add-PackEntries $java $versionsRoot @(
     'orb-remote-panel-version.txt'
     'status-sheet-panel-version.txt'
     'equipment-panel-version.txt'
+    'skill-and-bestiary-panels-version.txt'
     'mob-overhead-version.txt'
     'player-progress-hud-version.txt'
     'wide-combat-meter-version.txt'

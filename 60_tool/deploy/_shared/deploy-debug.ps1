@@ -489,6 +489,7 @@ function Publish-ResourcePacks {
     $orbRemotePanel = $null
     $statusSheetPanel = $null
     $equipmentPanel = $null
+    $skillAndBestiaryPanels = $null
     $dungeonReturnPortal = $null
     $stellaSeedPortal = $null
     $stellaMapTable = $null
@@ -959,6 +960,23 @@ function Publish-ResourcePacks {
             )) {
                 $entry = $archive.GetEntry($equipmentAsset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing equipment panel asset in Java pack: $equipmentAsset" }
+            }
+        }
+
+        $skillAndBestiaryPanelsEntry = $archive.GetEntry('skill-and-bestiary-panels-version.txt')
+        if ($null -ne $skillAndBestiaryPanelsEntry) {
+            if ($skillAndBestiaryPanelsEntry.Length -ne 1) { throw 'Invalid skill and bestiary panels version marker.' }
+            $reader = [IO.StreamReader]::new($skillAndBestiaryPanelsEntry.Open())
+            try { $skillAndBestiaryPanels = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($skillAndBestiaryPanels -cne '1') { throw 'Unsupported skill and bestiary panels version.' }
+            foreach ($panelAsset in @(
+                'assets/astralrecord/font/gui.json'
+                'assets/astralrecord/textures/gui/panel_skill_manager.png'
+                'assets/astralrecord/textures/gui/panel_bestiary.png'
+            )) {
+                $entry = $archive.GetEntry($panelAsset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing skill and bestiary panels asset in Java pack: $panelAsset" }
             }
         }
 
@@ -1602,6 +1620,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $equipmentPanel) {
         $javaManifest.equipmentPanel = $equipmentPanel
+    }
+    if ($null -ne $skillAndBestiaryPanels) {
+        $javaManifest.skillAndBestiaryPanels = $skillAndBestiaryPanels
     }
     if ($null -ne $dungeonReturnPortal) {
         $javaManifest.dungeonReturnPortal = $dungeonReturnPortal

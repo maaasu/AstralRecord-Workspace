@@ -208,6 +208,11 @@ public sealed class WebBestiaryRepositoryTests
         Assert.Equal(["FIELD", "DUNGEON"], byId["hybrid_wolf"].SpawnSources);
         Assert.Empty(byId["unplaced_slime"].SpawnSources);
 
+        var summaries = new MobRepository(fixture.Master).GetAllSummaries();
+        Assert.Equal(byId.Count, summaries.Count);
+        foreach (var summary in summaries)
+            Assert.Equal(byId[summary.Id].SpawnSources, summary.SpawnSources);
+
         var bossDetail = await fixture.Repository.GetDetailAsync(user, null, "boss_charon");
         Assert.Equal(["BOSS_INSTANCE"], bossDetail!.Mob.SpawnSources);
     }

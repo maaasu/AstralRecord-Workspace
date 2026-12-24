@@ -19,17 +19,15 @@ def pet(canvas: Canvas) -> None:
 
 
 def locked(canvas: Canvas) -> None:
-    # 将来拡張用の枠。南京錠で「まだ使えない」ことを示す。
-    canvas.ellipse(9, 3, 23, 19, STEEL_SHADE)
-    canvas.ellipse(12, 6, 20, 16, TRANSPARENT)
-    canvas.rectangle(9, 11, 23, 15, TRANSPARENT)
-    canvas.rectangle(9, 10, 12, 16, STEEL_SHADE)
-    canvas.rectangle(20, 10, 23, 16, STEEL_SHADE)
-    canvas.rectangle(6, 15, 26, 29, STEEL_SHADE)
-    canvas.rectangle(7, 16, 25, 28, STEEL)
-    canvas.rectangle(7, 16, 25, 18, STEEL_LIGHT)
-    canvas.ellipse(14, 19, 18, 23, STEEL_SHADE)
-    canvas.rectangle(15, 22, 17, 26, STEEL_SHADE)
+    # 16px 表示でも左右の余白と鍵穴が揃うように 2px 単位で描く。
+    canvas.rectangle(12, 4, 20, 8, STEEL_LIGHT)
+    for x, corner in ((8, 10), (20, 20)):
+        canvas.rectangle(x, 8, x + 4, 14, STEEL)
+        canvas.rectangle(corner, 6, corner + 2, 8, STEEL_LIGHT)
+    canvas.rectangle(6, 14, 26, 28, STEEL_SHADE)
+    canvas.rectangle(6, 14, 26, 26, STEEL)
+    canvas.rectangle(6, 14, 26, 16, STEEL_LIGHT)
+    canvas.rectangle(14, 18, 18, 24, TRANSPARENT)
 
 
 # 役割名の末尾と、描く絵柄。メインハンドは剣、補助装備は盾の絵柄を流用する。
@@ -63,12 +61,14 @@ def equipment_slot_icon(role: str) -> list[list[Pixel]]:
     canvas = Canvas()
     SLOT_DRAWINGS[EQUIPMENT_SLOT_ROLES[role]](canvas)
     shape = [[ghost(pixel) if pixel[3] else pixel for pixel in row] for row in canvas.pixels]
-    # 1px の暗い縁だけを付け、外周 1px は透過のまま残す。
+    # 鍵は輪郭も 2px に揃え、16px に間引いたとき片側の縁だけが消えるのを防ぐ。
+    step = 2 if role == "equipment_slot_locked" else 1
+    neighbors = ((0, -step), (-step, 0), (step, 0), (0, step))
     pixels = [[TRANSPARENT] * SIZE for _ in range(SIZE)]
-    for y in range(1, SIZE - 1):
-        for x in range(1, SIZE - 1):
+    for y in range(step, SIZE - step):
+        for x in range(step, SIZE - step):
             if shape[y][x][3]:
                 pixels[y][x] = shape[y][x]
-            elif any(shape[y + dy][x + dx][3] for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1))):
+            elif any(shape[y + dy][x + dx][3] for dx, dy in neighbors):
                 pixels[y][x] = CONTOUR
     return pixels

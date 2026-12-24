@@ -14,7 +14,7 @@ final class JavaPackDistribution {
             "sunbirdPresentation", "mossZombiePresentation", "seleneaPresentation", "fishingRodTip", "skillEffects",
             "receptionDisplay", "challengePanel", "skillTooltips", "mobCombatCues", "hotbarEmptySlot",
             "dungeonReturnPortal", "stellaSeedPortal", "stellaMapTable", "skillCastHud", "orbRemotePanel", "statusSheetPanel",
-            "equipmentPanel");
+            "equipmentPanel", "skillAndBestiaryPanels");
 
     private JavaPackDistribution() {}
 

@@ -104,6 +104,9 @@ public class MobSummaryResponse
     public string? IconTexture { get; init; }
 
     public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>出現元。FIELD、DUNGEON、BOSS_INSTANCE の順で該当するものを返す。</summary>
+    public IReadOnlyList<string> SpawnSources { get; init; } = [];
 }
 
 /// <summary>Mob スキン設定。</summary>

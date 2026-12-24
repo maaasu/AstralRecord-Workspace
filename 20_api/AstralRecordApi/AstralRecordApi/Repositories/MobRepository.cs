@@ -27,11 +27,12 @@ public class MobRepository(MasterDataDbContext dbContext) : IMobRepository
             .Where(entry => !entry.IsDeleted && masterTypes.Contains(entry.MasterType))
             .OrderBy(entry => entry.MasterType)
             .ThenBy(entry => entry.MasterId)
-            .Select(entry => entry.PayloadJson)
+            .Select(entry => new { entry.MasterId, entry.PayloadJson })
             .ToArray();
 
+        var spawnSources = MobSpawnSources.Load(dbContext, payloads.Select(entry => entry.MasterId).ToArray());
         return payloads
-            .Select(MasterDataPayloadJson.Deserialize<MobResponse>)
+            .Select(entry => MasterDataPayloadJson.Deserialize<MobResponse>(entry.PayloadJson))
             .Where(mob => mob is not null)
             .Select(mob => new MobSummaryResponse
             {
@@ -45,6 +46,7 @@ public class MobRepository(MasterDataDbContext dbContext) : IMobRepository
                 IconModel = mob.IconModel,
                 IconTexture = mob.IconTexture,
                 Tags = mob.Tags,
+                SpawnSources = spawnSources.Resolve(mob),
             })
             .ToArray();
     }
