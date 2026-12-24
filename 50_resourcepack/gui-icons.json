@@ -1764,6 +1764,96 @@
       "role": "stella_crystal_cave",
       "base_item": "minecraft:amethyst_cluster",
       "custom_model_data": 910294
+    },
+    {
+      "id": "gui_equipment_slot_skillbook_book",
+      "role": "equipment_slot_skillbook",
+      "base_item": "minecraft:book",
+      "custom_model_data": 910295
+    },
+    {
+      "id": "gui_equipment_slot_helmet_leather_helmet",
+      "role": "equipment_slot_helmet",
+      "base_item": "minecraft:leather_helmet",
+      "custom_model_data": 910296
+    },
+    {
+      "id": "gui_equipment_slot_chestplate_leather_chestplate",
+      "role": "equipment_slot_chestplate",
+      "base_item": "minecraft:leather_chestplate",
+      "custom_model_data": 910297
+    },
+    {
+      "id": "gui_equipment_slot_leggings_leather_leggings",
+      "role": "equipment_slot_leggings",
+      "base_item": "minecraft:leather_leggings",
+      "custom_model_data": 910298
+    },
+    {
+      "id": "gui_equipment_slot_boots_leather_boots",
+      "role": "equipment_slot_boots",
+      "base_item": "minecraft:leather_boots",
+      "custom_model_data": 910299
+    },
+    {
+      "id": "gui_equipment_slot_main_hand_item_frame",
+      "role": "equipment_slot_main_hand",
+      "base_item": "minecraft:item_frame",
+      "custom_model_data": 910300
+    },
+    {
+      "id": "gui_equipment_slot_offhand_glow_item_frame",
+      "role": "equipment_slot_offhand",
+      "base_item": "minecraft:glow_item_frame",
+      "custom_model_data": 910301
+    },
+    {
+      "id": "gui_equipment_slot_amulet_chest_minecart",
+      "role": "equipment_slot_amulet",
+      "base_item": "minecraft:chest_minecart",
+      "custom_model_data": 910302
+    },
+    {
+      "id": "gui_equipment_slot_talisman_furnace_minecart",
+      "role": "equipment_slot_talisman",
+      "base_item": "minecraft:furnace_minecart",
+      "custom_model_data": 910303
+    },
+    {
+      "id": "gui_equipment_slot_core_hopper_minecart",
+      "role": "equipment_slot_core",
+      "base_item": "minecraft:hopper_minecart",
+      "custom_model_data": 910304
+    },
+    {
+      "id": "gui_equipment_slot_relic_tnt_minecart",
+      "role": "equipment_slot_relic",
+      "base_item": "minecraft:tnt_minecart",
+      "custom_model_data": 910305
+    },
+    {
+      "id": "gui_equipment_slot_charm_minecart",
+      "role": "equipment_slot_charm",
+      "base_item": "minecraft:minecart",
+      "custom_model_data": 910306
+    },
+    {
+      "id": "gui_equipment_slot_pet_saddle",
+      "role": "equipment_slot_pet",
+      "base_item": "minecraft:saddle",
+      "custom_model_data": 910307
+    },
+    {
+      "id": "gui_equipment_slot_locked_hopper",
+      "role": "equipment_slot_locked",
+      "base_item": "minecraft:hopper",
+      "custom_model_data": 910308
+    },
+    {
+      "id": "gui_equipment_slot_locked_spawner",
+      "role": "equipment_slot_locked",
+      "base_item": "minecraft:spawner",
+      "custom_model_data": 910309
     }
   ]
 }

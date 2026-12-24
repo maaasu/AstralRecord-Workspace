@@ -110,6 +110,15 @@
     },
     {
       "type": "bitmap",
+      "file": "astralrecord:gui/panel_equipment.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea28"
+      ]
+    },
+    {
+      "type": "bitmap",
       "file": "astralrecord:gui/panel_status_player_0.png",
       "height": 204,
       "ascent": 13,

@@ -16,6 +16,7 @@ import struct
 import zlib
 from pathlib import Path
 
+from gui_equipment_slot_icon_art import EQUIPMENT_SLOT_ROLES, equipment_slot_icon
 from gui_equipment_state_icon_art import EQUIPMENT_STATE_ROLES, equipment_state_icon
 from gui_menu_icon_art import MENU_ICON_DRAWINGS, menu_icon
 from gui_weapon_category_icon_art import WEAPON_CATEGORY_DRAWINGS, weapon_category_icon
@@ -537,7 +538,7 @@ PATTERNS["previous"] = mirror(PATTERNS["next"])
 PATTERNS["down"] = PATTERNS["up"][::-1]
 ROLES = (
     *PATTERNS, *FILLER_ROLES, *PICTOGRAMS, *MENU_ICON_DRAWINGS,
-    *WEAPON_CATEGORY_DRAWINGS, *EQUIPMENT_STATE_ROLES,
+    *WEAPON_CATEGORY_DRAWINGS, *EQUIPMENT_STATE_ROLES, *EQUIPMENT_SLOT_ROLES,
 )
 
 
@@ -608,6 +609,8 @@ def distributed_design(role: str, source: dict) -> list[list[tuple[int, int, int
         return weapon_category_icon(role)
     if role in EQUIPMENT_STATE_ROLES:
         return equipment_state_icon(role)
+    if role in EQUIPMENT_SLOT_ROLES:
+        return equipment_slot_icon(role)
     return scale(legacy_design(role, source), 2)
 
 

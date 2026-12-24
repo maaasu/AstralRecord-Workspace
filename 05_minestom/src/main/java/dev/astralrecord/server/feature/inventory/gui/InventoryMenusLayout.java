@@ -60,7 +60,7 @@ final class InventoryMenusLayout {
                 : Material.GRAY_STAINED_GLASS_PANE;
     }
 
-    record EquipmentCell(int gui, Slot slot, Material emptyMaterial) {}
+    record EquipmentCell(int gui, Slot slot, Material emptyMaterial, String iconRole) {}
 
     record Stack(String itemId, long quantity, boolean individual, UUID instanceId) {
         Stack(String itemId, long quantity, boolean individual) {
@@ -80,23 +80,24 @@ final class InventoryMenusLayout {
         return new Slot("ACCESSORY", n);
     }
 
+    // 空き枠のアイコンは gui-icons.json の equipment_slot_* と素材の組み合わせで専用の絵柄になる。
     static final List<EquipmentCell> EQUIPMENT =
             List.of(
-                    new EquipmentCell(10, new Slot("SKILLBOOK", 0), Material.BOOK),
-                    new EquipmentCell(11, new Slot("HEAD", 0), Material.LEATHER_HELMET),
-                    new EquipmentCell(20, new Slot("CHEST", 0), Material.LEATHER_CHESTPLATE),
-                    new EquipmentCell(21, accessory(0), Material.GLOW_ITEM_FRAME),
-                    new EquipmentCell(23, accessory(1), Material.CHEST_MINECART),
-                    new EquipmentCell(29, new Slot("LEGS", 0), Material.LEATHER_LEGGINGS),
-                    new EquipmentCell(31, accessory(2), Material.FURNACE_MINECART),
-                    new EquipmentCell(32, accessory(7), Material.HOPPER_MINECART),
-                    new EquipmentCell(33, accessory(3), Material.FURNACE_MINECART),
-                    new EquipmentCell(38, new Slot("FEET", 0), Material.LEATHER_BOOTS),
-                    new EquipmentCell(39, accessory(8), Material.TNT_MINECART),
-                    new EquipmentCell(40, accessory(4), Material.MINECART),
-                    new EquipmentCell(41, accessory(5), Material.MINECART),
-                    new EquipmentCell(42, accessory(6), Material.MINECART),
-                    new EquipmentCell(43, accessory(9), Material.TNT_MINECART));
+                    new EquipmentCell(10, new Slot("SKILLBOOK", 0), Material.BOOK, "equipment_slot_skillbook"),
+                    new EquipmentCell(11, new Slot("HEAD", 0), Material.LEATHER_HELMET, "equipment_slot_helmet"),
+                    new EquipmentCell(20, new Slot("CHEST", 0), Material.LEATHER_CHESTPLATE, "equipment_slot_chestplate"),
+                    new EquipmentCell(21, accessory(0), Material.GLOW_ITEM_FRAME, "equipment_slot_offhand"),
+                    new EquipmentCell(23, accessory(1), Material.CHEST_MINECART, "equipment_slot_amulet"),
+                    new EquipmentCell(29, new Slot("LEGS", 0), Material.LEATHER_LEGGINGS, "equipment_slot_leggings"),
+                    new EquipmentCell(31, accessory(2), Material.FURNACE_MINECART, "equipment_slot_talisman"),
+                    new EquipmentCell(32, accessory(7), Material.HOPPER_MINECART, "equipment_slot_core"),
+                    new EquipmentCell(33, accessory(3), Material.FURNACE_MINECART, "equipment_slot_talisman"),
+                    new EquipmentCell(38, new Slot("FEET", 0), Material.LEATHER_BOOTS, "equipment_slot_boots"),
+                    new EquipmentCell(39, accessory(8), Material.TNT_MINECART, "equipment_slot_relic"),
+                    new EquipmentCell(40, accessory(4), Material.MINECART, "equipment_slot_charm"),
+                    new EquipmentCell(41, accessory(5), Material.MINECART, "equipment_slot_charm"),
+                    new EquipmentCell(42, accessory(6), Material.MINECART, "equipment_slot_charm"),
+                    new EquipmentCell(43, accessory(9), Material.TNT_MINECART, "equipment_slot_relic"));
 
     static int maxRow(int capacity) {
         return Math.max(0, (int) Math.ceilDiv((long) capacity, COLUMNS) - ROWS);

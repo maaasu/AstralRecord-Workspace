@@ -45,5 +45,6 @@ public sealed record JavaResourcePack(
     string? OrbRemotePanel = null,
     string? StatusSheetPanel = null,
     string? StellaMapTable = null,
-    string? GatheringPresentation = null);
+    string? GatheringPresentation = null,
+    string? EquipmentPanel = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

@@ -8,6 +8,8 @@ Java版と統合版へ同じ32×32 RGBA PNGを出力します。メインメニ�
 
 ステラマップの地形6種は `scripts/generators/generate-gui-assets.py` の `stella_*` にある浮島の原画を使います。各役割名は `stella_` と `StellaSeedArea.id()` をつなぎ、台帳の基本素材は同じエリアの `icon()` に合わせます。
 
+装備画面の空き枠（`equipment_slot_*`）は `scripts/generators/gui_equipment_slot_icon_art.py` で、装備状態アイコンと同じ輪郭を暗い石色に沈めて描きます。台帳の基本素材は Minestom の空き枠表示（`InventoryMenusLayout.EQUIPMENT`）に合わせます。
+
 ## 再生成と確認
 
 Python標準ライブラリだけで再生成できます。フォント、外部画像処理パッケージ、ネット接続は不要です。`50_resourcepack/` から実行します。

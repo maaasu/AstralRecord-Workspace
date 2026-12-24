@@ -488,6 +488,7 @@ function Publish-ResourcePacks {
     $skillCastHud = $null
     $orbRemotePanel = $null
     $statusSheetPanel = $null
+    $equipmentPanel = $null
     $dungeonReturnPortal = $null
     $stellaSeedPortal = $null
     $stellaMapTable = $null
@@ -942,6 +943,22 @@ function Publish-ResourcePacks {
             foreach ($statusSheetAsset in $statusSheetAssets) {
                 $entry = $archive.GetEntry($statusSheetAsset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing status sheet panel asset in Java pack: $statusSheetAsset" }
+            }
+        }
+
+        $equipmentPanelEntry = $archive.GetEntry('equipment-panel-version.txt')
+        if ($null -ne $equipmentPanelEntry) {
+            if ($equipmentPanelEntry.Length -ne 1) { throw 'Invalid equipment panel version marker.' }
+            $reader = [IO.StreamReader]::new($equipmentPanelEntry.Open())
+            try { $equipmentPanel = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($equipmentPanel -cne '1') { throw 'Unsupported equipment panel version.' }
+            foreach ($equipmentAsset in @(
+                'assets/astralrecord/font/gui.json'
+                'assets/astralrecord/textures/gui/panel_equipment.png'
+            )) {
+                $entry = $archive.GetEntry($equipmentAsset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing equipment panel asset in Java pack: $equipmentAsset" }
             }
         }
 
@@ -1582,6 +1599,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $statusSheetPanel) {
         $javaManifest.statusSheetPanel = $statusSheetPanel
+    }
+    if ($null -ne $equipmentPanel) {
+        $javaManifest.equipmentPanel = $equipmentPanel
     }
     if ($null -ne $dungeonReturnPortal) {
         $javaManifest.dungeonReturnPortal = $dungeonReturnPortal

@@ -11,7 +11,9 @@ import dev.astralrecord.server.feature.inventory.persistence.NexusScriptureGrant
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.ChestGuiTitle;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.shared.gui.StatusSheetKit;
 import dev.astralrecord.server.feature.world.stellaseed.StellaItemData;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -104,6 +106,10 @@ public final class InventoryMenus {
     private static final LegacyComponentSerializer COLORS =
             LegacyComponentSerializer.legacyAmpersand();
     private static final int PRESETS_PER_PAGE = 27;
+    // 装備画面の空き枠・未実装枠に使う gui-icons.json の役割名。
+    private static final String MAIN_HAND_ICON = "equipment_slot_main_hand";
+    private static final String PET_ICON = "equipment_slot_pet";
+    private static final String LOCKED_ICON = "equipment_slot_locked";
 
     private record Styled(ItemStack base, ItemStack rendered) {}
 
@@ -420,7 +426,7 @@ public final class InventoryMenus {
             ItemStack item =
                     s.cells.containsKey(hand)
                             ? stack(p, s, hand)
-                            : emptyEquipment(s, "main_hand", Material.ITEM_FRAME);
+                            : emptyEquipment(s, "main_hand", Material.ITEM_FRAME, MAIN_HAND_ICON);
             s.logicalMenu.setItemStack(MAIN_HAND, item);
             if (s.menu != s.logicalMenu) s.menu.setItemStack(MAIN_HAND, item);
         }
@@ -842,8 +848,10 @@ public final class InventoryMenus {
     }
 
     private void drawEquipment(Player p, State s) {
-        var title = Component.text(msg(s, "equipment"), NamedTextColor.GOLD);
+        var title = ChestGuiTitle.plain(Component.text(msg(s, "equipment")));
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        // 専用背景を適用できる Java 接続だけ、装備の並びに合わせた枚絵へ差し替える。
+        menu.useEquipmentPanel();
         for (int slot = 0; slot < 54; slot++) {
             Material panel = panel(slot);
             menu.setItemStack(
@@ -859,7 +867,7 @@ public final class InventoryMenus {
                         .withLore(text(msg(s, "player_status_help")));
         menu.button(
                 PLAYER_STATUS,
-                InventoryMenusPaperArt.head(p, head),
+                InventoryMenusPaperArt.head(p, head).with(DataComponents.TOOLTIP_STYLE, StatusSheetKit.TOOLTIP_STYLE),
                 () -> {
                     GuiSound.SELECT.play(p);
                     navigate.accept(p, "status_equipment");
@@ -871,7 +879,7 @@ public final class InventoryMenus {
                 MAIN_HAND,
                 s.cells.containsKey(hand)
                         ? stack(p, s, hand)
-                        : emptyEquipment(s, "main_hand", Material.ITEM_FRAME));
+                        : emptyEquipment(s, "main_hand", Material.ITEM_FRAME, MAIN_HAND_ICON));
         for (var cell : EQUIPMENT) {
             Slot pos = cell.slot().equals(accessory(0)) ? offhand(s.cells) : cell.slot();
             if (s.cells.containsKey(pos))
@@ -881,7 +889,7 @@ public final class InventoryMenus {
                         cell.slot().type().equals("ACCESSORY")
                                 ? "accessory_" + cell.slot().index()
                                 : cell.slot().type();
-                menu.setItemStack(cell.gui(), emptyEquipment(s, key, cell.emptyMaterial()));
+                menu.setItemStack(cell.gui(), emptyEquipment(s, key, cell.emptyMaterial(), cell.iconRole()));
             }
         }
         menu.button(PET, petItem(p, s), () -> {
@@ -891,8 +899,10 @@ public final class InventoryMenus {
         for (var part : FUTURE)
             menu.setItemStack(
                     part.slot(),
-                    item(part.material(), "&8" + msg(s, part.key()))
-                            .withLore(text(msg(s, "future_help"))));
+                    InventoryMenusPaperArt.icon(LOCKED_ICON,
+                                    item(part.material(), "&8" + msg(s, part.key()))
+                                            .withLore(text(msg(s, "future_help"))))
+                            .with(DataComponents.TOOLTIP_STYLE, StatusSheetKit.TOOLTIP_STYLE));
         menu.button(
                 NAVIGATION,
                 InventoryMenusPaperArt.navigation(
@@ -907,9 +917,12 @@ public final class InventoryMenus {
         show(p, s, menu);
     }
 
-    private ItemStack emptyEquipment(State s, String key, Material material) {
-        return InventoryMenusPaperArt.placeholder(
-                item(material, "&8" + msg(s, key)).withLore(text("&7" + msg(s, key + "_help"))));
+    private ItemStack emptyEquipment(State s, String key, Material material, String iconRole) {
+        ItemStack base = item(material, "&8" + msg(s, key)).withLore(text("&7" + msg(s, key + "_help")));
+        // 統合版は専用アイコンに革の染色が乗って黒く潰れないよう、暗い染色を Java 版だけに付ける。
+        ItemStack placeholder = s.bedrock ? base : InventoryMenusPaperArt.placeholder(base);
+        return InventoryMenusPaperArt.icon(iconRole, placeholder)
+                .with(DataComponents.TOOLTIP_STYLE, StatusSheetKit.TOOLTIP_STYLE);
     }
 
     private ItemStack petItem(Player player, State s) {
@@ -929,7 +942,9 @@ public final class InventoryMenus {
                         item(Material.CLOCK, msg(s, "pet_check"))
                                 .withLore(text(msg(s, "pet_unavailable"))));
             }
-        return item(Material.SADDLE, msg(s, "pet")).withLore(text(msg(s, "pet_help")));
+        return InventoryMenusPaperArt.icon(PET_ICON,
+                        item(Material.SADDLE, msg(s, "pet")).withLore(text(msg(s, "pet_help"))))
+                .with(DataComponents.TOOLTIP_STYLE, StatusSheetKit.TOOLTIP_STYLE);
     }
 
     private void clickBelowEquipment(Player p, State s, Slot cell) {

@@ -13,7 +13,8 @@ final class JavaPackDistribution {
             "dungeonClearSound", "combatRewardPlaque", "levelUpSounds", "skillSounds", "skillVisuals", "campfireRecovery", "mobOverhead",
             "sunbirdPresentation", "mossZombiePresentation", "seleneaPresentation", "fishingRodTip", "skillEffects",
             "receptionDisplay", "challengePanel", "skillTooltips", "mobCombatCues", "hotbarEmptySlot",
-            "dungeonReturnPortal", "stellaSeedPortal", "stellaMapTable", "skillCastHud", "orbRemotePanel", "statusSheetPanel");
+            "dungeonReturnPortal", "stellaSeedPortal", "stellaMapTable", "skillCastHud", "orbRemotePanel", "statusSheetPanel",
+            "equipmentPanel");
 
     private JavaPackDistribution() {}
 
