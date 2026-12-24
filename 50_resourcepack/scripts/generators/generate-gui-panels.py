@@ -722,6 +722,115 @@ def status_sheet_panel(kind: str, active_tab: int) -> Raster:
     return draw
 
 
+# 装備画面（6 行）。左の身に着ける装備と右のアクセサリーを枠の色で分け、未実装の枠は沈めて描く。
+EQUIP_ARMOR_LIGHT, EQUIP_ARMOR_SHADE = "#7f9cb6", "#1b2430"
+EQUIP_ACCESSORY_LIGHT, EQUIP_ACCESSORY_SHADE = "#58aeb4", "#13282a"
+EQUIP_LOCKED_FACE, EQUIP_LOCKED_SHADE, EQUIP_LOCKED_LIGHT = "#2b2622", "#14110f", "#3e3732"
+EQUIP_ARMOR_CELLS = ((1, 1), (2, 1), (1, 2), (2, 2), (3, 2), (2, 3), (2, 4))
+EQUIP_ACCESSORY_CELLS = ((5, 2), (4, 3), (5, 3), (6, 3), (3, 4), (4, 4), (5, 4), (6, 4), (7, 4))
+EQUIP_LOCKED_CELLS = ((0, 3), (0, 4), (8, 2), (8, 3), (8, 4))
+
+
+def equipment_slot(draw, col, row, light=STATUS_SLOT_LIGHT, shade=STATUS_SLOT_SHADE, face=STATUS_SLOT_FACE):
+    x, y = 8 + 18 * col, 18 + 18 * row
+    draw.rectangle((x - 1, y - 1, x + 16, y + 16), face)
+    draw.line((x - 1, y - 1, x + 15, y - 1), shade)
+    draw.line((x - 1, y - 1, x - 1, y + 15), shade)
+    draw.line((x, y + 16, x + 16, y + 16), light)
+    draw.line((x + 16, y, x + 16, y + 16), light)
+
+
+def equipment_panel() -> Raster:
+    """6-row equipment screen: worn gear on the left, accessory tiers on the right."""
+    rows = 6
+    width, height = 176, 114 + 18 * rows
+    seed = 733
+    draw = Raster(width, height)
+    fantasy_wood_frame(draw, width, height, seed)
+
+    upper_bottom = 18 + 18 * rows + 3
+    stone_surface(draw, (5, 5, width - 6, upper_bottom), STATUS_UPPER_TONES, seed + 31)
+    draw.line((5, 5, width - 7, 5), "#696058")
+    draw.line((5, 5, 5, upper_bottom - 1), "#696058")
+    draw.line((5, upper_bottom, width - 6, upper_bottom), OUTLINE)
+
+    stone_surface(draw, (5, upper_bottom + 1, width - 6, height - 6), PANEL_TONES, seed + 71)
+    draw.line((5, upper_bottom + 1, width - 6, upper_bottom + 1), BRONZE)
+    draw.line((5, upper_bottom + 2, width - 7, upper_bottom + 2), PANEL_LIGHT)
+    draw.line((5, upper_bottom + 2, 5, height - 7), PANEL_LIGHT)
+    draw.line((6, height - 6, width - 6, height - 6), PANEL_SHADE)
+    draw.line((width - 6, upper_bottom + 2, width - 6, height - 6), PANEL_SHADE)
+
+    # タイトル帯（プレイヤー情報と同じワインレッド＋金ステッチ）
+    left, right, top, bottom = 4, width - 5, 3, 15
+    draw.rectangle((left, top, right, bottom), OUTLINE)
+    draw.rectangle((left + 1, top + 1, right - 1, bottom - 1), RIBBON)
+    draw.line((left + 1, top + 1, right - 1, top + 1), RIBBON_LIGHT)
+    draw.line((left + 1, bottom - 1, right - 1, bottom - 1), RIBBON_DARK)
+    for x in range(left + 3, right - 3, 4):
+        draw.line((x, top + 1, x + 1, top + 1), STITCH)
+        draw.line((x, bottom - 1, x + 1, bottom - 1), STITCH)
+    middle = (top + bottom) // 2
+    for y in range(top + 1, bottom):
+        depth = max(0, 2 - abs(y - middle))
+        for edge, step in ((left, 1), (right, -1)):
+            draw.point((edge + step, y), RIBBON_FOLD)
+            for d in range(depth + 1):
+                draw.point((edge + step * d, y), OUTLINE if d == depth else STATUS_UPPER_TONES[0])
+
+    # 1行目: 左端のプロフィール頭（金枠）と、右へ伸びる真鍮の飾り帯
+    draw.line((30, 25, 165, 25), BRONZE_DARK)
+    draw.line((30, 26, 165, 26), BRONZE)
+    for x in (52, 74, 120, 142):
+        diamond(draw, x, 25, 1, BRONZE_LIGHT)
+    fantasy_gem(draw, 97, 25, 2)
+
+    # 2〜5行目: 中央 7x4 の装備ウェル
+    status_well(draw, 22, 32, 153, 109, STATUS_WELL_DARK)
+    # 空き区画の飾り。ペット枠へ続く上段の帯、アミュレットへ向かう線、左右の柱。
+    draw.line((64, 43, 130, 43), BRONZE_DARK)
+    draw.line((64, 44, 130, 44), BRONZE)
+    fantasy_gem(draw, 97, 43, 2)
+    for x0, x1 in ((82, 95), (116, 129)):
+        draw.line((x0, 61, x1, 61), BRONZE_DARK)
+        draw.line((x0, 62, x1, 62), BRONZE)
+    diamond(draw, 84, 61, 1, BRONZE_LIGHT)
+    diamond(draw, 127, 61, 1, BRONZE_LIGHT)
+    for x, y0, y1 in ((34, 74, 103), (142, 56, 85)):
+        draw.line((x, y0, x, y1), BRONZE_DARK)
+        draw.line((x + 1, y0, x + 1, y1), BRONZE)
+    for x, y in ((34, 80), (34, 98), (142, 62), (142, 80)):
+        diamond(draw, x, y, 1, BRONZE_LIGHT)
+    fantasy_gem(draw, 70, 80, 1)
+
+    for col, row in EQUIP_ARMOR_CELLS:
+        equipment_slot(draw, col, row, EQUIP_ARMOR_LIGHT, EQUIP_ARMOR_SHADE)
+    for col, row in EQUIP_ACCESSORY_CELLS:
+        equipment_slot(draw, col, row, EQUIP_ACCESSORY_LIGHT, EQUIP_ACCESSORY_SHADE)
+    for col, row in EQUIP_LOCKED_CELLS:
+        equipment_slot(draw, col, row, EQUIP_LOCKED_LIGHT, EQUIP_LOCKED_SHADE, EQUIP_LOCKED_FACE)
+    # 金枠は隣の枠に上書きされないよう、孤立した枠へ最後に描く。
+    status_slot(draw, 0, 0, gold_ring=True)
+    status_slot(draw, 7, 1, gold_ring=True)
+
+    # 6行目: 左右の真鍮帯と中央の戻るボタン
+    for x0, x1 in ((12, 74), (101, 163)):
+        draw.line((x0, 116, x1, 116), BRONZE_DARK)
+        draw.line((x0, 117, x1, 117), BRONZE)
+    for x in (32, 56, 119, 143):
+        diamond(draw, x, 116, 1, BRONZE_LIGHT)
+    status_slot(draw, 4, 5, gold_ring=True)
+
+    # プレイヤー所持品スロット
+    bag_top = 31 + 18 * rows
+    for y in (bag_top, bag_top + 18, bag_top + 36, bag_top + 58):
+        for col in range(9):
+            fantasy_slot(draw, 8 + 18 * col, y)
+
+    fantasy_corners(draw, width, height)
+    return draw
+
+
 STATUS_MINI_PALETTE = {
     ".": None,
     "K": "#180f0a",
@@ -933,6 +1042,15 @@ def assets() -> dict[Path, bytes]:
         "height": stella_ritual.height,
         "ascent": 13,
         "chars": ["\uea27"],
+    })
+    equipment = equipment_panel()
+    result[ROOT / "assets/astralrecord/textures/gui/panel_equipment.png"] = png(equipment.pixels)
+    providers.append({
+        "type": "bitmap",
+        "file": "astralrecord:gui/panel_equipment.png",
+        "height": equipment.height,
+        "ascent": 13,
+        "chars": ["\uea28"],
     })
     for kind, base_code in (("player", 0xEA30), ("adventure", 0xEA38)):
         for tab in range(7):

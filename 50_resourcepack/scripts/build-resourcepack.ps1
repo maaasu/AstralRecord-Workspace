@@ -477,6 +477,7 @@ Add-PackEntries $java $versionsRoot @(
     'skill-cast-hud-version.txt'
     'orb-remote-panel-version.txt'
     'status-sheet-panel-version.txt'
+    'equipment-panel-version.txt'
     'mob-overhead-version.txt'
     'player-progress-hud-version.txt'
     'wide-combat-meter-version.txt'

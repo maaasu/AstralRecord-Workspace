@@ -10,6 +10,8 @@ player_headの変換クォータニオンの負のゼロは正のゼロへ正規
 
 ステラマップの地形用に `grass_block`、`smooth_sandstone`、`packed_ice`、`cracked_stone_bricks`、`amethyst_cluster` の定義を同じ1.21.11の公式client JARから追加した。草ブロックの色指定を維持する。
 
+装備画面の空き枠アイコン用に `item_frame`、`glow_item_frame`、`minecart`、`chest_minecart`、`furnace_minecart`、`hopper_minecart`、`tnt_minecart`、`saddle`、`spawner` の定義を同じ1.21.11の公式client JAR（SHA-1 `ba2df812c2d12e0219c489c4cd9a5e1f0760f5bd`）から追加した。26.1・26.2・26.3の公式client JARとも差分はない。
+
 GUI用の基本素材38種も、同じMinecraft Java Edition 1.21.11の公式client JAR（SHA-1 `ba2df812c2d12e0219c489c4cd9a5e1f0760f5bd`）の`assets/minecraft/items/`から追加した。チェストの季節表示、コンパスの針、ポーションと地図の色、防具の装飾などの定義をそのまま保持し、GUIモデル番号が一致しないアイテムには元の表示を使う。
 
 GUI素材を26.1・26.2・26.3の公式client JARとも比較し、プレイヤーヘッド以外では26.3の`filled_map`だけに差分があった。`java-item-fallbacks/gui_modern_item_models/filled_map.json`に26.3の定義を保持し、形式97.1のオーバーレイで地図の色処理を同版の定義へ切り替える。
