@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
@@ -37,6 +38,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import dev.astralrecord.server.core.PlayerProfiles;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.economy.currency.EconomySettlement;
 
@@ -47,6 +49,8 @@ public final class ShopCommands {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final EconomySettlement settlement;
+    private final MasterData masters;
+    private final PlayerProfiles profiles;
 
     private record Page(View view, MasterData.Snapshot definitions, Shop shop) {}
 
@@ -75,9 +79,16 @@ public final class ShopCommands {
     }
 
     public ShopCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement) {
+        this(api, sessions, settlement, null, null);
+    }
+
+    public ShopCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement,
+                        MasterData masters, PlayerProfiles profiles) {
         this.api = api;
         this.sessions = sessions;
         this.settlement = settlement;
+        this.masters = masters;
+        this.profiles = profiles;
     }
 
     public void register() {
@@ -90,7 +101,7 @@ public final class ShopCommands {
             } else sender.sendMessage(api.messages().system("ja", "player_only"));
         });
         command.addSyntax((sender, ctx) -> {
-            if (sender instanceof Player player) open(player, String.join(" ", ctx.get(name)), false, () -> true);
+            if (sender instanceof Player player) open(player, String.join(" ", ctx.get(name)), false, () -> true, true);
             else sender.sendMessage(api.messages().system("ja", "player_only"));
         }, name);
         name.setSuggestionCallback((sender, ctx, suggestion) -> {
@@ -105,7 +116,8 @@ public final class ShopCommands {
             suggestion.setStart(start + 1);
             suggestion.setLength(partial.length());
             String prefix = ShopCatalog.lookup(partial);
-            ShopCatalog.suggestions(settlement.definitions(player)).stream()
+            var definitions = masters != null ? masters.snapshot() : settlement.definitions(player);
+            ShopCatalog.suggestions(definitions).stream()
                     .filter(id -> id.toLowerCase(Locale.ROOT).startsWith(prefix))
                     .map(SuggestionEntry::new).forEach(suggestion::addEntry);
         });
@@ -113,14 +125,35 @@ public final class ShopCommands {
     }
 
     public void openFromNpc(Player player, String shopId, BooleanSupplier nearby) {
-        open(player, shopId, true, nearby);
+        open(player, shopId, true, nearby, true);
     }
 
-    private void open(Player player, String input, boolean npc, BooleanSupplier nearby) {
+    private void open(Player player, String input, boolean npc, BooleanSupplier nearby, boolean allowReload) {
         var stillVisiting = BedrockInventoryBridge.watchPageRequest(player);
         settlement.read(player, view -> {
             if (!stillVisiting.getAsBoolean() || !nearby.getAsBoolean()) return;
             var definitions = settlement.definitions(player);
+            var latest = masters == null ? null : masters.snapshot();
+            // ログイン後にマスターデータが自動更新された場合は、ItemCommands と同じくセッション定義を同期してから開く。
+            if (allowReload && latest != null && definitions != latest && profiles != null) {
+                var session = sessions.get(player);
+                if (session != null && session.character != null && session.character.gameplay()
+                        && !session.joining && !session.reloading && !session.transferring
+                        && !session.inventoryOperationPending()) {
+                    var account = session.character.accountId();
+                    profiles.reloadForMasterUpdate(player, session, () -> {
+                        var current = sessions.get(player);
+                        if (current == session && sessions.isCurrent(player, current) && player.isOnline()
+                                && current.character != null && current.character.gameplay()
+                                && Objects.equals(account, current.character.accountId())
+                                && !current.joining && !current.reloading && !current.transferring
+                                && player.getOpenInventory() == null && nearby.getAsBoolean()) {
+                            open(player, input, npc, nearby, false);
+                        }
+                    });
+                    return;
+                }
+            }
             Shop shop;
             try {
                 shop = npc ? ShopCatalog.npcShop(definitions, input) : ShopCatalog.commandShop(definitions, input);

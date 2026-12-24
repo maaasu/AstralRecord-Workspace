@@ -480,12 +480,23 @@ public final class DevServer {
                     readySkills(player);
                     adminAccess.syncClient(player, sessions.get(player));
                 });
+        operations.masterRefreshObserver(() -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            var latest = masters.snapshot();
+            sessions.forEach((player, session) -> {
+                if (!player.isOnline() || !sessions.isCurrent(player, session)) return;
+                if (session.joining || session.transferring || session.reloading
+                        || session.inventoryOperationPending() || player.getOpenInventory() != null) return;
+                if (session.character == null || !session.character.gameplay()) return;
+                if (session.inventoryDefinitions == latest) return;
+                profiles.reloadForMasterUpdate(player, session, () -> {});
+            });
+        }));
         economy = new EconomySettlement(api, sessions, inventories,
                 player -> profiles.load(player, sessions.get(player), false));
         var currency = new CurrencyCommands(api, economy, sessions, inventories.menus);
         inventories.menus.currencyDetails(currency::summary);
         var sell = new SellCommands(api, sessions, economy, inventories.menus::storageSource, inventories.menus::visibleBagSlot);
-        var shops = new ShopCommands(api, sessions, economy);
+        var shops = new ShopCommands(api, sessions, economy, masters, profiles);
         market = new MarketCommands(api, economy, sessions);
         navigation.itemMenus(trash::open, orbs::open, currency::open);
         var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
