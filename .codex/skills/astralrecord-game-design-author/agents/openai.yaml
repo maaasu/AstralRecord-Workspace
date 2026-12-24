@@ -1,0 +1,4 @@
+interface:
+  display_name: "ゲームデザイン設計書の作成"
+  short_description: "AstralRecord の HTML 設計書を作成・改訂し、目的の数値や表への導線を整える"
+  default_prompt: "$astralrecord-game-design-author を使って、ゲームデザイン設計書を見直してください。"

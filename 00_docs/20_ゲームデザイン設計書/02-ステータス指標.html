@@ -212,6 +212,35 @@ body { margin: 0; background: var(--page); color: var(--ink); }
 }
 /* ===== 共通ここまで ===== */
 #stat-guide .doc-lead p { margin: 0; }
+.st-index { width: 100%; margin-top: 8px; scroll-margin-top: 12px; }
+.st-slots { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px; padding: 6px; background: var(--paper); border: 1px solid var(--rule); }
+.st-slots button { position: relative; display: grid; place-items: center; gap: 5px; padding: 10px 2px 7px; background: var(--soft); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border: 2px solid var(--page); box-shadow: inset 2px 2px var(--edge), inset -2px -2px var(--rule); }
+.st-slots svg { width: 32px; height: 32px; fill: var(--c); filter: drop-shadow(2px 2px var(--page)); }
+.st-slots small { position: absolute; top: 5px; right: 8px; color: var(--muted); font-size: 12px; }
+.st-slots button:hover { background: var(--selected); }
+.st-slots [aria-pressed=true] { color: var(--c); background: var(--page); border-color: var(--c); box-shadow: inset 0 -3px var(--c); }
+.st-list { padding: 4px 14px 14px; background: var(--paper); border: 1px solid var(--rule); border-top: 0; }
+.st-list strong { display: block; margin: 8px 0 5px; font-size: 13px; }
+.st-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-options a, .st-return { padding: 6px 12px; background: var(--soft); border: 1px solid var(--edge); font-size: 14px; border-radius: 4px; }
+.st-options a:is(:hover,:focus-visible) { border-color: var(--c); color: var(--c); }
+.st-return { margin-left: auto; font-size: 13px; padding: 4px 10px; }
+.st-return:hover { border-color: var(--blue); }
+.st-card > .st-table-scroll { scroll-margin-top: calc(var(--tools-height, 84px) + 16px); }
+@media screen {
+  .doc-lead:has(.st-index) .cat-key { display: none; }
+  .st-card > .st-table-scroll:target::before { content: attr(aria-label); display: block; font-weight: 600; font-size: 17px; color: var(--heading); padding: 8px 0; }
+  .st-card > .st-table-scroll:target { box-shadow: 0 -2px var(--actor); }
+}
+@media (max-width: 880px) {
+  .st-slots { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 4px; }
+  .st-slots button { font-size: 12px; padding-top: 7px; }
+  .st-slots button:last-child { grid-column: span 2; }
+  .st-slots small { right: 4px; top: 2px; font-size: 11px; }
+  .st-slots svg { width: 26px; height: 26px; }
+  .st-options a { padding: 9px; }
+}
+@media print { .st-index { display: none; } }
 .st-sub { margin-top: 26px; scroll-margin-top: 84px; }
 .st-sub-head { margin-bottom: 12px; }
 #stat-guide .st-sub-head h3 { margin: 0; font-size: 19px; line-height: 1.4; font-weight: 600; color: var(--heading); }
@@ -369,6 +398,10 @@ body { margin: 0; background: var(--page); color: var(--ink); }
   body::before { transition: opacity 160ms ease-out; }
   .spot-field { transition: transform 160ms ease-out, border-color 160ms ease-out; }
 }
+/* 一覧から移動するとき、ポインターの下に滑り込んだ隣のカードを拡大しない。 */
+body.st-landing.chart-spotlit::before { opacity: 0; }
+body.st-landing .spot-slot.is-spotlit { z-index: auto; }
+body.st-landing .spot-slot.is-spotlit > .spot-field { transform: none; box-shadow: none; border-color: var(--rule); }
 #fx-relative-rates .fx-notes code { overflow-wrap: anywhere; }
 </style>
 </head>
@@ -1331,6 +1364,7 @@ body { margin: 0; background: var(--page); color: var(--ink); }
 
   function followHash() {
     const target = revealHashTarget(location.hash);
+    if (target?.id === "stat-index") target.querySelector("[aria-pressed=true]").focus({preventScroll:true});
     if (allocationPanel.contains(target)) allocationPanel.scrollIntoView();
     else if (indicatorsPanel.contains(target)) target.scrollIntoView();
   }
@@ -1455,6 +1489,95 @@ body { margin: 0; background: var(--page); color: var(--ink); }
       svg("text", {x: px(live) + 9, y: py(passRatio(live)) + 16, class: "fx-live-label"}, "Lv." + level)
     );
   }
+  // 分類の並びと名前は凡例、項目はグラフと配分表のデータに揃える。
+  const catNames = Object.fromEntries([...root.querySelectorAll(".cat-key .cat")].map(tag =>
+    [tag.classList[1].slice(4), tag.textContent]));
+  const icons = {
+    resource: "M1 4h2V2h4v2h2V2h4v2h2v5h-2v2h-2v2H9v2H7v-2H5v-2H3V9H1z M3 5v3h2V5z",
+    primary: "M1 10h3v5H1z M6 6h3v9H6z M11 2h3v13h-3z",
+    offense: "M10 1h5v5h-2v2h-2v2H8v2h2v2H7v-1H5v2H1v-4h2V9H2V6h2v2h2V5h2V3h2z M9 5v2h2V5z",
+    defense: "M2 2h4V1h4v1h4v8h-2v2h-2v2H9v1H7v-1H6v-2H4v-2H2z M8 4v8h1v-2h2V8h1V4z",
+    element: "M7 1h3v3h2v3h2v6h-2v2H4v-2H2V7h2v2h1V6h2z M7 9v2H6v2h4v-3H9V9z",
+    condition: "M5 1h6v2h-1v3h2v2h2v5h-2v2H4v-2H2V8h2V6h2V3H5z M7 3v4H5v2h6V7H9V3z M4 10v2h2v-2z",
+    utility: "M6 1h4v2h2V2h2v2h-1v2h2v4h-2v2h1v2h-2v-1h-2v2H6v-2H4v1H2v-2h1v-2H1V6h2V4H2V2h2v1h2z M6 6v4h4V6z"
+  };
+  function buildIndex() {
+    const nav = element("nav");
+    nav.className = "st-index";
+    nav.id = "stat-index";
+    nav.setAttribute("aria-label", "分類別ステータス一覧");
+    const slots = element("div");
+    slots.className = "st-slots";
+    const list = element("div");
+    list.id = "stat-options";
+    list.setAttribute("aria-live","polite");
+    nav.append(slots, list);
+    root.querySelector(".doc-lead").append(nav);
+    for (const [key, name] of Object.entries(catNames)) {
+      const button = element("button");
+      button.type = "button";
+      button.className = "cat-" + key;
+      button.setAttribute("aria-controls", list.id);
+      const icon = svg("svg", {viewBox:"0 0 16 16", "aria-hidden":true, "shape-rendering":"crispEdges"});
+      icon.append(svg("path", {d:icons[key], "fill-rule":"evenodd"}));
+      const groups = new Map();
+      let count = 0;
+      for (const panel of panels) {
+        if (!panel.cats.includes(key)) continue;
+        const group = document.getElementById(panel.grid).closest(".st-group");
+        if (!groups.has(group)) {
+          const options = element("div");
+          options.className = "st-options";
+          groups.set(group, options);
+        }
+        const stats = statsByPanel.get(panel.title) ?? [{name:panel.title}];
+        for (const stat of stats) {
+          const link = element("a", stat.name);
+          link.href = "#" + tableId(panel);
+          if (stats.length > 1) link.addEventListener("click", event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            const target = document.getElementById(tableId(panel));
+            const column = panel.series.find(s => stat.name.includes(s.label))
+              ?? panel.series.find(s => s.label === "種別");
+            const label = stat.name + (column ? "（" + column.label + "列）" : "");
+            target.setAttribute("aria-label", stat.name === panel.title ? label : label + "　／　" + panel.title);
+          });
+          groups.get(group).append(link);
+          count++;
+        }
+      }
+      button.append(icon, element("span",name), element("small",count));
+      button.addEventListener("click", () => {
+        for (const item of slots.children) item.setAttribute("aria-pressed", String(item === button));
+        list.className = "st-list cat-" + key;
+        list.replaceChildren();
+        for (const [group, options] of groups) {
+          const owner = group.querySelector("h2").lastChild.textContent.trim();
+          list.append(element("strong", owner), options);
+        }
+      });
+      slots.append(button);
+    }
+    // 表へのフォーカス移動では拡大せず、次の操作から通常のスポットライトに戻す。
+    root.addEventListener("focusin", event => {
+      document.body.classList.toggle("st-landing", event.target.matches(".st-card > .st-table-scroll"));
+    });
+    const resume = () => document.body.classList.remove("st-landing");
+    root.addEventListener("pointerdown", resume);
+    root.addEventListener("pointermove", event => {
+      if (document.body.classList.contains("st-landing") && (event.movementX || event.movementY)) resume();
+    });
+    slots.firstElementChild.click();
+    const tools = root.querySelector(".st-tools");
+    const back = element("a","ステータス一覧");
+    back.href = "#stat-index";
+    back.className = "st-return";
+    tools.append(back);
+    new ResizeObserver(() => root.style.setProperty("--tools-height", tools.offsetHeight + "px")).observe(tools);
+  }
+  function tableId(panel) {
+    return "table-" + panel.grid + "-" + panel.title;
+  }
   function mount(config) {
     const formatValue = (series, level) =>
       (series.numberFormat ?? config.numberFormat ?? format).format(series.read(level)) + config.unit;
@@ -1464,7 +1587,6 @@ body { margin: 0; background: var(--page); color: var(--ink); }
     const context = element("div",config.context);
     context.className = "st-context";
     const heading = element("h4",config.title);
-    const catNames = {resource:"リソース", primary:"基本能力値", offense:"攻撃", defense:"防御", element:"属性", condition:"状態異常", utility:"ユーティリティ"};
     const cats = element("span");
     cats.className = "cat-list";
     for (const key of config.cats) {
@@ -1494,6 +1616,10 @@ body { margin: 0; background: var(--page); color: var(--ink); }
     let table = buildTable();
     const tableScroll = element("div");
     tableScroll.className = "st-table-scroll";
+    tableScroll.id = tableId(config);
+    tableScroll.tabIndex = -1;
+    tableScroll.setAttribute("role","region");
+    tableScroll.setAttribute("aria-label", config.title);
     tableScroll.append(table.node);
     const stats = statsByPanel.get(config.title);
     const breakdown = stats && makeBreakdown(config.title, stats);
@@ -1658,6 +1784,7 @@ body { margin: 0; background: var(--page); color: var(--ink); }
     return {update,draw};
   }
   for (const panel of panels) views.push(mount(panel));
+  buildIndex();
   range.addEventListener("input",() => choose(range.valueAsNumber));
   all.addEventListener("change",() => {
     root.classList.toggle("show-levels",all.checked);

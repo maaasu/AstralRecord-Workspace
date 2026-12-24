@@ -35,7 +35,7 @@
 | 設定項目・機能フラグを足す、例外を処理する、テストを追加する（全プロジェクト） | [コーディング共通](開発共通/コーディング共通.md) |
 | サーバー・API・DB の構成、配置先、ポート、反映手順を変える | [プロジェクト構成の同期](開発共通/プロジェクト構成の同期.md) |
 | README・docs を書く、ツールを追加する、資料の置き場所を決める、参考・確認用のプレビュー画像を作る | [資料の書き方](資料/資料の書き方.md) |
-| ゲームデザイン設計書の HTML 資料を作る | [HTML 資料の作成ルール](資料/HTML資料の作成ルール.md) |
+| ゲームデザイン設計書の HTML 資料を作成・改訂する | `$astralrecord-game-design-author` · [HTML 資料の作成ルール](資料/HTML資料の作成ルール.md) |
 | DB のテーブルを追加・変更する | [Database 設計書](../40_Database設計書/README.md) |
 | リリースノートを書く | `$astralrecord-release-note-author` |
 | 差分を作ってコミットし develop へ反映する | `$astralrecord-code-version-commit-develop` |

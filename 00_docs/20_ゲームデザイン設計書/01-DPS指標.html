@@ -360,7 +360,22 @@
   body::before { transition: opacity 160ms ease-out; }
   .spot-field { transition: transform 160ms ease-out, border-color 160ms ease-out; }
 }
-  </style>
+    .dg-jump { display: grid; grid-template-columns: repeat(3, 1fr); flex-basis: 100%; gap: 8px; margin-top: 8px; }
+    .dg-jump a, .dg-return a { display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 10px; background: var(--paper); border: 1px solid var(--edge); font-size: 14px; font-weight: 600; }
+    .dg-jump svg { width: 22px; height: 22px; fill: none; stroke: var(--blue); stroke-width: 1.6; }
+    .dg-jump a:is(:hover,:focus-visible), .dg-return a:is(:hover,:focus-visible) { background: var(--selected); border-color: var(--blue); }
+    .dg-return { display: none; }
+    :target > .dg-return { display: flex; justify-content: end; margin-bottom: 6px; }
+    .dg-return a { font-size: 13px; padding: 5px 10px; }
+    #dg-jump, #dg-chart-section, #dg-tables, #dg-rules { scroll-margin-top: 18px; }
+    @media (max-width: 620px) {
+      .dg-jump { gap: 5px; }
+      .dg-jump a { flex-direction: column; padding: 8px 2px; gap: 5px; font-size: 13px; }
+    }
+    @media print { .dg-jump, :target > .dg-return { display: none; } }
+
+</style>
 </head>
 <body>
   <main id="dps-stat-guide">
@@ -375,6 +390,11 @@
     <div class="doc-lead">
       <p>同格の標準モブ1体に対する単体実効DPSの目標と育成上限。</p>
       <div class="cat-key" aria-label="ステータスの分類"><span>分類</span><span class="cat cat-resource">リソース</span><span class="cat cat-primary">基本能力値</span><span class="cat cat-offense">攻撃</span><span class="cat cat-defense">防御</span><span class="cat cat-element">属性</span><span class="cat cat-condition">状態異常</span><span class="cat cat-utility">ユーティリティ</span></div>
+      <nav id="dg-jump" class="dg-jump" aria-label="DPSの確認項目" tabindex="-1">
+        <a href="#dg-chart-section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M6 16l5-6 4 3 6-9"/></svg>推移グラフ</a>
+        <a href="#dg-tables"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18M3 14h18M10 9v11"/></svg>レベル別の表</a>
+        <a href="#dg-rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4H5l8 8-8 8h14v-3"/></svg>条件と計算式</a>
+      </nav>
     </div>
     <div class="doc-layout">
     <aside class="doc-toc" aria-label="目次">
@@ -515,6 +535,18 @@
     </div>
     </div>
   </main>
+<script>
+(() => {
+  for (const link of document.querySelectorAll(".dg-jump a")) {
+    const section = document.querySelector(link.hash);
+    section.tabIndex = -1;
+    const back = document.createElement("nav");
+    back.className = "dg-return";
+    back.innerHTML = '<a href="#dg-jump">項目に戻る</a>';
+    section.prepend(back);
+  }
+})();
+</script>
   <script>
     (() => {
       "use strict";

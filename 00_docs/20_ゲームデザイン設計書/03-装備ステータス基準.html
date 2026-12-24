@@ -328,6 +328,28 @@ body { margin: 0; background: var(--page); color: var(--ink); }
 }
 .es-relative-candidate { display: inline-grid; gap: 3px; max-width: 100%; min-width: 0; }
 .es-relative-candidate code { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.es-picker { flex-basis: 100%; margin-top: 8px; scroll-margin-top: 18px; }
+.es-groups { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.es-groups button { background: var(--paper); color: var(--muted); font: inherit; cursor: pointer;
+  border: 1px solid var(--rule); padding: 9px 2px; }
+.es-groups button[aria-pressed=true] { color: var(--ink); background: var(--selected); box-shadow: inset 0 -3px var(--blue); font-weight: 600; }
+.es-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.es-options a, .es-return a { display: flex; align-items: center; gap: 8px; border: 1px solid var(--edge);
+  padding: 8px 12px; background: var(--paper); font-size: 14px; }
+.es-picker :is(button,a):is(:hover,:focus-visible), .es-return a:is(:hover,:focus-visible) { background: var(--selected); border-color: var(--blue); }
+.es-options .es-gear-icon { width: 24px; height: 24px; }
+.es-options a[aria-current] { outline: 2px solid var(--blue); outline-offset: -2px; }
+.es-return { display: none; flex-shrink: 0; margin-left: auto; }
+.es-return a { padding: 5px 8px; font-size: 13px; }
+@media screen {
+  .es-card:target { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .es-card:target .es-return { display: block; }
+}
+@media (max-width: 620px) {
+  .es-groups button { font-size: 13px; }
+  .es-options a { padding: 8px; font-size: 13px; gap: 5px; }
+}
+@media print { .es-picker { display: none; } }
 </style>
 </head>
 <body>
@@ -454,7 +476,11 @@ body { margin: 0; background: var(--page); color: var(--ink); }
     <span class="cat cat-condition">状態異常</span>
     <span class="cat cat-utility">ユーティリティ</span>
   </div>
-</div>
+  <nav id="es-picker" class="es-picker" aria-label="装備を探す" tabindex="-1">
+    <div class="es-groups"></div>
+    <div class="es-options" id="es-options"></div>
+  </nav>
+    </div>
   <div class="doc-layout">
   <aside class="doc-toc" aria-label="目次">
 <div class="doc-search" hidden>
@@ -1044,6 +1070,53 @@ body { margin: 0; background: var(--page); color: var(--ink); }
   </div>
   </div>
 </main>
+<script>
+(() => {
+  const groups = document.querySelector(".es-groups");
+  const options = document.getElementById("es-options");
+  const byHash = new Map();
+  for (const chapter of document.querySelectorAll(".es-chapter")) {
+    const cards = [...chapter.querySelectorAll(".es-card")];
+    if (!cards.length) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = chapter.querySelector("h2").lastChild.textContent;
+    button.setAttribute("aria-controls", options.id);
+    button.setAttribute("aria-pressed", "false");
+    groups.append(button);
+    const links = cards.map(card => {
+      const name = card.querySelector(".es-name").textContent;
+      const icon = card.querySelector(".es-gear-icon");
+      card.id = "gear-" + name;
+      card.tabIndex = -1;
+      const link = document.createElement("a");
+      link.href = "#" + card.id;
+      link.append(icon.cloneNode(true), name);
+      const back = document.createElement("nav");
+      back.className = "es-return";
+      back.innerHTML = '<a href="#es-picker">装備一覧</a>';
+      card.querySelector(".es-card-head").append(back);
+      byHash.set(link.hash, { selectGroup, link });
+      return link;
+    });
+    function selectGroup() {
+      for (const other of groups.children) other.setAttribute("aria-pressed", String(other === button));
+      options.replaceChildren(...links);
+    }
+    button.addEventListener("click", selectGroup);
+    if (groups.firstElementChild === button) selectGroup();
+  }
+  function syncSelection() {
+    const target = byHash.get(location.hash);
+    if (!target) return;
+    target.selectGroup();
+    for (const { link } of byHash.values()) link.removeAttribute("aria-current");
+    target.link.setAttribute("aria-current", "location");
+  }
+  addEventListener("hashchange", syncSelection);
+  syncSelection();
+})();
+</script>
 <script>
 (() => {
   const fields = document.querySelectorAll(".spot-field");
