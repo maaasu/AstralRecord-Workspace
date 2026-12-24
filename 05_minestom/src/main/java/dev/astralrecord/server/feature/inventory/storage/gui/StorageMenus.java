@@ -167,7 +167,7 @@ public final class StorageMenus {
             }
             Options options = player.getTag(PREFERENCES);
             showList(player, packReady, visit, new Listing(result.view(), options == null ? Options.DEFAULT : options), 0);
-            GuiSound.OPEN.play(player);
+            if (opening.loadingPage == null) GuiSound.OPEN.play(player);
         }, failure -> {
             if (!opening.acceptReply()) return;
             if (opening.loadingPage != null) fail(opening.loadingPage, "storage_open_error");
@@ -182,7 +182,10 @@ public final class StorageMenus {
         loading.setItemStack(22, processing("倉庫を読み込んでいます"));
         ActionMenu displayed = BedrockInventoryBridge.open(player, loading);
         if (displayed == null) opening.finished = true;
-        else opening.loadingPage = new OpenPage(displayed, loading, screen);
+        else {
+            opening.loadingPage = new OpenPage(displayed, loading, screen);
+            GuiSound.OPEN.play(player);
+        }
     }
 
     /** 共有メニューや既存所持品のクリック処理より先に呼ぶ。倉庫であれば全入力を消費する。 */

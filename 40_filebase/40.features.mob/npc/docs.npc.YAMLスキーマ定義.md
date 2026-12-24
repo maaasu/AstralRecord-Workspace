@@ -24,6 +24,6 @@
 | `id` | `params` | 説明 |
 |:---|:---|:---|
 | `message` | `message` | チャットメッセージを送信 |
-| `gui` | `type`, `shopId` | 指定 GUI を開く。`type`: `SHOP`（`shopId` 必須、`NPC_ONLY` 可）/ `SELL` / `CLASS` / `STORAGE` / `CURRENCY_EXCHANGE` / `MARKET` / `LOGIN_BONUS` / `SKILL_FORGET` / `PARTY_BOARD` / `REBIRTH` / `PET_CENTER`（Pet マスタ `rules.facilityId` と一致する NPC で使用） |
+| `gui` | `type`, `shopId` | 指定 GUI を開く。`type`: `SHOP`（`shopId` 必須、`NPC_ONLY` 可）/ `SELL` / `CLASS` / `STORAGE` / `MARKET` / `LOGIN_BONUS` / `SKILL_FORGET` / `PARTY_BOARD` / `REBIRTH` / `PET_CENTER`（Pet マスタ `rules.facilityId` と一致する NPC で使用） |
 | `command` | `command` | プレイヤーとしてコマンドを実行（先頭 `/` は任意） |
 | `restore_status` | （なし） | HP / MP / ENG / Shield を最大値まで回復 |

@@ -97,15 +97,12 @@ public final class PlayerMenus {
     }
 
     public void mainOpened(Player player) {
-        GuiSound.OPEN.play(player);
         if (guide != null) guide.record(player, "MAIN_MENU_OPENED", null);
     }
 
     public void navigateMenu(Player player, String target) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
-        if (inventories != null && !"main".equals(target) && inventories.returnToCurrent(player) != null)
-            GuiSound.SELECT.play(player);
         switch (target) {
             case "status" -> showPlayerInfo(player, player, Material.PLAYER_HEAD, () -> inventories.openMain(player));
             case "status_equipment" -> showPlayerInfo(player, player, Material.NETHERITE_CHESTPLATE,

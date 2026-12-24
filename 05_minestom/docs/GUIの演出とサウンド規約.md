@@ -41,7 +41,8 @@
 ## 操作サウンド規約
 
 - GUI・メニュー・アクションリングの操作音は原則すべて `GuiSound` 経由で再生し、各機能に生の `SoundEvent` / `player.playSound(...)` を直書きしません。
-- 新規画面では少なくとも「開く・選択/戻る・ページ切替・確定/成功・拒否・閉じる」の各経路に `GuiSound` を接続します。
+- **GUI → GUI 遷移はクリック音のみ**: 既にチェスト画面または Dialog を開いた状態で別の画面へ遷移するとき（Chest↔Chest / Chest↔Dialog / Dialog↔Dialog）は `OPEN`・`CLOSE` を鳴らさず、`SELECT` / `PAGE` / `TOGGLE` / `CONFIRM` 等の操作音だけを鳴らします。`BedrockInventoryBridge` と `DialogMenus` が遷移元を判定して `GuiSound.recordOpen` / `GuiSound.runWithoutCloseSound` を自動適用するため、新規 GUI もこれら経由で開くだけで統一されます。
+- 新規画面では少なくとも「開く（ゲーム画面からの初回表示）・選択/戻る・ページ切替・確定/成功・拒否・閉じる（ゲーム画面への終了）」の各経路に `GuiSound` を接続します。
 
 | 操作種別 | 使用する `GuiSound` | 用途 |
 |:--|:--|:--|

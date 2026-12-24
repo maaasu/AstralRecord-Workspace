@@ -9,7 +9,6 @@ import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
@@ -24,8 +23,6 @@ public final class CurrencyCommands {
 
     private static final Tag<Page> PAGE = Tag.Transient("astralrecord.currency_menu");
     private static final Tag<GuiQuantityMode> QTY_MODE = Tag.Transient("astralrecord.currency_qty_mode");
-    private static final Tag<CurrencyMenus.ExchangeMode> EXCHANGE_MODE =
-            Tag.Transient("astralrecord.currency_exchange_mode");
     private final EconomySettlement economy;
     private final CurrencyMenus menus;
     private final AstralApi api;
@@ -72,10 +69,6 @@ public final class CurrencyCommands {
                     target -> {
                         GuiSound.PAGE.play(player);
                         list(player, target, back, false);
-                    },
-                    () -> {
-                        GuiSound.SELECT.play(player);
-                        exchange(player);
                     },
                     back == null
                             ? () -> {
@@ -143,56 +136,9 @@ public final class CurrencyCommands {
         if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu) page.refresh().run();
     }
 
-    public void exchange(Player player) {
-        exchange(player, true, () -> true);
-    }
-
-    public void exchangeFromNpc(Player player, BooleanSupplier reachable) {
-        exchange(player, true, reachable);
-    }
-
     private static GuiQuantityMode quantityMode(Player player) {
         GuiQuantityMode mode = player.getTag(QTY_MODE);
         return mode == null ? GuiQuantityMode.ONE : mode;
-    }
-
-    private static CurrencyMenus.ExchangeMode exchangeMode(Player player) {
-        CurrencyMenus.ExchangeMode mode = player.getTag(EXCHANGE_MODE);
-        return mode == null ? CurrencyMenus.ExchangeMode.UP_ONE : mode;
-    }
-
-    private void exchange(Player player, boolean initial, BooleanSupplier reachable) {
-        if (!reachable.getAsBoolean()) return;
-        var pageRequest = BedrockInventoryBridge.watchPageRequest(player);
-        economy.read(player, view -> {
-            if (!pageRequest.getAsBoolean() || !reachable.getAsBoolean()) return;
-            var menu = menus.exchange(economy.language(player), view, economy.definitions(player),
-                    exchangeMode(player),
-                    () -> {
-                        player.setTag(EXCHANGE_MODE, exchangeMode(player).next());
-                        GuiSound.TOGGLE.play(player);
-                        exchange(player, false, reachable);
-                    },
-                    (opened, source, up, all) -> economy.local(player, view,
-                            (current, id) -> GoldCurrency.exchange(current, source, up, all, id),
-                            () -> {
-                                message(player, "currency_exchanged");
-                                GuiSound.SUCCESS.play(player);
-                                if (BedrockInventoryBridge.page(player.getOpenInventory()) == opened) exchange(player, false, () -> true);
-                            }, error -> {
-                                message(player, "currency_exchange_denied");
-                                GuiSound.DENY.play(player);
-                                if (BedrockInventoryBridge.page(player.getOpenInventory()) == opened) exchange(player, false, () -> true);
-                            }), () -> {
-                        GuiSound.CLOSE.play(player);
-                        player.closeInventory();
-                    });
-            if (BedrockInventoryBridge.open(player, menu) != null && initial) GuiSound.OPEN.play(player);
-        }, error -> {
-            if (!pageRequest.getAsBoolean() || !reachable.getAsBoolean()) return;
-            message(player, "inventory_retry");
-            if (initial) GuiSound.DENY.play(player);
-        });
     }
 
     private void message(Player player, String key) {

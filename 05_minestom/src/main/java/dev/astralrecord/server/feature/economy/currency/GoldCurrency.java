@@ -13,56 +13,43 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/** Paper と共有 API が持つ正規・旧ゴールド ID を、キャラクターの通貨欄で扱う。 */
+/** ゴールド通貨をルーンの金片（99a00001）へ統一し、キャラクターの通貨欄で扱う。旧額面 ID は読込時に等価換算して統合する。 */
 public final class GoldCurrency {
+    public static final String GOLD_ITEM_ID = "99a00001";
     public static final String ASTRALD_ITEM_ID = "99a00008";
-    public enum Denomination {
-        NUGGET("99a00001", 1, "gold", "ast_gold"),
-        COIN("99a00002", 10, "gold_coin"),
-        INGOT("99a00003", 100, "gold_ingot"),
-        BLOCK("99a00004", 1_000, "gold_block"),
-        DIAMOND("99a00005", 10_000, "gold_diamond"),
-        CRYSTAL("99a00006", 100_000, "gold_diamond_block"),
-        CORE("99a00007", 1_000_000, "yggdrasil_star_core");
 
-        private final String itemId;
-        private final long value;
-        private final List<String> aliases;
-
-        Denomination(String itemId, long value, String... aliases) {
-            this.itemId = itemId;
-            this.value = value;
-            this.aliases = List.of(aliases);
-        }
-
-        public String itemId() { return itemId; }
-        public long value() { return value; }
-        public Denomination higher() { return this == CORE ? null : ORDER.get(ordinal() + 1); }
-        public Denomination lower() { return this == NUGGET ? null : ORDER.get(ordinal() - 1); }
-    }
-
-    private static final List<Denomination> ORDER = List.of(Denomination.values());
-    private static final Map<String, Denomination> DENOMINATIONS = denominationIds();
+    private static final Map<String, Long> GOLD_VALUES = Map.ofEntries(
+            Map.entry(GOLD_ITEM_ID, 1L),
+            Map.entry("gold", 1L),
+            Map.entry("ast_gold", 1L),
+            Map.entry("99a00002", 10L),
+            Map.entry("gold_coin", 10L),
+            Map.entry("99a00003", 100L),
+            Map.entry("gold_ingot", 100L),
+            Map.entry("99a00004", 1_000L),
+            Map.entry("gold_block", 1_000L),
+            Map.entry("99a00005", 10_000L),
+            Map.entry("gold_diamond", 10_000L),
+            Map.entry("99a00006", 100_000L),
+            Map.entry("gold_diamond_block", 100_000L),
+            Map.entry("99a00007", 1_000_000L),
+            Map.entry("yggdrasil_star_core", 1_000_000L));
 
     private GoldCurrency() {}
 
-    private static Map<String, Denomination> denominationIds() {
-        var result = new HashMap<String, Denomination>();
-        for (var denomination : ORDER) {
-            result.put(denomination.itemId, denomination);
-            for (String id : denomination.aliases) result.put(id, denomination);
-        }
-        return Map.copyOf(result);
+    public static boolean isGold(String id) {
+        return unitValue(id) > 0L;
     }
 
-    public static Denomination denomination(String id) {
-        return id == null ? null : DENOMINATIONS.get(id.toLowerCase(Locale.ROOT));
+    /** ゴールド系 ID の換算倍率を返す（対象外は 0）。 */
+    public static long unitValue(String id) {
+        if (id == null) return 0L;
+        return GOLD_VALUES.getOrDefault(id.toLowerCase(Locale.ROOT), 0L);
     }
 
     public static String canonicalId(String id) {
         String normalized = id.toLowerCase(Locale.ROOT);
-        Denomination gold = denomination(normalized);
-        if (gold != null) return gold.itemId();
+        if (isGold(normalized)) return GOLD_ITEM_ID;
         return normalized.equals("astrald") ? ASTRALD_ITEM_ID : normalized;
     }
 
@@ -71,19 +58,11 @@ public final class GoldCurrency {
         return holder == null || !holder.enabled() ? List.of() : holder.rows();
     }
 
-    public static long count(View view, Denomination denomination) {
-        long count = 0;
-        for (var row : rows(view))
-            if (denomination == denomination(row)) count = saturatedAdd(count, row.quantity());
-        return count;
-    }
-
     public static long balance(View view) {
         long total = 0;
         for (var row : rows(view)) {
-            var denomination = denomination(row);
-            if (denomination == null) continue;
-            long value = denomination.value;
+            long value = unitValue(row);
+            if (value == 0L) continue;
             total = saturatedAdd(total, row.quantity() > Long.MAX_VALUE / value ? Long.MAX_VALUE : row.quantity() * value);
         }
         return total;
@@ -93,24 +72,18 @@ public final class GoldCurrency {
         if (signedAmount == 0) return view;
         if (signedAmount == Long.MIN_VALUE) throw new IOException("取引額が上限を超えています");
         var holder = holder(view);
-        var rows = new ArrayList<>(holder.rows());
+        long current = balance(view);
+        long target;
         if (signedAmount > 0) {
-            if (balance(view) > Long.MAX_VALUE - signedAmount) throw new IOException("ゴールド残高が上限を超えます");
-            credit(rows, signedAmount, ORDER.size() - 1, operation);
+            if (current > Long.MAX_VALUE - signedAmount) throw new IOException("ゴールド残高が上限を超えます");
+            target = current + signedAmount;
         } else {
             long cost = -signedAmount;
-            for (var denom : ORDER) {
-                long consumed = take(rows, denom, cost / denom.value);
-                cost -= consumed * denom.value;
-                if (cost == 0) break;
-                if (take(rows, denom, 1) == 0) continue;
-                // 下位額面を使い切った後、額面を一枚だけ崩して釣りを戻す。
-                credit(rows, denom.value - cost, denom.ordinal() - 1, operation);
-                cost = 0;
-                break;
-            }
-            if (cost != 0) throw new IOException("ゴールドが不足しています");
+            if (current < cost) throw new IOException("ゴールドが不足しています");
+            target = current - cost;
         }
+        var rows = new ArrayList<>(holder.rows());
+        rewriteGold(rows, target, operation);
         return view.withContainers(Map.of("CURRENCY", holder.withRows(rows)));
     }
 
@@ -122,6 +95,7 @@ public final class GoldCurrency {
             throw new IOException("対象の通貨または数量が変わりました");
         }
         String id = canonicalId(source.itemId());
+        boolean gold = GOLD_ITEM_ID.equals(id);
         var debits = new HashMap<UUID, Long>();
         if (all) {
             for (Entry row : view.entries()) {
@@ -135,23 +109,33 @@ public final class GoldCurrency {
         var rows = new ArrayList<>(currency.rows());
         long total = 0;
         try {
-            for (long debit : debits.values()) total = Math.addExact(total, debit);
-            var denomination = denomination(id);
-            if (denomination != null) Math.addExact(balance(view), Math.multiplyExact(total, denomination.value()));
-            for (Entry row : rows) {
-                if (sameCurrency(row, id)) total = Math.addExact(total, row.quantity());
+            if (gold) {
+                for (var entry : debits.entrySet()) {
+                    long value = unitValue(view.row(entry.getKey()).itemId());
+                    total = Math.addExact(total, Math.multiplyExact(entry.getValue(), value));
+                }
+                total = Math.addExact(balance(view), total);
+            } else {
+                for (long debit : debits.values()) total = Math.addExact(total, debit);
+                for (Entry row : rows) {
+                    if (sameCurrency(row, id)) total = Math.addExact(total, row.quantity());
+                }
             }
         } catch (ArithmeticException overflow) {
             throw new IOException("通貨の残高が上限を超えます", overflow);
         }
-        var existing = rows.stream().filter(row -> sameCurrency(row, id) && id.equalsIgnoreCase(row.itemId()))
-                .findFirst().orElse(null);
-        rows.removeIf(row -> sameCurrency(row, id));
-        if (existing == null) {
-            UUID rowId = UUID.nameUUIDFromBytes((operation + "/currency/" + id).getBytes(StandardCharsets.UTF_8));
-            rows.add(new Entry(rowId, "CURRENCY", null, id, "currency", null, null, total, null, null));
+        if (gold) {
+            rewriteGold(rows, total, operation);
         } else {
-            rows.add(existing.withQuantity(total));
+            var existing = rows.stream().filter(row -> sameCurrency(row, id) && id.equalsIgnoreCase(row.itemId()))
+                    .findFirst().orElse(null);
+            rows.removeIf(row -> sameCurrency(row, id));
+            if (existing == null) {
+                UUID rowId = UUID.nameUUIDFromBytes((operation + "/currency/" + id).getBytes(StandardCharsets.UTF_8));
+                rows.add(new Entry(rowId, "CURRENCY", null, id, "currency", null, null, total, null, null));
+            } else {
+                rows.add(existing.withQuantity(total));
+            }
         }
         return reduced.withContainers(Map.of("CURRENCY", currency.withRows(rows)));
     }
@@ -171,27 +155,9 @@ public final class GoldCurrency {
                 && ("BAG".equals(row.container()) || "HOTBAR".equals(row.container()) && row.slot() <= 9);
     }
 
-    public static View exchange(View view, Denomination source, boolean up, boolean all, UUID operation)
-            throws IOException {
-        var target = up ? source.higher() : source.lower();
-        if (target == null) throw new IOException("この額面は両替できません");
-        var holder = holder(view);
-        long sourceUnits = up ? target.value / source.value : 1;
-        long targetUnits = up ? 1 : source.value / target.value;
-        long available = count(view, source) / sourceUnits;
-        long exchanges = all ? available : Math.min(1, available);
-        if (exchanges == 0 || exchanges > Long.MAX_VALUE / targetUnits)
-            throw new IOException("両替できる数量がありません");
-        var rows = new ArrayList<>(holder.rows());
-        long quantity = exchanges * sourceUnits;
-        if (take(rows, source, quantity) != quantity) throw new IOException("両替する通貨が不足しています");
-        add(rows, target, exchanges * targetUnits, operation);
-        return view.withContainers(Map.of("CURRENCY", holder.withRows(rows)));
-    }
-
-    private static Denomination denomination(Entry row) {
+    private static long unitValue(Entry row) {
         return row.instanceId() == null && (row.instanceType() == null || row.instanceType().isBlank())
-                && "currency".equalsIgnoreCase(row.category()) ? denomination(row.itemId()) : null;
+                && "currency".equalsIgnoreCase(row.category()) ? unitValue(row.itemId()) : 0L;
     }
 
     private static Container holder(View view) throws IOException {
@@ -205,41 +171,22 @@ public final class GoldCurrency {
         return new Container(id, "CURRENCY", null, null, null, List.of());
     }
 
-    private static long take(List<Entry> rows, Denomination from, long amount) {
-        long left = amount;
-        var cursor = rows.listIterator();
-        while (left > 0 && cursor.hasNext()) {
-            var row = cursor.next();
-            if (denomination(row) != from) continue;
-            long consumed = Math.min(left, row.quantity());
-            if (consumed == row.quantity()) cursor.remove();
-            else cursor.set(row.withQuantity(row.quantity() - consumed));
-            left -= consumed;
+    private static void rewriteGold(List<Entry> rows, long target, UUID operation) {
+        Entry canonical = null;
+        for (Entry row : rows) {
+            if (unitValue(row) > 0L && GOLD_ITEM_ID.equalsIgnoreCase(row.itemId())) {
+                canonical = row;
+                break;
+            }
         }
-        return amount - left;
-    }
-
-    private static void credit(List<Entry> rows, long amount, int highest, UUID operation) {
-        for (int index = highest; index >= 0 && amount > 0; index--) {
-            var denom = ORDER.get(index);
-            long quantity = amount / denom.value;
-            if (quantity > 0) add(rows, denom, quantity, operation);
-            amount %= denom.value;
+        rows.removeIf(row -> unitValue(row) > 0L);
+        if (target <= 0L) return;
+        if (canonical != null) {
+            rows.add(canonical.withQuantity(target));
+        } else {
+            UUID id = UUID.nameUUIDFromBytes((operation + "/gold/" + GOLD_ITEM_ID).getBytes(StandardCharsets.UTF_8));
+            rows.add(new Entry(id, "CURRENCY", null, GOLD_ITEM_ID, "currency", null, null, target, null, null));
         }
-    }
-
-    private static void add(List<Entry> rows, Denomination denom, long quantity, UUID operation) {
-        var cursor = rows.listIterator();
-        while (quantity > 0 && cursor.hasNext()) {
-            var row = cursor.next();
-            if (denomination(row) != denom || !denom.itemId.equalsIgnoreCase(row.itemId())) continue;
-            long added = Math.min(quantity, Long.MAX_VALUE - row.quantity());
-            if (added > 0) cursor.set(row.withQuantity(row.quantity() + added));
-            quantity -= added;
-        }
-        if (quantity == 0) return;
-        UUID id = UUID.nameUUIDFromBytes((operation + "/gold/" + denom.itemId).getBytes(StandardCharsets.UTF_8));
-        rows.add(new Entry(id, "CURRENCY", null, denom.itemId, "currency", null, null, quantity, null, null));
     }
 
     private static long saturatedAdd(long left, long right) {

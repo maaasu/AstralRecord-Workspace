@@ -18,8 +18,7 @@ import java.util.UUID;
 
 /** 保存前の所持欄に、定義済みの報酬を全量配置できるか調べる。 */
 public final class InventoryQuestRewards {
-    private static final List<String> GOLD_IDS = List.of(
-            "99a00001", "99a00002", "99a00003", "99a00004", "99a00005", "99a00006", "99a00007");
+    private static final String GOLD_ITEM_ID = "99a00001";
     private static final String EXP_POINT_ITEM = "99a00017";
     private static final String REBIRTH_ORB = "40a00006";
 
@@ -115,14 +114,7 @@ public final class InventoryQuestRewards {
     }
 
     public static View planGold(View baseline, long gold, UUID operation) throws IOException {
-        var result = baseline;
-        long denomination = 1_000_000;
-        for (int index = GOLD_IDS.size() - 1; index >= 0 && gold > 0; index--, denomination /= 10) {
-            long units = gold / denomination;
-            if (units > 0) result = add(result, GOLD_IDS.get(index), units, operation);
-            gold %= denomination;
-        }
-        return result;
+        return gold > 0 ? add(baseline, GOLD_ITEM_ID, gold, operation) : baseline;
     }
 
     private static View add(View view, String item, long amount, UUID operation) throws IOException {
