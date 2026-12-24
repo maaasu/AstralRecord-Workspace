@@ -583,6 +583,7 @@ def render_equipment(html, equipment, allocations, categories, units):
         '装備から直接付与しない指標</a></li>\n'
         '      <li><a href="#equipment-rules">付与条件と標準値</a></li>\n'
         '      <li><a href="#candidate-groups">候補グループの内訳</a></li>\n'
+        '      <li><a href="#required-statuses">必要能力値</a></li>\n'
     )
 
     def stat_list(names):

@@ -221,7 +221,13 @@ body { margin: 0; background: var(--page); color: var(--ink); }
 .es-subhead h3, .es-armor-example > h3 { margin: 0; color: var(--heading); font-size: 18px; font-weight: 600; }
 .es-subnote { margin: 0; color: var(--muted); font-size: 14px; }
 .es-armor-example { margin-top: 14px; }
-.es-armor-example p, #equipment-rules p, #candidate-groups p { margin: 6px 0; }
+.es-armor-example p, #equipment-rules p, #candidate-groups p, #required-statuses p { margin: 6px 0; }
+#required-statuses ul { margin: 6px 0; padding-left: 1.4em; }
+#required-statuses h3 { margin: 18px 0 6px; color: var(--heading); font-size: 18px; font-weight: 600; }
+.es-req-scroll { overflow-x: auto; }
+.es-req-table { border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.es-req-table th, .es-req-table td { padding: 6px 14px; border-bottom: 1px solid var(--rule); text-align: right; }
+.es-req-table thead th { background: var(--soft); color: var(--heading); font-weight: 600; }
 
 .es-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: stretch; }
 .es-card { min-width: 0; padding: 14px; border: 1px solid var(--rule); background: var(--paper); overflow-wrap: anywhere; scroll-margin-top: 20px; font-variant-numeric: tabular-nums; }
@@ -470,6 +476,7 @@ body { margin: 0; background: var(--page); color: var(--ink); }
       <li><a href="#equipment-excluded"><span class="toc-num">5</span>装備から直接付与しない指標</a></li>
       <li><a href="#equipment-rules">付与条件と標準値</a></li>
       <li><a href="#candidate-groups">候補グループの内訳</a></li>
+      <li><a href="#required-statuses">必要能力値</a></li>
 <!-- /equipment:toc -->
     </ol>
   </aside>
@@ -988,6 +995,51 @@ body { margin: 0; background: var(--page); color: var(--ink); }
       <div><dt id="es-pool-消耗品使用中の移動">消耗品使用中の移動</dt><dd class="es-values"><span class="es-stat cat-utility">消耗品使用時移動許容距離</span> <span class="es-stat cat-utility">消耗品使用時移動減速率</span> <span>（2つを一組で付与）</span></dd></div>
 <!-- /equipment:groups -->
     </dl>
+  </section>
+  <section class="es-chapter" id="required-statuses" aria-labelledby="required-statuses-title">
+    <h2 id="required-statuses-title">必要能力値</h2>
+    <p>武器・防具・アクセサリーとスキルを新規作成・修正するときに決める <code>requiredStatuses</code>（必要能力値）の基準。</p>
+    <h3>対象</h3>
+    <ul>
+      <li>新規作成・修正する武器・防具・アクセサリーには <code>equipment.requiredStatuses</code> を、プレイヤーが発動するスキルには top-level の <code>requiredStatuses</code> を定義する。</li>
+      <li>既存のマスタは、その装備・スキルを修正するときに追加する。必要能力値を足すためだけの一括変更はしない。</li>
+      <li>全職が最初から使う基本技、パッシブスキル、ツール、スキルブックには定義しない。パッシブは基本能力値を上げるため循環し、読み込みで拒否される。</li>
+      <li>指定できるのは基本能力値（筋力・器用さ・知力・体力・敏捷性・幸運）だけ。ステータス共有カタログの「リソース」分類（HP・MP・ENG・シールド）とは区別し、資料では「必要能力値」と表記する。</li>
+    </ul>
+    <h3>値の決め方</h3>
+    <p>少しレベルの低いプレイヤーでも満たせる、軽い条件にする。</p>
+    <ul>
+      <li>主要件を1種類定め、必要なら副要件を1種類加える。3種類以上は定義しない。</li>
+      <li>主要件は用途に合う能力値。近接武器は筋力、遠隔武器は器用さ、魔法武器は知力、アクセサリーは補強するビルドの主能力値とする。防具は部位の役割と想定ビルドで決め、重装は体力、軽装は敏捷性、法衣は知力を目安にする。</li>
+      <li>値は、想定レベル L（<code>requiredLevel</code>）より5低いレベルの標準構成で、装備を除いた能力値に、主要件は70%、副要件は40%を掛けて切り下げる。結果が初期値の5以下なら定義しない。</li>
+      <li>標準構成の値は<a href="02-ステータス指標.html#player-allocation">02の配分一覧</a>から、目標値から装備分を引いて求める。下表は現行指標に基づく目安値で、指標を更新したら計算し直す。</li>
+    </ul>
+    <div class="es-req-scroll">
+      <table class="es-req-table" aria-label="想定レベル別の必要能力値の目安">
+        <thead><tr><th scope="col">L</th><th scope="col">主要件（筋力・器用さ・知力）</th><th scope="col">副要件（体力）</th><th scope="col">副要件（敏捷性）</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">10</th><td>8</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">15</th><td>15</td><td>—</td><td>6</td></tr>
+          <tr><th scope="row">20</th><td>22</td><td>7</td><td>8</td></tr>
+          <tr><th scope="row">25</th><td>29</td><td>9</td><td>10</td></tr>
+          <tr><th scope="row">30</th><td>36</td><td>12</td><td>13</td></tr>
+          <tr><th scope="row">40</th><td>49</td><td>16</td><td>17</td></tr>
+          <tr><th scope="row">50</th><td>62</td><td>21</td><td>22</td></tr>
+          <tr><th scope="row">60</th><td>72</td><td>26</td><td>26</td></tr>
+          <tr><th scope="row">70</th><td>78</td><td>31</td><td>31</td></tr>
+          <tr><th scope="row">80</th><td>85</td><td>36</td><td>35</td></tr>
+          <tr><th scope="row">90</th><td>92</td><td>40</td><td>40</td></tr>
+          <tr><th scope="row">100</th><td>98</td><td>45</td><td>44</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>判定と表示</h3>
+    <ul>
+      <li>装備は、装備の寄与を除いた基本能力値で判定する。満たさないと装備できず、装備後に満たさなくなった装備は付けたまま効果が止まる。必要レベル・必要職業と同じ扱いで、装備自身や他の装備の能力値では条件を満たせない。</li>
+      <li>スキルは、装備・バフを含む現在の能力値で判定する。満たさないと発動できない。習得・レベルアップ・バインドはできる。</li>
+      <li>使えない装備・スキルのアイコンは<a href="../../05_minestom/docs/GUIの可否表示.md">GUIの可否表示</a>に従う。</li>
+      <li>項目の書式は<a href="../../40_filebase/10.features.item/20.equipment/docs.equipment.YAMLスキーマ定義.md">装備の YAML スキーマ</a>と<a href="../../40_filebase/30.features.skill/docs.skill.YAMLスキーマ定義.md">スキルの YAML スキーマ</a>を正本とする。</li>
+    </ul>
   </section>
   </div>
   </div>
