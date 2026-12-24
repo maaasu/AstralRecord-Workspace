@@ -255,7 +255,6 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 .dr-table th, .dr-table td { padding:9px 12px; border:1px solid var(--rule); overflow-wrap:anywhere; }
 .dr-table th { font-weight:600; }
 .dr-table thead { background:var(--soft); }
-.dr-loot td:nth-child(3) { color:var(--muted); font-size:14px; }
 .dr-table tr:target { background:var(--selected); outline:1px solid var(--blue); }
 .dr-table tr, section { scroll-margin-top:18px; }
 .dr-flow { display:grid; grid-template-columns:1.4fr 1fr 1fr 1fr; gap:12px 32px; align-items:stretch; }
@@ -305,7 +304,7 @@ h3 { margin:0; font-size:19px; font-weight:600; }
       <a href="04-ドロップ設計基準.html" aria-current="page"><span class="doc-no">04</span>ドロップ設計基準</a>
     </nav>
 <header><h1>ドロップ設計基準</h1></header>
-<div class="doc-lead"><p>素材を集めて装備を作り、ボスの固有装備とシジルで戦い方を広げる設計案。現行の仕様は本文中に明記する。</p>
+<div class="doc-lead"><p>個別のアイテム名とドロップ設定はマスタデータ（40_filebase）を正本とし、本書では入手先ごとの役割・報酬分類・抽選枠と確率の共通基準を定める。</p>
       <div class="cat-key" aria-label="ステータスの分類"><span>分類</span><span class="cat cat-resource">リソース</span><span class="cat cat-primary">基本能力値</span><span class="cat cat-offense">攻撃</span><span class="cat cat-defense">防御</span><span class="cat cat-element">属性</span><span class="cat cat-condition">状態異常</span><span class="cat cat-utility">ユーティリティ</span></div>
 </div>
 <nav class="dr-picker" id="dr-picker" aria-label="入手先別の報酬案" tabindex="-1" hidden>
@@ -329,17 +328,17 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <li><a href="#kinds"><span class="toc-num">1.2</span>アイテムの分類案</a></li>
 </ol></li>
 <li><a href="#field"><span class="toc-num">2</span>フィールドモブ</a><ol>
-<li><a href="#mobs"><span class="toc-num">2.1</span>モブ別のドロップ案</a></li>
+<li><a href="#mobs"><span class="toc-num">2.1</span>モブ種別ごとのドロップ設計</a></li>
 <li><a href="#rolls"><span class="toc-num">2.2</span>ドロップ率の初期案</a></li>
 </ol></li>
 <li><a href="#ruins"><span class="toc-num">3</span>ダンジョンとボス</a><ol>
-<li><a href="#dungeon"><span class="toc-num">3.1</span>モス・トゥームの地下遺跡</a></li>
-<li><a href="#boss"><span class="toc-num">3.2</span>苔骸の墓守 モルグラス</a></li>
+<li><a href="#dungeon"><span class="toc-num">3.1</span>ダンジョンの報酬枠</a></li>
+<li><a href="#boss"><span class="toc-num">3.2</span>ボス固有報酬の枠設計</a></li>
 <li><a href="#repeat"><span class="toc-num">3.3</span>周回ごとの目的案</a></li>
 </ol></li>
 <li><a href="#stella"><span class="toc-num">4</span>ステラシード</a><ol>
-<li><a href="#seeds"><span class="toc-num">4.1</span>観測盤と種の成長</a></li>
-<li><a href="#sigils"><span class="toc-num">4.2</span>スキルと挑戦の報酬案</a></li>
+<li><a href="#seeds"><span class="toc-num">4.1</span>挑戦媒体と成長の仕組み</a></li>
+<li><a href="#sigils"><span class="toc-num">4.2</span>スキル・挑戦報酬の分類案</a></li>
 <li><a href="#tiers"><span class="toc-num">4.3</span>挑戦ティア別の報酬案</a></li>
 </ol></li>
 <li><a href="#economy"><span class="toc-num">5</span>育成と取引</a><ol>
@@ -367,7 +366,7 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <tr id="routes-4" tabindex="-1"><th scope="row" data-label="入手先">ダンジョン道中</th><td data-label="主な報酬">製作素材・換金品</td><td data-label="レア報酬">宝箱・特殊素材</td><td data-label="目的">探索・素材集め</td></tr>
 <tr id="routes-5" tabindex="-1"><th scope="row" data-label="入手先">ダンジョンボス</th><td data-label="主な報酬">装備・固有素材・スキル関連</td><td data-label="レア報酬">固有武器・特殊レシピ</td><td data-label="目的">装備更新</td></tr>
 <tr id="routes-6" tabindex="-1"><th scope="row" data-label="入手先">高難易度ダンジョン</th><td data-label="主な報酬">上位装備・加工素材</td><td data-label="レア報酬">特殊効果付き装備</td><td data-label="目的">装備の厳選</td></tr>
-<tr id="routes-7" tabindex="-1"><th scope="row" data-label="入手先">ステラシード</th><td data-label="主な報酬">シジル・ステラ関連素材</td><td data-label="レア報酬">特殊シジル・観測盤</td><td data-label="目的">スキルの厳選</td></tr>
+<tr id="routes-7" tabindex="-1"><th scope="row" data-label="入手先">ステラシード</th><td data-label="主な報酬">シジル・ステラ関連素材</td><td data-label="レア報酬">特殊シジル・希少な挑戦媒体</td><td data-label="目的">スキルの厳選</td></tr>
 <tr id="routes-8" tabindex="-1"><th scope="row" data-label="入手先">採掘・採集</th><td data-label="主な報酬">鉱石・植物・木材</td><td data-label="レア報酬">希少資源</td><td data-label="目的">製作・金策</td></tr>
 <tr id="routes-9" tabindex="-1"><th scope="row" data-label="入手先">釣り</th><td data-label="主な報酬">食材・調合素材</td><td data-label="レア報酬">宝物・特殊素材</td><td data-label="目的">生活コンテンツ</td></tr>
 <tr id="routes-10" tabindex="-1"><th scope="row" data-label="入手先">クエスト・依頼</th><td data-label="主な報酬">ゴールド・選択報酬</td><td data-label="レア報酬">レシピ・外見装備</td><td data-label="目的">安定した成長</td></tr>
@@ -383,9 +382,9 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <tr id="kinds-4" tabindex="-1"><th scope="row" data-label="分類">強化素材</th><td data-label="アイテム例">強化石・結晶</td><td data-label="用途">装備の育成</td></tr>
 <tr id="kinds-5" tabindex="-1"><th scope="row" data-label="分類">厳選素材</th><td data-label="アイテム例">再抽選石・固定石</td><td data-label="用途">装備能力の調整</td></tr>
 <tr id="kinds-6" tabindex="-1"><th scope="row" data-label="分類">装備品</th><td data-label="アイテム例">武器・防具・アクセサリ</td><td data-label="用途">キャラクターの強化</td></tr>
-<tr id="kinds-7" tabindex="-1"><th scope="row" data-label="分類">スキル関連</th><td data-label="アイテム例">スキルジェムの原石</td><td data-label="用途">スキル習得</td></tr>
-<tr id="kinds-8" tabindex="-1"><th scope="row" data-label="分類">シジル関連</th><td data-label="アイテム例">シジル・オーブ</td><td data-label="用途">スキルのカスタマイズ</td></tr>
-<tr id="kinds-9" tabindex="-1"><th scope="row" data-label="分類">挑戦用アイテム</th><td data-label="アイテム例">鍵・観測盤・ステラの種</td><td data-label="用途">特殊コンテンツへの挑戦</td></tr>
+<tr id="kinds-7" tabindex="-1"><th scope="row" data-label="分類">スキル関連</th><td data-label="アイテム例">スキル習得用の原石・触媒</td><td data-label="用途">スキル習得</td></tr>
+<tr id="kinds-8" tabindex="-1"><th scope="row" data-label="分類">シジル関連</th><td data-label="アイテム例">シジル・調整用オーブ</td><td data-label="用途">スキルのカスタマイズ</td></tr>
+<tr id="kinds-9" tabindex="-1"><th scope="row" data-label="分類">挑戦用アイテム</th><td data-label="アイテム例">鍵・挑戦媒体（盤・種）</td><td data-label="用途">特殊コンテンツへの挑戦</td></tr>
 <tr id="kinds-10" tabindex="-1"><th scope="row" data-label="分類">消耗品</th><td data-label="アイテム例">ポーション・料理</td><td data-label="用途">戦闘・探索</td></tr>
 <tr id="kinds-11" tabindex="-1"><th scope="row" data-label="分類">換金品</th><td data-label="アイテム例">古銭・宝石・遺物</td><td data-label="用途">ゴールド獲得</td></tr>
 <tr id="kinds-12" tabindex="-1"><th scope="row" data-label="分類">収集品</th><td data-label="アイテム例">トロフィー・外見装備</td><td data-label="用途">コレクション</td></tr>
@@ -396,24 +395,20 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <section class="dr-chapter" id="field">
 <h2><span class="ch-num">2</span>フィールドモブ</h2>
 <ol class="ch-toc">
-<li><a href="#mobs"><span class="toc-num">2.1</span><span class="ch-toc-title">モブ別のドロップ案</span><span class="ch-toc-desc">始まりの島と第5章の素材</span></a></li>
+<li><a href="#mobs"><span class="toc-num">2.1</span><span class="ch-toc-title">モブ種別ごとのドロップ設計</span><span class="ch-toc-desc">生態・出現条件から決める報酬枠の基準</span></a></li>
 <li><a href="#rolls"><span class="toc-num">2.2</span><span class="ch-toc-title">ドロップ率の初期案</span><span class="ch-toc-desc">通常モブ1体につき6枠を独立抽選</span></a></li>
 </ol>
 <section class="dr-part" id="mobs" tabindex="-1">
-<div class="dr-head"><h3><span class="sub-num">2.1</span>モブ別のドロップ案</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<p><strong>現行</strong>　第1章の始まりの島では昼にグラスボア、夜にナイトボーンが出現する。第5章ではアーチャーの矢じりとクレイのかけらを各6個集め、ノクス武器と600ゴールドを使ってストーンモス武器を製作する。</p>
-<p>モブの姿や生態を手掛かりに、手に入る素材を予想できるようにする。表中の「現行」以外は追加案。</p>
-<table class="dr-table dr-loot" aria-label="モブ別のドロップ案"><thead><tr><th scope="col">討伐対象</th><th scope="col">アイテム</th><th scope="col">英語</th><th scope="col">使い道</th></tr></thead>
+<div class="dr-head"><h3><span class="sub-num">2.1</span>モブ種別ごとのドロップ設計</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
+<p>モブの姿・生態・出現条件を手掛かりに、どの用途の素材が落ちるか予想できる構成とする。個別のモブ名・アイテム名・必要数はマスタデータ（40_filebase）を正本とする。</p>
+<table class="dr-table" aria-label="モブ種別ごとのドロップ設計"><thead><tr><th scope="col">モブ区分</th><th scope="col">落とす分類</th><th scope="col">用途の目安</th><th scope="col">設計の指針</th></tr></thead>
 <tbody>
-<tr id="mobs-1" tabindex="-1"><th scope="row" data-label="討伐対象">グラスボア</th><td data-label="アイテム">ボアの毛皮</td><td data-label="英語">Boar Hide</td><td data-label="使い道">革防具・ポーチ</td></tr>
-<tr id="mobs-2" tabindex="-1"><th scope="row" data-label="討伐対象">グラスボア</th><td data-label="アイテム">ボアの牙</td><td data-label="英語">Boar Tusk</td><td data-label="使い道">武器・アクセサリ</td></tr>
-<tr id="mobs-3" tabindex="-1"><th scope="row" data-label="討伐対象">グラスボア</th><td data-label="アイテム">獣肉</td><td data-label="英語">Beast Meat</td><td data-label="使い道">料理</td></tr>
-<tr id="mobs-4" tabindex="-1"><th scope="row" data-label="討伐対象">ナイトボーン</th><td data-label="アイテム">砕けた骨</td><td data-label="英語">Bone Fragment</td><td data-label="使い道">装備・調合素材</td></tr>
-<tr id="mobs-5" tabindex="-1"><th scope="row" data-label="討伐対象">ナイトボーン</th><td data-label="アイテム">ナイトダスト</td><td data-label="英語">Night Dust</td><td data-label="使い道">魔法装備・暗視薬</td></tr>
-<tr id="mobs-6" tabindex="-1"><th scope="row" data-label="討伐対象">ウォール・アーチャー</th><td data-label="アイテム">アーチャーの矢じり</td><td data-label="英語">Archer’s Arrowhead</td><td data-label="使い道">現行・ストーンモス武器</td></tr>
-<tr id="mobs-7" tabindex="-1"><th scope="row" data-label="討伐対象">ウォール・アーチャー</th><td data-label="アイテム">古びた弦</td><td data-label="英語">Worn String</td><td data-label="使い道">弓・補助装備</td></tr>
-<tr id="mobs-8" tabindex="-1"><th scope="row" data-label="討伐対象">クレイ・センチネル</th><td data-label="アイテム">クレイのかけら</td><td data-label="英語">Clay Fragment</td><td data-label="使い道">現行・ストーンモス武器</td></tr>
-<tr id="mobs-9" tabindex="-1"><th scope="row" data-label="討伐対象">クレイ・センチネル</th><td data-label="アイテム">クレイコア</td><td data-label="英語">Clay Core</td><td data-label="使い道">防具・盾</td></tr>
+<tr id="mobs-1" tabindex="-1"><th scope="row" data-label="モブ区分">獣・自然系</th><td data-label="落とす分類">基本素材・食材</td><td data-label="用途の目安">防具・補助品・料理</td><td data-label="設計の指針">討伐数が多い帯の主供給源とし、基本素材を安定して集められるようにする</td></tr>
+<tr id="mobs-2" tabindex="-1"><th scope="row" data-label="モブ区分">夜間・特殊出現系</th><td data-label="落とす分類">副素材・調合素材</td><td data-label="用途の目安">魔法系装備・特殊消耗品</td><td data-label="設計の指針">出現条件が限られる分、用途を明確にして狙う理由を作る</td></tr>
+<tr id="mobs-3" tabindex="-1"><th scope="row" data-label="モブ区分">武装・人型系</th><td data-label="落とす分類">武器系素材・副素材</td><td data-label="用途の目安">武器・弓・補助装備</td><td data-label="設計の指針">保持している武器や装飾から落ちる素材を連想させる</td></tr>
+<tr id="mobs-4" tabindex="-1"><th scope="row" data-label="モブ区分">構築物・鉱物系</th><td data-label="落とす分類">防具系素材・核系素材</td><td data-label="用途の目安">防具・盾・製作装備</td><td data-label="設計の指針">硬さや役割を反映し、防御系装備や強化用途へつなげる</td></tr>
+<tr id="mobs-5" tabindex="-1"><th scope="row" data-label="モブ区分">環境固有系</th><td data-label="落とす分類">地域固有素材・副素材</td><td data-label="用途の目安">地域装備・進行用の製作</td><td data-label="設計の指針">特定の場所を探索する理由になるよう用途をまとめる</td></tr>
+<tr id="mobs-6" tabindex="-1"><th scope="row" data-label="モブ区分">全区分（希少枠）</th><td data-label="落とす分類">換金品・装備品・収集品</td><td data-label="用途の目安">金策・装備更新・収集</td><td data-label="設計の指針">どの狩場でも小さな当たりが起きる余地を残す</td></tr>
 </tbody></table>
 </section>
 <section class="dr-part" id="rolls" tabindex="-1">
@@ -433,37 +428,36 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <section class="dr-chapter" id="ruins">
 <h2><span class="ch-num">3</span>ダンジョンとボス</h2>
 <ol class="ch-toc">
-<li><a href="#dungeon"><span class="toc-num">3.1</span><span class="ch-toc-title">モス・トゥームの地下遺跡</span><span class="ch-toc-desc">道中・宝箱・ボス・踏破報酬</span></a></li>
-<li><a href="#boss"><span class="toc-num">3.2</span><span class="ch-toc-title">苔骸の墓守 モルグラス</span><span class="ch-toc-desc">固有装備・討伐記念品の案</span></a></li>
+<li><a href="#dungeon"><span class="toc-num">3.1</span><span class="ch-toc-title">ダンジョンの報酬枠</span><span class="ch-toc-desc">道中・宝箱・中ボス・最終ボス・踏破報酬</span></a></li>
+<li><a href="#boss"><span class="toc-num">3.2</span><span class="ch-toc-title">ボス固有報酬の枠設計</span><span class="ch-toc-desc">固有素材・装備・外見・記念品の役割案</span></a></li>
 <li><a href="#repeat"><span class="toc-num">3.3</span><span class="ch-toc-title">周回ごとの目的案</span><span class="ch-toc-desc">装備更新からコレクションまで</span></a></li>
 </ol>
 <section class="dr-part" id="dungeon" tabindex="-1">
-<div class="dr-head"><h3><span class="sub-num">3.1</span>モス・トゥームの地下遺跡</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<p><strong>現行</strong>　第7章は最深部のモルグラスを倒して1回踏破すると達成する。報酬の受け取りは任意。表中の「現行」以外は追加案で、中ボスの配置も提案に含む。</p>
-<table class="dr-table dr-loot" aria-label="モス・トゥームの地下遺跡"><thead><tr><th scope="col">入手先</th><th scope="col">アイテム</th><th scope="col">英語</th><th scope="col">使い道</th></tr></thead>
+<div class="dr-head"><h3><span class="sub-num">3.1</span>ダンジョンの報酬枠</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
+<p>道中の探索・ボス戦・踏破報酬で役割を分ける。中ボスと宝箱の追加枠は提案に含む。個別のダンジョン名・報酬アイテム・配置はマスタデータ（40_filebase）を正本とする。</p>
+<table class="dr-table" aria-label="ダンジョンの報酬枠"><thead><tr><th scope="col">入手先</th><th scope="col">報酬分類</th><th scope="col">用途の目安</th><th scope="col">位置づけ</th></tr></thead>
 <tbody>
-<tr id="dungeon-1" tabindex="-1"><th scope="row" data-label="入手先">道中モブ</th><td data-label="アイテム">モスファイバー</td><td data-label="英語">Moss Fiber</td><td data-label="使い道">防具・回復薬</td></tr>
-<tr id="dungeon-2" tabindex="-1"><th scope="row" data-label="入手先">道中モブ</th><td data-label="アイテム">遺跡の石片</td><td data-label="英語">Ruin Fragment</td><td data-label="使い道">武器・防具</td></tr>
-<tr id="dungeon-3" tabindex="-1"><th scope="row" data-label="入手先">宝箱への追加案</th><td data-label="アイテム">ルイン・コイン</td><td data-label="英語">Ruin Coin</td><td data-label="使い道">現行の踏破報酬。売却して換金</td></tr>
-<tr id="dungeon-4" tabindex="-1"><th scope="row" data-label="入手先">宝箱</th><td data-label="アイテム">古い設計図</td><td data-label="英語">Ancient Blueprint</td><td data-label="使い道">製作レシピの解放</td></tr>
-<tr id="dungeon-5" tabindex="-1"><th scope="row" data-label="入手先">中ボス候補</th><td data-label="アイテム">ガーディアンコア</td><td data-label="英語">Guardian Core</td><td data-label="使い道">盾・補助装備</td></tr>
-<tr id="dungeon-6" tabindex="-1"><th scope="row" data-label="入手先">最終ボス</th><td data-label="アイテム">墓守の核</td><td data-label="英語">Keeper Core</td><td data-label="使い道">固有装備の製作</td></tr>
-<tr id="dungeon-7" tabindex="-1"><th scope="row" data-label="入手先">踏破報酬</th><td data-label="アイテム">スキルジェムの原石</td><td data-label="英語">Raw Skill Gem</td><td data-label="使い道">現行・スキル習得</td></tr>
-<tr id="dungeon-8" tabindex="-1"><th scope="row" data-label="入手先">レア報酬</th><td data-label="アイテム">墓守の指輪</td><td data-label="英語">Keeper Ring</td><td data-label="使い道">固有アクセサリ</td></tr>
+<tr id="dungeon-1" tabindex="-1"><th scope="row" data-label="入手先">道中モブ</th><td data-label="報酬分類">一般素材（基本・副）</td><td data-label="用途の目安">地域装備・消耗品の製作</td><td data-label="位置づけ">進行しながら素材を蓄える枠</td></tr>
+<tr id="dungeon-2" tabindex="-1"><th scope="row" data-label="入手先">探索宝箱</th><td data-label="報酬分類">換金品・消耗品</td><td data-label="用途の目安">金策・周回の維持</td><td data-label="位置づけ">脇道や探索への見返り</td></tr>
+<tr id="dungeon-3" tabindex="-1"><th scope="row" data-label="入手先">探索宝箱（希少枠）</th><td data-label="報酬分類">レシピ・特殊素材</td><td data-label="用途の目安">製作できる品目の追加</td><td data-label="位置づけ">追加案・低確率の発見枠</td></tr>
+<tr id="dungeon-4" tabindex="-1"><th scope="row" data-label="入手先">中ボス候補</th><td data-label="報酬分類">上質な素材・強化素材</td><td data-label="用途の目安">防具・補助装備の製作</td><td data-label="位置づけ">追加案・道中の山場への報酬</td></tr>
+<tr id="dungeon-5" tabindex="-1"><th scope="row" data-label="入手先">最終ボス</th><td data-label="報酬分類">固有素材・装備品</td><td data-label="用途の目安">固有装備の製作・更新</td><td data-label="位置づけ">攻略の主目的になる枠</td></tr>
+<tr id="dungeon-6" tabindex="-1"><th scope="row" data-label="入手先">踏破報酬</th><td data-label="報酬分類">換金品・スキル関連素材</td><td data-label="用途の目安">金策・スキル習得</td><td data-label="位置づけ">現行の確定報酬枠</td></tr>
+<tr id="dungeon-7" tabindex="-1"><th scope="row" data-label="入手先">レア報酬</th><td data-label="報酬分類">固有アクセサリ・特殊装備</td><td data-label="用途の目安">ビルドの拡張</td><td data-label="位置づけ">追加案・長期周回の目標</td></tr>
 </tbody></table>
 </section>
 <section class="dr-part" id="boss" tabindex="-1">
-<div class="dr-head"><h3><span class="sub-num">3.2</span>苔骸の墓守 モルグラス</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<p>ボスの特徴を固有効果に取り入れる。回復やシールド補充を活かす構成なら、次の地域に進んだ後も使い続けられる。以下の効果はすべて提案。</p>
-<table class="dr-table dr-loot" aria-label="苔骸の墓守 モルグラス"><thead><tr><th scope="col">分類</th><th scope="col">アイテム</th><th scope="col">英語</th><th scope="col">用途・固有効果案</th></tr></thead>
+<div class="dr-head"><h3><span class="sub-num">3.2</span>ボス固有報酬の枠設計</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
+<p>ボスの特徴や戦闘スタイルを固有効果に取り入れ、次の地域に進んだ後も選択肢として残せるようにする。以下の効果・枠はすべて設計案。</p>
+<table class="dr-table" aria-label="ボス固有報酬の枠設計"><thead><tr><th scope="col">分類</th><th scope="col">ドロップ頻度の目安</th><th scope="col">用途・効果の方向性案</th><th scope="col">設計の指針</th></tr></thead>
 <tbody>
-<tr id="boss-1" tabindex="-1"><th scope="row" data-label="分類">固有素材</th><td data-label="アイテム">墓守の核</td><td data-label="英語">Keeper Core</td><td data-label="用途・固有効果案">固有装備の製作</td></tr>
-<tr id="boss-2" tabindex="-1"><th scope="row" data-label="分類">固有素材</th><td data-label="アイテム">苔むした装甲</td><td data-label="英語">Moss Armor Plate</td><td data-label="用途・固有効果案">防御系装備の製作</td></tr>
-<tr id="boss-3" tabindex="-1"><th scope="row" data-label="分類">剣</th><td data-label="アイテム">グレイブブレード</td><td data-label="英語">Grave Blade</td><td data-label="用途・固有効果案">敵の討伐時にHPを回復</td></tr>
-<tr id="boss-4" tabindex="-1"><th scope="row" data-label="分類">盾</th><td data-label="アイテム">モスガード</td><td data-label="英語">Moss Guard</td><td data-label="用途・固有効果案">被弾後にシールドを補充</td></tr>
-<tr id="boss-5" tabindex="-1"><th scope="row" data-label="分類">指輪</th><td data-label="アイテム">墓守の指輪</td><td data-label="英語">Keeper Ring</td><td data-label="用途・固有効果案">HP自然回復を強化</td></tr>
-<tr id="boss-6" tabindex="-1"><th scope="row" data-label="分類">外見装備</th><td data-label="アイテム">墓守の仮面</td><td data-label="英語">Keeper Mask</td><td data-label="用途・固有効果案">墓守を模した外見</td></tr>
-<tr id="boss-7" tabindex="-1"><th scope="row" data-label="分類">収集品</th><td data-label="アイテム">モルグラスの像</td><td data-label="英語">Morgras Statue</td><td data-label="用途・固有効果案">討伐記念の装飾品</td></tr>
+<tr id="boss-1" tabindex="-1"><th scope="row" data-label="分類">固有素材（主）</th><td data-label="ドロップ頻度の目安">確定〜高確率</td><td data-label="用途・効果の方向性案">固有装備の製作</td><td data-label="設計の指針">数回の周回で製作に届く量を落とす</td></tr>
+<tr id="boss-2" tabindex="-1"><th scope="row" data-label="分類">固有素材（副）</th><td data-label="ドロップ頻度の目安">中〜高確率</td><td data-label="用途・効果の方向性案">防御系・補助系装備の製作</td><td data-label="設計の指針">主素材と組み合わせて部位を揃える動機にする</td></tr>
+<tr id="boss-3" tabindex="-1"><th scope="row" data-label="分類">固有武器</th><td data-label="ドロップ頻度の目安">低確率・または製作</td><td data-label="用途・効果の方向性案">討伐時回復や攻勢系の固有効果</td><td data-label="設計の指針">ボスの攻撃特性を活かした性能にする</td></tr>
+<tr id="boss-4" tabindex="-1"><th scope="row" data-label="分類">固有防具・盾</th><td data-label="ドロップ頻度の目安">低確率・または製作</td><td data-label="用途・効果の方向性案">被弾時の防御補助やシールド補充</td><td data-label="設計の指針">ボスの耐久ギミックを装備体験に映す</td></tr>
+<tr id="boss-5" tabindex="-1"><th scope="row" data-label="分類">固有アクセサリ</th><td data-label="ドロップ頻度の目安">低確率</td><td data-label="用途・効果の方向性案">回復力や特定能力の強化</td><td data-label="設計の指針">武器防具の更新後も長く使える枠にする</td></tr>
+<tr id="boss-6" tabindex="-1"><th scope="row" data-label="分類">外見装備</th><td data-label="ドロップ頻度の目安">極低確率</td><td data-label="用途・効果の方向性案">ボスを模した外見</td><td data-label="設計の指針">性能差に依存しない名誉報酬</td></tr>
+<tr id="boss-7" tabindex="-1"><th scope="row" data-label="分類">収集品</th><td data-label="ドロップ頻度の目安">極低確率</td><td data-label="用途・効果の方向性案">討伐記念の装飾品</td><td data-label="設計の指針">長期周回のコレクション目標</td></tr>
 </tbody></table>
 </section>
 <section class="dr-part" id="repeat" tabindex="-1">
@@ -480,41 +474,40 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <section class="dr-chapter" id="stella">
 <h2><span class="ch-num">4</span>ステラシード</h2>
 <ol class="ch-toc">
-<li><a href="#seeds"><span class="toc-num">4.1</span><span class="ch-toc-title">観測盤と種の成長</span><span class="ch-toc-desc">挑戦の仕組みと参加者報酬</span></a></li>
-<li><a href="#sigils"><span class="toc-num">4.2</span><span class="ch-toc-title">スキルと挑戦の報酬案</span><span class="ch-toc-desc">シジルの厳選・次の挑戦</span></a></li>
-<li><a href="#tiers"><span class="toc-num">4.3</span><span class="ch-toc-title">挑戦ティア別の報酬案</span><span class="ch-toc-desc">基本シジルから限定効果まで</span></a></li>
+<li><a href="#seeds"><span class="toc-num">4.1</span><span class="ch-toc-title">挑戦媒体と成長の仕組み</span><span class="ch-toc-desc">挑戦ティアと参加者報酬の設計方針</span></a></li>
+<li><a href="#sigils"><span class="toc-num">4.2</span><span class="ch-toc-title">スキル・挑戦報酬の分類案</span><span class="ch-toc-desc">カスタマイズ・厳選・挑戦補助の役割</span></a></li>
+<li><a href="#tiers"><span class="toc-num">4.3</span><span class="ch-toc-title">挑戦ティア別の報酬案</span><span class="ch-toc-desc">基本報酬から限定効果まで</span></a></li>
 </ol>
 <section class="dr-part" id="seeds" tabindex="-1">
-<div class="dr-head"><h3><span class="sub-num">4.1</span>観測盤と種の成長</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<p><strong>現行</strong>　観測盤の周囲に最大3個のステラの種をセットする。種の平均成長度が挑戦ティアになる。クリア後の融合に成功すると、最も成長した種より成長度が1高い種を得る。成長度10で結実の観測盤に変化する。挑戦または融合に失敗すると種は消滅する。</p>
-<p><strong>提案</strong>　種と観測盤の特別報酬は現在、ワールド所有者に付与される。同行したプレイヤーにも製作の進捗が残るように、参加者全員にステラダストを配布する。</p>
+<div class="dr-head"><h3><span class="sub-num">4.1</span>挑戦媒体と成長の仕組み</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
+<p><strong>現行</strong>　挑戦媒体（盤）の周囲に最大3個の種をセットし、種の平均成長度が挑戦ティアになる。クリア後の融合に成功すると、最も成長した種より成長度が1高い種を得る。成長度10で上位の挑戦媒体に変化する。挑戦または融合に失敗すると種は消滅する。</p>
+<p><strong>提案</strong>　挑戦媒体の特別報酬は現在、ワールド所有者に付与される。同行したプレイヤーにも製作の進捗が残るように、参加者全員に基本加工素材を配布する。</p>
 </section>
 <section class="dr-part" id="sigils" tabindex="-1">
-<div class="dr-head"><h3><span class="sub-num">4.2</span>スキルと挑戦の報酬案</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<table class="dr-table dr-loot" aria-label="スキルと挑戦の報酬案"><thead><tr><th scope="col">位置づけ</th><th scope="col">アイテム</th><th scope="col">英語</th><th scope="col">使い道</th></tr></thead>
+<div class="dr-head"><h3><span class="sub-num">4.2</span>スキル・挑戦報酬の分類案</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
+<table class="dr-table" aria-label="スキル・挑戦報酬の分類案"><thead><tr><th scope="col">位置づけ</th><th scope="col">報酬分類</th><th scope="col">使い道</th></tr></thead>
 <tbody>
-<tr id="sigils-1" tabindex="-1"><th scope="row" data-label="位置づけ">現行</th><td data-label="アイテム">ステラの種</td><td data-label="英語">Stella Seed</td><td data-label="使い道">次の挑戦・融合</td></tr>
-<tr id="sigils-2" tabindex="-1"><th scope="row" data-label="位置づけ">現行</th><td data-label="アイテム">観測盤</td><td data-label="英語">Observation Disc</td><td data-label="使い道">挑戦を開始</td></tr>
-<tr id="sigils-3" tabindex="-1"><th scope="row" data-label="位置づけ">現行</th><td data-label="アイテム">シジル</td><td data-label="英語">Sigil</td><td data-label="使い道">習得済みスキルのカスタマイズ</td></tr>
-<tr id="sigils-4" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="アイテム">ステラダスト</td><td data-label="英語">Stella Dust</td><td data-label="使い道">シジル関連アイテムの製作</td></tr>
-<tr id="sigils-5" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="アイテム">ステラクリスタル</td><td data-label="英語">Stella Crystal</td><td data-label="使い道">上位シジルの製作</td></tr>
-<tr id="sigils-6" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="アイテム">リロールオーブ</td><td data-label="英語">Reroll Orb</td><td data-label="使い道">シジルの能力再抽選</td></tr>
-<tr id="sigils-7" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="アイテム">ロックオーブ</td><td data-label="英語">Lock Orb</td><td data-label="使い道">特定の能力を固定</td></tr>
-<tr id="sigils-8" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="アイテム">フュージョンコア</td><td data-label="英語">Fusion Core</td><td data-label="使い道">種の融合補助</td></tr>
-<tr id="sigils-9" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="アイテム">ステラレンズ</td><td data-label="英語">Stella Lens</td><td data-label="使い道">観測盤の効果調整</td></tr>
-<tr id="sigils-10" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="アイテム">星の欠片</td><td data-label="英語">Star Fragment</td><td data-label="使い道">特殊報酬との交換</td></tr>
+<tr id="sigils-1" tabindex="-1"><th scope="row" data-label="位置づけ">現行</th><td data-label="報酬分類">挑戦の種・媒体</td><td data-label="使い道">挑戦の開始・次の挑戦・融合</td></tr>
+<tr id="sigils-2" tabindex="-1"><th scope="row" data-label="位置づけ">現行</th><td data-label="報酬分類">スキルカスタマイズ部品（シジル）</td><td data-label="使い道">習得済みスキルのカスタマイズ</td></tr>
+<tr id="sigils-3" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="報酬分類">基本加工素材</td><td data-label="使い道">関連アイテムの製作・参加者共通の進捗</td></tr>
+<tr id="sigils-4" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="報酬分類">上位加工素材</td><td data-label="使い道">高品質なカスタマイズ部品の製作</td></tr>
+<tr id="sigils-5" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="報酬分類">再抽選用素材</td><td data-label="使い道">付与能力の再抽選</td></tr>
+<tr id="sigils-6" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="報酬分類">固定用素材</td><td data-label="使い道">特定の付与能力の固定</td></tr>
+<tr id="sigils-7" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="報酬分類">融合補助素材</td><td data-label="使い道">種の融合補助</td></tr>
+<tr id="sigils-8" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="報酬分類">挑戦調整素材</td><td data-label="使い道">挑戦条件や報酬傾向の調整</td></tr>
+<tr id="sigils-9" tabindex="-1"><th scope="row" data-label="位置づけ">追加案</th><td data-label="報酬分類">交換用希少素材</td><td data-label="使い道">特殊報酬との交換</td></tr>
 </tbody></table>
 </section>
 <section class="dr-part" id="tiers" tabindex="-1">
 <div class="dr-head"><h3><span class="sub-num">4.3</span>挑戦ティア別の報酬案</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<table class="dr-table " aria-label="挑戦ティア別の報酬案"><thead><tr><th scope="col">挑戦条件</th><th scope="col">主な報酬案</th></tr></thead>
+<table class="dr-table" aria-label="挑戦ティア別の報酬案"><thead><tr><th scope="col">挑戦条件</th><th scope="col">主な報酬案</th></tr></thead>
 <tbody>
-<tr id="tiers-1" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア1〜2</th><td data-label="主な報酬案">基本シジル・ステラダスト</td></tr>
+<tr id="tiers-1" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア1〜2</th><td data-label="主な報酬案">基本シジル・基本加工素材</td></tr>
 <tr id="tiers-2" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア3〜4</th><td data-label="主な報酬案">多様なシジル・製作素材</td></tr>
-<tr id="tiers-3" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア5〜6</th><td data-label="主な報酬案">高品質シジル・再抽選素材</td></tr>
-<tr id="tiers-4" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア7〜8</th><td data-label="主な報酬案">特殊効果付きシジル・固定素材</td></tr>
-<tr id="tiers-5" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア9〜10</th><td data-label="主な報酬案">最高品質シジル・希少な観測盤</td></tr>
-<tr id="tiers-6" tabindex="-1"><th scope="row" data-label="挑戦条件">結実の観測盤を使用</th><td data-label="主な報酬案">限定効果・外見装備・高難易度報酬</td></tr>
+<tr id="tiers-3" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア5〜6</th><td data-label="主な報酬案">高品質シジル・再抽選用素材</td></tr>
+<tr id="tiers-4" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア7〜8</th><td data-label="主な報酬案">特殊効果付きシジル・固定用素材</td></tr>
+<tr id="tiers-5" tabindex="-1"><th scope="row" data-label="挑戦条件">ティア9〜10</th><td data-label="主な報酬案">最高品質シジル・希少な挑戦媒体</td></tr>
+<tr id="tiers-6" tabindex="-1"><th scope="row" data-label="挑戦条件">成長度10到達の上位媒体を使用</th><td data-label="主な報酬案">限定効果・外見装備・高難易度報酬</td></tr>
 </tbody></table>
 </section>
 </section>
@@ -541,6 +534,7 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 </section>
 <section class="dr-part" id="plan" tabindex="-1">
 <div class="dr-head"><h3><span class="sub-num">5.3</span>設計書の構成案</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
+<p>個別のアイテム名・数量・ドロップ設定は設計書に複製せず、マスタデータ（40_filebase）を正本とする。</p>
 <table class="dr-table " aria-label="設計書の構成案"><thead><tr><th scope="col">番号</th><th scope="col">資料名</th><th scope="col">扱う範囲</th></tr></thead>
 <tbody>
 <tr id="plan-1" tabindex="-1"><th scope="row" data-label="番号">04・本書</th><td data-label="資料名">ドロップ設計基準</td><td data-label="扱う範囲">入手先の役割・抽選方式・確率・レアリティ</td></tr>
@@ -599,7 +593,6 @@ h3 { margin:0; font-size:19px; font-weight:600; }
         const part = document.getElementById(ref);
         if (part === row) continue;
         addLink(part,part.querySelector('h3').lastChild.textContent);
-        for (const item of part.querySelectorAll('.dr-loot tbody tr')) addLink(item,item.cells[1].textContent);
       }
       if (!links.childElementCount) addLink(row, '報酬の詳細');
       preview.replaceChildren(title,note,links);
