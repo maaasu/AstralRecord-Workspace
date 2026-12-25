@@ -27,6 +27,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
@@ -121,6 +122,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
     private final boolean warmupOnly;
     private final AtomicBoolean closing = new AtomicBoolean();
     private final AtomicBoolean preparing = new AtomicBoolean();
+    private final AtomicInteger inFlight = new AtomicInteger();
     private final AtomicReference<Context> opened = new AtomicReference<>();
     private final ThreadPoolExecutor worker;
     private final ScheduledThreadPoolExecutor watchdog;
@@ -139,16 +141,29 @@ public final class GraalScriptRuntime implements AutoCloseable {
 
     /** Engine の破棄は全ワーカーが停止した後に呼び出し元で行う。 */
     public GraalScriptRuntime(Engine sharedEngine, Limits limits) {
-        this(sharedEngine, limits, false);
+        this(sharedEngine, limits, false, "worker");
     }
 
     GraalScriptRuntime(Engine sharedEngine, Limits limits, boolean warmupOnly) {
+        this(sharedEngine, limits, warmupOnly, warmupOnly ? "warmup" : "worker");
+    }
+
+    GraalScriptRuntime(Engine sharedEngine, Limits limits, String workerNameSuffix) {
+        this(sharedEngine, limits, false, workerNameSuffix);
+    }
+
+    GraalScriptRuntime(Engine sharedEngine, Limits limits, boolean warmupOnly, String workerNameSuffix) {
         this.engine = Objects.requireNonNull(sharedEngine);
         this.limits = Objects.requireNonNull(limits);
         this.warmupOnly = warmupOnly;
+        String suffix = (workerNameSuffix == null || workerNameSuffix.isBlank()) ? "worker" : workerNameSuffix.strip();
+        String workerThreadName = "astral-script-" + suffix;
+        String watchdogThreadName = "worker".equals(suffix)
+                ? "astral-script-watchdog"
+                : workerThreadName + "-watchdog";
         worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.NANOSECONDS,
                 new ArrayBlockingQueue<>(limits.queueCapacity()),
-                Thread.ofPlatform().daemon().name("astral-script-worker").factory()) {
+                Thread.ofPlatform().daemon().name(workerThreadName).factory()) {
             @Override protected void terminated() {
                 functions.clear();
                 callCounts.clear();
@@ -159,7 +174,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
             }
         };
         watchdog = new ScheduledThreadPoolExecutor(1,
-                Thread.ofPlatform().daemon().name("astral-script-watchdog").factory());
+                Thread.ofPlatform().daemon().name(watchdogThreadName).factory());
         watchdog.setRemoveOnCancelPolicy(true);
         watchdog.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
@@ -227,6 +242,14 @@ public final class GraalScriptRuntime implements AutoCloseable {
     public State state() {
         return new State(catalog != null && !closing.get(), closing.get(), worker.getQueue().size(),
                 worker.getActiveCount(), successful.sum(), failed.sum(), rejected.sum());
+    }
+
+    boolean isClosed() {
+        return closing.get();
+    }
+
+    int queueLoad() {
+        return inFlight.get();
     }
 
     /** 強制キャンセルを含めゲームスレッドを止めない。停止確認には termination() を使う。 */
@@ -312,9 +335,11 @@ public final class GraalScriptRuntime implements AutoCloseable {
                                           int inputChars, Supplier<T> action, Duration duration, boolean loading) {
         if (closing.get()) return reject("Script runtime closed");
         var task = new Job<>(key, hook, prepareCount, inputChars, action, duration, loading, System.nanoTime());
+        inFlight.incrementAndGet();
         try {
             worker.execute(task);
         } catch (RejectedExecutionException full) {
+            task.releaseInFlight();
             return reject("Script runtime is closed or its queue is full");
         }
         return task.result.minimalCompletionStage();
@@ -336,6 +361,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
         private final long submittedAtNanos;
         private final CompletableFuture<T> result = new CompletableFuture<>();
         private final AtomicReference<Phase> phase = new AtomicReference<>(Phase.RUNNING);
+        private final AtomicBoolean inFlightReleased = new AtomicBoolean();
         private volatile boolean started;
         private volatile long startedAtNanos;
         private volatile long workerThreadId = -1L;
@@ -365,55 +391,59 @@ public final class GraalScriptRuntime implements AutoCloseable {
         }
 
         @Override public void run() {
-            if (closing.get()) { abandon(); return; }
-            Thread current = Thread.currentThread();
-            workerThread = current;
-            workerThreadId = current.threadId();
-            startedAtNanos = System.nanoTime();
-            started = true;
-            gcCountBefore = sumGcCount(STW_GC_BEANS);
-            gcTimeMsBefore = sumGcTimeMs(STW_GC_BEANS);
-            gcConcurrentMsBefore = sumGcTimeMs(CONCURRENT_GC_BEANS);
-            workerCpuBeforeNanos = currentThreadCpuNanos();
-            if (!loading) {
-                long[] counter = callCounts
-                        .computeIfAbsent(key, ignored -> new HashMap<>())
-                        .computeIfAbsent(hook, ignored -> new long[1]);
-                long seq = ++counter[0];
-                callSeq = seq;
-                firstCall = seq == 1L;
-            }
-            activeJob = this;
-            ScheduledFuture<?> timer;
             try {
-                timer = watchdog.schedule(
-                        ServerExceptions.guarded("GraalScriptRuntime#expire", this::expire),
-                        duration.toNanos(), TimeUnit.NANOSECONDS);
-            } catch (RejectedExecutionException closed) {
-                activeJob = null;
-                abandon();
-                return;
-            }
-            try {
-                T value = action.get();
-                if (phase.compareAndSet(Phase.RUNNING, Phase.DONE)) {
-                    if (!loading && !warmupOnly) successful.increment();
-                    result.complete(value);
+                if (closing.get()) { abandon(); return; }
+                Thread current = Thread.currentThread();
+                workerThread = current;
+                workerThreadId = current.threadId();
+                startedAtNanos = System.nanoTime();
+                started = true;
+                gcCountBefore = sumGcCount(STW_GC_BEANS);
+                gcTimeMsBefore = sumGcTimeMs(STW_GC_BEANS);
+                gcConcurrentMsBefore = sumGcTimeMs(CONCURRENT_GC_BEANS);
+                workerCpuBeforeNanos = currentThreadCpuNanos();
+                if (!loading) {
+                    long[] counter = callCounts
+                            .computeIfAbsent(key, ignored -> new HashMap<>())
+                            .computeIfAbsent(hook, ignored -> new long[1]);
+                    long seq = ++counter[0];
+                    callSeq = seq;
+                    firstCall = seq == 1L;
                 }
-            } catch (PolyglotException guest) {
-                if (loading || guest.isCancelled() || guest.isResourceExhausted()) shutdown();
-                String kind = guest.isResourceExhausted() ? "Script exceeded execution budget" : "Script evaluation failed";
-                finishFailure(new ScriptFailure(kind + ": " + bounded(guest.getMessage())));
-            } catch (RuntimeException failure) {
-                if (loading) shutdown();
-                finishFailure(new ScriptFailure(bounded(failure.getMessage())));
-            } catch (Error fatal) {
-                shutdown();
-                finishFailure(new ScriptFailure("Script runtime failed: " + fatal.getClass().getSimpleName()));
-                throw fatal;
+                activeJob = this;
+                ScheduledFuture<?> timer;
+                try {
+                    timer = watchdog.schedule(
+                            ServerExceptions.guarded("GraalScriptRuntime#expire", this::expire),
+                            duration.toNanos(), TimeUnit.NANOSECONDS);
+                } catch (RejectedExecutionException closed) {
+                    activeJob = null;
+                    abandon();
+                    return;
+                }
+                try {
+                    T value = action.get();
+                    if (phase.compareAndSet(Phase.RUNNING, Phase.DONE)) {
+                        if (!loading && !warmupOnly) successful.increment();
+                        result.complete(value);
+                    }
+                } catch (PolyglotException guest) {
+                    if (loading || guest.isCancelled() || guest.isResourceExhausted()) shutdown();
+                    String kind = guest.isResourceExhausted() ? "Script exceeded execution budget" : "Script evaluation failed";
+                    finishFailure(new ScriptFailure(kind + ": " + bounded(guest.getMessage())));
+                } catch (RuntimeException failure) {
+                    if (loading) shutdown();
+                    finishFailure(new ScriptFailure(bounded(failure.getMessage())));
+                } catch (Error fatal) {
+                    shutdown();
+                    finishFailure(new ScriptFailure("Script runtime failed: " + fatal.getClass().getSimpleName()));
+                    throw fatal;
+                } finally {
+                    activeJob = null;
+                    timer.cancel(false);
+                }
             } finally {
-                activeJob = null;
-                timer.cancel(false);
+                releaseInFlight();
             }
         }
 
@@ -514,7 +544,14 @@ public final class GraalScriptRuntime implements AutoCloseable {
         }
 
         private void abandon() {
+            releaseInFlight();
             finishFailure(new RejectedExecutionException("Script runtime is closed"));
+        }
+
+        private void releaseInFlight() {
+            if (inFlightReleased.compareAndSet(false, true)) {
+                inFlight.decrementAndGet();
+            }
         }
 
         private void finishFailure(RuntimeException reason) {
