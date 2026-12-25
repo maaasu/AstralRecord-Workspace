@@ -1,11 +1,13 @@
 package dev.astralrecord.server.core;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.life.fishing.gui.FishingViewCapabilities;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.server.feature.player.setting.PlayerSettingPresentation;
 import dev.astralrecord.server.feature.skill.input.ActionRing;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
@@ -16,8 +18,11 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import net.kyori.adventure.resource.ResourcePackInfo;
 import net.kyori.adventure.resource.ResourcePackRequest;
 import net.kyori.adventure.resource.ResourcePackStatus;
@@ -31,6 +36,8 @@ import dev.astralrecord.server.feature.life.fishing.FishingBedrockReadiness;
 
 public final class ServerResourcePack {
     private static final Duration APPLY_TIMEOUT = Duration.ofSeconds(60);
+    private static final Pattern WORN_HELMET_MODEL_ID = Pattern.compile("[1-9][0-9]{0,7}");
+    private static final int MAX_CUSTOM_MODEL_DATA = (1 << 24) - 1;
     private static final Tag<Boolean> PACK_APPLIED = Tag.Boolean("astralrecord:server_pack_applied").defaultValue(false);
 
     private static final Tag<String> APPLIED_SHA1 = Tag.String("astralrecord:server_pack_applied_sha1").defaultValue("");
@@ -39,9 +46,12 @@ public final class ServerResourcePack {
 
     public String sha1() { return hash; }
 
+    public Set<Integer> wornHelmetModels() { return wornHelmetModels; }
+
     public void markApplied(Player player, boolean success) {
         player.setTag(PACK_APPLIED, success);
         player.setTag(APPLIED_SHA1, success ? hash : "");
+        PlayerSettingPresentation.wornHelmetModels(player, success ? wornHelmetModels : Set.of());
         ChestGuiTitle.applied(player, success && guiTheme, success && guiTheme && orbRemotePanel,
                 success && guiTheme && statusSheetPanel, success && guiTheme && equipmentPanel,
                 success && guiTheme && skillAndBestiaryPanels, success && guiTheme && menuLayoutPanels);
@@ -178,7 +188,36 @@ public final class ServerResourcePack {
                     String dungeonReturnPortalSha1, String stellaSeedPortalSha1, String skillCastHudSha1,
                     String hudOpacitySha1, String orbRemotePanelSha1, String statusSheetPanelSha1,
                     String stellaMapTableSha1, String gatheringPresentationSha1, String equipmentPanelSha1,
-                    String skillAndBestiaryPanelsSha1, String menuLayoutPanelsSha1) {
+                    String skillAndBestiaryPanelsSha1, String menuLayoutPanelsSha1,
+                    String wornHelmetModelsSha1, Set<Integer> wornHelmetModels) {
+        public Features {
+            wornHelmetModelsSha1 = wornHelmetModelsSha1 == null ? "" : wornHelmetModelsSha1;
+            wornHelmetModels = wornHelmetModels == null ? Set.of() : Set.copyOf(wornHelmetModels);
+        }
+        public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
+                 int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
+                 boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation,
+                 boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1,
+                 String skillEffectsSha1, String dungeonClearSoundSha1, String campfireRecoverySha1,
+                 String levelUpSoundsSha1, String skillSoundsSha1, String adventurerSkillSoundsSha1,
+                 String skillVisualsSha1, String adventurerSkillVisualsSha1, String mobOverheadSha1,
+                 String receptionDisplaySha1, String challengePanelSha1, String combatRewardPlaqueSha1,
+                 String skillTooltipsSha1, String mobCombatCuesSha1, String mobCombatCuesV3Sha1,
+                 String hotbarEmptySlotSha1, String dungeonReturnPortalSha1, String stellaSeedPortalSha1,
+                 String skillCastHudSha1, String hudOpacitySha1, String orbRemotePanelSha1,
+                 String statusSheetPanelSha1, String stellaMapTableSha1, String gatheringPresentationSha1,
+                 String equipmentPanelSha1, String skillAndBestiaryPanelsSha1, String menuLayoutPanelsSha1) {
+            this(actionRing, actionRingLabel, actionRingVfx, questTracking, locationHudVersion, profile,
+                    wideCombatMeter, dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation,
+                    morgrasPresentation, seleneaPresentation, fishingRodTipSha1, skillEffectsSha1,
+                    dungeonClearSoundSha1, campfireRecoverySha1, levelUpSoundsSha1, skillSoundsSha1,
+                    adventurerSkillSoundsSha1, skillVisualsSha1, adventurerSkillVisualsSha1, mobOverheadSha1,
+                    receptionDisplaySha1, challengePanelSha1, combatRewardPlaqueSha1, skillTooltipsSha1,
+                    mobCombatCuesSha1, mobCombatCuesV3Sha1, hotbarEmptySlotSha1, dungeonReturnPortalSha1,
+                    stellaSeedPortalSha1, skillCastHudSha1, hudOpacitySha1, orbRemotePanelSha1,
+                    statusSheetPanelSha1, stellaMapTableSha1, gatheringPresentationSha1, equipmentPanelSha1,
+                    skillAndBestiaryPanelsSha1, menuLayoutPanelsSha1, "", Set.of());
+        }
         public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
                  int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
                  boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation,
@@ -343,6 +382,7 @@ public final class ServerResourcePack {
     private final boolean equipmentPanel;
     private final boolean skillAndBestiaryPanels;
     private final boolean menuLayoutPanels;
+    private final Set<Integer> wornHelmetModels;
 
     public ServerResourcePack(JsonObject pack) throws IOException {
         this(pack, null);
@@ -386,6 +426,11 @@ public final class ServerResourcePack {
                 : pack.get("published_features") instanceof JsonObject published
                         && sha1.equalsIgnoreCase(property(published, "sha1"))
                         && "1".equals(property(published, "menuLayoutPanels"));
+        wornHelmetModels = features != null
+                ? (sha1.equalsIgnoreCase(features.wornHelmetModelsSha1()) ? features.wornHelmetModels() : Set.of())
+                : pack.get("published_features") instanceof JsonObject published
+                        && sha1.equalsIgnoreCase(property(published, "sha1"))
+                        ? parseWornHelmetModels(published.get("wornHelmetModels")) : Set.of();
     }
 
     public void configure(Player player, AstralApi api) {
@@ -472,6 +517,7 @@ public final class ServerResourcePack {
         var selenea=published.get("seleneaPresentation");
         var fishing=published.get("fishingRodTip");
         var skillEffects = published.get("skillEffects");
+        var wornHelmets = parseWornHelmetModels(published.get("wornHelmetModels"));
         return new Features(
                 actionRing,
                 actionRingLabel,
@@ -516,7 +562,24 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "gatheringPresentation", sha1),
                 versionOneSha1(published, "equipmentPanel", sha1),
                 versionOneSha1(published, "skillAndBestiaryPanels", sha1),
-                versionOneSha1(published, "menuLayoutPanels", sha1));
+                versionOneSha1(published, "menuLayoutPanels", sha1),
+                wornHelmets.isEmpty() ? "" : sha1,
+                wornHelmets);
+    }
+
+    /** 配布マニフェストの wornHelmetModels（1〜16777215 の重複なし整数配列）を解析する。 */
+    public static Set<Integer> parseWornHelmetModels(JsonElement values) {
+        if (values == null || !values.isJsonArray()) return Set.of();
+        Set<Integer> modelIds = new HashSet<>();
+        for (JsonElement value : values.getAsJsonArray()) {
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+                    || !WORN_HELMET_MODEL_ID.matcher(value.getAsString()).matches()) {
+                return Set.of();
+            }
+            int modelId = value.getAsInt();
+            if (modelId > MAX_CUSTOM_MODEL_DATA || !modelIds.add(modelId)) return Set.of();
+        }
+        return Set.copyOf(modelIds);
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {
@@ -587,6 +650,9 @@ public final class ServerResourcePack {
         boolean loaded = status == ResourcePackStatus.SUCCESSFULLY_LOADED;
         if (!requested && (loaded || !isApplied(player))) return;
         markApplied(player, loaded);
+        if (!wornHelmetModels.isEmpty() && player.isOnline()) {
+            PlayerSettingPresentation.refreshEquipment(player);
+        }
         session.guiPackReady = ChestGuiTitle.isApplied(player);
         GuiSound.applied(player, loaded && guiSounds);
         inventories.themeChanged(player);
