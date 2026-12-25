@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.life.fishing.gui;
 
+import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.life.fishing.service.*;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -94,12 +95,21 @@ public final class FishingFeedback implements FishingEffects {
         if(custom)play(player,Sound.sound(Key.key("astralrecord:gui.deny"),Sound.Source.PLAYER,.5f,1),player.getPosition());
         else sound(player,player.getPosition(),"block.note_block.bass",Sound.Source.PLAYER,.5f,.7f,false);
     }
+    static boolean shouldWarnLowBagSpace(FishingReceipt receipt) {
+        boolean discardedAtFull = receipt.discarded().values().stream().anyMatch(n -> n > 0)
+                && receipt.remainingBagSlots() == 0;
+        return !discardedAtFull
+                && receipt.consumedBagSlot()
+                && receipt.remainingBagSlots() >= 0
+                && receipt.remainingBagSlots() <= InventoryActions.LOW_BAG_SPACE_THRESHOLD;
+    }
     public void saved(Player player,FishingReceipt receipt) {
         message(player,"P_9707");
         if(receipt.discarded().values().stream().anyMatch(n->n>0) && receipt.remainingBagSlots()==0) {
             message(player,"fishing_inventory_full");deny(player);
+        } else if(shouldWarnLowBagSpace(receipt)) {
+            message(player,"P_5244",receipt.remainingBagSlots());deny(player);
         }
-        if(receipt.consumedBagSlot() && receipt.remainingBagSlots()==3) {message(player,"P_5244",receipt.remainingBagSlots());deny(player);}
         if(receipt.accepted().values().stream().anyMatch(n->n>0))sound(player,player.getPosition(),"entity.item.pickup",Sound.Source.PLAYER,.45f,1.35f,false);
     }
     public void refreshFailed(Player player){message(player,"refresh_failed");}

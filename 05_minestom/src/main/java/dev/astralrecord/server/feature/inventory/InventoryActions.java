@@ -797,8 +797,9 @@ public final class InventoryActions {
         if (!dropNotices.isEmpty()) MinecraftServer.getSchedulerManager().scheduleNextTick(this::sendDropNotices);
     }
 
+    /** 空き枠が減少して残り {@link #LOW_BAG_SPACE_THRESHOLD} 枠以下になった（3 枠以下で新枠を埋めた場合も含む）かを判定する。 */
     public static boolean crossedLowBagSpace(int beforeFree, int afterFree) {
-        return beforeFree > LOW_BAG_SPACE_THRESHOLD && afterFree <= LOW_BAG_SPACE_THRESHOLD;
+        return afterFree >= 0 && afterFree < beforeFree && afterFree <= LOW_BAG_SPACE_THRESHOLD;
     }
 
     public void notifyLowBagSpace(Player player, Session session, int beforeFree, int afterFree) {
