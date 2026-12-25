@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.Set;
+import net.minestom.server.collision.Aerodynamics;
 import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.collision.CollisionUtils;
 import net.minestom.server.collision.PhysicsResult;
@@ -22,11 +23,127 @@ import net.minestom.server.utils.chunk.ChunkCache;
 import org.jetbrains.annotations.Nullable;
 
 /** 戦闘モブの地上経路をブロックの当たり判定で求め、段差を歩いて越える。 */
-final class MobGroundPath implements NodeGenerator {
+public final class MobGroundPath implements NodeGenerator {
     private static final double MAX_STEP = 1.0;
+    private static final double WALK_STEP_HEIGHT = 0.5;
+    private static final double JUMP_CLEARANCE_HEIGHT = 1.25;
+    private static final double MIN_STEP_PROBE_DISTANCE = 0.15;
+    private static final double MAX_STEP_PROBE_DISTANCE = 0.45;
+    // 旧 4 tick ごとの setVelocity 適用時の地上摩擦 (0.6 * 0.91) 減衰平均に合わせ、既存モブの実効速度を維持する。
+    private static final double SCRIPT_GROUND_DRAG = 0.6 * 0.91;
+    public static final double SCRIPT_EFFECTIVE_SPEED_SCALE =
+            (1.0 + SCRIPT_GROUND_DRAG + SCRIPT_GROUND_DRAG * SCRIPT_GROUND_DRAG
+                    + SCRIPT_GROUND_DRAG * SCRIPT_GROUND_DRAG * SCRIPT_GROUND_DRAG) / 4.0;
     private static final int MAX_FALL = 5;
     private static final double CLEARANCE = 2 * Vec.EPSILON;
     private static final double NEAR_FLOOR = .125;
+
+    /** 1 tick の移動に対する段差対応（低段差リフトまたは 1 マス段差ジャンプ）の計算結果。 */
+    public record StepAction(double liftY, double verticalVelocityPerTick, boolean jumped) {
+        public static final StepAction NONE = new StepAction(0, Double.NaN, false);
+    }
+
+    /** スクリプトの moveToward 速度を、従来の 4 tick 周期・地上摩擦減衰と同等の毎 tick 速度へ換算する。 */
+    public static double effectiveMoveSpeed(double scriptedSpeed) {
+        return scriptedSpeed * SCRIPT_EFFECTIVE_SPEED_SCALE;
+    }
+
+    /**
+     * 地上移動の直前に段差があるとき、低段差（0.5m 以下）なら即時リフト、1 マス段差ならジャンプ初速を返す。
+     * 低段差は 1 tick の移動量以内で接触する段差だけを持ち上げ、手前からの早上がりを防ぐ。
+     */
+    public static StepAction resolveStepAction(@Nullable Instance world, BoundingBox box, Pos start,
+                                                 Vec horizontalDirection, double speedPerTick,
+                                                 Aerodynamics air, boolean allowWalkLift) {
+        if (world == null) return StepAction.NONE;
+        return resolveStepAction(new ChunkCache(world, world.getChunkAt(start), Block.STONE),
+                world.getWorldBorder(), box, start, horizontalDirection, speedPerTick, air, allowWalkLift);
+    }
+
+    static StepAction resolveStepAction(Block.Getter blocks, @Nullable WorldBorder border, BoundingBox box,
+                                        Pos start, Vec horizontalDirection, double speedPerTick,
+                                        Aerodynamics air, boolean allowWalkLift) {
+        if (speedPerTick <= Vec.EPSILON) return StepAction.NONE;
+        if (allowWalkLift) {
+            double walkRise = stepRise(blocks, border, box, start, horizontalDirection, speedPerTick);
+            if (isWalkableStep(walkRise)) {
+                return new StepAction(walkRise + CLEARANCE, 0.0, false);
+            }
+        }
+        double jumpProbe = Math.clamp(speedPerTick * 1.5, MIN_STEP_PROBE_DISTANCE, MAX_STEP_PROBE_DISTANCE);
+        double rise = stepRise(blocks, border, box, start, horizontalDirection, jumpProbe);
+        if (rise > 0 && !isWalkableStep(rise)) {
+            double jumpPerTick = jumpVelocityPerTick(air);
+            if (jumpPerTick > 0) {
+                return new StepAction(0.0, jumpPerTick, true);
+            }
+        }
+        return StepAction.NONE;
+    }
+
+    /**
+     * 進行方向の直前に越えられる段差があるとき、その段差の高さ（0 より大きく 1.0 ブロック以下）を返す。
+     * 平地・下り段・2 マス以上の壁・天井がつかえる場所・足場がない場所では 0 を返す。
+     */
+    public static double stepRise(@Nullable Instance world, BoundingBox box, Pos start,
+                                  Vec horizontalDirection, double probeDistance) {
+        if (world == null) return 0;
+        return stepRise(new ChunkCache(world, world.getChunkAt(start), Block.STONE),
+                world.getWorldBorder(), box, start, horizontalDirection, probeDistance);
+    }
+
+    static double stepRise(Block.Getter blocks, @Nullable WorldBorder border, BoundingBox box, Pos start,
+                           Vec horizontalDirection, double probeDistance) {
+        if (probeDistance <= Vec.EPSILON) return 0;
+        double len = Math.hypot(horizontalDirection.x(), horizontalDirection.z());
+        if (len <= Vec.EPSILON) return 0;
+        Vec delta = new Vec(horizontalDirection.x() / len * probeDistance, 0,
+                horizontalDirection.z() / len * probeDistance);
+        var terrain = new Terrain(blocks, border);
+        var motion = terrain.walk(box, start, delta);
+        if (!blockedHorizontally(motion)) return 0;
+        Pos stepped = terrain.step(box, start, delta, motion);
+        if (stepped == null) return 0;
+        double rise = stepped.y() - start.y();
+        return rise > CLEARANCE && rise <= MAX_STEP + CLEARANCE ? rise : 0;
+    }
+
+    /** ハーフブロックや階段のようにジャンプせず歩いて越えられる低段差か判定する。 */
+    public static boolean isWalkableStep(double rise) {
+        return rise > CLEARANCE && rise <= WALK_STEP_HEIGHT + CLEARANCE;
+    }
+
+    /**
+     * 指定した空気抵抗・重力のもとで 1 マス段差（約 1.25m の頂点）を越えるためのジャンプ初速（ブロック/tick）を返す。
+     * 標準の重力 0.08 / 抵抗 0.98 ではバニラ準拠の 0.42 を返す。
+     */
+    public static double jumpVelocityPerTick(Aerodynamics air) {
+        double gravity = air.gravity();
+        double drag = air.verticalAirResistance();
+        if (!Double.isFinite(gravity) || !Double.isFinite(drag) || gravity <= 0 || drag <= 0 || drag >= 1) return 0;
+        if (Math.abs(gravity - 0.08) < 1.0e-6 && Math.abs(drag - 0.98) < 1.0e-6) return 0.42;
+        double low = 0.0;
+        double high = Math.max(1.0, Math.sqrt(2.0 * gravity * JUMP_CLEARANCE_HEIGHT) * 2.0);
+        while (maxJumpHeight(high, gravity, drag) < JUMP_CLEARANCE_HEIGHT && high < 10.0) {
+            high *= 2.0;
+        }
+        for (int i = 0; i < 32; i++) {
+            double mid = (low + high) * 0.5;
+            if (maxJumpHeight(mid, gravity, drag) >= JUMP_CLEARANCE_HEIGHT) high = mid;
+            else low = mid;
+        }
+        return high;
+    }
+
+    private static double maxJumpHeight(double initialVelocity, double gravity, double drag) {
+        double height = 0;
+        double velocity = initialVelocity;
+        for (int tick = 0; tick < 80 && velocity > 0; tick++) {
+            height += velocity;
+            velocity = (velocity - gravity) * drag;
+        }
+        return height;
+    }
 
     @Override
     public Collection<? extends PNode> getWalkable(Block.Getter getter, Set<PNode> visited, PNode current,

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.combat.NormalAttack;
 import dev.astralrecord.server.feature.mob.CombatMob;
+import dev.astralrecord.server.feature.mob.MobGroundPath;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
@@ -51,6 +52,7 @@ import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.particle.Particle;
+import net.minestom.server.property.ServerProperties;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
@@ -66,6 +68,8 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     }
 
     private static final int THINK_INTERVAL_TICKS = 4;
+    private static final int MOVE_INTENT_TTL_TICKS = THINK_INTERVAL_TICKS * 2 + 2;
+    private static final double MOVE_STOP_DISTANCE_SQ = 0.04;
     private static final int RECENT_DAMAGE_ACTIVE_TICKS = 100;
     private static final double PLAYER_SEARCH_RADIUS = 32.0;
     private static final double PLAYER_SEARCH_RADIUS_SQ = PLAYER_SEARCH_RADIUS * PLAYER_SEARCH_RADIUS;
@@ -101,6 +105,12 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private final List<Entity> spawnedMinions = new CopyOnWriteArrayList<>();
     private final Set<String> reportedFailedHooks = ConcurrentHashMap.newKeySet();
     private record BlockBackup(Block original, long generation) {}
+    private record MoveIntent(Vec destination, UUID targetId, double speed, long expiresTick,
+                              boolean faceDestination) {
+        MoveIntent withoutFacing() {
+            return faceDestination ? new MoveIntent(destination, targetId, speed, expiresTick, false) : this;
+        }
+    }
 
     private final Map<BlockVec, BlockBackup> arenaBlockBackups = new ConcurrentHashMap<>();
     private final AtomicLong arenaBlockGen = new AtomicLong();
@@ -110,6 +120,8 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
 
     private boolean started;
     private ScriptLeap leap;
+    private MoveIntent activeMove;
+    private long lastStepLiftTick = Long.MIN_VALUE;
     private long nextThinkTick;
     private long nextBossBarPruneTick;
     private volatile long activeUntilDamagedTick = Long.MIN_VALUE;
@@ -197,11 +209,22 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
 
     private void tickScript(long tick) {
         if (closed.get() || mob.isDead() || mob.isRemoved() || mob.getInstance() == null) return;
-        if (leap != null) tickLeap(tick);
+        if (leap != null) {
+            activeMove = null;
+            tickLeap(tick);
+        }
         // 行動不能時は予告中の攻撃だけを取り消し、進行や演出のタイマーは残す（無敵フェーズ中は維持）。
         if (!immuneFlag.get() && attackBlocked()) {
+            activeMove = null;
             for (String attackTimer : mob.scriptTelegraphTimers()) {
                 cancelTimer(attackTimer);
+            }
+        }
+        if (activeMove != null) {
+            if (leap != null || tick >= activeMove.expiresTick() || SkillConditions.movementBlocked(mob)) {
+                activeMove = null;
+            } else {
+                applyMoveIntent(mob.getInstance(), activeMove);
             }
         }
         if (!started) {
@@ -242,7 +265,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
      */
     private boolean canSkipIdleThink(long tick) {
         if (kind != ScriptRegistry.Kind.MOB) return false;
-        if (leap != null || !namedTimers.isEmpty()) return false;
+        if (leap != null || activeMove != null || !namedTimers.isEmpty()) return false;
         if (mob.getTarget() != null || tick < activeUntilDamagedTick) return false;
         JsonObject currentState = this.state;
         if (currentState != null && !currentState.isEmpty()) {
@@ -283,6 +306,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
         immuneFlag.set(false);
+        activeMove = null;
         for (Task task : tasks) {
             if (task != null && task.isAlive()) task.cancel();
         }
@@ -420,7 +444,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                             mob.scheduler().scheduleNextTick(() -> {
                                 try {
                                     if (!closed.get() && !mob.isDead() && !mob.isRemoved() && mob.getInstance() == world) {
-                                        perfSection.run(() -> applyResult(result, isolatedStateTarget));
+                                        perfSection.run(() -> applyResult(hook, result, isolatedStateTarget));
                                     }
                                 } finally {
                                     if (releaseInFlight) inFlight.set(false);
@@ -442,7 +466,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         return true;
     }
 
-    private void applyResult(JsonObject result, JsonObject isolatedStateTarget) {
+    private void applyResult(String hook, JsonObject result, JsonObject isolatedStateTarget) {
         if (result.has("phase") && result.get("phase").isJsonPrimitive()) {
             phase = Math.max(1, ScriptCommandCodec.integer(result, "phase", phase));
         }
@@ -456,13 +480,29 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             }
         }
         JsonArray commands = ScriptCommandCodec.array(result, "commands");
+        if ("onThink".equals(hook) && !containsCommandType(commands, "moveToward")) {
+            activeMove = null;
+        }
         applyCommands(commands);
+    }
+
+    private static boolean containsCommandType(JsonArray commands, String expectedType) {
+        if (commands == null || commands.isEmpty()) return false;
+        int limit = Math.min(commands.size(), MAX_COMMANDS);
+        for (int i = 0; i < limit; i++) {
+            JsonElement el = commands.get(i);
+            if (el instanceof JsonObject cmd && expectedType.equals(ScriptCommandCodec.string(cmd, "type", ""))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void applyCommands(JsonArray commands) {
         Instance world = mob.getInstance();
         if (world == null || commands == null || commands.isEmpty()) return;
         arenaWorld = world;
+        boolean batchHasLookAt = containsCommandType(commands, "lookAt");
         int limit = Math.min(commands.size(), MAX_COMMANDS);
         for (int i = 0; i < limit; i++) {
             if (closed.get() || mob.isDead() || mob.isRemoved()) return;
@@ -470,7 +510,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             if (!(el instanceof JsonObject cmd)) continue;
             String type = ScriptCommandCodec.string(cmd, "type", "");
             switch (type) {
-                case "moveToward" -> handleMoveToward(world, cmd);
+                case "moveToward" -> handleMoveToward(world, cmd, !batchHasLookAt);
                 case "lookAt" -> handleLookAt(world, cmd);
                 case "planLeap", "leap" -> handleLeap(world, cmd, type.equals("planLeap"));
                 case "velocity" -> handleVelocity(cmd);
@@ -583,28 +623,87 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         return list;
     }
 
-    private void handleMoveToward(Instance world, JsonObject cmd) {
-        if (SkillConditions.movementBlocked(mob)) return;
+    private void handleMoveToward(Instance world, JsonObject cmd, boolean faceDestination) {
+        if (SkillConditions.movementBlocked(mob) || leap != null) {
+            activeMove = null;
+            return;
+        }
         Vec destination = ScriptCommandCodec.jsonToVec(cmd.get("position"), null);
+        UUID targetId = null;
         if (destination == null && cmd.has("targetId")) {
-            Player target = findPlayer(world, ScriptCommandCodec.string(cmd, "targetId", ""));
-            if (target != null) destination = target.getPosition().asVec();
+            String rawTargetId = ScriptCommandCodec.string(cmd, "targetId", "");
+            Player target = findPlayer(world, rawTargetId);
+            if (target != null && isEligiblePlayer(target, mob.getPosition().asVec())) {
+                targetId = target.getUuid();
+            }
+        }
+        if (destination == null && targetId == null) {
+            Player nearest = nearestPlayer(world);
+            if (nearest != null) targetId = nearest.getUuid();
+        }
+        if (destination == null && targetId == null) {
+            activeMove = null;
+            return;
+        }
+        double speed = Math.clamp(ScriptCommandCodec.number(cmd, "speed", 0.32), 0.05, 2.5);
+        long expiresTick = mob.getAliveTicks() + MOVE_INTENT_TTL_TICKS;
+        MoveIntent intent = new MoveIntent(destination, targetId, speed, expiresTick, faceDestination);
+        activeMove = intent;
+        applyMoveIntent(world, intent);
+    }
+
+    private void applyMoveIntent(Instance world, MoveIntent intent) {
+        if (SkillConditions.movementBlocked(mob) || leap != null) {
+            activeMove = null;
+            return;
+        }
+        Vec destination = intent.destination();
+        if (destination == null && intent.targetId() != null) {
+            Player target = findPlayer(world, intent.targetId());
+            if (target == null || !isEligiblePlayer(target, mob.getPosition().asVec())) {
+                activeMove = null;
+                return;
+            }
+            destination = target.getPosition().asVec();
         }
         if (destination == null) {
-            Player nearest = nearestPlayer(world);
-            if (nearest != null) destination = nearest.getPosition().asVec();
+            activeMove = null;
+            return;
         }
-        if (destination == null) return;
-        Vec selfPos = mob.getPosition().asVec();
-        Vec delta = destination.sub(selfPos).withY(0);
-        if (delta.lengthSquared() <= 0.04) return;
-        double speed = Math.clamp(ScriptCommandCodec.number(cmd, "speed", 0.32), 0.05, 2.5);
-        Vec step = delta.normalize().mul(speed * 20.0);
-        mob.setVelocity(new Vec(step.x(), mob.getVelocity().y(), step.z()));
-        mob.lookAt(destination.add(0, 1.0, 0));
+        Pos selfPos = mob.getPosition();
+        Vec delta = destination.sub(selfPos.asVec()).withY(0);
+        if (delta.lengthSquared() <= MOVE_STOP_DISTANCE_SQ) {
+            activeMove = null;
+            mob.setVelocity(new Vec(0, mob.getVelocity().y(), 0));
+            return;
+        }
+        Vec direction = delta.normalize();
+        double tps = ServerProperties.SERVER_TICKS_PER_SECOND.get();
+        double effectiveSpeed = MobGroundPath.effectiveMoveSpeed(intent.speed());
+        Vec horizontal = direction.mul(effectiveSpeed * tps);
+        double vy = mob.getVelocity().y();
+        if (mob.isOnGround() && !mob.hasNoGravity()) {
+            long tick = mob.getAliveTicks();
+            var step = MobGroundPath.resolveStepAction(world, mob.getBoundingBox(), selfPos, direction,
+                    effectiveSpeed, mob.getAerodynamics(), tick != lastStepLiftTick);
+            if (step.liftY() > 0) {
+                lastStepLiftTick = tick;
+                mob.refreshPosition(selfPos.withY(selfPos.y() + step.liftY()));
+                vy = step.verticalVelocityPerTick() * tps;
+            } else if (step.jumped()) {
+                vy = step.verticalVelocityPerTick() * tps;
+            }
+        }
+        mob.setVelocity(new Vec(horizontal.x(), vy, horizontal.z()));
+        if (intent.faceDestination()) {
+            mob.lookAt(destination.add(0, 1.0, 0));
+        }
     }
 
     private void handleLookAt(Instance world, JsonObject cmd) {
+        if (activeMove != null) {
+            activeMove = activeMove.withoutFacing();
+        }
         Vec targetPos = ScriptCommandCodec.jsonToVec(cmd.get("position"), null);
         if (targetPos == null && cmd.has("targetId")) {
             Player target = findPlayer(world, ScriptCommandCodec.string(cmd, "targetId", ""));
@@ -625,9 +724,13 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         if (plan) {
             Vec landing = leap != null || SkillConditions.movementBlocked(mob)
                     ? null : ScriptLeap.plan(mob, position, airTicks);
-            if (landing != null) mob.setVelocity(new Vec(0, mob.getVelocity().y(), 0));
+            if (landing != null) {
+                activeMove = null;
+                mob.setVelocity(new Vec(0, mob.getVelocity().y(), 0));
+            }
             notifyLeap(timerId, landing);
         } else if (leap == null) {
+            activeMove = null;
             int delay = Math.clamp(ScriptCommandCodec.integer(cmd, "delayTicks", 0), 0, 20 * 120);
             String launchTimerId = ScriptCommandCodec.string(cmd, "launchTimerId", "");
             leap = new ScriptLeap(world, position, mob.getAliveTicks() + delay, airTicks, timerId, launchTimerId);
@@ -668,11 +771,13 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
 
     private void handleVelocity(JsonObject cmd) {
         if (SkillConditions.movementBlocked(mob)) return;
+        activeMove = null;
         mob.setVelocity(ScriptCommandPrimitives.computeVelocityBlocksPerSecond(mob.getPosition(), cmd));
     }
 
     private void handleTeleport(Instance world, JsonObject cmd) {
         if (SkillConditions.movementBlocked(mob)) return;
+        activeMove = null;
         String targetId = ScriptCommandCodec.string(cmd, "targetId", "");
         if (!targetId.isBlank()) {
             Player target = findPlayer(world, targetId);
@@ -1379,11 +1484,15 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private static Player findPlayer(Instance world, String uuidText) {
         if (uuidText == null || uuidText.isBlank()) return null;
         try {
-            UUID id = UUID.fromString(uuidText);
-            return world.getPlayers().stream().filter(p -> p.getUuid().equals(id)).findFirst().orElse(null);
+            return findPlayer(world, UUID.fromString(uuidText));
         } catch (IllegalArgumentException ignored) {
             return null;
         }
+    }
+
+    private static Player findPlayer(Instance world, UUID id) {
+        if (id == null) return null;
+        return world.getPlayers().stream().filter(p -> p.getUuid().equals(id)).findFirst().orElse(null);
     }
 
     private double healthRatio() {
