@@ -1,0 +1,17 @@
+# design:
+#   motif: "遺跡 / 太陽紋の古円盤"
+#   progression: 9
+schemaVersion: 1
+id: 10a00442
+category: material
+name: "&bサン・メダル"
+icon: CLOCK
+customModelData: 230442
+rarity: UNCOMMON
+maxStack: 64
+saleValue: 60
+lore:
+  - "&7太陽の模様が刻まれた地下砂窟の円盤。"
+  - "&7買取係で売却するとゴールドになる。"
+unTradeable: false
+unSellable: false

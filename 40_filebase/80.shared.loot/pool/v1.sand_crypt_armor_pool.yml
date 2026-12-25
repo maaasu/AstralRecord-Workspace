@@ -1,0 +1,25 @@
+# design:
+#   motif: "建築 / 地下砂窟の守護者の防具"
+#   progression: 9
+schemaVersion: 1
+id: sand_crypt_armor_pool
+type: LOOT_POOL
+pick: 1
+# 同率の候補4件を独立抽選し、標準倍率で1 - (1 - rate / 100)^4 = 5%。
+contents:
+  - itemId:
+      ref: item:20a00487
+    rate: 1.274145509857
+    amount: 1
+  - itemId:
+      ref: item:20a00488
+    rate: 1.274145509857
+    amount: 1
+  - itemId:
+      ref: item:20a00489
+    rate: 1.274145509857
+    amount: 1
+  - itemId:
+      ref: item:20a00490
+    rate: 1.274145509857
+    amount: 1

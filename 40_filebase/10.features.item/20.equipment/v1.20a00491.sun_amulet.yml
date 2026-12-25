@@ -1,0 +1,95 @@
+# design:
+#   motif: "地下砂窟 / 太陽石の首飾り"
+#   progression: 9
+schemaVersion: 1
+id: 20a00491
+category: equipment
+name: "&bサン・アミュレット"
+icon: MAGMA_CREAM
+customModelData: 220494
+rarity: RARE
+maxStack: 1
+saleValue: 110
+lore:
+  - "&7地下砂窟で磨かれた太陽石の首飾り。"
+  - "&7温もりを強く宿すものには、火属性耐性が備わる。"
+unTradeable: false
+unSellable: false
+equipment:
+  slot: ACCESSORY
+  tag: AMULET
+  requiredLevel: 9
+  durability:
+    max: 180
+  stats:
+    - status: MAX_HEALTH
+      type: FLAT
+      value: 22
+      random: { offsetMin: -2, offsetMax: 2, step: 1 }
+    - status: FIRE_RESISTANCE
+      type: FLAT
+      value: 0
+      random: { offsetMin: 1, offsetMax: 2, step: 1, zeroChance: 0.50 }
+  enhance:
+    maxLevel: 10
+    levels:
+      - level: 1
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 1.10 }
+        successRate: 1.0
+        failAction: NONE
+      - level: 2
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 1.0
+        failAction: NONE
+      - level: 3
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 1.0
+        failAction: NONE
+      - level: 4
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 1.0
+        failAction: NONE
+      - level: 5
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 1.0
+        failAction: NONE
+      - level: 6
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 7
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 8
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 9
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 10
+        statIncrease:
+          - { status: MAX_HEALTH, type: FLAT, value: 2 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE

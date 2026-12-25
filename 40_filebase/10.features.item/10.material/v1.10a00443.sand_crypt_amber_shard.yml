@@ -1,0 +1,17 @@
+# design:
+#   motif: "鉱物 / 砂窟の琥珀結晶"
+#   progression: 9
+schemaVersion: 1
+id: 10a00443
+category: material
+name: "&dアンバー・シャード"
+icon: BLAZE_POWDER
+customModelData: 230443
+rarity: RARE
+maxStack: 64
+saleValue: 550
+lore:
+  - "&7地下砂窟の奥で結晶化した、透き通る琥珀のかけら。"
+  - "&7買取係で売却すると高値になる。"
+unTradeable: false
+unSellable: false

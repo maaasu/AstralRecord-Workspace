@@ -428,6 +428,73 @@ public class GuideRepositoryTests
         }
     }
 
+    [Theory]
+    [InlineData("valid", true)]
+    [InlineData("wrong-order", false)]
+    [InlineData("wrong-display-order", false)]
+    [InlineData("missing-armor", false)]
+    [InlineData("wrong-dungeon", false)]
+    [InlineData("has-reward", false)]
+    public async Task PublishesSandCryptOnlyAsTheCurrentNinthChapter(string state, bool published)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+        await using var db = new MasterDataDbContext(options);
+        await MasterDataTestSeed.CreateSchemaAsync(db);
+
+        const string sandCryptId = "beginner_sand_crypt";
+        var payload = JsonNode.Parse("""
+            {
+                "id": "beginner_sand_crypt", "schemaVersion": 3, "category": "beginner",
+                "title": "サンド・クリプトの地下砂窟に挑もう", "displayOrder": 90,
+                "steps": [
+                    {"id": "obtain_sand_mail_armor", "text": "防具交換", "condition": {"type": "SHOP_PURCHASED",
+                        "targetIds": ["sand_mail_helmet", "sand_mail_plate", "sand_mail_leggings", "sand_mail_boots"]}},
+                    {"id": "clear_sand_crypt", "text": "地下砂窟を踏破", "condition": {"type": "DUNGEON_CLEARED", "targetId": "sand_crypt"}}
+                ]
+            }
+            """)!;
+        switch (state)
+        {
+            case "wrong-order":
+                var first = payload["steps"]![0]!;
+                payload["steps"]!.AsArray().RemoveAt(0);
+                payload["steps"]!.AsArray().Add(first);
+                break;
+            case "wrong-display-order":
+                payload["displayOrder"] = 85;
+                break;
+            case "missing-armor":
+                payload["steps"]![0]!["condition"]!["targetIds"]!.AsArray().RemoveAt(3);
+                break;
+            case "wrong-dungeon":
+                payload["steps"]![1]!["condition"]!["targetId"] = "middle_earth_ruins";
+                break;
+            case "has-reward":
+                payload["rewards"] = JsonNode.Parse("""{"gold": 100, "items": []}""");
+                break;
+        }
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload.ToJsonString(), "guide", null);
+
+        var repository = new GuideRepository(db);
+        var chapter = repository.GetById(sandCryptId);
+        if (published)
+        {
+            Assert.NotNull(chapter);
+            Assert.Equal(90, chapter.DisplayOrder);
+            Assert.Null(chapter.Rewards);
+            Assert.Equal(["obtain_sand_mail_armor", "clear_sand_crypt"],
+                chapter.Steps.Select(step => step.Id));
+            Assert.Equal([sandCryptId], repository.GetAll().Select(guide => guide.Id));
+        }
+        else
+        {
+            Assert.Null(chapter);
+            Assert.Empty(repository.GetAll());
+        }
+    }
+
     private static string HuntPayload(string masterState)
     {
         const string id = "beginner_grassboar_hunt";

@@ -1,0 +1,17 @@
+# design:
+#   motif: "建築 / 地下砂窟の番兵の砂岩板"
+#   progression: 9
+schemaVersion: 1
+id: 10a00436
+category: material
+name: "&fサンド・プレート"
+icon: SMOOTH_SANDSTONE
+customModelData: 230436
+rarity: COMMON
+maxStack: 64
+saleValue: 6
+lore:
+  - "&7サンド・ガードの鎧から外れた、焼き締まった砂岩の板。"
+  - "&7防具職人でサンド・メイルの交換に使える。"
+unTradeable: false
+unSellable: false

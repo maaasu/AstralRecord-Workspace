@@ -12,6 +12,6 @@ maxStack: 64
 saleValue: 6
 lore:
   - "&7ドライ・ボーンから崩れ落ちた白く乾いた骨片。"
-  - "&7武器職人でサンドボーン武器の交換に使える。"
+  - "&7武器職人でのサンドボーン武器や、防具職人でのサンド・メイル交換に使える。"
 unTradeable: false
 unSellable: false

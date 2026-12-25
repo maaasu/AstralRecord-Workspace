@@ -1,0 +1,111 @@
+# design:
+#   motif: "建築 / 地下砂窟の精鋭重装騎士"
+#   progression: 10
+schemaVersion: 1
+id: sand_crypt_elite_sand_knight
+type: MOB
+category: ENEMY
+name: "&c&l[精鋭] サンド・ナイト"
+level: 11
+entityType: WITHER_SKELETON
+variant:
+  scale: 1.22
+icon: WITHER_SKELETON_SKULL
+lore:
+  - "&7金縁の砂岩鎧と大剣を構える地下砂窟の精鋭騎士。"
+  - "&7サンド・メイルを＋3前後まで育てて挑みたい強敵。"
+tags:
+  - midgard
+  - savanna
+  - undead
+  - skeleton
+  - melee
+baseStats:
+  - status: MAX_HEALTH
+    value: 2700
+  - status: ATTACK
+    value: 96
+  - status: DEFENSE
+    value: 44.0
+  - status: ACCURACY
+    value: 98
+  - status: EVASION
+    value: 5.5
+  - status: SHIELD_BREAK
+    value: 6
+  - status: MOVEMENT_SPEED
+    value: 96
+  - status: KNOCKBACK_RESISTANCE
+    value: 60
+  - status: NONE_RESISTANCE
+    value: 5.0
+  - status: FIRE_RESISTANCE
+    value: 5.0
+  - status: ICE_RESISTANCE
+    value: 5.0
+  - status: LIGHTNING_RESISTANCE
+    value: 5.0
+equipment:
+  mainHand: GOLDEN_SWORD
+  helmet: CHISELED_SANDSTONE
+  chestplate: GOLDEN_CHESTPLATE
+  leggings: IRON_LEGGINGS
+  boots: GOLDEN_BOOTS
+  trim:
+    material: REDSTONE
+    pattern: DUNE
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 8
+    speed: 0.8
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 22
+    deaggroRange: 30
+    leashRange: 32
+  combat:
+    style: MELEE
+    preferredRange: 2.5
+    normalAttack:
+      range: 2.5
+      intervalTicks: 26
+    skills:
+      - id: mob_sand_knight_heavy_slam
+        activationRange: 4.5
+        cooldownTicks: 96
+        castTimeTicks: 24
+        params:
+          damageRatio: 1.20
+          radius: 3.2
+          angleDegrees: 80
+      - id: mob_sand_knight_dune_rush
+        activationRange: 9.5
+        cooldownTicks: 100
+        castTimeTicks: 24
+        params:
+          speed: 1.20
+          damageRatio: 1.10
+drops:
+  exp: 240
+  items:
+    - itemId:
+        ref: item:10a00440
+      rate: 50.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:10a00436
+      rate: 100.0
+      amount: "1~2"
+      luckAffected: false
+      hidden: false
+    - itemId:
+        ref: item:10a00442
+      rate: 30.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

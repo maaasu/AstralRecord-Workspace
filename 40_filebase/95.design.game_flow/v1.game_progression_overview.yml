@@ -6,10 +6,10 @@ type: "GAME_FLOW"
 id: "game_progression_overview"
 name: "ゲーム進行の全体フロー"
 icon: "MAP"
-description: "中央の横軸がゲーム進行の主線（第1〜8章）。上レーンは初期支給・詳細フロー参照・到達時点の想定ビルド、下レーンは主な戦闘対象・武器更新・報酬を並べる。第1〜8章の具体的な手順は「初心者編 詳細フロー（第1〜8章）」にまとめている。ドロップや報酬の内訳は、入手元のノードにポインターを重ねるか選択すると表示される。"
+description: "中央の横軸がゲーム進行の主線（第1〜9章）。上レーンは初期支給・詳細フロー参照・到達時点の想定ビルド、下レーンは主な戦闘対象・武器防具更新・報酬を並べる。第1〜9章の具体的な手順は「初心者編 詳細フロー（第1〜9章）」にまとめている。ドロップや報酬の内訳は、入手元のノードにポインターを重ねるか選択すると表示される。"
 nodes:
   # ============================================================
-  # 中央主線（y: 0）: ゲーム開始 〜 第8章クリア
+  # 中央主線（y: 0）: ゲーム開始 〜 第9章クリア
   # ============================================================
   - { id: action, role: action, label: "ゲーム開始", x: 0, y: 0 }
   - id: chapter_1_clear
@@ -68,6 +68,13 @@ nodes:
     note: "モス・トゥームの地下遺跡を周回してモス・メイルを整えたあと、アルネリアサバンナの討伐依頼（5種計105体）を完了し、武器職人でサンドボーン武器を1本仕立てた状態。サバンナ素材各6個・サンボーンプレート2個・工賃1000ゴールドは消費済み。村長報告時に4種類のオーブを各6個受け取る。"
     x: 6160
     y: 0
+  - id: chapter_9_clear
+    ref: guide:beginner_sand_crypt
+    icon: CHISELED_SANDSTONE
+    label: "第9章クリア"
+    note: "サンドボーン武器を携えてサンド・クリプトの地下砂窟に挑み、道中雑魚の素材とブリーチボーンでサンド・メイルを仕立て、全部位＋5前後まで強化して砂岩の番人 ソルグを撃破した状態。エリートからは補助武器素材のサン・クレストが手に入る。"
+    x: 7800
+    y: 0
 
   # ============================================================
   # 上レーン（y: -220 / -420）: 初期支給・詳細フロー・想定ビルド
@@ -80,8 +87,8 @@ nodes:
 
   - id: beginner_onboarding_detail
     ref: game_flow:beginner_onboarding
-    label: "初心者編 詳細フロー（第1〜8章）"
-    note: "第1〜8章の具体的な手順、NPC、ショップ、分岐をまとめた詳細フロー。"
+    label: "初心者編 詳細フロー（第1〜9章）"
+    note: "第1〜9章の具体的な手順、NPC、ショップ、分岐をまとめた詳細フロー。"
     x: 320
     y: -220
 
@@ -170,6 +177,24 @@ nodes:
     note: "メイジ。プレイヤーLv.8・職業Lv.20。モス・メイル一式・サンドボーン・スタッフ・サンダスト・タリスマンを装備し、第8章まで完了。"
     x: 6400
     y: -220
+  - id: chapter_9_swordsman_build
+    ref: progression_preset:swordsman_chapter_9_clear
+    classes: [class:swordsman]
+    note: "ソードマン。プレイヤーLv.10・職業Lv.24。サンド・メイル一式＋5・サンドボーン・ソード＋5・サン・アミュレット・サンダスト・タリスマンを装備し、第9章まで完了。"
+    x: 7560
+    y: -220
+  - id: chapter_9_hunter_build
+    ref: progression_preset:hunter_chapter_9_clear
+    classes: [class:hunter]
+    note: "ハンター。プレイヤーLv.10・職業Lv.24。サンド・メイル一式＋5・サンドボーン・ボウ＋5・サン・アミュレット・サンダスト・タリスマンを装備し、第9章まで完了。"
+    x: 7800
+    y: -220
+  - id: chapter_9_mage_build
+    ref: progression_preset:mage_chapter_9_clear
+    classes: [class:mage]
+    note: "メイジ。プレイヤーLv.10・職業Lv.24。サンド・メイル一式＋5・サンドボーン・スタッフ＋5・サン・アミュレット・サンダスト・タリスマンを装備し、第9章まで完了。"
+    x: 8040
+    y: -220
 
   # ============================================================
   # 下レーン（y: 220）: 主な戦闘対象・武器更新・報酬
@@ -227,6 +252,7 @@ nodes:
 
   # 第7章の討伐対象と踏破報酬
   - { id: chapter_7_morgras, ref: "mob:morgras", note: "モス・トゥームの地下遺跡の最深部で討伐する。", x: 4880, y: 220 }
+  - { id: chapter_7_moss_crest, ref: "item:10a00439", label: "モス・クレスト（エリート素材）", note: "モス・トゥームの地下遺跡のエリート2種から50%でドロップ。将来の補助武器製作素材。", x: 4880, y: 400 }
   - { id: chapter_7_rewards, ref: "dungeon:middle_earth_ruins", label: "遺跡の踏破報酬", note: "討伐後に開く報酬画面で30秒以内に受け取る。ルイン・コインとスキルジェムの原石(無印)は確定枠。", x: 5120, y: 220 }
 
   # 第7章→第8章の間（防具更新）と第8章のサバンナ討伐・武器更新
@@ -240,6 +266,12 @@ nodes:
   - { id: chapter_8_sandbone_weapon, ref: "item:20a00479", label: "サンドボーン武器（例 サンドボーン・ソード）", note: "武器職人ショップで通常素材5種各6個、サンボーンプレート2個、1000ゴールドで交換。装備にはプレイヤーLv.8が必要。", x: 7120, y: 220 }
   - { id: chapter_8_orb_rewards, role: action, icon: ENDER_PEARL, label: "サバンナ討伐依頼のオーブ報酬", note: "村長マルクスへの報告時にテュール、イージス、フレイヤ、シンドリのオーブを各6個受け取る。完了10分後に再受注可能。", x: 7360, y: 220 }
 
+  # 第9章のサンド・クリプトの地下砂窟・新防具・エリート素材・踏破報酬
+  - { id: chapter_9_sand_mail, ref: "item:20a00488", label: "サンド・メイル一式（防具更新）", note: "地下砂窟の雑魚3種の素材とブリーチボーン6個・900ゴールドで防具職人が交換。装備にはプレイヤーLv.9が必要。エリート向けに＋3、ボス向けに＋5が目安。", x: 7560, y: 220 }
+  - { id: chapter_9_solg, ref: "mob:solg", note: "サンド・クリプトの地下砂窟の最深部で討伐する。サンド・メイル全部位＋5前後が目安。", x: 7800, y: 220 }
+  - { id: chapter_9_sun_crest, ref: "item:10a00440", label: "サン・クレスト（エリート素材）", note: "地下砂窟のエリート2種から50%でドロップ。モス・クレストと並び、将来の補助武器製作素材になる。", x: 7800, y: 400 }
+  - { id: chapter_9_rewards, ref: "dungeon:sand_crypt", label: "地下砂窟の踏破報酬", note: "サンド・コインが確定、低確率でサン・アミュレット・ソルグのレリック・デューン・チャーム・アンバー・チャームが手に入る。", x: 8040, y: 220 }
+
 edges:
   # 主線
   - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
@@ -250,9 +282,10 @@ edges:
   - { from: chapter_5_clear, to: chapter_6_clear, fromPort: right, toPort: left }
   - { from: chapter_6_clear, to: chapter_7_clear, fromPort: right, toPort: left }
   - { from: chapter_7_clear, to: chapter_8_clear, fromPort: right, toPort: left }
+  - { from: chapter_8_clear, to: chapter_9_clear, fromPort: right, toPort: left }
 
   # 詳細フロー参照
-  - { from: action, to: beginner_onboarding_detail, fromPort: top, toPort: bottom, label: "詳細手順（第1〜8章）" }
+  - { from: action, to: beginner_onboarding_detail, fromPort: top, toPort: bottom, label: "詳細手順（第1〜9章）" }
 
   # 上レーン（初期支給・ビルド）
   - { from: action, to: initial_login, fromPort: top, toPort: bottom }
@@ -276,6 +309,9 @@ edges:
   - { from: chapter_8_clear, to: chapter_8_swordsman_build, fromPort: top, toPort: bottom, classes: [class:swordsman] }
   - { from: chapter_8_clear, to: chapter_8_hunter_build, fromPort: top, toPort: bottom, classes: [class:hunter] }
   - { from: chapter_8_clear, to: chapter_8_mage_build, fromPort: top, toPort: bottom, classes: [class:mage] }
+  - { from: chapter_9_clear, to: chapter_9_swordsman_build, fromPort: top, toPort: bottom, classes: [class:swordsman] }
+  - { from: chapter_9_clear, to: chapter_9_hunter_build, fromPort: top, toPort: bottom, classes: [class:hunter] }
+  - { from: chapter_9_clear, to: chapter_9_mage_build, fromPort: top, toPort: bottom, classes: [class:mage] }
 
   # 下レーン（戦闘・武器・報酬）
   - { from: action, to: starter_weapon, fromPort: bottom, toPort: top, label: "雑貨店で20G" }
@@ -299,6 +335,7 @@ edges:
   - { from: chapter_5_clear, to: chapter_5_orb_rewards, fromPort: bottom, toPort: top, label: "報告時に受取" }
 
   - { from: chapter_7_clear, to: chapter_7_morgras, fromPort: bottom, toPort: top }
+  - { from: chapter_7_morgras, to: chapter_7_moss_crest, fromPort: bottom, toPort: top, label: "エリートドロップ" }
   - { from: chapter_7_clear, to: chapter_7_rewards, fromPort: bottom, toPort: top, label: "任意で受取" }
   - { from: chapter_7_rewards, to: chapter_8_moss_mail, fromPort: right, toPort: left, label: "周回で防具製作" }
   - { from: chapter_8_clear, to: chapter_8_dust_jackal, fromPort: bottom, toPort: top }
@@ -309,3 +346,7 @@ edges:
   - { from: chapter_8_clear, to: chapter_8_talisman, fromPort: bottom, toPort: top, label: "5種から低確率ドロップ" }
   - { from: chapter_8_clear, to: chapter_8_sandbone_weapon, fromPort: bottom, toPort: top, label: "武器職人で交換" }
   - { from: chapter_8_clear, to: chapter_8_orb_rewards, fromPort: bottom, toPort: top, label: "報告時に受取" }
+  - { from: chapter_9_clear, to: chapter_9_sand_mail, fromPort: bottom, toPort: top, label: "道中周回で防具製作" }
+  - { from: chapter_9_clear, to: chapter_9_solg, fromPort: bottom, toPort: top }
+  - { from: chapter_9_solg, to: chapter_9_sun_crest, fromPort: bottom, toPort: top, label: "エリートドロップ" }
+  - { from: chapter_9_clear, to: chapter_9_rewards, fromPort: bottom, toPort: top, label: "踏破報酬" }

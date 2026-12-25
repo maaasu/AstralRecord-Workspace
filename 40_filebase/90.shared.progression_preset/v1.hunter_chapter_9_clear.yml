@@ -1,0 +1,223 @@
+# design:
+#   motif: "ハンター / サンド・クリプトの地下砂窟の踏破"
+#   progression: 0
+# 第8章クリア（プレイヤーLv.8・ハンターLv.20・サンドボーン・ボウ装備）から、
+# サンド・クリプトの地下砂窟を周回してサンド・メイル一式を仕立て（Lv.9・全部位＋3）、
+# さらに全部位＋5まで強化して砂岩の番人 ソルグを討伐した第9章クリア時点（プレイヤーLv.10・ハンターLv.24）。
+schemaVersion: 1
+type: PROGRESSION_PRESET
+id: hunter_chapter_9_clear
+name: "ハンター チャプター9クリア"
+classId: hunter
+buildId: chapter_9_clear
+levels:
+  - level: 1
+    classLevel: 1
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1059, 1060, 1061, 1063, 1068, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00003"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills: []
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00415", amount: 6}
+      - {item: "item:10a00418", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 8}
+      - {item: "item:40a00001", amount: 10}
+      - {item: "item:40a00002", amount: 9}
+      - {item: "item:40a00011", amount: 19}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
+  - level: 5
+    classLevel: 12
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+      - beginner_moss_tomb_ruins
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1059, 1060, 1061, 1062, 1063, 1068, 1072, 1073, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964, 2965, 2966, 2970, 2971, 2972, 2973, 2974, 2976, 2977, 2978, 2990]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00469"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+      - {skill: "skill:adventurer_quick_shot"}
+      - {skill: "skill:hunter_fade_shot"}
+      - {skill: "skill:hunter_arrow_rain"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_quick_shot"}
+      - {slot: 2, skill: "skill:hunter_fade_shot"}
+      - {slot: 3, skill: "skill:hunter_arrow_rain"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00036", amount: 5}
+      - {item: "item:10a00031", amount: 1}
+      - {item: "item:10a00439", amount: 1}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 10}
+      - {item: "item:40a00001", amount: 12}
+      - {item: "item:40a00002", amount: 11}
+      - {item: "item:40a00011", amount: 21}
+      - {item: "item:10a00019", amount: 2}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+  - level: 8
+    classLevel: 20
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+      - beginner_moss_tomb_ruins
+      - beginner_savanna_frontier
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064, 1068, 1072, 1073, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964, 2965, 2966, 2967, 2968, 2969, 2970, 2971, 2972, 2973, 2974, 2975, 2976, 2977, 2978, 2979, 2981, 2982, 2983, 2990]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00482"}
+      - {slot: HEAD, item: "item:20a00462"}
+      - {slot: CHEST, item: "item:20a00463"}
+      - {slot: LEGS, item: "item:20a00464"}
+      - {slot: FEET, item: "item:20a00465"}
+      - {slot: TALISMAN_1, item: "item:20a00478"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+      - {skill: "skill:adventurer_quick_shot"}
+      - {skill: "skill:hunter_fade_shot"}
+      - {skill: "skill:hunter_arrow_rain"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_quick_shot"}
+      - {slot: 2, skill: "skill:hunter_fade_shot"}
+      - {slot: 3, skill: "skill:hunter_arrow_rain"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00434", amount: 15}
+      - {item: "item:10a00439", amount: 8}
+      - {item: "item:40a00003", amount: 24}
+      - {item: "item:40a00001", amount: 30}
+      - {item: "item:40a00002", amount: 21}
+      - {item: "item:40a00011", amount: 40}
+      - {item: "item:10a00019", amount: 26}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+  - level: 9
+    classLevel: 22
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+      - beginner_moss_tomb_ruins
+      - beginner_savanna_frontier
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064, 1068, 1072, 1073, 1074, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964, 2965, 2966, 2967, 2968, 2969, 2970, 2971, 2972, 2973, 2974, 2975, 2976, 2977, 2978, 2979, 2981, 2982, 2983, 2984, 2990, 2991]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00482", enhanceLevel: 3}
+      - {slot: HEAD, item: "item:20a00487", enhanceLevel: 3}
+      - {slot: CHEST, item: "item:20a00488", enhanceLevel: 3}
+      - {slot: LEGS, item: "item:20a00489", enhanceLevel: 3}
+      - {slot: FEET, item: "item:20a00490", enhanceLevel: 3}
+      - {slot: TALISMAN_1, item: "item:20a00478"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+      - {skill: "skill:adventurer_quick_shot"}
+      - {skill: "skill:hunter_fade_shot"}
+      - {skill: "skill:hunter_arrow_rain"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_quick_shot"}
+      - {slot: 2, skill: "skill:hunter_fade_shot"}
+      - {slot: 3, skill: "skill:hunter_arrow_rain"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00439", amount: 8}
+      - {item: "item:10a00440", amount: 6}
+      - {item: "item:10a00441", amount: 24}
+      - {item: "item:10a00442", amount: 6}
+      - {item: "item:40a00003", amount: 16}
+      - {item: "item:40a00001", amount: 18}
+      - {item: "item:40a00002", amount: 16}
+      - {item: "item:40a00011", amount: 30}
+      - {item: "item:10a00019", amount: 28}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+  - level: 10
+    classLevel: 24
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+      - beginner_moss_tomb_ruins
+      - beginner_savanna_frontier
+      - beginner_sand_crypt
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064, 1065, 1068, 1072, 1073, 1074, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964, 2965, 2966, 2967, 2968, 2969, 2970, 2971, 2972, 2973, 2974, 2975, 2976, 2977, 2978, 2979, 2981, 2982, 2983, 2984, 2989, 2990, 2991, 2994]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00482", enhanceLevel: 5}
+      - {slot: HEAD, item: "item:20a00487", enhanceLevel: 5}
+      - {slot: CHEST, item: "item:20a00488", enhanceLevel: 5}
+      - {slot: LEGS, item: "item:20a00489", enhanceLevel: 5}
+      - {slot: FEET, item: "item:20a00490", enhanceLevel: 5}
+      - {slot: AMULET, item: "item:20a00491"}
+      - {slot: TALISMAN_1, item: "item:20a00478"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+      - {skill: "skill:adventurer_quick_shot"}
+      - {skill: "skill:hunter_fade_shot"}
+      - {skill: "skill:hunter_arrow_rain"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_quick_shot"}
+      - {slot: 2, skill: "skill:hunter_fade_shot"}
+      - {slot: 3, skill: "skill:hunter_arrow_rain"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00439", amount: 8}
+      - {item: "item:10a00440", amount: 12}
+      - {item: "item:10a00441", amount: 18}
+      - {item: "item:10a00442", amount: 8}
+      - {item: "item:10a00443", amount: 1}
+      - {item: "item:40a00003", amount: 12}
+      - {item: "item:40a00001", amount: 14}
+      - {item: "item:40a00002", amount: 14}
+      - {item: "item:40a00011", amount: 28}
+      - {item: "item:10a00019", amount: 30}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}

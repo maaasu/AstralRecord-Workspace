@@ -108,3 +108,103 @@ items:
           ref: item:10a00312
         category: material
         amount: 4
+  - id: sand_mail_helmet
+    itemId:
+      ref: item:20a00487
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 1
+    priceGold: 900
+    requiredItems:
+      - itemId:
+          ref: item:10a00436
+        category: material
+        amount: 18
+      - itemId:
+          ref: item:10a00437
+        category: material
+        amount: 14
+      - itemId:
+          ref: item:10a00438
+        category: material
+        amount: 12
+      - itemId:
+          ref: item:10a00434
+        category: material
+        amount: 6
+  - id: sand_mail_plate
+    itemId:
+      ref: item:20a00488
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 8
+    priceGold: 900
+    requiredItems:
+      - itemId:
+          ref: item:10a00436
+        category: material
+        amount: 18
+      - itemId:
+          ref: item:10a00437
+        category: material
+        amount: 14
+      - itemId:
+          ref: item:10a00438
+        category: material
+        amount: 12
+      - itemId:
+          ref: item:10a00434
+        category: material
+        amount: 6
+  - id: sand_mail_leggings
+    itemId:
+      ref: item:20a00489
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 15
+    priceGold: 900
+    requiredItems:
+      - itemId:
+          ref: item:10a00436
+        category: material
+        amount: 18
+      - itemId:
+          ref: item:10a00437
+        category: material
+        amount: 14
+      - itemId:
+          ref: item:10a00438
+        category: material
+        amount: 12
+      - itemId:
+          ref: item:10a00434
+        category: material
+        amount: 6
+  - id: sand_mail_boots
+    itemId:
+      ref: item:20a00490
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 22
+    priceGold: 900
+    requiredItems:
+      - itemId:
+          ref: item:10a00436
+        category: material
+        amount: 18
+      - itemId:
+          ref: item:10a00437
+        category: material
+        amount: 14
+      - itemId:
+          ref: item:10a00438
+        category: material
+        amount: 12
+      - itemId:
+          ref: item:10a00434
+        category: material
+        amount: 6

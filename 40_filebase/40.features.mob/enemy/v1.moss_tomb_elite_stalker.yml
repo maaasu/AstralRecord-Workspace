@@ -68,6 +68,12 @@ drops:
   exp: 140
   items:
     - itemId:
+        ref: item:10a00439
+      rate: 50.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
         ref: item:10a00421
       rate: 100.0
       amount: "1~2"

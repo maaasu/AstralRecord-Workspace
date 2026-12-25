@@ -1,0 +1,17 @@
+# design:
+#   motif: "工芸 / 地下砂窟の射手の防砂布"
+#   progression: 9
+schemaVersion: 1
+id: 10a00437
+category: material
+name: "&fサンド・クロス"
+icon: BROWN_WOOL
+customModelData: 230437
+rarity: COMMON
+maxStack: 64
+saleValue: 6
+lore:
+  - "&7デューン・シューターがまとっていた、熱と砂を防ぐ厚手の織り布。"
+  - "&7防具職人でサンド・メイルの交換に使える。"
+unTradeable: false
+unSellable: false

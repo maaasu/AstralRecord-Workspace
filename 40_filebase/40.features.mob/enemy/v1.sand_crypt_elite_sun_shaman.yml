@@ -1,0 +1,102 @@
+# design:
+#   motif: "建築 / 地下砂窟の精鋭熱砂術師"
+#   progression: 10
+schemaVersion: 1
+id: sand_crypt_elite_sun_shaman
+type: MOB
+category: ENEMY
+name: "&c&l[精鋭] サン・シャーマン"
+level: 11
+entityType: EVOKER
+variant:
+  scale: 1.15
+icon: EVOKER_SPAWN_EGG
+iconModel: mob_head_evoker
+lore:
+  - "&7太陽紋の杖を掲げ、熱砂の魔弾と足元の噴出で追い詰める精鋭術師。"
+  - "&7サンド・メイルを＋3前後まで育て、床の予兆を避けながら戦おう。"
+tags:
+  - midgard
+  - savanna
+  - magic
+  - ranged
+  - fire
+baseStats:
+  - status: MAX_HEALTH
+    value: 2250
+  - status: MAGIC_ATTACK
+    value: 88
+  - status: DEFENSE
+    value: 40.0
+  - status: ACCURACY
+    value: 98
+  - status: EVASION
+    value: 7.0
+  - status: SHIELD_BREAK
+    value: 5
+  - status: MOVEMENT_SPEED
+    value: 100
+  - status: KNOCKBACK_RESISTANCE
+    value: 40
+  - status: NONE_RESISTANCE
+    value: 5.0
+  - status: FIRE_RESISTANCE
+    value: 5.0
+  - status: ICE_RESISTANCE
+    value: 5.0
+  - status: LIGHTNING_RESISTANCE
+    value: 5.0
+equipment:
+  mainHand: BLAZE_ROD
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 10
+    speed: 0.9
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 26
+    deaggroRange: 34
+    leashRange: 36
+  combat:
+    style: MAGIC
+    preferredRange: 11
+    skills:
+      - id: mob_sun_shaman_solar_bolt
+        activationRange: 18
+        cooldownTicks: 30
+        castTimeTicks: 12
+        params:
+          damageRatio: 1.00
+          projectileSpeed: 1.35
+          projectileHitRadius: 0.26
+      - id: mob_sun_shaman_heat_burst
+        activationRange: 15
+        cooldownTicks: 96
+        castTimeTicks: 30
+        params:
+          damageRatio: 1.20
+          radius: 2.4
+drops:
+  exp: 240
+  items:
+    - itemId:
+        ref: item:10a00440
+      rate: 50.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:10a00437
+      rate: 100.0
+      amount: "1~2"
+      luckAffected: false
+      hidden: false
+    - itemId:
+        ref: item:10a00442
+      rate: 30.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1
