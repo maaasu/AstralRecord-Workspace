@@ -2333,6 +2333,126 @@
       "java_virtual_trident": true,
       "grip": [8, 4.7, 8],
       "java_gui_sprite": true
+    },
+    {
+      "id": "sand_plate",
+      "base_item": "minecraft:smooth_sandstone",
+      "custom_model_data": 230436,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sand_cloth",
+      "base_item": "minecraft:brown_wool",
+      "custom_model_data": 230437,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "beetle_shell",
+      "base_item": "minecraft:nautilus_shell",
+      "custom_model_data": 230438,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "moss_crest",
+      "base_item": "minecraft:prismarine_shard",
+      "custom_model_data": 230439,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sun_crest",
+      "base_item": "minecraft:honeycomb",
+      "custom_model_data": 230440,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sand_crypt_coin",
+      "base_item": "minecraft:resin_clump",
+      "custom_model_data": 230441,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sand_crypt_medal",
+      "base_item": "minecraft:clock",
+      "custom_model_data": 230442,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sand_crypt_amber_shard",
+      "base_item": "minecraft:blaze_powder",
+      "custom_model_data": 230443,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sand_mail_helmet",
+      "base_item": "minecraft:leather_helmet",
+      "custom_model_data": 220490,
+      "java_virtual_trident": false,
+      "grip": [8, 5.2, 10.9],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sand_mail_plate",
+      "base_item": "minecraft:leather_chestplate",
+      "custom_model_data": 220491,
+      "java_virtual_trident": false,
+      "grip": [8, 4.4, 5.8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sand_mail_leggings",
+      "base_item": "minecraft:leather_leggings",
+      "custom_model_data": 220492,
+      "java_virtual_trident": false,
+      "grip": [8, 12.0, 6.1],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sand_mail_boots",
+      "base_item": "minecraft:leather_boots",
+      "custom_model_data": 220493,
+      "java_virtual_trident": false,
+      "grip": [9.9, 3.3, 7.5],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sun_amulet",
+      "base_item": "minecraft:magma_cream",
+      "custom_model_data": 220494,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "solg_relic",
+      "base_item": "minecraft:gilded_blackstone",
+      "custom_model_data": 220495,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "dune_charm",
+      "base_item": "minecraft:sand",
+      "custom_model_data": 220496,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "amber_charm",
+      "base_item": "minecraft:fire_charge",
+      "custom_model_data": 220497,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
     }
   ]
 }

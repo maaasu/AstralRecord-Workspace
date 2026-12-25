@@ -1,0 +1,36 @@
+{
+  "format_version": 1,
+  "id": "beetle_shell",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#2A150BFF",
+    "d": "#4F2712FF",
+    "m": "#7D3F1BFF",
+    "s": "#AE5E24FF",
+    "h": "#D98634FF",
+    "l": "#F5B85CFF",
+    "w": "#FFF0B8FF"
+  },
+  "pixels": [
+    "................",
+    "....oooooooo....",
+    "...ohllllllho...",
+    "..ohlwwhhssmdo..",
+    "..olwhhsssmmmdo.",
+    ".ohhhssmmmddmdo.",
+    ".ohssmmddssmdoo.",
+    ".osmmddmssssmdo.",
+    ".ommdo.osssmdo..",
+    ".omdo..osmmmdo..",
+    "..oo...odmmmdo..",
+    "........odmmdo..",
+    ".........oddo...",
+    "..........oo....",
+    "................",
+    "................"
+  ],
+  "png_sha256": "f90eed737a90fddb15f32c090528c889ea486428b8f48155433028c7974d562e"
+}

@@ -1,0 +1,37 @@
+{
+  "format_version": 1,
+  "id": "sand_plate",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#3B2818FF",
+    "d": "#6A4E32FF",
+    "m": "#9E7B4FFF",
+    "s": "#C8A46DFF",
+    "h": "#E5C88EFF",
+    "l": "#F7E5B7FF",
+    "g": "#D9A438FF",
+    "b": "#8C5D23FF"
+  },
+  "pixels": [
+    "................",
+    "....oooooooo....",
+    "...ohlllllhmo...",
+    "..ohllsssssddo..",
+    "..olsssmmmmsdo..",
+    "..osgbbbbbbgso..",
+    "..osgllllllgso..",
+    "..ossssmmmmmso..",
+    "..omssssssssmo..",
+    "..ommmssssmmmo..",
+    "..odmmgbbgmmdo..",
+    "..odddgllgdddo..",
+    "...odmmmmmmmo...",
+    "....ooddddoo....",
+    "......oooo......",
+    "................"
+  ],
+  "png_sha256": "9aa6189510e7ab6687f13e62c073f365adac7d0d72eb77780c5ed879fc52a378"
+}

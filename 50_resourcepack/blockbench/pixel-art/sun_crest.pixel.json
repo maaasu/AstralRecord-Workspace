@@ -1,0 +1,36 @@
+{
+  "format_version": 1,
+  "id": "sun_crest",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#3B1B0BFF",
+    "r": "#8A2B16FF",
+    "d": "#B86618FF",
+    "g": "#E29B28FF",
+    "y": "#F7C844FF",
+    "l": "#FFF099FF",
+    "w": "#FFFFE0FF"
+  },
+  "pixels": [
+    ".......oo.......",
+    "......oyyo......",
+    "..oo..oggo..oo..",
+    "..oyyooddooyyo..",
+    "...oggrrrrggo...",
+    "...odrryyrrdo...",
+    ".ooodryllrydooo.",
+    ".oygdylwwlydgyo.",
+    ".ooodryllrydooo.",
+    "...odrryyrrdo...",
+    "...oggrrrrggo...",
+    "..oyyooddooyyo..",
+    "..oo..oggo..oo..",
+    "......oyyo......",
+    ".......oo.......",
+    "................"
+  ],
+  "png_sha256": "a031af044e78edeb0cb0a24a3722e26e3d3be060ce07f5c18293571ab8101c2c"
+}

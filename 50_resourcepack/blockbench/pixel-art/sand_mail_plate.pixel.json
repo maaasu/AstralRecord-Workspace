@@ -1,0 +1,40 @@
+{
+  "format_version": 1,
+  "id": "sand_mail_plate",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#2E1E12FF",
+    "w": "#533E2CFF",
+    "c": "#73573EFF",
+    "d": "#91724BFF",
+    "s": "#BC9968FF",
+    "h": "#DEC08CFF",
+    "l": "#F2DCAAFF",
+    "g": "#E2B345FF",
+    "y": "#F9DC85FF",
+    "a": "#B06626FF",
+    "b": "#EFE7D6FF"
+  },
+  "pixels": [
+    "................",
+    "..oooo....oooo..",
+    ".oabgbo..obgbao.",
+    ".oaghhgooghggao.",
+    ".oohshsbbshshoo.",
+    ".oohsgybbygshoo.",
+    "..ooosyyyysooo..",
+    "...oohsssshoo...",
+    "...oohsddshoo...",
+    "...oocsbbscoo...",
+    "...ooggbbggoo...",
+    "...oowsssswoo...",
+    "...oowccccwoo...",
+    "....oooooooo....",
+    "................",
+    "................"
+  ],
+  "png_sha256": "d847576983f066f39730bfb82a8c9a2c4ee406a780c0bbcaf14936eecedf1796"
+}

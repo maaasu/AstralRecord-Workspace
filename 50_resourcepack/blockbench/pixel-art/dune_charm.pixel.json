@@ -1,0 +1,37 @@
+{
+  "format_version": 1,
+  "id": "dune_charm",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#332214FF",
+    "c": "#7D593BFF",
+    "m": "#AD8155FF",
+    "s": "#D8B07AFF",
+    "h": "#F2D49EFF",
+    "g": "#E0A834FF",
+    "l": "#FCE484FF",
+    "t": "#943A22FF"
+  },
+  "pixels": [
+    "................",
+    "......oooo......",
+    ".....ogllgo.....",
+    ".....og..go.....",
+    "......oooo......",
+    ".....ottto......",
+    "....omshhmo.....",
+    "...omshhhsmmo...",
+    "...osgllllgso...",
+    "...omssggssmo...",
+    "...ocmmggmmco...",
+    "....ocsmmsco....",
+    ".....octtco.....",
+    "......ottco.....",
+    ".......ooo......",
+    "................"
+  ],
+  "png_sha256": "7982c5d7e575164742a44a247791be4a7574b63d2aa648c098939de2cd22d9d4"
+}

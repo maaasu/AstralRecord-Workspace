@@ -1,0 +1,37 @@
+{
+  "format_version": 1,
+  "id": "sun_amulet",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#361C0AFF",
+    "c": "#A67626FF",
+    "g": "#E2AF3CFF",
+    "h": "#F7D96EFF",
+    "r": "#9E2216FF",
+    "a": "#E8561EFF",
+    "l": "#FFB840FF",
+    "w": "#FFF6C4FF"
+  },
+  "pixels": [
+    "................",
+    "......oooo......",
+    "....oocghcoo....",
+    "...ocgo..ogco...",
+    "...oco....oco...",
+    "....oco..oco....",
+    ".....oohhoo.....",
+    "....ohgrrgho....",
+    "...ohgraargho...",
+    "...ogralwargo...",
+    "...ogralwargo...",
+    "...ohgraargho...",
+    "....ohgrrgho....",
+    ".....oohhoo.....",
+    "......oooo......",
+    "................"
+  ],
+  "png_sha256": "c4727d49f355fda1e3c7dc85ca8017bb3386c574bd9a6ceae58e89081316359f"
+}

@@ -1,0 +1,38 @@
+{
+  "format_version": 1,
+  "id": "sand_cloth",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#352216FF",
+    "d": "#5E3F28FF",
+    "m": "#8C6342FF",
+    "s": "#B88C61FF",
+    "h": "#D9B282FF",
+    "l": "#EED3A8FF",
+    "r": "#7A341EFF",
+    "k": "#4B2A1CFF",
+    "b": "#E8DFC8FF"
+  },
+  "pixels": [
+    "................",
+    "......oooo......",
+    "....oohllhoo....",
+    "...ohlsddslho...",
+    "..ohsmmoomshmo..",
+    "..osmddrrddmmo..",
+    "..osmmkkkkmmso..",
+    "..omsskbkkssmo..",
+    "..omddkkkkddmo..",
+    "..odssmmrrssdo..",
+    "..odmmssssmmdo..",
+    "...odmmssmmdo...",
+    "...ooddddddoo...",
+    "....oohsshoo....",
+    "......oooo......",
+    "................"
+  ],
+  "png_sha256": "ef78ea3ada6d036e6b949fa5fa1d51e48119956f33ccbbc236388de8cffa32ec"
+}

@@ -1,0 +1,38 @@
+{
+  "format_version": 1,
+  "id": "sand_mail_boots",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#2E1E12FF",
+    "w": "#4F3D30FF",
+    "c": "#73573EFF",
+    "s": "#BC9968FF",
+    "h": "#DEC08CFF",
+    "l": "#F2DCAAFF",
+    "g": "#E2B345FF",
+    "y": "#F9DC85FF",
+    "a": "#B06626FF"
+  },
+  "pixels": [
+    "................",
+    "................",
+    "................",
+    "................",
+    "..oooo....oooo..",
+    "..oggo....oggo..",
+    "..ohso....osho..",
+    "..oaho....ohao..",
+    "..ohso....osho..",
+    ".oohso....oshoo.",
+    ".ohlyo....oylho.",
+    ".oshso....oshso.",
+    ".owwwo....owwwo.",
+    ".ooooo....ooooo.",
+    "................",
+    "................"
+  ],
+  "png_sha256": "11fabb4991d96d77407406d5464c3307ab039e6b5863a5576f0f7affc9ab72df"
+}

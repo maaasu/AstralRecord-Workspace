@@ -2,18 +2,19 @@
   "format_version": 1,
   "scope": {
     "weapon": 23,
-    "accessory": 17,
+    "accessory": 21,
     "subweapon": 4,
-    "armor": 8,
+    "armor": 12,
     "tool": 15
   },
-  "new_3d_items": 47,
-  "new_2d_items": 17,
+  "new_3d_items": 51,
+  "new_2d_items": 21,
   "preexisting_3d_items": 3,
   "native_editor": "Blockbench 5.2.2 / 5.2.4",
   "armor_sets": [
     "nox_traveler",
-    "moss_mail"
+    "moss_mail",
+    "sand_mail"
   ],
   "items": [
     {
@@ -1366,6 +1367,169 @@
         "bedrock/textures/items/sundust_talisman.png": "7fd6a73c938f9bda06bff0b09c8059b4fd2ba8d8161ecc6251af45d54a39d69c",
         "blockbench/pixel-art/sundust_talisman.pixel.json": "8f96f2c2b384b282a9dcf213622cbc946e2e048df74fc066bdfd527db31631de"
       }
+    },
+    {
+      "id": "sand_mail_helmet",
+      "master_id": "20a00487",
+      "category": "armor",
+      "slot": "HEAD",
+      "base_item": "minecraft:leather_helmet",
+      "custom_model_data": 220490,
+      "sha256": {
+        "assets/astralrecord/equipment/sand_mail.json": "2d69416df1ff20c4399558326a587510d73d9d0a10c19d042018ad1ea1bb2e8d",
+        "assets/astralrecord/models/item/custom/sand_mail_helmet.json": "cb11a8363595109d45e1b65fed0769dcfe88224352ed36ee9a6fd3a8a3f6f3aa",
+        "assets/astralrecord/models/item/custom/sand_mail_helmet_worn.json": "7e41268e2891bdd2503fd95fc8ac637aba192ade9a6c35810fcc5c3bbd21f28e",
+        "assets/astralrecord/textures/entity/equipment/humanoid/sand_mail.png": "485091c10aea7823ba582fc93007a6ac5ff10d859784d1c0e04e631d38ca6a5d",
+        "assets/astralrecord/textures/item/custom/sand_mail_helmet.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "assets/astralrecord/textures/item/custom/sand_mail_helmet_worn.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "bedrock/animations/sand_mail_helmet.animation.json": "d17775620bd55dd8dcfa832178909508c8b8698a4dceb69326fd260f1f011e4c",
+        "bedrock/attachables/sand_mail_helmet.json": "6684e6db30f9da2ce9b360897cbadbec162c7e75e7639d85a9dfcf9944eafff5",
+        "bedrock/models/entity/armor/sand_mail_helmet.geo.json": "6d89c2a3fa3a50ac301cd1575225e7829feef97f3b46a7285922e441175f4a21",
+        "bedrock/models/entity/items/sand_mail_helmet.geo.json": "58457562004a0ff6433b18b0cdc04f8182fa65e23cd69cb2e9ff264229559294",
+        "bedrock/textures/entity/items/sand_mail_helmet.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "bedrock/textures/items/sand_mail_helmet.png": "5e0539c29091a478414a3782008520df1ef609bb0d1132065a3c8e791e364cbf",
+        "bedrock/textures/models/armor/sand_mail_helmet.png": "54b3996625c94968e538e067620bc96b5a1b557286114e77e1f34fbb9f89807f",
+        "blockbench/armor-pixels/sand_mail.pixels.json": "5403e0f4770ecf4a15cf9b8637eed12358d2ac533a7d21285bc776cc134fdfb1",
+        "blockbench/equipment-drafts/sand_mail_helmet.json": "e65da931e8254564d514035e81d92fde674a3c54a09eb62324168a857c525413",
+        "blockbench/items/sand_mail_helmet.bedrock.bbmodel": "19f9419dcb7cfecaa9db8962a095943cac7ceec22c12dd49929764fb603dccb0",
+        "blockbench/items/sand_mail_helmet.java.bbmodel": "85842db70a76d6172319b3da89e94cf24fd523d418b834bbbd756652e0e8174e",
+        "blockbench/items/sand_mail_helmet_worn.bedrock.bbmodel": "3dd108b0ff725672697e2979a4048b631ba0c1041221aa26ad196e057e626712",
+        "blockbench/items/sand_mail_helmet_worn.java.bbmodel": "501b4bfaf37d14d622bc8814e80fc86ada635e32d8fec061722de2f59b7fc811",
+        "blockbench/pixel-art/sand_mail_helmet.pixel.json": "f37dd3776503b0f2908416436626b105e267426abdee806eeed398899acd5662"
+      }
+    },
+    {
+      "id": "sand_mail_plate",
+      "master_id": "20a00488",
+      "category": "armor",
+      "slot": "CHEST",
+      "base_item": "minecraft:leather_chestplate",
+      "custom_model_data": 220491,
+      "sha256": {
+        "assets/astralrecord/equipment/sand_mail.json": "2d69416df1ff20c4399558326a587510d73d9d0a10c19d042018ad1ea1bb2e8d",
+        "assets/astralrecord/models/item/custom/sand_mail_plate.json": "63fe025829f8701959578c382f8cda71af64265d9735490aa6bae2025ff4dea8",
+        "assets/astralrecord/textures/entity/equipment/humanoid/sand_mail.png": "485091c10aea7823ba582fc93007a6ac5ff10d859784d1c0e04e631d38ca6a5d",
+        "assets/astralrecord/textures/item/custom/sand_mail_plate.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "bedrock/animations/sand_mail_plate.animation.json": "fe70855242b81acdcca7b42ee294a6cf6bd806375f31dd1cd19495a7f68a8267",
+        "bedrock/attachables/sand_mail_plate.json": "a45bfb831454f50f6b22116b5c6dfcb4c8ef1e10667ae120fadf59a5f4bce763",
+        "bedrock/models/entity/armor/sand_mail_plate.geo.json": "c80a34a5aa897a69663657d80b55baaa46fb8f4028cc78e34bbb65d027164bb2",
+        "bedrock/models/entity/items/sand_mail_plate.geo.json": "bb0083ab8d76848f30130422b4b390a0fadfd49bcb3f5fa3b27c91d42ece671f",
+        "bedrock/textures/entity/items/sand_mail_plate.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "bedrock/textures/items/sand_mail_plate.png": "d847576983f066f39730bfb82a8c9a2c4ee406a780c0bbcaf14936eecedf1796",
+        "bedrock/textures/models/armor/sand_mail_plate.png": "54b3996625c94968e538e067620bc96b5a1b557286114e77e1f34fbb9f89807f",
+        "blockbench/armor-pixels/sand_mail.pixels.json": "5403e0f4770ecf4a15cf9b8637eed12358d2ac533a7d21285bc776cc134fdfb1",
+        "blockbench/equipment-drafts/sand_mail_plate.json": "1747959d4c9d99e41f803c7cae8ed95e11ac5100bc19f1fe79d27920e5a55c82",
+        "blockbench/items/sand_mail_plate.bedrock.bbmodel": "d776bbbe2e44fc7e0acff08304920c5eca7310feed6f5846c54d290065d13f36",
+        "blockbench/items/sand_mail_plate.java.bbmodel": "f065a1053d5904cce45494f7a24c5e52362d8c78a40c0aa2904ce5695d9119a7",
+        "blockbench/items/sand_mail_plate_worn.bedrock.bbmodel": "80513ada68716bfb68dffaf5d42d0a5b4f191cf7435da33a3d6e81745f20f4c5",
+        "blockbench/pixel-art/sand_mail_plate.pixel.json": "cb7354e8df459f3c4ad700f62bebec73dd0506001e88f1b6cf0fddbac0d106ca"
+      }
+    },
+    {
+      "id": "sand_mail_leggings",
+      "master_id": "20a00489",
+      "category": "armor",
+      "slot": "LEGS",
+      "base_item": "minecraft:leather_leggings",
+      "custom_model_data": 220492,
+      "sha256": {
+        "assets/astralrecord/equipment/sand_mail.json": "2d69416df1ff20c4399558326a587510d73d9d0a10c19d042018ad1ea1bb2e8d",
+        "assets/astralrecord/models/item/custom/sand_mail_leggings.json": "c1dd549c5c9c6283b3c36750bae16af2532f4208cc99b2d90ce7b42af7d1d359",
+        "assets/astralrecord/textures/entity/equipment/humanoid_leggings/sand_mail.png": "31afc43ee4017bafefdc243b2b75deb491b77d2ff2f53d67d9dfcb84010e3989",
+        "assets/astralrecord/textures/item/custom/sand_mail_leggings.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "bedrock/animations/sand_mail_leggings.animation.json": "183f27c3bdcc95bad175a18c7f4187c80ae3825278dcbbf51874c45b3f6fa7e5",
+        "bedrock/attachables/sand_mail_leggings.json": "d46d05ff43dfbe424576e7e8098dde8e4a3356d75987a821494d3e311ab58f49",
+        "bedrock/models/entity/armor/sand_mail_leggings.geo.json": "b61e86cce9071b1584d6eb8b13e6f837c9aec4e8ffb484a3485d5538be14191b",
+        "bedrock/models/entity/items/sand_mail_leggings.geo.json": "0eb316585cb9b3d85c40e41b1664dc8be48bca2d7947c58f6a9c2b8f766e6037",
+        "bedrock/textures/entity/items/sand_mail_leggings.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "bedrock/textures/items/sand_mail_leggings.png": "5caaecefc035cd5409d517d489848ab93f3e55a8bde7e8feda4469ca902dce86",
+        "bedrock/textures/models/armor/sand_mail_leggings.png": "54b3996625c94968e538e067620bc96b5a1b557286114e77e1f34fbb9f89807f",
+        "blockbench/armor-pixels/sand_mail.pixels.json": "5403e0f4770ecf4a15cf9b8637eed12358d2ac533a7d21285bc776cc134fdfb1",
+        "blockbench/equipment-drafts/sand_mail_leggings.json": "14aa1729f90829f12bdc9f31af196d592e12d9966c7ef27076903a53adb68728",
+        "blockbench/items/sand_mail_leggings.bedrock.bbmodel": "0774dd1fefb864c28a77e826cde5723ab982670df641ceac58c0b463350fcca9",
+        "blockbench/items/sand_mail_leggings.java.bbmodel": "cc5bf49a073c1a0724294afa493c19effa14f6e95b86ab12d8a6b0071706af37",
+        "blockbench/items/sand_mail_leggings_worn.bedrock.bbmodel": "db6e16b58ddde5709356d403e8b5ac0a05f1ccc513ec03cf7f217bcf6f177e1a",
+        "blockbench/pixel-art/sand_mail_leggings.pixel.json": "79f0a7ddb12efbb15c37faecdadadd60a304e7af27fa0b85c0b7e2cd7b80a400"
+      }
+    },
+    {
+      "id": "sand_mail_boots",
+      "master_id": "20a00490",
+      "category": "armor",
+      "slot": "FEET",
+      "base_item": "minecraft:leather_boots",
+      "custom_model_data": 220493,
+      "sha256": {
+        "assets/astralrecord/equipment/sand_mail.json": "2d69416df1ff20c4399558326a587510d73d9d0a10c19d042018ad1ea1bb2e8d",
+        "assets/astralrecord/models/item/custom/sand_mail_boots.json": "225a51ca57714923e0d47fc9a50ff15acaedce98dd18718b680692571c07c491",
+        "assets/astralrecord/textures/entity/equipment/humanoid/sand_mail.png": "485091c10aea7823ba582fc93007a6ac5ff10d859784d1c0e04e631d38ca6a5d",
+        "assets/astralrecord/textures/item/custom/sand_mail_boots.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "bedrock/animations/sand_mail_boots.animation.json": "1853891f47987d5eae7f00927fc167bda6a361675bfe6f0b4bf23bae9342ee91",
+        "bedrock/attachables/sand_mail_boots.json": "6a8c574b4bc4fc9fbe4ea743e96cf1c2c6531bb6871e42b14f0d59b6e6e29f96",
+        "bedrock/models/entity/armor/sand_mail_boots.geo.json": "ba57055f6cd794ce97782c983966d66fd4e9de228e6bc4cd560a9b6ef0dba1f5",
+        "bedrock/models/entity/items/sand_mail_boots.geo.json": "fdf4613387d26a5ae8385923a12e6d0d22b1aa213a12c14b8811b6231b8091bb",
+        "bedrock/textures/entity/items/sand_mail_boots.png": "9e47a78da42bebd71d016db60c58319da135f5cf17cc0655b52dd228be92b956",
+        "bedrock/textures/items/sand_mail_boots.png": "11fabb4991d96d77407406d5464c3307ab039e6b5863a5576f0f7affc9ab72df",
+        "bedrock/textures/models/armor/sand_mail_boots.png": "54b3996625c94968e538e067620bc96b5a1b557286114e77e1f34fbb9f89807f",
+        "blockbench/armor-pixels/sand_mail.pixels.json": "5403e0f4770ecf4a15cf9b8637eed12358d2ac533a7d21285bc776cc134fdfb1",
+        "blockbench/equipment-drafts/sand_mail_boots.json": "11e0810075d7eb18058e34fd9b2de56a3486ee9a3323cebe2a4d8fb543e65b1c",
+        "blockbench/items/sand_mail_boots.bedrock.bbmodel": "45dd09df96245cfb3b6618de6803f84a4e33c875c655d1b38df76d09de018eb3",
+        "blockbench/items/sand_mail_boots.java.bbmodel": "d68b55cbaf1675dd42cf3e8a7bc53acbdd187e21547e3838f33832a7fdeb40ef",
+        "blockbench/items/sand_mail_boots_worn.bedrock.bbmodel": "fd566b9c2b84c30bd01629a7b88b693b066edd26f700d0cabc9dffee41007e7d",
+        "blockbench/pixel-art/sand_mail_boots.pixel.json": "21780f20ec14d1a8657b9bfc44297a20f9fc1bfccbd18153bde9e99e4558b0a9"
+      }
+    },
+    {
+      "id": "sun_amulet",
+      "master_id": "20a00491",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:magma_cream",
+      "custom_model_data": 220494,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/sun_amulet.png": "c4727d49f355fda1e3c7dc85ca8017bb3386c574bd9a6ceae58e89081316359f",
+        "bedrock/textures/items/sun_amulet.png": "c4727d49f355fda1e3c7dc85ca8017bb3386c574bd9a6ceae58e89081316359f",
+        "blockbench/pixel-art/sun_amulet.pixel.json": "3f4b65a7a275ec7a69990014b60f52544861227e69870899d7da1a90fc9e2ec4"
+      }
+    },
+    {
+      "id": "solg_relic",
+      "master_id": "20a00492",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:gilded_blackstone",
+      "custom_model_data": 220495,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/solg_relic.png": "3bbca3e78e934751f69f33353042e8f6ea2b568d2e7c70bf16028ad6f5fdb64b",
+        "bedrock/textures/items/solg_relic.png": "3bbca3e78e934751f69f33353042e8f6ea2b568d2e7c70bf16028ad6f5fdb64b",
+        "blockbench/pixel-art/solg_relic.pixel.json": "8483427b5bd3256be1ff88df6dc195956928a4a76e94238860bc3416def5352d"
+      }
+    },
+    {
+      "id": "dune_charm",
+      "master_id": "20a00493",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:sand",
+      "custom_model_data": 220496,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/dune_charm.png": "7982c5d7e575164742a44a247791be4a7574b63d2aa648c098939de2cd22d9d4",
+        "bedrock/textures/items/dune_charm.png": "7982c5d7e575164742a44a247791be4a7574b63d2aa648c098939de2cd22d9d4",
+        "blockbench/pixel-art/dune_charm.pixel.json": "3ee2a3122914c8fc5bdf90f605ad6e6db3cd30e42065c8e71e2b36f12ca80077"
+      }
+    },
+    {
+      "id": "amber_charm",
+      "master_id": "20a00494",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:fire_charge",
+      "custom_model_data": 220497,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/amber_charm.png": "6dbf6149fd953b994e141ce46082c5f832333a159aa3d4087c5a861c65ba8c4b",
+        "bedrock/textures/items/amber_charm.png": "6dbf6149fd953b994e141ce46082c5f832333a159aa3d4087c5a861c65ba8c4b",
+        "blockbench/pixel-art/amber_charm.pixel.json": "eacaa42a31ba39b9f096063bebfba5c6171c47ab5e8ef5247948072cf4510bf5"
+      }
     }
   ],
   "hash_normalization": {
@@ -1382,7 +1546,10 @@
     "assets/astralrecord/textures/entity/equipment/humanoid_leggings/nox_traveler.png": "838c47819d0bb9d34a64030b0c1afe0f47dcf8dcf2aa75bd7058b921c2beae41",
     "assets/astralrecord/equipment/moss_mail.json": "1a1ad1d4234e2083433c984f3abe970d273116e8e085f2968bd0c54a6703f84e",
     "assets/astralrecord/textures/entity/equipment/humanoid/moss_mail.png": "c30f9f0e2ee4d81c677444bbc08af5e1a52aea7207b49b94653d3bb6fd053c87",
-    "assets/astralrecord/textures/entity/equipment/humanoid_leggings/moss_mail.png": "171a878722121925ab2e4fbd571f8e6f32268819a1b6e31d9a81e2d52f5ef54d"
+    "assets/astralrecord/textures/entity/equipment/humanoid_leggings/moss_mail.png": "171a878722121925ab2e4fbd571f8e6f32268819a1b6e31d9a81e2d52f5ef54d",
+    "assets/astralrecord/equipment/sand_mail.json": "2d69416df1ff20c4399558326a587510d73d9d0a10c19d042018ad1ea1bb2e8d",
+    "assets/astralrecord/textures/entity/equipment/humanoid/sand_mail.png": "485091c10aea7823ba582fc93007a6ac5ff10d859784d1c0e04e631d38ca6a5d",
+    "assets/astralrecord/textures/entity/equipment/humanoid_leggings/sand_mail.png": "31afc43ee4017bafefdc243b2b75deb491b77d2ff2f53d67d9dfcb84010e3989"
   },
   "validation": {
     "source_and_pack_reference_checks": true,

@@ -1,0 +1,38 @@
+{
+  "format_version": 1,
+  "id": "moss_crest",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#1A241AFF",
+    "s": "#4A5248FF",
+    "h": "#7A8478FF",
+    "l": "#B0B8AAFF",
+    "d": "#2A5434FF",
+    "m": "#3F8248FF",
+    "g": "#66B862FF",
+    "b": "#A4E68CFF",
+    "w": "#E2FFD4FF"
+  },
+  "pixels": [
+    "................",
+    "......oooo......",
+    "....oohllhoo....",
+    "...ohlsddslho...",
+    "..ohsdmggmdsho..",
+    "..osdmggbgmdso..",
+    "..osdggwwggdso..",
+    "..osdmggbgmdso..",
+    "..ohsdmggmdsho..",
+    "...osddmmddso...",
+    "...ohssddssho...",
+    "....ohssssho....",
+    ".....ohssho.....",
+    "......ohho......",
+    ".......oo.......",
+    "................"
+  ],
+  "png_sha256": "24dc679557355c1e1105f658baf8fb52c34d0ffe4364f52103b3bc849f256b91"
+}

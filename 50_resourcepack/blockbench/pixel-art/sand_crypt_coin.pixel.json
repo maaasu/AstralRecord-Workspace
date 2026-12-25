@@ -1,0 +1,35 @@
+{
+  "format_version": 1,
+  "id": "sand_crypt_coin",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#3D2610FF",
+    "d": "#855A1FFF",
+    "m": "#B8842DFF",
+    "g": "#E0B146FF",
+    "h": "#F5D46EFF",
+    "l": "#FFF0B0FF"
+  },
+  "pixels": [
+    "................",
+    "................",
+    ".....oooooo.....",
+    "....ohllllho....",
+    "...ohgmmmmgho...",
+    "..ohgmghhgmgho..",
+    "..olgghllhggdo..",
+    "..olgghllhggdo..",
+    "..ohgmghhgmgho..",
+    "..ohgmmmmmmdho..",
+    "...odgmmmmgdo...",
+    "....odggggdo....",
+    ".....oooooo.....",
+    "................",
+    "................",
+    "................"
+  ],
+  "png_sha256": "2f38cb139ac669c95255d419ed4cb55ae6e98bca77a9a52e3b93057e3dcc140d"
+}

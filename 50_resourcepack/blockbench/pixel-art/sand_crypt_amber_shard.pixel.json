@@ -1,0 +1,36 @@
+{
+  "format_version": 1,
+  "id": "sand_crypt_amber_shard",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#3B1708FF",
+    "d": "#8A330EFF",
+    "m": "#C45614FF",
+    "a": "#EB8820FF",
+    "g": "#F7B838FF",
+    "l": "#FFE680FF",
+    "w": "#FFFCE0FF"
+  },
+  "pixels": [
+    "................",
+    "........oo......",
+    ".......ollo.....",
+    "......olwalo....",
+    ".....olwgalo....",
+    ".....ogwgamo....",
+    "....ogwggamdo...",
+    "...oagggaaamdo..",
+    "...oaggaaaamdo..",
+    "..ooamgaaammmo..",
+    "..olmaaaammddo..",
+    "..omaaaammddo...",
+    "...omaaamddo....",
+    "....oommdoo.....",
+    "......ooo.......",
+    "................"
+  ],
+  "png_sha256": "29f69989e8fdb3b59d193f0eb9cdb4138e271af1e34fb52e76726369c3809d1e"
+}
