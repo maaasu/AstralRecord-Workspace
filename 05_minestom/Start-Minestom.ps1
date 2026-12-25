@@ -5,7 +5,7 @@ param(
     [ValidateRange(1, 65535)]
     [int]$Port = 25574,
     [string]$BindAddress = '0.0.0.0',
-    [string]$MaxHeap = '2g',
+    [string]$MaxHeap = '6g',
     [string]$Brand = 'AstralRecord'
 )
 

@@ -41,17 +41,23 @@ public final class Main {
                 "[起動] 設定と Minestom の初期化が完了しました（%.3f 秒）　Minecraft %s / プロトコル %d%n",
                 (System.nanoTime() - startupStartedAt) / 1_000_000_000.0,
                 MinecraftServer.VERSION_NAME, MinecraftServer.PROTOCOL_VERSION);
+        logRuntimeSettings();
         new DevServer(root).run(server, address, port, startupStartedAt);
+    }
+
+    private static void logRuntimeSettings() {
+        System.out.printf(Locale.ROOT,
+                "[起動] ランタイム設定: dispatcher-threads=%s / chunk-view-distance=%s / entity-view-distance=%s%n",
+                System.getProperty(ServerExceptions.DISPATCHER_THREADS_PROPERTY),
+                System.getProperty(ServerExceptions.CHUNK_VIEW_DISTANCE_PROPERTY),
+                System.getProperty(ServerExceptions.ENTITY_VIEW_DISTANCE_PROPERTY));
     }
 
     private static String propOrEnv(String prop, String env, String fallback) {
         String value = System.getProperty(prop);
-        if (value != null && !value.isBlank()) return value.trim();
-        return envOrDefault(env, fallback);
-    }
-
-    private static String envOrDefault(String name, String fallback) {
-        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            value = System.getenv(env);
+        }
         return value == null || value.isBlank() ? fallback : value.trim();
     }
 
