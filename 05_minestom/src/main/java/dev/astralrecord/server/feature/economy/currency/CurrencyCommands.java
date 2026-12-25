@@ -78,7 +78,8 @@ public final class CurrencyCommands {
                             : () -> {
                                 GuiSound.SELECT.play(player);
                                 back.run();
-                            });
+                            },
+                    () -> GuiSound.DENY.play(player));
             menu.setTag(PAGE, new Page(view, () -> list(player, page, back, false)));
             if (BedrockInventoryBridge.open(player, menu) != null && initial) GuiSound.OPEN.play(player);
         }, error -> {

@@ -18,6 +18,7 @@ import dev.astralrecord.server.feature.quest.guide.GuideService.Update;
 import dev.astralrecord.server.feature.quest.guide.GuideService.View;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -53,7 +54,7 @@ public final class GuideMenus {
     private static final int SUMMARY_SLOT = 4;
     private static final int ACTION_SLOT = 22;
     private static final int FIRST_STEP_SLOT = 28;
-    private static final int CHAPTER_LIST_SLOT = 45;
+    private static final int STEP_LIMIT_SLOT = 45;
     private static final int REWARD_SLOT = 51;
     private static final String GUIDE_COMMAND = "/guide";
     private static final Pattern ITEM = Pattern.compile("\\{item:([^}]+)}");
@@ -87,6 +88,7 @@ public final class GuideMenus {
         View view;
         ActionMenu page;
         String openChapter;
+        Runnable back;
         String language = "ja";
     }
 
@@ -110,8 +112,13 @@ public final class GuideMenus {
     }
 
     public void open(Player player) {
+        open(player, null);
+    }
+
+    public void open(Player player, Runnable back) {
         State state = players.computeIfAbsent(player, ignored -> new State());
         synchronized (state) {
+            state.back = back;
             state.open = new OpenRequest(BedrockInventoryBridge.watchPageRequest(player));
         }
         flush(player, state);
@@ -373,7 +380,8 @@ public final class GuideMenus {
 
     private boolean showList(Player player, State state) {
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, label(state.language, "guide_title"));
-        fill(menu);
+        menu.useGuideListPanel();
+        GuiChrome.fillPanel(menu);
         if (state.view.chapters().isEmpty()) {
             menu.setItemStack(22, item(Material.BARRIER, label(state.language, "guide_no_chapters"), List.of()));
         }
@@ -385,11 +393,11 @@ public final class GuideMenus {
                         showChapter(player, state, chapter.chapter().id());
                     });
         }
-        menu.button(BACK_SLOT, backToMenu(state.language),
-                () -> {
-                    GuiSound.SELECT.play(player);
-                    menuAction.accept(player, "main");
-                });
+        GuiChrome.exitButton(menu, BACK_SLOT, player, state.back,
+                label(state.language, "guide_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                label(state.language, "gui_back_help"),
+                label(state.language, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                label(state.language, "gui_close_help"));
         return show(player, state, menu, null);
     }
 
@@ -404,7 +412,8 @@ public final class GuideMenus {
         Chapter chapter = view.chapter();
         String language = state.language;
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, chapterTitle(language, chapter));
-        fill(menu);
+        menu.useGuideChapterPanel();
+        GuiChrome.fillPanel(menu);
         menu.setItemStack(SUMMARY_SLOT, chapterItem(language, view, chapter.number() == 1));
         Step next = view.next();
         if (next == null) {
@@ -419,7 +428,7 @@ public final class GuideMenus {
             boolean done = view.completed().contains(step.id());
             boolean active = next == step;
             int slot = FIRST_STEP_SLOT + number;
-            if (slot >= CHAPTER_LIST_SLOT) break;
+            if (slot >= STEP_LIMIT_SLOT) break;
             number++;
             Component title = label(language, done ? "guide_step_complete" : active ? "guide_step_current"
                     : "guide_step_pending", Component.text(number), masterText(step.text()));
@@ -430,30 +439,10 @@ public final class GuideMenus {
             else menu.setItemStack(slot, marker);
         }
         if (chapter.rewards().configured()) menu.setItemStack(REWARD_SLOT, rewardItem(language, view));
-        menu.button(CHAPTER_LIST_SLOT, InventoryMenusPaperArt.icon("guide",
-                item(Material.KNOWLEDGE_BOOK, label(language, "guide_chapter_list").color(NamedTextColor.AQUA),
-                        List.of(label(language, "gui_back_help")))), () -> {
-            GuiSound.SELECT.play(player);
-            showList(player, state);
-        });
-        menu.button(BACK_SLOT, backToMenu(language),
-                () -> {
-                    GuiSound.SELECT.play(player);
-                    menuAction.accept(player, "main");
-                });
+        GuiChrome.backButton(menu, BACK_SLOT, player, () -> showList(player, state),
+                label(language, "guide_chapter_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                label(language, "gui_back_help"));
         show(player, state, menu, id);
-    }
-
-    private static void fill(ActionMenu menu) {
-        ItemStack panel = InventoryMenusPaperArt.icon("panel",
-                ActionMenu.control(item(Material.GRAY_STAINED_GLASS_PANE, Component.space(), List.of())));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
-    }
-
-    private ItemStack backToMenu(String language) {
-        return InventoryMenusPaperArt.navigation("back", item(Material.PLAYER_HEAD,
-                label(language, "guide_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                List.of(label(language, "gui_back_help"))));
     }
 
     private boolean show(Player player, State state, ActionMenu menu, String chapter) {

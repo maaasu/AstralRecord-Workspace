@@ -2,10 +2,10 @@ package dev.astralrecord.server.feature.world;
 
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.DialogMenus;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.InputSeat;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -397,9 +397,7 @@ public final class SpawnWorldMenus {
         }
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
                 Component.text("オーバーワールド転送", NamedTextColor.AQUA, TextDecoration.BOLD));
-        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        for (int slot = 45; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu, 45);
         for (var destination : destinations) {
             String icon = destination.icon().strip().toLowerCase(Locale.ROOT);
             Material material = icon.isBlank() ? null : Material.fromKey(icon.contains(":") ? icon : "minecraft:" + icon);
@@ -452,6 +450,9 @@ public final class SpawnWorldMenus {
                 stellaAction.accept(player);
             });
         }
+        GuiChrome.closeButton(menu, 49, player,
+                messages.component(sessions.language(player), "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                messages.component(sessions.language(player), "gui_close_help").color(NamedTextColor.GRAY));
         if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 

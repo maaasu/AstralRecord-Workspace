@@ -360,26 +360,133 @@ def fantasy_wood_frame(draw, width, height, seed, fill=None, light=None, shade=N
             draw.line((width - 6, 6, width - 6, height - 6), shade)
 
 
-def panel(rows: int) -> Raster:
+# 案C 共通パレット: AstralRecord 共通外枠＋バニラ調の明るいマイクラ石盤＆凹みスロット。
+PLAN_C_UPPER = ("#b5b1aa", "#bfbbb4", "#aba7a0", "#9c9891")
+PLAN_C_LOWER = ("#b0aca5", "#bab6af", "#a6a29b", "#96928b")
+PLAN_C_WELL = ("#a6a29b", "#b0aca5", "#9c9891", "#8d8982")
+PLAN_C_SLOT = ("#848079", "#33302c", "#ebe7e0")
+PLAN_C_PET_SLOT = ("#8a7761", "#362a1e", "#e0ccb3")
+PLAN_C_LOCKED_SLOT = ("#6e6b65", "#2b2926", "#c9c5bd")
+PLAN_C_GROOVE_DARK, PLAN_C_GROOVE_LIGHT = "#7a7670", "#dbd7d0"
+
+
+def _mc_hash(x: int, y: int, seed: int) -> int:
+    return ((x * 374761393) ^ (y * 668265263) ^ (seed * 1442695041)) & 0xFFFFFFFF
+
+
+def mc_stone_panel(draw, box, tones, seed):
+    """控えめな横筋のあるマイクラ風ライトストーン盤面。スロットとアイコンを引き立てる。"""
+    base, light, mid_dark, _dark = tones
+    x0, y0, x1, y1 = box
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            v_cluster = _mc_hash(x // 2, y, seed) % 100
+            v_fine = _mc_hash(x, y, seed + 7) % 100
+            if v_cluster < 10 and v_fine < 55:
+                c = mid_dark
+            elif v_cluster > 90 and v_fine < 55:
+                c = light
+            else:
+                c = base
+            draw.point((x, y), c)
+
+
+def plan_c_slot(draw, col: int, row: int, tones=PLAN_C_SLOT, gold_ring: bool = False):
+    """18x18 の正統マイクラ凹みスロット（上左影・下右光・右上左下の中間角画素）。"""
+    x, y = 8 + 18 * col, 18 + 18 * row
+    fantasy_slot(draw, x, y, tones)
+    if gold_ring:
+        draw.line((x - 2, y - 2, x + 17, y - 2), BRONZE_LIGHT)
+        draw.line((x - 2, y + 17, x + 17, y + 17), BRONZE)
+        draw.line((x - 2, y - 2, x - 2, y + 17), BRONZE_LIGHT)
+        draw.line((x + 17, y - 2, x + 17, y + 17), BRONZE)
+
+
+def plan_c_groove(draw, x0: int, x1: int, y: int):
+    """ボタン間や区画間に置く 2px の石彫り溝。"""
+    draw.line((x0, y, x1, y), PLAN_C_GROOVE_DARK)
+    draw.line((x0, y + 1, x1, y + 1), PLAN_C_GROOVE_LIGHT)
+
+
+def plan_c_recess(draw, x0: int, y0: int, x1: int, y1: int, seed: int):
+    """スロット群を穏やかにまとめる石の浅い彫り込み面（黒枠なし）。"""
+    mc_stone_panel(draw, (x0, y0, x1, y1), PLAN_C_WELL, seed)
+    draw.line((x0, y0, x1 - 1, y0), PLAN_C_GROOVE_DARK)
+    draw.line((x0, y0, x0, y1 - 1), PLAN_C_GROOVE_DARK)
+    draw.line((x0 + 1, y1, x1, y1), PLAN_C_GROOVE_LIGHT)
+    draw.line((x1, y0 + 1, x1, y1), PLAN_C_GROOVE_LIGHT)
+
+
+def plan_c_item_frame(draw, col: int, row: int):
+    """孤立スロット（ペット枠等）を囲む面取りオーク額縁。斜め隣接スロットに干渉しない。"""
+    x, y = 8 + 18 * col, 18 + 18 * row
+    wood_base, wood_light, wood_dark, wood_outline = "#8a623a", "#b58755", "#593c1f", "#2e1d0e"
+    draw.rectangle((x - 1, y - 3, x + 16, y - 2), wood_base)
+    draw.line((x - 1, y - 3, x + 16, y - 3), wood_light)
+    draw.line((x - 1, y - 4, x + 16, y - 4), wood_outline)
+
+    draw.rectangle((x - 1, y + 17, x + 16, y + 18), wood_base)
+    draw.line((x - 1, y + 18, x + 16, y + 18), wood_dark)
+    draw.line((x - 1, y + 19, x + 16, y + 19), wood_outline)
+
+    draw.rectangle((x - 3, y - 1, x - 2, y + 16), wood_base)
+    draw.line((x - 3, y - 1, x - 3, y + 16), wood_light)
+    draw.line((x - 4, y - 1, x - 4, y + 16), wood_outline)
+
+    draw.rectangle((x + 17, y - 1, x + 18, y + 16), wood_base)
+    draw.line((x + 18, y - 1, x + 18, y + 16), wood_dark)
+    draw.line((x + 19, y - 1, x + 19, y + 16), wood_outline)
+
+    for cx, cy in ((x - 2, y - 1), (x - 1, y - 2), (x + 17, y - 1), (x + 16, y - 2)):
+        draw.point((cx, cy), wood_light)
+    for cx, cy in ((x - 2, y + 16), (x - 1, y + 17), (x + 17, y + 16), (x + 16, y + 17)):
+        draw.point((cx, cy), wood_dark)
+    for ox, oy in (
+        (x - 3, y - 1), (x - 2, y - 2), (x - 1, y - 3),
+        (x + 18, y - 1), (x + 17, y - 2), (x + 16, y - 3),
+        (x - 3, y + 16), (x - 2, y + 17), (x - 1, y + 18),
+        (x + 18, y + 16), (x + 16, y + 18),
+    ):
+        draw.point((ox, oy), wood_outline)
+
+
+def plan_c_frame(rows: int, seed: int, *, inventory: bool = True) -> Raster:
+    """案C 共通ベース: 外木枠・ワインレッド帯・明るいマイクラ石盤・インベントリ被りなしの境界線。"""
     width, height = 176, 114 + 18 * rows
     draw = Raster(width, height)
-    # 外線・暗色ウォールナット木枠・内側の線・風化した暗色石盤面。
-    fantasy_wood_frame(draw, width, height, rows * 101)
-    stone_surface(draw, (5, 5, width - 6, height - 6), PANEL_TONES, rows * 211 + 17)
-    draw.line((5, 5, width - 7, 5), PANEL_LIGHT)
-    draw.line((5, 5, 5, height - 7), PANEL_LIGHT)
-    draw.line((6, height - 6, width - 6, height - 6), PANEL_SHADE)
-    draw.line((width - 6, 6, width - 6, height - 6), PANEL_SHADE)
-    ribbon(draw, width, 3, 15)
+    fantasy_wood_frame(draw, width, height, seed)
 
-    content_y = (18 + 18 * row for row in range(rows))
-    bag_top = 31 + 18 * rows
-    inventory_y = [bag_top, bag_top + 18, bag_top + 36, bag_top + 58]
-    for y in [*content_y, *inventory_y]:
-        for column in range(9):
-            fantasy_slot(draw, 8 + 18 * column, y)
+    # 下段ラベル「インベントリ」（y = 18*rows + 20）に被らないよう、境界線は y = 18*rows + 17 に置く。
+    divider_y = 17 + 18 * rows
+    mc_stone_panel(draw, (5, 16, width - 6, divider_y - 1), PLAN_C_UPPER, seed + 31)
+    draw.line((5, 16, width - 7, 16), "#d6d2cb")
+    draw.line((5, 16, 5, divider_y - 2), "#d6d2cb")
+    draw.line((6, divider_y - 1, width - 6, divider_y - 1), "#6e6a64")
+    draw.line((width - 6, 17, width - 6, divider_y - 1), "#6e6a64")
 
+    draw.line((5, divider_y, width - 6, divider_y), OUTLINE)
+
+    mc_stone_panel(draw, (5, divider_y + 1, width - 6, height - 6), PLAN_C_LOWER, seed + 71)
+    draw.line((5, divider_y + 1, width - 6, divider_y + 1), "#d4d0c9")
+    draw.line((5, divider_y + 1, 5, height - 7), "#d4d0c9")
+    draw.line((6, height - 6, width - 6, height - 6), "#5e5a54")
+    draw.line((width - 6, divider_y + 2, width - 6, height - 6), "#5e5a54")
+
+    ribbon(draw, width, 3, 15, PLAN_C_UPPER[0])
+    if inventory:
+        bag_top = 31 + 18 * rows
+        for y in (bag_top, bag_top + 18, bag_top + 36, bag_top + 58):
+            for column in range(9):
+                fantasy_slot(draw, 8 + 18 * column, y, PLAN_C_SLOT)
     fantasy_corners(draw, width, height)
+    return draw
+
+
+def panel(rows: int) -> Raster:
+    draw = plan_c_frame(rows, rows * 101)
+    for row in range(rows):
+        for column in range(9):
+            plan_c_slot(draw, column, row)
     return draw
 
 
@@ -613,217 +720,213 @@ def orb_remote_panel() -> Raster:
     return draw
 
 
-# プレイヤー情報・冒険記録モブ詳細向けの 5 行タブ切替シートパネル（案B）。
-STATUS_UPPER_TONES = ("#4c453f", "#453e39", "#544c46")
-STATUS_WELL_DARK = "#261e17"
-STATUS_WELL_STONE = "#3b3530"
-STATUS_SLOT_FACE, STATUS_SLOT_SHADE, STATUS_SLOT_LIGHT = "#3d3630", "#1a1613", "#6f655c"
-
-
-def status_slot(draw, col, row, gold_ring=False, tones=(STATUS_SLOT_FACE, STATUS_SLOT_SHADE, STATUS_SLOT_LIGHT)):
-    x, y = 8 + 18 * col, 18 + 18 * row
-    fantasy_slot(draw, x, y, tones)
-    if gold_ring:
-        draw.line((x - 2, y - 2, x + 17, y - 2), BRONZE_LIGHT)
-        draw.line((x - 2, y + 17, x + 17, y + 17), BRONZE)
-        draw.line((x - 2, y - 2, x - 2, y + 17), BRONZE_LIGHT)
-        draw.line((x + 17, y - 2, x + 17, y + 17), BRONZE)
-
-
-def status_well(draw, x0, y0, x1, y1, fill):
-    cut_rect(draw, (x0, y0, x1, y1), OUTLINE, 2)
-    cut_rect(draw, (x0 + 1, y0 + 1, x1 - 1, y1 - 1), BRONZE, 2)
-    draw.line((x0 + 3, y0 + 1, x1 - 3, y0 + 1), BRONZE_LIGHT)
-    cut_rect(draw, (x0 + 2, y0 + 2, x1 - 2, y1 - 2), fill, 1)
-
-
-def sheet_frame(rows, seed, *, inventory=True):
-    width, height = 176, 114 + 18 * rows
-    draw = Raster(width, height)
-    fantasy_wood_frame(draw, width, height, seed)
-
-    upper_bottom = 18 + 18 * rows + 3
-    stone_surface(draw, (5, 5, width - 6, upper_bottom), STATUS_UPPER_TONES, seed + 31)
-    draw.line((5, 5, width - 7, 5), "#696058")
-    draw.line((5, 5, 5, upper_bottom - 1), "#696058")
-    draw.line((5, upper_bottom, width - 6, upper_bottom), OUTLINE)
-
-    stone_surface(draw, (5, upper_bottom + 1, width - 6, height - 6), PANEL_TONES, seed + 71)
-    draw.line((5, upper_bottom + 1, width - 6, upper_bottom + 1), BRONZE)
-    draw.line((5, upper_bottom + 2, width - 7, upper_bottom + 2), PANEL_LIGHT)
-    draw.line((5, upper_bottom + 2, 5, height - 7), PANEL_LIGHT)
-    draw.line((6, height - 6, width - 6, height - 6), PANEL_SHADE)
-    draw.line((width - 6, upper_bottom + 2, width - 6, height - 6), PANEL_SHADE)
-
-    ribbon(draw, width, 3, 15, STATUS_UPPER_TONES[0])
-    if inventory:
-        bag_top = 31 + 18 * rows
-        for y in (bag_top, bag_top + 18, bag_top + 36, bag_top + 58):
-            for col in range(9):
-                fantasy_slot(draw, 8 + 18 * col, y)
-    fantasy_corners(draw, width, height)
-    return draw
-
-
 def status_sheet_panel(kind: str, active_tab: int) -> Raster:
-    """5-row tabbed status sheet for player profile and adventure mob details."""
-    draw = sheet_frame(5, 521 if kind == "player" else 613)
+    """5-row tabbed status sheet (Plan C) for player profile and adventure mob details."""
+    draw = plan_c_frame(5, 521 if kind == "player" else 613)
 
     # 1行目: 左端にプロフィール頭（col 0）、右 7 枠（cols 2..8）にカテゴリタブ
-    status_slot(draw, 0, 0, gold_ring=True)
+    plan_c_slot(draw, 0, 0)
     for col in range(2, 9):
-        status_slot(draw, col, 0)
+        plan_c_slot(draw, col, 0)
 
     # 2〜3行目: 中央 7x2（14枠）のステータス展開ウェル＋左右ページ送り
-    status_well(draw, 22, 35, 153, 73, STATUS_WELL_DARK)
+    plan_c_recess(draw, 23, 34, 152, 72, 547 if kind == "player" else 641)
     for r in (1, 2):
         for c in range(1, 8):
-            status_slot(draw, c, r)
-    # 選択中タブの金枠は隣接スロットやウェル枠に上書きされないよう最後に描く
+            plan_c_slot(draw, c, r)
+    # 選択中タブだけ控えめな古金縁で強調（隣接スロットやウェル枠に上書きされないよう後描き）
     sel_col = 2 + active_tab
-    status_slot(draw, sel_col, 0, gold_ring=True)
+    plan_c_slot(draw, sel_col, 0, gold_ring=True)
     tx = 8 + 18 * sel_col
     draw.line((tx - 1, 16, tx + 16, 16), "#ffe9a0")
-    draw.point((tx - 2, 16), OUTLINE)
-    draw.point((tx + 17, 16), OUTLINE)
-    status_slot(draw, 0, 2)
-    status_slot(draw, 8, 2)
-    fantasy_gem(draw, 15, 44, 1)
-    fantasy_gem(draw, 160, 44, 1)
+    plan_c_slot(draw, 0, 2)
+    plan_c_slot(draw, 8, 2)
 
-    # 4行目: 装飾真鍮区切り帯（視線の余白）
-    draw.line((12, 80, 163, 80), BRONZE_DARK)
-    draw.line((12, 81, 163, 81), BRONZE)
-    fantasy_gem(draw, 87, 80, 2)
-    for x in (32, 58, 117, 143):
-        diamond(draw, x, 80, 1, BRONZE_LIGHT)
+    # 4行目: 落ち着いた石彫り区切り溝（文字・派手装飾なし）
+    plan_c_groove(draw, 10, 165, 79)
 
     # 5行目: 左右対称のクイック機能＋中央の戻るボタン
     footer_cols = (0, 1, 4, 7, 8) if kind == "player" else (1, 2, 4, 6, 7)
     for col in footer_cols:
-        status_slot(draw, col, 4, gold_ring=(col == 4))
+        plan_c_slot(draw, col, 4)
 
     return draw
 
 
-# プレイヤー情報と共通の9px記号に合わせた、固定見出し用のドット文字。
-PANEL_LETTERS = {
-    "武": (".....#.#.", ".###.#...", "#########", "...#.#...", ".#.###...", ".#.#..#..", ".#.#..#.#", ".####..##", "#.......#"),
-    "具": (".#######.", ".#.....#.", ".#######.", ".#.....#.", ".#######.", ".#.....#.", "#########", "..#...#..", ".#.....#."),
-    "ア": (".........", "#########", "........#", "....#..#.", "....#.#..", "....#....", "...#.....", "..#......", ".#......."),
-    "ク": ("...#.....", "...#.....", "..######.", "..#....#.", ".#.....#.", "......#..", ".....#...", "...##....", "..#......"),
-    "セ": ("..#......", "..#......", "..#...###", "######..#", "..#....#.", "..#...#..", "..#......", "..#......", "...#####."),
-    "サ": ("..#...#..", "..#...#..", "#########", "..#...#..", "..#...#..", "......#..", ".....#...", "....#....", "..##....."),
-    "リ": ("......#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "......#..", ".....#...", "....#....", "..##....."),
-    "ー": (".........", ".........", ".........", ".........", "#########", ".........", ".........", ".........", "........."),
-    "左": ("...#.....", "...#.....", "#########", "..#......", "..#######", ".#...#...", "#....#...", ".....#...", "..#######"),
-    "ッ": (".........", ".........", ".........", "...#...#.", ".#..#..#.", "..#....#.", "......#..", ".....#...", "...##...."),
-    # 画数の多い「通常攻撃」は11pxで収める。
-    "通": ("#...#######", ".#....#..#.", ".......##..", "....#######", "....#..#..#", "##..#######",
-           ".#..#..#..#", ".#..#######", ".#..#..#.##", "#.#........", "...########"),
-    "常": ("..#..#..#..", "...#.#.#...", "###########", "#.........#", "..#######..", "..#.....#..",
-           "..#######..", ".....#.....", ".#########.", ".#...#...#.", ".#...#..##."),
-    "攻": ("......#....", "#####.#....", "..#...#####", "..#..#...#.", "..#.#.#..#.", "..#...#..#.",
-           "..#....##..", "...##..##..", "###...#..#.", ".....#....#", "....#......"),
-    "撃": ("#####..##..", "..#...#..#.", "#####.#..##", "#.#.#..##..", "#####.#..#.", "..#..#....#",
-           "..#######..", ".....#.....", ".#########.", ".....#.....", "...###....."),
-}
-
-
-def panel_label(draw, x, y, text, color):
-    for letter in text:
-        for dy, row in enumerate(PANEL_LETTERS[letter]):
-            for dx, pixel in enumerate(row):
-                if pixel == "#":
-                    draw.point((x + dx, y + dy + 1), OUTLINE)
-                    draw.point((x + dx, y + dy), color)
-        x += len(PANEL_LETTERS[letter][0]) + 1
-
-
-GOLD_SLOT = ("#4c3922", "#25170b", BRIGHT)
-
-
 def equipment_panel() -> Raster:
-    draw = sheet_frame(6, 733)
-    status_symbol(draw, 2, 31, 21)
-    status_symbol(draw, 3, 42, 21)
-    panel_label(draw, 55, 21, "武具", "#c3e1ff")
-    status_symbol(draw, 4, 86, 21)
-    panel_label(draw, 99, 21, "アクセサリー", "#94efe1")
+    """6-row equipment screen (Plan C): clean Minecraft stone slots, oak pet frame, zero baked text."""
+    draw = plan_c_frame(6, 733)
+    plan_c_groove(draw, 10, 74, 115)
+    plan_c_groove(draw, 101, 165, 115)
+    plan_c_item_frame(draw, 7, 1)
 
-    # 両端のロック枠を含む9列。内側は x=7..168、y=35..106 で18px角の枠に一致。
-    status_well(draw, 5, 33, 170, 108, STATUS_WELL_DARK)
-    status_slot(draw, 0, 0, gold_ring=True)
+    plan_c_slot(draw, 0, 0)
     for index in (10, 11, 19, 20, 21, 29, 38):
-        status_slot(draw, index % 9, index // 9, tones=("#303d4c", "#0d141c", "#91b3d0"))
+        plan_c_slot(draw, index % 9, index // 9)
     for index in (23, 31, 32, 33, 39, 40, 41, 42, 43):
-        status_slot(draw, index % 9, index // 9, tones=("#233f3b", "#091c19", "#69baae"))
+        plan_c_slot(draw, index % 9, index // 9)
     for index in (27, 36, 26, 35, 44):
-        status_slot(draw, index % 9, index // 9, tones=("#231f1c", "#100e0c", "#514942"))
-    status_slot(draw, 7, 1, tones=GOLD_SLOT)  # ペット
-    status_slot(draw, 4, 5, tones=GOLD_SLOT)
+        plan_c_slot(draw, index % 9, index // 9, tones=PLAN_C_LOCKED_SLOT)
+    plan_c_slot(draw, 7, 1, tones=PLAN_C_PET_SLOT)
+    plan_c_slot(draw, 4, 5)
     return draw
 
 
 def skill_manager_panel() -> Raster:
-    draw = sheet_frame(6, 811, inventory=False)
-    # 上段のスキル一覧とページ操作。47番は割り当て先の選択中だけ現れる。
-    status_well(draw, 5, 15, 170, 108, STATUS_WELL_DARK)
+    """6-row skill manager (Plan C): 9x5 library + lower loadout slots, zero baked text."""
+    draw = plan_c_frame(6, 811, inventory=False)
     for row in range(5):
         for col in range(9):
-            status_slot(draw, col, row, tones=("#433d36", "#191510", "#978a7c"))
-    for col in (0, 8):
-        status_slot(draw, col, 5)
-    status_slot(draw, 4, 5, tones=GOLD_SLOT)
+            plan_c_slot(draw, col, row)
+    plan_c_groove(draw, 28, 74, 115)
+    plan_c_groove(draw, 101, 147, 115)
+    for col in (0, 4, 8):
+        plan_c_slot(draw, col, 5)
 
-    # 下段は所持品の表示を置換する。左クリックと通常攻撃、パッシブ、アクション、プリセットの順。
+    # 下段はスキル割り当て（左クリック／通常攻撃、パッシブ、アクション、プリセット）。文字は焼き込まない。
     top = 31 + 18 * 6
-    status_well(draw, 5, top - 3, 170, top + 54, STATUS_WELL_DARK)
+    plan_c_groove(draw, 28, 147, top + 7)
     for col in (0, 8):
-        fantasy_slot(draw, 8 + 18 * col, top)
-    panel_label(draw, 30, top + 3, "左クリック", CREAM)
-    status_symbol(draw, 2, 87, top + 3)
-    panel_label(draw, 100, top + 2, "通常攻撃", CREAM)
+        fantasy_slot(draw, 8 + 18 * col, top, PLAN_C_SLOT)
     for col in range(9):
         x = 8 + 18 * col
-        fantasy_slot(draw, x, top + 18, ("#2e4733", "#122118", "#87bd73"))
-        fantasy_slot(draw, x, top + 36, ("#283d54", "#101927", "#80b7ed"))
-        fantasy_slot(draw, x, top + 58, ("#52422c", "#25190c", "#dcb260"))
+        fantasy_slot(draw, x, top + 18, PLAN_C_SLOT)
+        fantasy_slot(draw, x, top + 36, PLAN_C_SLOT)
+        fantasy_slot(draw, x, top + 58, PLAN_C_SLOT)
     return draw
 
 
 def bestiary_panel() -> Raster:
-    """冒険記録。概要、出現元4種、検索2種の下に9×4の収集枠を並べる。"""
-    draw = sheet_frame(6, 907)
-    status_well(draw, 5, 15, 170, 126, STATUS_WELL_DARK)
-    status_slot(draw, 0, 0, tones=GOLD_SLOT)
+    """6-row adventure record bestiary (Plan C): summary, 4 sources, filter/search, 9x4 grid, nav."""
+    draw = plan_c_frame(6, 907)
+    plan_c_slot(draw, 0, 0)
     for col in range(2, 6):
-        status_slot(draw, col, 0, tones=("#41342e", "#21130c", "#cf9562"))
+        plan_c_slot(draw, col, 0)
     for col in (7, 8):
-        status_slot(draw, col, 0, tones=("#294440", "#0d201f", "#79cbbd"))
-    # 上端の左右に革の綴じ紐。アイコンのない列にだけ配置する。
-    for x in (34, 124):
-        draw.rectangle((x - 3, 17, x + 2, 34), WOOD_DARK)
-        draw.rectangle((x - 2, 17, x + 1, 34), GOLD_DARK)
-        for y in (20, 26, 32):
-            draw.line((x - 4, y, x + 3, y), OUTLINE)
-            draw.line((x - 4, y - 1, x + 3, y - 1), BRIGHT)
-
+        plan_c_slot(draw, col, 0)
     for row in range(1, 5):
         for col in range(9):
-            status_slot(draw, col, row, tones=("#564735", "#271c13", "#ad9270"))
+            plan_c_slot(draw, col, row)
+    plan_c_groove(draw, 28, 74, 115)
+    plan_c_groove(draw, 101, 147, 115)
+    for col in (0, 4, 8):
+        plan_c_slot(draw, col, 5)
+    return draw
 
-    # 開いた本のページの縁と中央の赤いしおり。戻るボタンをしおりに揃える。
-    for left, right in ((25, 78), (97, 150)):
-        cut_rect(draw, (left, 107, right, 124), GOLD_DARK)
-        cut_rect(draw, (left + 1, 107, right - 1, 122), BRIGHT)
-        for y in (110, 114, 118):
-            draw.line((left + 1, y, right - 1, y), GOLD)
-            draw.line((left + 2, y + 1, right - 2, y + 1), CREAM)
-    draw.rectangle((76, 107, 99, 124), RIBBON)
-    for col in (0, 8):
-        status_slot(draw, col, 5)
-    status_slot(draw, 4, 5, tones=GOLD_SLOT)
+
+def list_action_panel() -> Raster:
+    """6-row list with action/filter slot at 47 (Currency, Mail list, Item Protection list)."""
+    draw = plan_c_frame(6, 941)
+    for row in range(5):
+        for col in range(9):
+            plan_c_slot(draw, col, row)
+    plan_c_groove(draw, 101, 147, 115)
+    for col in (0, 2, 4, 8):
+        plan_c_slot(draw, col, 5)
+    return draw
+
+
+def trash_panel() -> Raster:
+    """6-row trash staging screen (0..44 items; row 5: prev 45, guide 46, mode 47, back 49, next 52, confirm 53)."""
+    draw = plan_c_frame(6, 953)
+    for row in range(5):
+        for col in range(9):
+            plan_c_slot(draw, col, row)
+    plan_c_groove(draw, 100, 129, 115)
+    for col in (0, 1, 2, 4, 7, 8):
+        plan_c_slot(draw, col, 5)
+    return draw
+
+
+def quest_board_panel() -> Raster:
+    """6-row quest list / board: recessed 7x4 central board (cols 1..7, rows 1..4) + row 5 nav."""
+    draw = plan_c_frame(6, 967)
+    plan_c_recess(draw, 23, 33, 152, 108, 971)
+    for row in range(1, 5):
+        for col in range(1, 8):
+            plan_c_slot(draw, col, row)
+    plan_c_groove(draw, 28, 74, 115)
+    plan_c_groove(draw, 101, 147, 115)
+    for col in (0, 4, 8):
+        plan_c_slot(draw, col, 5)
+    return draw
+
+
+def quest_detail_panel() -> Raster:
+    """6-row quest request detail: scroll(13), objectives(19..25), rewards(28..34), actions(38/40/42), back(49)."""
+    draw = plan_c_frame(6, 977)
+    plan_c_recess(draw, 23, 52, 152, 89, 983)
+    plan_c_groove(draw, 10, 74, 43)
+    plan_c_groove(draw, 101, 165, 43)
+    plan_c_slot(draw, 4, 1)
+    for row in (2, 3):
+        for col in range(1, 8):
+            plan_c_slot(draw, col, row)
+    # 5行目の操作ボタン（38/40/42）の左右に控えめな溝を添え、1〜2ボタン構成のどちらも自然に収める
+    plan_c_groove(draw, 10, 39, 97)
+    plan_c_groove(draw, 136, 165, 97)
+    plan_c_groove(draw, 10, 74, 115)
+    plan_c_groove(draw, 101, 165, 115)
+    plan_c_slot(draw, 4, 5)
+    return draw
+
+
+def guide_list_panel() -> Raster:
+    """6-row chapter list (0..44 chapters + centered back/close at 49)."""
+    draw = plan_c_frame(6, 991)
+    for row in range(5):
+        for col in range(9):
+            plan_c_slot(draw, col, row)
+    plan_c_groove(draw, 10, 74, 115)
+    plan_c_groove(draw, 101, 165, 115)
+    plan_c_slot(draw, 4, 5)
+    return draw
+
+
+def guide_chapter_panel() -> Raster:
+    """6-row guide chapter detail: summary(4), current step(22), steps(28..34), back(49), reward(51)."""
+    draw = plan_c_frame(6, 997)
+    plan_c_recess(draw, 23, 70, 152, 90, 1009)
+    plan_c_groove(draw, 10, 74, 25)
+    plan_c_groove(draw, 101, 165, 25)
+    plan_c_slot(draw, 4, 0)
+    plan_c_groove(draw, 28, 74, 61)
+    plan_c_groove(draw, 101, 147, 61)
+    plan_c_slot(draw, 4, 2)
+    for col in range(1, 8):
+        plan_c_slot(draw, col, 3)
+    plan_c_groove(draw, 10, 74, 115)
+    plan_c_groove(draw, 136, 165, 115)
+    for col in (4, 6):
+        plan_c_slot(draw, col, 5)
+    return draw
+
+
+def mail_detail_panel() -> Raster:
+    """6-row mail body detail: header(4), body(22), prev(45), back(49), next(53)."""
+    draw = plan_c_frame(6, 1013)
+    plan_c_groove(draw, 10, 74, 25)
+    plan_c_groove(draw, 101, 165, 25)
+    plan_c_slot(draw, 4, 0)
+    plan_c_recess(draw, 58, 46, 117, 77, 1019)
+    plan_c_slot(draw, 4, 2)
+    plan_c_groove(draw, 28, 74, 115)
+    plan_c_groove(draw, 101, 147, 115)
+    for col in (0, 4, 8):
+        plan_c_slot(draw, col, 5)
+    return draw
+
+
+def list_paged_panel() -> Raster:
+    """6-row paged list (0..44 items; row 5: prev 45, back/close 49, next 53)."""
+    draw = plan_c_frame(6, 1031)
+    for row in range(5):
+        for col in range(9):
+            plan_c_slot(draw, col, row)
+    plan_c_groove(draw, 28, 74, 115)
+    plan_c_groove(draw, 101, 147, 115)
+    for col in (0, 4, 8):
+        plan_c_slot(draw, col, 5)
     return draw
 
 
@@ -1042,9 +1145,19 @@ def assets() -> dict[Path, bytes]:
         "ascent": 13,
         "chars": ["\uea27"],
     })
-    for name, image, glyph in (("equipment", equipment_panel(), "\uea28"),
-                               ("skill_manager", skill_manager_panel(), "\uea29"),
-                               ("bestiary", bestiary_panel(), "\uea2a")):
+    for name, image, glyph in (
+        ("equipment", equipment_panel(), "\uea28"),
+        ("skill_manager", skill_manager_panel(), "\uea29"),
+        ("bestiary", bestiary_panel(), "\uea2a"),
+        ("list_action", list_action_panel(), "\uea40"),
+        ("trash", trash_panel(), "\uea41"),
+        ("quest_board", quest_board_panel(), "\uea42"),
+        ("quest_detail", quest_detail_panel(), "\uea43"),
+        ("guide_list", guide_list_panel(), "\uea44"),
+        ("guide_chapter", guide_chapter_panel(), "\uea45"),
+        ("mail_detail", mail_detail_panel(), "\uea46"),
+        ("list_paged", list_paged_panel(), "\uea47"),
+    ):
         texture = f"gui/panel_{name}.png"
         result[ROOT / f"assets/astralrecord/textures/{texture}"] = png(image.pixels)
         providers.append({

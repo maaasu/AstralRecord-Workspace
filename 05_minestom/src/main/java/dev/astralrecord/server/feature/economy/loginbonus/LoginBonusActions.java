@@ -92,7 +92,11 @@ public final class LoginBonusActions {
                                 if (date.equals(LoginBonusRewards.today(clock)) && dates.contains(date))
                                     message(player, session, "P_5075");
                             },
-                            () -> LoginBonusRewards.today(clock));
+                            () -> LoginBonusRewards.today(clock),
+                            () -> {
+                                GuiSound.CLOSE.play(player);
+                                player.closeInventory();
+                            });
                     source[0] = rendered;
                     var previous = BedrockInventoryBridge.page(player.getOpenInventory());
                     if (!BedrockInventoryBridge.isBedrock(player) && previous instanceof ActionMenu same

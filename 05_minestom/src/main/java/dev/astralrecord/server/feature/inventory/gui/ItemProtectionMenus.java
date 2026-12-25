@@ -11,6 +11,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
@@ -81,8 +82,8 @@ public final class ItemProtectionMenus {
         Component title = ChestGuiTitle.plain(msg(lang, "item_protection_title")
                 .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        ItemStack panel = blankPanel();
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        menu.useListActionPanel();
+        GuiChrome.fillPanel(menu);
 
         int start = page * PAGE_SIZE;
         int end = Math.min(start + PAGE_SIZE, items.size());
@@ -95,44 +96,31 @@ public final class ItemProtectionMenus {
             });
         }
 
-        // 下段ナビゲーション
-        ItemStack prev = InventoryMenusPaperArt.navigation(page > 0 ? "previous" : "disabled",
-                control(Material.PLAYER_HEAD, msg(lang, page > 0 ? "trash_previous" : "sell_stage_page_disabled"),
-                        msg(lang, page > 0 ? "sell_stage_page" : "sell_stage_page_unavailable",
-                                Component.text(page), Component.text(totalPages))));
-        menu.button(45, prev, page > 0
-                ? () -> openPage(player, page - 1, back, GuiSound.PAGE)
-                : () -> GuiSound.DENY.play(player));
+        // 下段ナビゲーション（45: 前へ / 47: 保護案内 / 49: 戻るまたは閉じる / 53: 次へ）
+        GuiChrome.pageButton(menu, 45, player, false, page > 0,
+                msg(lang, page > 0 ? "trash_previous" : "sell_stage_page_disabled"),
+                List.of(msg(lang, page > 0 ? "sell_stage_page" : "sell_stage_page_unavailable",
+                        Component.text(page), Component.text(totalPages))),
+                () -> openPage(player, page - 1, back, null));
 
-        ItemStack next = InventoryMenusPaperArt.navigation(page + 1 < totalPages ? "next" : "disabled",
-                control(Material.PLAYER_HEAD, msg(lang, page + 1 < totalPages ? "trash_next" : "sell_stage_page_disabled"),
-                        msg(lang, page + 1 < totalPages ? "sell_stage_page" : "sell_stage_page_unavailable",
-                                Component.text(page + 2), Component.text(totalPages))));
-        menu.button(53, next, page + 1 < totalPages
-                ? () -> openPage(player, page + 1, back, GuiSound.PAGE)
-                : () -> GuiSound.DENY.play(player));
+        GuiChrome.pageButton(menu, 53, player, true, page + 1 < totalPages,
+                msg(lang, page + 1 < totalPages ? "trash_next" : "sell_stage_page_disabled"),
+                List.of(msg(lang, page + 1 < totalPages ? "sell_stage_page" : "sell_stage_page_unavailable",
+                        Component.text(page + 2), Component.text(totalPages))),
+                () -> openPage(player, page + 1, back, null));
 
-        if (back != null) {
-            menu.button(48, InventoryMenusPaperArt.navigation("back",
-                    control(Material.PLAYER_HEAD, msg(lang, "back_main").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                            msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-                GuiSound.SELECT.play(player);
-                back.run();
-            });
-        }
-        menu.button(49, InventoryMenusPaperArt.icon("close",
-                control(Material.BARRIER, msg(lang, "close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
-                        msg(lang, "close_hint").color(NamedTextColor.GRAY))), () -> {
-            GuiSound.CLOSE.play(player);
-            player.closeInventory();
-        });
+        GuiChrome.exitButton(menu, player, back,
+                msg(lang, "back_main").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                msg(lang, "back_hint").color(NamedTextColor.GRAY),
+                msg(lang, "close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                msg(lang, "close_hint").color(NamedTextColor.GRAY));
 
         List<Component> guideLore = new ArrayList<>();
         guideLore.add(DIVIDER);
         guideLore.add(msg(lang, items.isEmpty() ? "item_protection_empty" : "item_protection_guide_help")
                 .color(NamedTextColor.GRAY));
         guideLore.add(msg(lang, "item_protection_guide_effect").color(NamedTextColor.GOLD));
-        menu.setItemStack(50, InventoryMenusPaperArt.icon("guide",
+        menu.setItemStack(47, InventoryMenusPaperArt.icon("guide",
                 control(Material.KNOWLEDGE_BOOK,
                         msg(lang, "item_protection_page_info", Component.text(items.size()),
                                 Component.text(page + 1), Component.text(totalPages))
@@ -165,8 +153,7 @@ public final class ItemProtectionMenus {
                 ? "item_protection_confirm_enable_title" : "item_protection_confirm_disable_title")
                 .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_3_ROW, title);
-        ItemStack panel = blankPanel();
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu);
 
         menu.setItemStack(4, InventoryMenusPaperArt.icon("item_protection",
                 control(Material.SHIELD,
@@ -180,19 +167,17 @@ public final class ItemProtectionMenus {
 
         menu.setItemStack(13, renderEquipment(player, defs, target, session.guiPackReady, false, lang));
 
-        menu.button(11, InventoryMenusPaperArt.icon("cancel",
-                control(Material.RED_CONCRETE, msg(lang, "cancel").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
-                        DIVIDER, msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-            openPage(player, returnPage, back, GuiSound.CANCEL);
-        });
+        GuiChrome.cancelButton(menu, 11, player,
+                msg(lang, "cancel").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                List.of(DIVIDER, msg(lang, "back_hint").color(NamedTextColor.GRAY)),
+                () -> openPage(player, returnPage, back, null));
 
-        menu.button(15, InventoryMenusPaperArt.icon("confirm",
-                control(Material.LIME_CONCRETE,
+        menu.button(15, GuiChrome.confirmItem(
                         msg(lang, enableProtection ? "item_protection_enable_action" : "item_protection_disable_action")
                                 .color(NamedTextColor.GREEN).decorate(TextDecoration.BOLD),
-                        DIVIDER,
-                        msg(lang, enableProtection ? "item_protection_enable_desc" : "item_protection_disable_desc")
-                                .color(NamedTextColor.GRAY))), () -> {
+                        List.of(DIVIDER,
+                                msg(lang, enableProtection ? "item_protection_enable_desc" : "item_protection_disable_desc")
+                                        .color(NamedTextColor.GRAY))), () -> {
             applyProtection(player, instanceId, enableProtection, returnPage, back);
         });
 
@@ -278,10 +263,6 @@ public final class ItemProtectionMenus {
 
     private Component msg(String lang, String key, Component... args) {
         return api.messages().component(lang, key, args);
-    }
-
-    private static ItemStack blankPanel() {
-        return InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, Component.space()));
     }
 
     private static ItemStack control(Material material, Component label, Component... lore) {

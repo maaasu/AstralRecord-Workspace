@@ -46,5 +46,7 @@ public sealed record JavaResourcePack(
     string? StatusSheetPanel = null,
     string? StellaMapTable = null,
     string? GatheringPresentation = null,
-    string? EquipmentPanel = null);
+    string? EquipmentPanel = null,
+    string? SkillAndBestiaryPanels = null,
+    string? MenuLayoutPanels = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

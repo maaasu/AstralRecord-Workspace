@@ -1,8 +1,8 @@
 package dev.astralrecord.server.feature.world.teleporter;
 
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.Comparator;
@@ -17,7 +17,6 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
-import net.minestom.server.item.Material;
 import net.minestom.server.tag.Tag;
 
 public final class WaystoneMenu {
@@ -41,6 +40,7 @@ public final class WaystoneMenu {
         boolean initialOpen = !(BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu open
                 && Boolean.TRUE.equals(open.getTag(WAYSTONE_MENU)));
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, messages.component(language, "waystone_menu_title"));
+        menu.useListPagedPanel();
         menu.setTag(WAYSTONE_MENU, true);
         for (int index = first; index < last; index++) {
             var stone = ordered.get(index);
@@ -58,25 +58,21 @@ public final class WaystoneMenu {
                 select.accept(stone);
             });
         }
-        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        for (int slot = PAGE_SIZE + 1; slot < 53; slot++) menu.setItemStack(slot, panel);
-        pageButton(player, menu, messages, language, 45, "previous", page > 0, () -> turnPage.accept(page - 1));
-        pageButton(player, menu, messages, language, 53, "next", last < ordered.size(), () -> turnPage.accept(page + 1));
+        GuiChrome.fillPanel(menu, PAGE_SIZE);
+        pageButton(player, menu, messages, language, 45, false, page > 0, () -> turnPage.accept(page - 1));
+        GuiChrome.closeButton(menu, 49, player,
+                messages.component(language, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                messages.component(language, "gui_close_help").color(NamedTextColor.GRAY));
+        pageButton(player, menu, messages, language, 53, true, last < ordered.size(), () -> turnPage.accept(page + 1));
         if (BedrockInventoryBridge.open(player, menu) != null && initialOpen) GuiSound.OPEN.play(player);
     }
 
     private static void pageButton(Player player, ActionMenu menu, MessageCatalog messages, String language,
-                                   int slot, String role, boolean enabled, Runnable click) {
+                                   int slot, boolean next, boolean enabled, Runnable click) {
+        String role = next ? "next" : "previous";
         var name = messages.component(language, enabled ? "trash_" + role : "gui_page_disabled");
-        var base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(enabled
-                ? name.color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD) : name);
-        if (!enabled) base = base.withLore(messages.component(language, "gui_page_disabled_help"));
-        var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", ActionMenu.control(base));
-        if (enabled) menu.button(slot, icon, () -> {
-            GuiSound.PAGE.play(player);
-            click.run();
-        });
-        else menu.button(slot, icon, () -> GuiSound.DENY.play(player));
+        var label = enabled ? name.color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD) : name;
+        List<Component> lore = enabled ? List.of() : List.of(messages.component(language, "gui_page_disabled_help"));
+        GuiChrome.pageButton(menu, slot, player, next, enabled, label, lore, click);
     }
 }

@@ -16,6 +16,7 @@ public final class ChestGuiTitle {
     private static final Tag<Boolean> STATUS_SHEET_PANEL = Tag.Boolean("astralrecord:status_sheet_panel_applied").defaultValue(false);
     private static final Tag<Boolean> EQUIPMENT_PANEL = Tag.Boolean("astralrecord:equipment_panel_applied").defaultValue(false);
     private static final Tag<Boolean> SKILL_AND_BESTIARY_PANELS = Tag.Boolean("astralrecord:skill_and_bestiary_panels_applied").defaultValue(false);
+    private static final Tag<Boolean> MENU_LAYOUT_PANELS = Tag.Boolean("astralrecord:menu_layout_panels_applied").defaultValue(false);
     private static final Key FONT = Key.key("astralrecord:gui");
     // 赤い帯の上に置く見出し。キー操作メニューの見出しと同じ色にする。
     private static final TextColor GOLD = TextColor.color(0xffe9a0);
@@ -24,6 +25,14 @@ public final class ChestGuiTitle {
     public static final String EQUIPMENT_GLYPH = "\uea28";
     static final String SKILL_MANAGER_GLYPH = "\uea29";
     static final String BESTIARY_GLYPH = "\uea2a";
+    static final String LIST_ACTION_GLYPH = "\uea40";
+    static final String TRASH_GLYPH = "\uea41";
+    static final String QUEST_BOARD_GLYPH = "\uea42";
+    static final String QUEST_DETAIL_GLYPH = "\uea43";
+    static final String GUIDE_LIST_GLYPH = "\uea44";
+    static final String GUIDE_CHAPTER_GLYPH = "\uea45";
+    static final String MAIL_DETAIL_GLYPH = "\uea46";
+    static final String LIST_PAGED_GLYPH = "\uea47";
 
     private ChestGuiTitle() {}
 
@@ -45,18 +54,25 @@ public final class ChestGuiTitle {
 
     public static void applied(Player player, boolean active, boolean orbRemote, boolean statusSheet,
                                boolean equipment, boolean skillAndBestiary) {
+        applied(player, active, orbRemote, statusSheet, equipment, skillAndBestiary, false);
+    }
+
+    public static void applied(Player player, boolean active, boolean orbRemote, boolean statusSheet,
+                               boolean equipment, boolean skillAndBestiary, boolean menuLayoutPanels) {
         if (BedrockInventoryBridge.isBedrock(player)) return;
         boolean changed = isApplied(player) != active
                 || player.getTag(ORB_REMOTE_PANEL) != orbRemote
                 || player.getTag(STATUS_SHEET_PANEL) != statusSheet
                 || player.getTag(EQUIPMENT_PANEL) != equipment
-                || player.getTag(SKILL_AND_BESTIARY_PANELS) != skillAndBestiary;
+                || player.getTag(SKILL_AND_BESTIARY_PANELS) != skillAndBestiary
+                || player.getTag(MENU_LAYOUT_PANELS) != menuLayoutPanels;
         if (!changed) return;
         player.setTag(APPLIED, active);
         player.setTag(ORB_REMOTE_PANEL, orbRemote);
         player.setTag(STATUS_SHEET_PANEL, statusSheet);
         player.setTag(EQUIPMENT_PANEL, equipment);
         player.setTag(SKILL_AND_BESTIARY_PANELS, skillAndBestiary);
+        player.setTag(MENU_LAYOUT_PANELS, menuLayoutPanels);
         if (player.getOpenInventory() instanceof ActionMenu menu) menu.refreshTitle(player);
     }
 
@@ -75,6 +91,10 @@ public final class ChestGuiTitle {
 
     static boolean isSkillAndBestiaryPanelsApplied(Player player) {
         return isApplied(player) && player.getTag(SKILL_AND_BESTIARY_PANELS);
+    }
+
+    static boolean isMenuLayoutPanelsApplied(Player player) {
+        return isApplied(player) && player.getTag(MENU_LAYOUT_PANELS);
     }
 
     public static String statusSheetGlyph(boolean adventure, int tabIndex) {

@@ -12,6 +12,7 @@ import dev.astralrecord.server.feature.economy.shop.ShopSettlement.Quote;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
@@ -195,6 +196,9 @@ public final class ShopCommands {
             menu.button(weapon.slot, categoryIcon(player, weapon, lore),
                     () -> cue(player, GuiSound.SELECT, browse(player, page, 1, weapon)));
         }
+        GuiChrome.closeButton(menu, 49, player,
+                message(player, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                message(player, "gui_close_help").color(NamedTextColor.GRAY));
         return BedrockInventoryBridge.open(player, menu) != null;
     }
 
@@ -236,6 +240,9 @@ public final class ShopCommands {
                         && page.definitions().item(product.itemId()) != null)
                     productButton(player, page, menu, product, product.slot(), activePage, null);
             }
+            GuiChrome.closeButton(menu, 49, player,
+                    message(player, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                    message(player, "gui_close_help").color(NamedTextColor.GRAY));
         } else {
             menu.setItemStack(4, categoryIcon(player, weapon, List.of()));
             if (products.isEmpty())
@@ -243,7 +250,8 @@ public final class ShopCommands {
             int first = (activePage - 1) * PRODUCTS_PER_PAGE;
             for (int i = first; i < Math.min(first + PRODUCTS_PER_PAGE, products.size()); i++)
                 productButton(player, page, menu, products.get(i), i - first, activePage, weapon);
-            menu.button(49, back(player, Material.BOOK, "P_5936"),
+            menu.button(49, GuiChrome.backItem(message(player, "gui_back_to", message(player, "P_5936")),
+                    message(player, "gui_back_help")),
                     () -> cue(player, GuiSound.SELECT, categories(player, page)));
         }
         if (weapon == null || pageCount > 1) {
@@ -256,23 +264,19 @@ public final class ShopCommands {
     private void pageButton(Player player, Page page, Weapon weapon, ActionMenu menu, int slot,
                             int destination, int pageCount, boolean forward) {
         if (destination < 1 || destination > pageCount) {
-            menu.setItemStack(slot, InventoryMenusPaperArt.navigation("disabled", control(Material.PLAYER_HEAD,
-                    message(player, "gui_page_disabled"), message(player, "gui_page_disabled_help"))));
+            menu.button(slot, GuiChrome.pageItem(forward, false,
+                    message(player, "gui_page_disabled"), List.of(message(player, "gui_page_disabled_help"))),
+                    () -> GuiSound.DENY.play(player));
             return;
         }
-        String role = forward ? "next" : "previous";
-        var icon = InventoryMenusPaperArt.navigation(role, control(Material.PLAYER_HEAD,
+        var icon = GuiChrome.pageItem(forward, true,
                 label(message(player, forward ? "trash_next" : "trash_previous")),
-                Component.text(destination + " / " + pageCount, NamedTextColor.GRAY)));
+                List.of(Component.text(destination + " / " + pageCount, NamedTextColor.GRAY)));
         menu.button(slot, icon, () -> cue(player, GuiSound.PAGE, browse(player, page, destination, weapon)));
     }
 
     public static void frame(ActionMenu menu) {
-        var pane = InventoryMenusPaperArt.icon("frame", control(Material.BLACK_STAINED_GLASS_PANE, Component.space()));
-        for (int slot = 0; slot < menu.getSize(); slot++) {
-            if (slot < 9 || slot >= menu.getSize() - 9 || slot % 9 == 0 || slot % 9 == 8)
-                menu.setItemStack(slot, pane);
-        }
+        GuiChrome.fillFrame(menu, false);
     }
 
     private static void cue(Player player, GuiSound sound, boolean opened) {
@@ -336,8 +340,7 @@ public final class ShopCommands {
         }
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title(page, weapon != null).append(Component.text(" / "))
                 .append(message(player, page.shop().exchange() ? "shop_exchange_title" : "shop_buy_title")));
-        var pane = InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, Component.space()));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, pane);
+        GuiChrome.fillPanel(menu);
         menu.setItemStack(13, item(player, page, product, quote.amount()));
         adjust(player, page, product, quantity, previous, weapon, menu, 9, -10);
         adjust(player, page, product, quantity, previous, weapon, menu, 10, -1);

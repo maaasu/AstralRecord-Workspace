@@ -2,17 +2,16 @@ package dev.astralrecord.server.feature.economy.currency;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.text.NumberFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +49,14 @@ public final class CurrencyMenus {
                            boolean javaPack, boolean bedrock, boolean fromMenu,
                            GuiQuantityMode quantityMode, Runnable toggleQuantityMode,
                            IntConsumer navigate, Runnable back) {
+        return list(language, view, masters, page, javaPack, bedrock, fromMenu,
+                quantityMode, toggleQuantityMode, navigate, back, () -> {});
+    }
+
+    public ActionMenu list(String language, View view, MasterData.Snapshot masters, int page,
+                           boolean javaPack, boolean bedrock, boolean fromMenu,
+                           GuiQuantityMode quantityMode, Runnable toggleQuantityMode,
+                           IntConsumer navigate, Runnable back, Runnable denied) {
         var balances = balances(view);
         if (!balances.containsKey(GoldCurrency.GOLD_ITEM_ID)) balances.putFirst(GoldCurrency.GOLD_ITEM_ID, 0L);
         var entries = new ArrayList<>(balances.entrySet());
@@ -58,24 +65,25 @@ public final class CurrencyMenus {
         Component title = text(language, "currency_title").color(NamedTextColor.GOLD)
                 .append(Component.text(" " + (current + 1) + "/" + (last + 1)));
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        fill(menu);
+        menu.useListActionPanel();
+        GuiChrome.fillPanel(menu);
         var items = entries.subList(current * PAGE_SIZE, Math.min((current + 1) * PAGE_SIZE, entries.size()));
         for (int slot = 0; slot < items.size(); slot++) {
             var item = items.get(slot);
             ItemStack icon = balanceIcon(language, masters, item.getKey(), item.getValue(), javaPack, bedrock);
             menu.setItemStack(slot, icon);
         }
-        pageButton(language, menu, 45, "previous", current > 0, current, last + 1,
-                () -> navigate.accept(current - 1));
-        pageButton(language, menu, 53, "next", current < last, current + 2, last + 1,
-                () -> navigate.accept(current + 1));
+        pageButton(language, menu, 45, false, current > 0, current, last + 1,
+                () -> navigate.accept(current - 1), denied);
+        pageButton(language, menu, 53, true, current < last, current + 2, last + 1,
+                () -> navigate.accept(current + 1), denied);
         menu.button(47, quantityMode.button(messages, language, true), toggleQuantityMode);
-        ItemStack backIcon = fromMenu
-                ? InventoryMenusPaperArt.navigation("back", ItemStack.of(Material.PLAYER_HEAD)
-                        .withCustomName(text(language, "gui_back_to", text(language, "gui_main_menu")))
-                        .withLore(text(language, "gui_back_help")))
-                : closeButton(language);
-        menu.button(49, backIcon, back);
+        ItemStack exitIcon = fromMenu
+                ? GuiChrome.backItem(text(language, "gui_back_to", text(language, "gui_main_menu")),
+                        text(language, "gui_back_help"))
+                : GuiChrome.closeItem(text(language, "currency_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                        text(language, "gui_close_help"));
+        menu.button(49, exitIcon, back);
         return menu;
     }
 
@@ -151,34 +159,16 @@ public final class CurrencyMenus {
         return master.get("name") instanceof JsonPrimitive name ? name.getAsString() : id;
     }
 
-    private void pageButton(String language, ActionMenu menu, int slot, String role, boolean enabled, int target,
-                            int total, Runnable action) {
-        ItemStack icon = enabled
-                ? ItemStack.of(Material.PLAYER_HEAD)
-                        .withCustomName(text(language, "party_page_" + role)
-                                .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD))
-                        .withLore(Component.text(target + " / " + total, NamedTextColor.GRAY)
-                                .decoration(TextDecoration.ITALIC, false))
-                : button(language, Material.PLAYER_HEAD, "gui_page_disabled", "gui_page_disabled_help");
-        icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", icon);
-        if (enabled) menu.button(slot, icon, action);
-        else menu.setItemStack(slot, ActionMenu.control(icon));
-    }
-
-    private ItemStack closeButton(String language) {
-        return InventoryMenusPaperArt.icon("close", button(language, Material.BARRIER, "currency_close", "gui_close_help")
-                .withCustomName(text(language, "currency_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD)));
-    }
-
-    private static void fill(ActionMenu menu) {
-        ItemStack panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
-    }
-
-    private ItemStack button(String language, Material material, String key, String... loreKeys) {
-        ItemStack icon = ItemStack.of(material).withCustomName(text(language, key));
-        return icon.withLore(Arrays.stream(loreKeys).map(lore -> text(language, lore)).toList());
+    private void pageButton(String language, ActionMenu menu, int slot, boolean next, boolean enabled, int target,
+                            int total, Runnable action, Runnable denied) {
+        String role = next ? "next" : "previous";
+        Component label = enabled
+                ? text(language, "party_page_" + role).color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD)
+                : text(language, "gui_page_disabled");
+        List<Component> lore = enabled
+                ? List.of(Component.text(target + " / " + total, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false))
+                : List.of(text(language, "gui_page_disabled_help"));
+        menu.button(slot, GuiChrome.pageItem(next, enabled, label, lore), enabled ? action : denied);
     }
 
     private Component text(String language, String key, Component... values) {

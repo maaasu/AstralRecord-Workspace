@@ -6,7 +6,6 @@ import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.server.feature.inventory.gui.ItemProtectionMenus;
 import dev.astralrecord.server.feature.quest.record.AdventureRecordMenus;
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.social.party.PartyFeature;
 import dev.astralrecord.server.feature.life.pet.PetFeature;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
@@ -15,6 +14,7 @@ import dev.astralrecord.server.feature.player.status.gui.PlayerInfoMenus;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
@@ -50,7 +50,7 @@ public final class PlayerMenus {
     private Worlds worlds;
     private Consumer<Player> skills = player -> {};
     private Consumer<Player> returnToBase;
-    private Consumer<Player> trashMenu;
+    private BiConsumer<Player, Runnable> trashMenu;
     private BiConsumer<Player, Runnable> currencyMenu;
     private BiConsumer<Player, String> orbMenu;
     private InventoryMenus inventories;
@@ -69,7 +69,7 @@ public final class PlayerMenus {
         this.mail = mail;
     }
 
-    public void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs, BiConsumer<Player, Runnable> currency) {
+    public void itemMenus(BiConsumer<Player, Runnable> trash, BiConsumer<Player, String> orbs, BiConsumer<Player, Runnable> currency) {
         trashMenu = trash;
         orbMenu = orbs;
         currencyMenu = currency;
@@ -110,7 +110,7 @@ public final class PlayerMenus {
             case "players" -> showPlayers(player, 0);
             case "main" -> inventories.openMain(player);
             case "equipment" -> inventories.openEquipment(player);
-            case "guide" -> guide.open(player);
+            case "guide" -> guide.open(player, () -> inventories.openMain(player));
             case "party" -> party.open(player, () -> inventories.openMain(player));
             case "pet" -> pets.openPet(player);
             case "pet_unequip" -> pets.unequipFromSlot(player);
@@ -127,7 +127,7 @@ public final class PlayerMenus {
             }
             case "mail" -> mail.open(player, () -> inventories.openMain(player));
             case "skill" -> skills.accept(player);
-            case "trash" -> trashMenu.accept(player);
+            case "trash" -> trashMenu.accept(player, () -> inventories.openMain(player));
             case "currency" -> currencyMenu.accept(player, () -> inventories.openMain(player));
             case "item_protection" -> {
                 if (itemProtection != null) itemProtection.open(player, () -> inventories.openMain(player));
@@ -215,9 +215,7 @@ public final class PlayerMenus {
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,
                         Component.text(api.message(session.language, "language_title")));
-        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu);
         var messages = api.messages();
         String language = session.language;
         for (String option : List.of("ja", "en")) {
@@ -243,20 +241,11 @@ public final class PlayerMenus {
                     item,
                     () -> changeLanguage(player, option, () -> {}, player::closeInventory));
         }
-        ItemStack exit = back == null
-                ? InventoryMenusPaperArt.icon("close", ItemStack.of(Material.BARRIER)
-                        .withCustomName(messages.component(language, "gui_close").color(NamedTextColor.RED))
-                        .withLore(messages.component(language, "gui_close_help")))
-                : InventoryMenusPaperArt.navigation("back", ItemStack.of(Material.PLAYER_HEAD)
-                        .withCustomName(messages.component(language, "language_back"))
-                        .withLore(messages.component(language, "gui_back_help")));
-        menu.button(4, exit, back == null ? () -> {
-            GuiSound.CLOSE.play(player);
-            player.closeInventory();
-        } : () -> {
-            GuiSound.SELECT.play(player);
-            back.run();
-        });
+        GuiChrome.exitButton(menu, 4, player, back,
+                messages.component(language, "language_back"),
+                messages.component(language, "gui_back_help"),
+                messages.component(language, "gui_close").color(NamedTextColor.RED),
+                messages.component(language, "gui_close_help"));
         if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 

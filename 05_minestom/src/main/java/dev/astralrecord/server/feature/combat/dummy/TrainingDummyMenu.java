@@ -4,6 +4,7 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummyStore.Definition;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.Arrays;
@@ -43,9 +44,7 @@ final class TrainingDummyMenu {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
                 text("dummy_title", Component.text(definition.id())));
         menu.setTag(DUMMY, definition.id());
-        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu);
         menu.setItemStack(11, item(Material.APPLE, text("dummy_health", number(TrainingDummyStore.MAX_HEALTH)), "dummy_health_fixed"));
         menu.button(14, InventoryMenusPaperArt.icon("decrease", item(Material.RED_CONCRETE, text("dummy_defense_down"))), () -> {
             GuiSound.SELECT.play(player);
@@ -85,11 +84,9 @@ final class TrainingDummyMenu {
             GuiSound.SELECT.play(player);
             change.accept(Change.SHIELD_DOWN);
         });
-        menu.button(26, InventoryMenusPaperArt.icon("close", item(Material.BARRIER,
-                text("dummy_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD), "gui_close_help")), () -> {
-            GuiSound.CLOSE.play(player);
-            player.closeInventory();
-        });
+        GuiChrome.closeButton(menu, 22, player,
+                text("dummy_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                text("gui_close_help").color(NamedTextColor.GRAY));
         return menu;
     }
 

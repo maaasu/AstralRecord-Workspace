@@ -7,6 +7,7 @@ import dev.astralrecord.server.feature.quest.service.QuestCatalog;
 import dev.astralrecord.server.feature.quest.service.QuestService;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiResourcePackIcons;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -125,6 +126,7 @@ public final class QuestMenus {
                 : component(board.name());
         if (max > 1) title = title.append(Component.text(" (" + shown + "/" + max + ")", NamedTextColor.GRAY));
         ActionMenu menu = framed(title, false);
+        menu.useQuestBoardPanel();
         for (var entry : visibleEntries(entries, shown).entrySet()) {
             int slot = entry.getKey();
             var quest = page.catalog().quest(entry.getValue().quest());
@@ -167,20 +169,17 @@ public final class QuestMenus {
                 menu.setItemStack(contentSlot(slot), ActionMenu.control(limit));
             }
         }
-        if (board != null || max > 1) {
-            pageButton(menu, PREVIOUS, lang, "previous", shown > 1,
-                    () -> overview(p, page, lang, visit, shown - 1, GuiSound.PAGE), () -> GuiSound.DENY.play(p));
-            pageButton(menu, NEXT, lang, "next", shown < max,
-                    () -> overview(p, page, lang, visit, shown + 1, GuiSound.PAGE), () -> GuiSound.DENY.play(p));
-        }
-        if (visit.back() == null) {
-            menu.button(BACK, close(lang), () -> { GuiSound.CLOSE.play(p); p.closeInventory(); });
-        } else {
-            menu.button(BACK, back(lang, "back_main", Material.PLAYER_HEAD), () -> {
-                GuiSound.SELECT.play(p);
-                visit.back().run();
-            });
-        }
+        GuiChrome.pageButton(menu, PREVIOUS, p, false, shown > 1,
+                label(lang, shown > 1 ? "previous" : "disabled"), List.of(),
+                () -> overview(p, page, lang, visit, shown - 1, null));
+        GuiChrome.pageButton(menu, NEXT, p, true, shown < max,
+                label(lang, shown < max ? "next" : "disabled"), List.of(),
+                () -> overview(p, page, lang, visit, shown + 1, null));
+        GuiChrome.exitButton(menu, BACK, p, visit.back(),
+                label(lang, "back_main").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                label(lang, "back_hint").color(NamedTextColor.GRAY),
+                label(lang, "close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                label(lang, "close_hint").color(NamedTextColor.GRAY));
         if (BedrockInventoryBridge.open(p, menu) != null && cue != null) cue.play(p);
     }
 
@@ -213,35 +212,8 @@ public final class QuestMenus {
 
     private ActionMenu framed(Component title, boolean fillPanel) {
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        ItemStack frame = InventoryMenusPaperArt.icon("frame",
-                item(Material.BLACK_STAINED_GLASS_PANE, Component.space()));
-        ItemStack panel = fillPanel ? InventoryMenusPaperArt.icon("panel",
-                item(Material.GRAY_STAINED_GLASS_PANE, Component.space())) : null;
-        for (int slot = 0; slot < menu.getSize(); slot++) {
-            int column = slot % 9;
-            if (slot < 9 || slot >= 45 || column == 0 || column == 8) menu.setItemStack(slot, ActionMenu.control(frame));
-            else if (panel != null) menu.setItemStack(slot, ActionMenu.control(panel));
-        }
+        GuiChrome.fillFrame(menu, fillPanel);
         return menu;
-    }
-
-    private void pageButton(ActionMenu menu, int slot, String lang, String role, boolean enabled,
-                            Runnable action, Runnable denied) {
-        ItemStack icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled",
-                item(Material.PLAYER_HEAD, label(lang, enabled ? role : "disabled")));
-        menu.button(slot, icon, enabled ? action : denied);
-    }
-
-    private ItemStack close(String lang) {
-        return InventoryMenusPaperArt.icon("close",
-                item(Material.BARRIER, label(lang, "close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD))
-                        .withLore(List.of(label(lang, "close_hint").color(NamedTextColor.GRAY))));
-    }
-
-    private ItemStack back(String lang, String key, Material material) {
-        return InventoryMenusPaperArt.navigation("back",
-                item(material, label(lang, key).color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD))
-                        .withLore(List.of(label(lang, "back_hint").color(NamedTextColor.GRAY))));
     }
 
     /** 依頼書（ギルドの依頼詳細画面）：依頼内容・目標・受領条件・報酬をリソースパックの絵柄で視覚化する。 */
@@ -249,6 +221,7 @@ public final class QuestMenus {
         QuestService.Status status = page.status(quest);
         Component title = label(lang, "quest_request_title").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD);
         ActionMenu menu = framed(title, true);
+        menu.useQuestDetailPanel();
 
         // 上段中央：依頼書本体（クエストロール＋装飾ツールチップ）
         menu.setItemStack(SCROLL_SLOT, ActionMenu.control(requestScroll(page, lang, quest, visit.board() == null)));
@@ -347,7 +320,10 @@ public final class QuestMenus {
                     () -> { GuiSound.SELECT.play(p); confirm(p, page, lang, visit, index, quest); });
         }
 
-        menu.button(BACK, overviewBack(lang, visit), () -> overview(p, page, lang, visit, index, GuiSound.SELECT));
+        GuiChrome.backButton(menu, BACK, p, () -> overview(p, page, lang, visit, index, null),
+                label(lang, visit.board() == null ? "back_list" : "back_board")
+                        .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                label(lang, "back_hint").color(NamedTextColor.GRAY));
         BedrockInventoryBridge.open(p, menu);
     }
 
@@ -383,22 +359,15 @@ public final class QuestMenus {
     private void confirm(Player p, QuestService.Page page, String lang, Visit visit, int index, QuestCatalog.Quest quest) {
         ActionMenu menu = framed(label(lang, "confirm").color(NamedTextColor.RED).decorate(TextDecoration.BOLD), true);
         menu.setItemStack(SCROLL_SLOT, ActionMenu.control(requestScroll(page, lang, quest, visit.board() == null)));
-        Runnable cancel = () -> { GuiSound.CANCEL.play(p); detail(p, page, lang, visit, index, quest); };
-        menu.button(29, InventoryMenusPaperArt.icon("cancel",
-                        item(Material.RED_CONCRETE, label(lang, "cancel").color(NamedTextColor.RED).decorate(TextDecoration.BOLD))
-                                .withLore(List.of(DIVIDER, label(lang, "back_hint").color(NamedTextColor.GRAY)))),
-                cancel);
-        menu.button(33, InventoryMenusPaperArt.icon("confirm",
-                        item(Material.LIME_CONCRETE, label(lang, "discard").color(NamedTextColor.GREEN).decorate(TextDecoration.BOLD))
-                                .withLore(List.of(DIVIDER, label(lang, "quest_discard_caution").color(NamedTextColor.RED)))),
+        GuiChrome.cancelButton(menu, 29, p,
+                label(lang, "cancel").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                List.of(DIVIDER, label(lang, "back_hint").color(NamedTextColor.GRAY)),
+                () -> detail(p, page, lang, visit, index, quest));
+        menu.button(33, GuiChrome.confirmItem(
+                        label(lang, "discard").color(NamedTextColor.GREEN).decorate(TextDecoration.BOLD),
+                        List.of(DIVIDER, label(lang, "quest_discard_caution").color(NamedTextColor.RED))),
                 () -> change(p, page, lang, visit, index, quest, Change.ABANDON));
-        menu.button(BACK, overviewBack(lang, visit), () -> overview(p, page, lang, visit, index, GuiSound.CANCEL));
         BedrockInventoryBridge.open(p, menu);
-    }
-
-    private ItemStack overviewBack(String lang, Visit visit) {
-        return visit.board() == null ? back(lang, "back_list", Material.MAP)
-                : back(lang, "back_board", Material.WRITABLE_BOOK);
     }
 
     private void change(Player p, QuestService.Page old, String language, Visit visit, int index,

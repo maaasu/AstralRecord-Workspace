@@ -12,6 +12,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import dev.astralrecord.server.shared.item.ItemAppearance;
@@ -475,22 +476,18 @@ public final class SkillMenus {
         pages(menu, page, items.size(), next -> {
             viewState.libraryPage = next;
             open(preset.index());
-        }, backIcon(Material.PLAYER_HEAD, "メニュー"), () -> {
-            GuiSound.SELECT.play(player);
-            back.run();
-        });
+        }, "メニュー", back);
     }
 
     private void details(Listing row, Runnable back) {
         var menu = menu(InventoryType.CHEST_3_ROW, "スキルの詳細");
-        fill(menu);
+        GuiChrome.fillPanel(menu);
         var skill = row.skill();
         var definition = definition(row.id());
         menu.setItemStack(13, skillIcon(row.id(), skill, false));
-        menu.button(22, backIcon(Material.ENCHANTING_TABLE, "スキルマネージャー"), () -> {
-            GuiSound.SELECT.play(player);
-            back.run();
-        });
+        GuiChrome.backButton(menu, 22, player, back,
+                Component.text("スキルマネージャー画面へ戻る", NamedTextColor.WHITE, TextDecoration.BOLD),
+                Component.text("クリックして戻ります", NamedTextColor.GRAY));
         Runnable reopen = () -> details(row, back);
         if (definition != null && skill == null && allowed.contains(row.id())) {
             menu.button(11, ingredientButton(Material.LIME_DYE, "習得する", definition, null, false, "クリックで習得"),
@@ -543,7 +540,8 @@ public final class SkillMenus {
 
     private void sigils(Listing row, SkillDefinition definition, List<InventoryStore.Entry> entries, int page, Runnable back) {
         var menu = menu(InventoryType.CHEST_6_ROW, "シジルの装着・確認");
-        fill(menu);
+        menu.useListActionPanel();
+        GuiChrome.fillPanel(menu);
         Runnable refresh = () -> materials.accept(fresh -> sigils(row, definition, fresh, page, back));
         var skill = row.skill();
         var attached = skill.sigils();
@@ -603,34 +601,31 @@ public final class SkillMenus {
 
         pages(menu, shownPage, totalPages * PAGE_SIZE,
                 next -> sigils(row, definition, entries, next, back),
-                backIcon(Material.BOOK, "スキルの詳細"), () -> {
-                    GuiSound.SELECT.play(player);
-                    back.run();
-                });
+                "スキルの詳細", back);
         show(menu);
     }
 
     private void confirm(String title, SkillDefinition definition, Mutation mutation, Runnable back) {
         var menu = menu(InventoryType.CHEST_3_ROW, title);
-        fill(menu);
+        GuiChrome.fillPanel(menu);
         var learned = mutation.learnedId() == null ? null : loadout.learned(mutation.learnedId().toString());
         var confirmItem = switch (mutation.kind()) {
-            case LEARN -> ingredientButton(Material.LIME_STAINED_GLASS_PANE, "習得を確定", definition, null, false, null);
-            case LEVEL_UP -> ingredientButton(Material.LIME_STAINED_GLASS_PANE, "レベルアップを確定", definition, learned, true, null);
-            case ATTACH -> ActionMenu.control(button(Material.LIME_STAINED_GLASS_PANE, "装着を確定")
+            case LEARN -> ingredientButton(Material.LIME_CONCRETE, "習得を確定", definition, null, false, null);
+            case LEVEL_UP -> ingredientButton(Material.LIME_CONCRETE, "レベルアップを確定", definition, learned, true, null);
+            case ATTACH -> ActionMenu.control(button(Material.LIME_CONCRETE, "装着を確定")
                     .withCustomName(Component.text("装着を確定", NamedTextColor.GREEN, TextDecoration.BOLD))
                     .withLore(Component.text("装着用オーブとシジルを消費します", NamedTextColor.GRAY),
                             Component.text("装着後は取り外せません（変更はスキル忘却が必要）", NamedTextColor.RED)));
         };
         menu.setItemStack(13, skillIcon(definition.id(), learned, false));
-        menu.button(11, InventoryMenusPaperArt.icon("confirm", confirmItem), () -> {
+        menu.button(11, GuiChrome.icon("confirm", confirmItem), () -> {
             GuiSound.CONFIRM.play(player);
             mutate.accept(mutation);
         });
-        menu.button(15, styled("cancel", Material.RED_STAINED_GLASS_PANE, "キャンセル"), () -> {
-            GuiSound.SELECT.play(player);
-            back.run();
-        });
+        GuiChrome.cancelButton(menu, 15, player,
+                Component.text("キャンセル", NamedTextColor.RED, TextDecoration.BOLD),
+                List.of(Component.text("クリックして戻ります", NamedTextColor.GRAY)),
+                back);
         show(menu);
     }
 
@@ -799,19 +794,12 @@ public final class SkillMenus {
         return item.withLore(lore);
     }
 
-    private void pages(ActionMenu menu, int page, int count, IntConsumer move, ItemStack returnIcon, Runnable back) {
+    private void pages(ActionMenu menu, int page, int count, IntConsumer move, String destination, Runnable back) {
         int total = Math.max(1, Math.ceilDiv(count, PAGE_SIZE));
-        page(menu, 45, page - 1, total, false, move);
-        menu.button(49, returnIcon, back);
-        page(menu, 53, page + 1, total, true, move);
-    }
-
-    private void page(ActionMenu menu, int slot, int index, int total, boolean next, IntConsumer move) {
-        String label = next ? "次のページ" : "前のページ";
-        boolean enabled = index >= 0 && index < total;
-        var icon = paging(label + " " + (index + 1) + " / " + total, "クリック: " + label, next, enabled);
-        if (enabled) menu.button(slot, icon, () -> { GuiSound.PAGE.play(player); move.accept(index); });
-        else menu.button(slot, icon, () -> GuiSound.DENY.play(player));
+        GuiChrome.pageButtons(menu, player, page, total, move);
+        GuiChrome.exitButton(menu, player, back,
+                Component.text(destination + "画面へ戻る", NamedTextColor.WHITE, TextDecoration.BOLD),
+                Component.text("クリックして戻ります", NamedTextColor.GRAY));
     }
 
     private static ItemStack paging(String label, String hint, boolean next, boolean enabled) {
@@ -819,14 +807,7 @@ public final class SkillMenus {
                 : Component.text("これ以上操作できません", NamedTextColor.DARK_GRAY, TextDecoration.BOLD);
         var lore = enabled ? Component.text(hint, NamedTextColor.YELLOW)
                 : Component.text("移動できるページがありません", NamedTextColor.DARK_GRAY);
-        return ActionMenu.control(InventoryMenusPaperArt.navigation(enabled ? next ? "next" : "previous" : "disabled",
-                ItemStack.of(Material.PLAYER_HEAD).withCustomName(name).withLore(lore)));
-    }
-
-    private static ItemStack backIcon(Material icon, String destination) {
-        return InventoryMenusPaperArt.navigation("back", ItemStack.of(icon)
-                .withCustomName(Component.text(destination + "画面へ戻る", NamedTextColor.WHITE, TextDecoration.BOLD))
-                .withLore(Component.text("クリックして戻ります", NamedTextColor.GRAY)));
+        return GuiChrome.pageItem(next, enabled, name, List.of(lore));
     }
 
     private static ItemStack styled(String role, Material material, String label) {
@@ -834,14 +815,11 @@ public final class SkillMenus {
     }
 
     private static ItemStack fillerPane() {
-        return ActionMenu.control(styled("frame", Material.BLACK_STAINED_GLASS_PANE, " "));
+        return GuiChrome.panelPane();
     }
 
     private static void fill(ActionMenu menu) {
-        ItemStack pane = fillerPane();
-        for (int slot = 0; slot < menu.getSize(); slot++) {
-            menu.setItemStack(slot, pane);
-        }
+        GuiChrome.fillPanel(menu);
     }
 
     private ActionMenu menu(InventoryType type, String title) {

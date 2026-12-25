@@ -12,6 +12,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.feature.world.stellaseed.StellaItemData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
@@ -58,6 +59,7 @@ public final class TrashActions {
         public final Session session;
         public final View base;
         public final MasterData.Snapshot masters;
+        public final Runnable back;
         public final ItemStack[] hotbar = new ItemStack[9];
         public final Map<UUID, Long> staged = new LinkedHashMap<>();
         public final Map<UUID, ItemStack> icons = new HashMap<>();
@@ -68,11 +70,12 @@ public final class TrashActions {
         public boolean iconsPackReady;
         public boolean closed;
 
-        public Draft(Player player, Session session, View base, MasterData.Snapshot masters) {
+        public Draft(Player player, Session session, View base, MasterData.Snapshot masters, Runnable back) {
             this.player = player;
             this.session = session;
             this.base = base;
             this.masters = masters;
+            this.back = back;
             this.preview = base;
             for (int i = 0; i < hotbar.length; i++) hotbar[i] = player.getInventory().getItemStack(i);
         }
@@ -81,13 +84,17 @@ public final class TrashActions {
     private record Page(Draft draft, boolean confirm) {}
 
     public void open(Player player) {
+        open(player, null);
+    }
+
+    public void open(Player player, Runnable back) {
         Session session = sessions.get(player);
         if (!canUse(player, session) || page(player) != null) return;
         var pageRequest = BedrockInventoryBridge.watchPageRequest(player);
         inventory.readLocal(player, view -> {
             if (!canUse(player, session) || !pageRequest.getAsBoolean()
                     || session.inventory.view() != view) return;
-            var draft = new Draft(player, session, view, inventory.definitions(session));
+            var draft = new Draft(player, session, view, inventory.definitions(session), back);
             showList(draft, 0);
             if (!draft.closed) GuiSound.OPEN.play(player);
         }, error -> {
@@ -123,12 +130,20 @@ public final class TrashActions {
                 else if (slot == CANCEL) cancel(draft);
             } else if (slot < PAGE_SIZE) {
                 unstage(draft, slot, click);
-            } else if (slot == PREVIOUS && draft.index > 0) {
-                GuiSound.PAGE.play(player);
-                showList(draft, draft.index - 1);
-            } else if (slot == NEXT && draft.index + 1 < pages(draft)) {
-                GuiSound.PAGE.play(player);
-                showList(draft, draft.index + 1);
+            } else if (slot == PREVIOUS) {
+                if (draft.index > 0) {
+                    GuiSound.PAGE.play(player);
+                    showList(draft, draft.index - 1);
+                } else {
+                    GuiSound.DENY.play(player);
+                }
+            } else if (slot == NEXT) {
+                if (draft.index + 1 < pages(draft)) {
+                    GuiSound.PAGE.play(player);
+                    showList(draft, draft.index + 1);
+                } else {
+                    GuiSound.DENY.play(player);
+                }
             } else if (slot == MODE) {
                 draft.quantityMode = draft.quantityMode.next();
                 GuiSound.TOGGLE.play(player);
@@ -142,11 +157,17 @@ public final class TrashActions {
                     showConfirm(draft);
                 }
             } else if (slot == BACK) {
-                GuiSound.SELECT.play(player);
-                finish(draft);
-                // 別画面を直接開いてカーソル位置を維持し、開けなかった場合だけ閉じる。
-                inventory.menus.openMain(player);
-                if (BedrockInventoryBridge.page(player.getOpenInventory()) == draft.page) {
+                if (draft.back != null) {
+                    GuiSound.SELECT.play(player);
+                    finish(draft);
+                    // 別画面を直接開いてカーソル位置を維持し、開けなかった場合だけ閉じる。
+                    draft.back.run();
+                    if (BedrockInventoryBridge.page(player.getOpenInventory()) == draft.page) {
+                        player.closeInventory();
+                    }
+                } else {
+                    GuiSound.CLOSE.play(player);
+                    finish(draft);
                     player.closeInventory();
                 }
             }
@@ -291,6 +312,7 @@ public final class TrashActions {
     private void showList(Draft draft, int index) {
         draft.index = index;
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, listTitle(draft, index));
+        menu.useTrashPanel();
         renderList(draft, menu);
         show(draft, menu, false);
     }
@@ -304,8 +326,7 @@ public final class TrashActions {
             draft.icons.clear();
             draft.iconsPackReady = draft.session.guiPackReady;
         }
-        ItemStack spacer = InventoryMenusPaperArt.icon("panel", ItemStack.of(Material.GRAY_STAINED_GLASS_PANE)
-                .withCustomName(Component.text(" ")));
+        ItemStack spacer = GuiChrome.panelPane();
         var items = new ArrayList<>(draft.staged.entrySet());
         int start = draft.index * PAGE_SIZE;
         for (int slot = 0; slot < PAGE_SIZE; slot++) {
@@ -327,7 +348,10 @@ public final class TrashActions {
                                 text(draft, "trash_guide_shift"), text(draft, "trash_guide_return"))))
                         .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item");
                 case MODE -> draft.quantityMode.button(api.messages(), draft.session.language, true);
-                case BACK -> InventoryMenusPaperArt.navigation("back", button(draft, Material.PLAYER_HEAD, "trash_back"));
+                case BACK -> draft.back != null
+                        ? GuiChrome.backItem(text(draft, "trash_back"), text(draft, "gui_back_help"))
+                        : GuiChrome.closeItem(text(draft, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                                text(draft, "gui_close_help"));
                 case CONFIRM -> InventoryMenusPaperArt.icon("trash", button(draft, Material.LAVA_BUCKET, "trash_preview"));
                 default -> spacer;
             };
@@ -366,17 +390,15 @@ public final class TrashActions {
 
     private void showConfirm(Draft draft) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, text(draft, "trash_confirm_title"));
-        var filler = InventoryMenusPaperArt.icon("panel",
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.text(" ")));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, filler);
+        GuiChrome.fillPanel(menu);
         menu.setItemStack(QUESTION, InventoryMenusPaperArt.icon("trash",
                 button(draft, Material.LAVA_BUCKET, "trash_confirm_title").withLore(List.of(
                         text(draft, "trash_confirm_count", Component.text(draft.staged.size())),
                         text(draft, "trash_confirm_caution"),
                         text(draft, "trash_confirm_help"))))
                 .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
-        menu.setItemStack(DISPOSE, InventoryMenusPaperArt.icon("confirm", button(draft, Material.LIME_CONCRETE, "trash_dispose")));
-        menu.setItemStack(CANCEL, InventoryMenusPaperArt.icon("cancel", button(draft, Material.RED_CONCRETE, "trash_back")));
+        menu.setItemStack(DISPOSE, GuiChrome.confirmItem(text(draft, "trash_dispose"), List.of()));
+        menu.setItemStack(CANCEL, GuiChrome.cancelItem(text(draft, "trash_back"), List.of()));
         show(draft, menu, true);
     }
 

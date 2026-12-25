@@ -490,6 +490,7 @@ function Publish-ResourcePacks {
     $statusSheetPanel = $null
     $equipmentPanel = $null
     $skillAndBestiaryPanels = $null
+    $menuLayoutPanels = $null
     $dungeonReturnPortal = $null
     $stellaSeedPortal = $null
     $stellaMapTable = $null
@@ -977,6 +978,29 @@ function Publish-ResourcePacks {
             )) {
                 $entry = $archive.GetEntry($panelAsset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing skill and bestiary panels asset in Java pack: $panelAsset" }
+            }
+        }
+
+        $menuLayoutPanelsEntry = $archive.GetEntry('menu-layout-panels-version.txt')
+        if ($null -ne $menuLayoutPanelsEntry) {
+            if ($menuLayoutPanelsEntry.Length -ne 1) { throw 'Invalid menu layout panels version marker.' }
+            $reader = [IO.StreamReader]::new($menuLayoutPanelsEntry.Open())
+            try { $menuLayoutPanels = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($menuLayoutPanels -cne '1') { throw 'Unsupported menu layout panels version.' }
+            foreach ($panelAsset in @(
+                'assets/astralrecord/font/gui.json'
+                'assets/astralrecord/textures/gui/panel_list_action.png'
+                'assets/astralrecord/textures/gui/panel_trash.png'
+                'assets/astralrecord/textures/gui/panel_quest_board.png'
+                'assets/astralrecord/textures/gui/panel_quest_detail.png'
+                'assets/astralrecord/textures/gui/panel_guide_list.png'
+                'assets/astralrecord/textures/gui/panel_guide_chapter.png'
+                'assets/astralrecord/textures/gui/panel_mail_detail.png'
+                'assets/astralrecord/textures/gui/panel_list_paged.png'
+            )) {
+                $entry = $archive.GetEntry($panelAsset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing menu layout panels asset in Java pack: $panelAsset" }
             }
         }
 
@@ -1623,6 +1647,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $skillAndBestiaryPanels) {
         $javaManifest.skillAndBestiaryPanels = $skillAndBestiaryPanels
+    }
+    if ($null -ne $menuLayoutPanels) {
+        $javaManifest.menuLayoutPanels = $menuLayoutPanels
     }
     if ($null -ne $dungeonReturnPortal) {
         $javaManifest.dungeonReturnPortal = $dungeonReturnPortal

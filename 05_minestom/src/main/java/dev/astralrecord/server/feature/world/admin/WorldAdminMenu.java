@@ -1,9 +1,9 @@
 package dev.astralrecord.server.feature.world.admin;
 
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.world.admin.WorldDefinition.Category;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
@@ -64,28 +64,26 @@ public final class WorldAdminMenu {
                 destination(menu, preview.slot() + i + 1, entries.get(i));
             }
         }
-        menu.setItemStack(4, spacer());
-        var close = item(Material.BARRIER, text("world_menu_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD))
-                .withLore(text("gui_close_help"));
-        menu.button(CLOSE_SLOT, InventoryMenusPaperArt.icon("close", close), () -> {
-            GuiSound.CLOSE.play(player);
-            player.closeInventory();
-        });
+        menu.setItemStack(4, GuiChrome.panelPane());
+        GuiChrome.closeButton(menu, CLOSE_SLOT, player,
+                text("world_menu_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                text("gui_close_help"));
         if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
     private void openCategory(Category category, int page, GuiSound openSound) {
         var entries = entries(category);
         ActionMenu menu = menu(text("world_menu_category", text(category.labelKey())));
+        menu.useListActionPanel();
         int start = page * PAGE_SIZE;
         int end = Math.min(start + PAGE_SIZE, entries.size());
         for (int i = start; i < end; i++) destination(menu, i - start, entries.get(i));
         menu.setItemStack(47, categoryIcon(category, entries.size()));
-        pageButton(menu, 45, "previous", page > 0, () -> openCategory(category, page - 1, GuiSound.PAGE));
-        var back = item(Material.COMPASS, text("world_menu_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD))
-                .withLore(text("gui_back_help"));
-        menu.button(CLOSE_SLOT, InventoryMenusPaperArt.icon("back", back), () -> openOverview(GuiSound.SELECT));
-        pageButton(menu, 53, "next", end < entries.size(), () -> openCategory(category, page + 1, GuiSound.PAGE));
+        pageButton(menu, 45, false, page > 0, () -> openCategory(category, page - 1, GuiSound.PAGE));
+        menu.button(CLOSE_SLOT, GuiChrome.backItem(
+                text("world_menu_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                text("gui_back_help")), () -> openOverview(GuiSound.SELECT));
+        pageButton(menu, 53, true, end < entries.size(), () -> openCategory(category, page + 1, GuiSound.PAGE));
         if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
@@ -93,15 +91,12 @@ public final class WorldAdminMenu {
         return worlds.stream().filter(world -> world.category() == category).toList();
     }
 
-    private void pageButton(ActionMenu menu, int slot, String role, boolean enabled, Runnable action) {
+    private void pageButton(ActionMenu menu, int slot, boolean next, boolean enabled, Runnable action) {
+        String role = next ? "next" : "previous";
         var name = text(enabled ? "world_menu_" + role : "gui_page_disabled");
-        var button = item(Material.PLAYER_HEAD, name);
-        if (enabled) {
-            menu.button(slot, InventoryMenusPaperArt.navigation(role, button), action);
-        } else {
-            menu.setItemStack(slot, ActionMenu.control(InventoryMenusPaperArt.navigation("disabled",
-                    button.withLore(text("gui_page_disabled_help")))));
-        }
+        List<Component> lore = enabled ? List.of() : List.of(text("gui_page_disabled_help"));
+        menu.button(slot, GuiChrome.pageItem(next, enabled, name, lore),
+                enabled ? action : () -> GuiSound.DENY.play(player));
     }
 
     private ItemStack categoryIcon(Category category, int size) {
@@ -129,13 +124,8 @@ public final class WorldAdminMenu {
 
     private static ActionMenu menu(Component title) {
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        var spacer = spacer();
-        for (int slot = PAGE_SIZE; slot < menu.getSize(); slot++) menu.setItemStack(slot, spacer);
+        GuiChrome.fillPanel(menu, PAGE_SIZE);
         return menu;
-    }
-
-    private static ItemStack spacer() {
-        return ActionMenu.control(item(Material.GRAY_STAINED_GLASS_PANE, Component.empty()));
     }
 
     private static ItemStack item(Material material, Component label) {
