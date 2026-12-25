@@ -19,13 +19,26 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Pack repository for AI Studio
-        run: npx -y repomix --style plain --output _ai_studio_context.txt
+      # リソースパックの大量モデルJSON等を除外し、設計・実装コードだけをAI Studio用にまとめる
+      - name: Pack source code for AI Studio
+        run: |
+          npx -y repomix --style plain \
+            --include "**/*.java,**/*.kt,**/*.kts,**/*.cs,**/*.csproj,**/*.sln,**/*.sql,**/*.yml,**/*.yaml,**/*.toml,**/*.properties,**/*.gradle,**/*.md,**/*.ts,**/*.tsx,**/*.js" \
+            --ignore "**/build/**,**/target/**,**/bin/**,**/obj/**,**/node_modules/**,**/.gradle/**,**/run/**,**/logs/**" \
+            --output _ai_studio_context.txt
 
-      - name: Setup rclone
-        uses: AnimMouse/setup-rclone@v1
-        with:
-          rclone_config: ${{ secrets.RCLONE_CONF }}
+      # サードパーティActionの不具合を避け、公式rcloneとSecretから直接設定ファイルを作成
+      - name: Install and configure rclone
+        env:
+          RCLONE_CONF_DATA: ${{ secrets.RCLONE_CONF }}
+        run: |
+          if [ -z "$RCLONE_CONF_DATA" ]; then
+            echo "::error::GitHubのRepository secretsに RCLONE_CONF が設定されていないか空です！"
+            exit 1
+          fi
+          sudo apt-get update && sudo apt-get install -y rclone
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF_DATA" > ~/.config/rclone/rclone.conf
 
       - name: Sync files to Google Drive
         run: |
@@ -37,5 +50,6 @@ jobs:
             --exclude "target/**" \
             --exclude "bin/**" \
             --exclude "obj/**" \
+            --exclude ".gradle/**" \
             --delete-excluded \
             -v
