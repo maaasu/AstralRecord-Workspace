@@ -1,0 +1,17 @@
+# design:
+#   motif: "建築 / 地下砂窟の精鋭の太陽紋片"
+#   progression: 10
+schemaVersion: 1
+id: 10a00440
+category: material
+name: "&bサン・クレスト"
+icon: HONEYCOMB
+customModelData: 230440
+rarity: RARE
+maxStack: 64
+saleValue: 45
+lore:
+  - "&7[精鋭] サンド・ナイトや[精鋭] サン・シャーマンから手に入る、サンド・クリプトの地下砂窟の太陽紋片。"
+  - "&7補助武器を仕立てる際の素材になる。"
+unTradeable: false
+unSellable: false

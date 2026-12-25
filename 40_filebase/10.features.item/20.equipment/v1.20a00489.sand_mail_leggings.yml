@@ -1,0 +1,169 @@
+# design:
+#   motif: "建築 / 地下砂窟の砂岩と甲殻の防具"
+#   progression: 9
+schemaVersion: 1
+id: 20a00489
+category: equipment
+name: "&bサンド・メイル レギンス"
+icon: LEATHER_LEGGINGS
+customModelData: 220492
+rarity: RARE
+maxStack: 1
+saleValue: 75
+appearance:
+  equipmentAsset: "astralrecord:sand_mail"
+lore:
+  - "&7膝とすねに砂岩板を重ね、厚手の防砂布で留めた脚防具。"
+  - "&7防具職人で交換できる。砂岩の番人 ソルグからもまれに手に入る。"
+unTradeable: false
+unSellable: false
+equipment:
+  slot: LEGS
+  requiredLevel: 9
+  stats:
+    - status: DEFENSE
+      type: FLAT
+      value: 18
+      random: { offsetMin: -2, offsetMax: 2, step: 1 }
+    - status: MAX_ENERGY
+      type: FLAT
+      value: 12
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.80 }
+    - status: KNOCKBACK_RESISTANCE
+      type: FLAT
+      value: 4
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.85 }
+    - status: NONE_RESISTANCE
+      type: FLAT
+      value: 1.5
+      random: { offsetMin: 0, offsetMax: 0, step: 0.5, zeroChance: 0.90 }
+    - status: FIRE_RESISTANCE
+      type: FLAT
+      value: 1.5
+      random: { offsetMin: 0, offsetMax: 0, step: 0.5, zeroChance: 0.90 }
+    - status: ICE_RESISTANCE
+      type: FLAT
+      value: 1.5
+      random: { offsetMin: 0, offsetMax: 0, step: 0.5, zeroChance: 0.90 }
+    - status: LIGHTNING_RESISTANCE
+      type: FLAT
+      value: 1.5
+      random: { offsetMin: 0, offsetMax: 0, step: 0.5, zeroChance: 0.90 }
+  durability:
+    max: 150
+    consume: 1
+  enchant:
+    maxSlots: 3
+  enhance:
+    maxLevel: 10
+    levels:
+      - level: 1
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 1.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 1.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 1.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 1.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 1.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 1.10 }
+        successRate: 1.00
+        failAction: NONE
+      - level: 2
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 3
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 4
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 5
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.50
+        failAction: NONE
+      - level: 6
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.50
+        failAction: NONE
+      - level: 7
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.35
+        failAction: NONE
+      - level: 8
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.35
+        failAction: NONE
+      - level: 9
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.20
+        failAction: NONE
+      - level: 10
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: MAX_ENERGY, type: SCALAR, value: 0.10 }
+          - { status: KNOCKBACK_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: NONE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: FIRE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: ICE_RESISTANCE, type: SCALAR, value: 0.10 }
+          - { status: LIGHTNING_RESISTANCE, type: SCALAR, value: 0.10 }
+        successRate: 0.05
+        failAction: NONE

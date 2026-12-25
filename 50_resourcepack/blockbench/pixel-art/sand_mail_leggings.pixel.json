@@ -1,0 +1,40 @@
+{
+  "format_version": 1,
+  "id": "sand_mail_leggings",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#2E1E12FF",
+    "w": "#533E2CFF",
+    "c": "#73573EFF",
+    "d": "#91724BFF",
+    "s": "#BC9968FF",
+    "h": "#DEC08CFF",
+    "l": "#F2DCAAFF",
+    "g": "#E2B345FF",
+    "y": "#F9DC85FF",
+    "a": "#B06626FF",
+    "b": "#EFE7D6FF"
+  },
+  "pixels": [
+    "................",
+    "...oooooooooo...",
+    "...ogggbbgggo...",
+    "...ohssyyssho...",
+    "...ohssddssho...",
+    "...ohscooosho...",
+    "...oswo..owso...",
+    "...oago..ogao...",
+    "...ohlo..olho...",
+    "...osdo..odso...",
+    "...ocwo..owco...",
+    "...oggo..oggo...",
+    "...owwo..owwo...",
+    "...oooo..oooo...",
+    "................",
+    "................"
+  ],
+  "png_sha256": "5caaecefc035cd5409d517d489848ab93f3e55a8bde7e8feda4469ca902dce86"
+}

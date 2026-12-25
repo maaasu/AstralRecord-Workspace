@@ -1,0 +1,38 @@
+{
+  "format_version": 1,
+  "id": "sand_crypt_medal",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#331A0EFF",
+    "r": "#9E2A1CFF",
+    "k": "#681910FF",
+    "d": "#8A5A1AFF",
+    "g": "#D99F2EFF",
+    "h": "#F5CC54FF",
+    "l": "#FFF2A8FF",
+    "a": "#F26E1EFF",
+    "w": "#FFFFE0FF"
+  },
+  "pixels": [
+    "................",
+    ".....oooooo.....",
+    "....orrkkrro....",
+    "....orrkkrro....",
+    ".....oohhoo.....",
+    "...oohllllhoo...",
+    "..ohgddggddgho..",
+    "..ogdghaahdgdo..",
+    "..ogdhawwahdgo..",
+    "..ogdghaahdgdo..",
+    "..ohgddggddgho..",
+    "...odgghhggdo...",
+    "....odggggdo....",
+    ".....ooddoo.....",
+    ".......oo.......",
+    "................"
+  ],
+  "png_sha256": "6d01b049a3138a38e39e61f5916bfd4dee59522e75d6d03f2417d19bdf660fe3"
+}

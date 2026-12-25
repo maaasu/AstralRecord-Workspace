@@ -1,0 +1,37 @@
+{
+  "format_version": 1,
+  "id": "solg_relic",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#2A1F16FF",
+    "d": "#5E4832FF",
+    "m": "#8C6D4BFF",
+    "s": "#BA9668FF",
+    "h": "#DFBF8BFF",
+    "g": "#E6A82EFF",
+    "l": "#FFE478FF",
+    "w": "#FFFBE0FF"
+  },
+  "pixels": [
+    "................",
+    ".....oooooo.....",
+    "...oohsssshoo...",
+    "..ohsmddddmsho..",
+    "..osmdggggdmso..",
+    "..osdgllllgdso..",
+    "..osdglwwlgdso..",
+    "..osmdggggdmso..",
+    "..osmmddddmmso..",
+    "..osdggggggdso..",
+    "..osdgllllgdso..",
+    "..osmmddddmmso..",
+    "..odmmmmmmmmdo..",
+    "...ooddddddoo...",
+    ".....oooooo.....",
+    "................"
+  ],
+  "png_sha256": "3bbca3e78e934751f69f33353042e8f6ea2b568d2e7c70bf16028ad6f5fdb64b"
+}

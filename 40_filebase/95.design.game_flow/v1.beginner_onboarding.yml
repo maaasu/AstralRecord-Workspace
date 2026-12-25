@@ -1,12 +1,12 @@
 # design:
-#   motif: "進行設計 / 初心者編（第1〜8章）"
+#   motif: "進行設計 / 初心者編（第1〜9章）"
 #   progression: 0
 schemaVersion: 1
 type: GAME_FLOW
 id: beginner_onboarding
-name: "初心者編 詳細フロー（第1〜8章）"
+name: "初心者編 詳細フロー（第1〜9章）"
 icon: NETHER_STAR
-description: "ゲーム開始から第8章（アルネリア・サバンナの討伐とサンドボーン武器の交換）までの詳細手順。上から下へ第1〜8章の順に並べ、各章の左に見出し付箋、右側に手順・分岐・報酬を展開する。矢印は原則ガイドの案内順。"
+description: "ゲーム開始から第9章（サンド・クリプトの地下砂窟での防具更新と踏破）までの詳細手順。上から下へ第1〜9章の順に並べ、各章の左に見出し付箋、右側に手順・分岐・報酬を展開する。矢印は原則ガイドの案内順。"
 nodes:
   # ============================================================
   # 第1章 初めての討伐に挑もう
@@ -595,6 +595,84 @@ nodes:
     x: 1560
     y: 5520
 
+  # ============================================================
+  # 第9章 サンド・クリプトの地下砂窟に挑もう
+  # ============================================================
+  - id: c9_header
+    icon: CHISELED_SANDSTONE
+    label: "第9章\nサンド・クリプトの地下砂窟"
+    note: "第8章クリア後に解放する。サンドボーン武器とモス・メイル一式を整えたプレイヤーLv.8〜9が目安。雑魚素材とブリーチボーンでサンド・メイルを仕立て、＋3でエリート、＋5で最深部のソルグに挑む。"
+    x: 1040
+    y: 5860
+    width: 196
+    height: 64
+  - id: c9_sand_crypt
+    ref: dungeon:sand_crypt
+    note: "サバンナ北西の低い地点（X:-451、Y:4、Z:-686付近）の受付でしゃがむ。推奨プレイヤーLv.9。"
+    x: 1300
+    y: 5860
+  - id: c9_sand_guard
+    ref: mob:sand_crypt_sand_guard
+    label: "サンド・ガード（Lv.9）"
+    note: "近接番兵。サンド・プレートを落とす。"
+    x: 1560
+    y: 5760
+  - id: c9_dune_shooter
+    ref: mob:sand_crypt_dune_shooter
+    label: "デューン・シューター（Lv.9）"
+    note: "遠距離射手。サンド・クロスを落とす。"
+    x: 1560
+    y: 5860
+  - id: c9_dune_beetle
+    ref: mob:sand_crypt_dune_beetle
+    label: "デューン・ビートル（Lv.10）"
+    note: "重殻突進型。ビートル・シェルを落とす。"
+    x: 1560
+    y: 5960
+  - id: c9_armor_shop
+    ref: shop:armor_craftsman_shop
+    label: "サンド・メイルを仕立てる"
+    note: "防具職人で1部位あたりサンド・プレート×18、サンド・クロス×14、ビートル・シェル×12、ブリーチボーン×6、900Gで交換。1部位交換で手順1を達成。"
+    x: 1820
+    y: 5860
+  - id: c9_sand_mail_plate
+    ref: item:20a00488
+    label: "サンド・メイル一式（＋3→＋5）"
+    note: "頭・胴・脚・足の4部位。装備にはプレイヤーLv.9が必要。エリート戦に＋3、ボス戦に＋5前後まで強化するのが目安。"
+    x: 2080
+    y: 5860
+  - id: c9_elites
+    ref: mob:sand_crypt_elite_sand_knight
+    label: "エリート部屋（Lv.11・2種）"
+    note: "[精鋭] サンド・ナイトと[精鋭] サン・シャーマン。サンド・メイル＋3前後が目安。将来の補助武器素材サン・クレストを50%で落とす。"
+    x: 1820
+    y: 6040
+  - id: c9_sun_crest
+    ref: item:10a00440
+    label: "サン・クレスト（エリート素材）"
+    note: "エリート2種からドロップ。モス・トゥームのエリート素材モス・クレストと並び、補助武器素材になる。"
+    x: 2080
+    y: 6040
+  - id: c9_solg
+    ref: mob:solg
+    label: "砂岩の番人 ソルグ（Lv.11）"
+    note: "最深部のボス。サンド・メイル全部位＋5前後が目安。討伐で踏破となる。"
+    x: 1560
+    y: 6160
+  - id: c9_clear
+    ref: guide:beginner_sand_crypt
+    label: "第9章クリア"
+    note: "サンド・メイル1部位の交換と、サンド・クリプトの地下砂窟の1回踏破でクリア。"
+    x: 1300
+    y: 6160
+  - id: c9_rewards
+    role: action
+    icon: CHEST
+    label: "地下砂窟の踏破報酬"
+    note: "サンド・コインが確定。低確率でサン・アミュレット・ソルグのレリック・デューン・チャーム・アンバー・チャームが手に入る。"
+    x: 1560
+    y: 6340
+
 edges:
   # 第1章
   - { from: c1_header, to: c1_open_menu, fromPort: right, toPort: left }
@@ -719,3 +797,21 @@ edges:
   - { from: c8_weapon_craftsman, to: c8_weapon_shop, fromPort: right, toPort: left, label: "店を開く" }
   - { from: c8_weapon_shop, to: c8_sandbone_sword, fromPort: right, toPort: left, label: "工賃1000G" }
   - { from: c8_weapon_shop, to: c8_clear, fromPort: bottom, toPort: top }
+
+  # 第8章 → 第9章
+  - { from: c8_clear, to: c9_sand_crypt, fromPort: bottom, toPort: top, label: "第9章へ" }
+
+  # 第9章
+  - { from: c9_header, to: c9_sand_crypt, fromPort: right, toPort: left }
+  - { from: c9_sand_crypt, to: c9_sand_guard, fromPort: right, toPort: left }
+  - { from: c9_sand_crypt, to: c9_dune_shooter, fromPort: right, toPort: left }
+  - { from: c9_sand_crypt, to: c9_dune_beetle, fromPort: right, toPort: left }
+  - { from: c9_sand_guard, to: c9_armor_shop, fromPort: right, toPort: left }
+  - { from: c9_dune_shooter, to: c9_armor_shop, fromPort: right, toPort: left }
+  - { from: c9_dune_beetle, to: c9_armor_shop, fromPort: right, toPort: left }
+  - { from: c9_armor_shop, to: c9_sand_mail_plate, fromPort: right, toPort: left, label: "工賃900G" }
+  - { from: c9_sand_mail_plate, to: c9_elites, fromPort: bottom, toPort: right, label: "全部位＋3目安" }
+  - { from: c9_elites, to: c9_sun_crest, fromPort: right, toPort: left, label: "50%ドロップ" }
+  - { from: c9_elites, to: c9_solg, fromPort: bottom, toPort: right, label: "全部位＋5目安" }
+  - { from: c9_solg, to: c9_clear, fromPort: left, toPort: right, label: "1回踏破" }
+  - { from: c9_solg, to: c9_rewards, fromPort: bottom, toPort: top }

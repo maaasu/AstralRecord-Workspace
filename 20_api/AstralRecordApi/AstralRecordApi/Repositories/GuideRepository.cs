@@ -17,6 +17,7 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
     private const string ChapterSixId = "beginner_class_change";
     private const string ChapterSevenId = "beginner_moss_tomb_ruins";
     private const string ChapterEightId = "beginner_savanna_frontier";
+    private const string ChapterNineId = "beginner_sand_crypt";
     private const string ArneriaHuntId = "arneria_orb_hunt";
     private const string ArneriaSavannaHuntId = "arneria_savanna_orb_hunt";
     private const string AstralEdgeId = "adventurer_astral_edge";
@@ -79,16 +80,24 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
              "20a00483", "20a00484", "20a00485", "20a00486"]),
     ];
 
+    private static readonly (string Id, string ConditionType, string[] TargetIds)[] ChapterNineRequirements =
+    [
+        ("obtain_sand_mail_armor", "SHOP_PURCHASED",
+            ["sand_mail_helmet", "sand_mail_plate", "sand_mail_leggings", "sand_mail_boots"]),
+        ("clear_sand_crypt", "DUNGEON_CLEARED", ["sand_crypt"]),
+    ];
+
     public IReadOnlyList<GuideResponse> GetAll() =>
         new[]
         {
             GetById(ChapterOneId), GetById(ChapterTwoId), GetById(ChapterThreeId), GetById(ChapterFourId),
             GetById(ChapterFiveId), GetById(ChapterSixId), GetById(ChapterSevenId), GetById(ChapterEightId),
+            GetById(ChapterNineId),
         }.OfType<GuideResponse>().ToArray();
 
     public GuideResponse? GetById(string guideId)
     {
-        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId or ChapterFourId or ChapterFiveId or ChapterSixId or ChapterSevenId or ChapterEightId)) return null;
+        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId or ChapterFourId or ChapterFiveId or ChapterSixId or ChapterSevenId or ChapterEightId or ChapterNineId)) return null;
 
         var payload = dbContext.Entries
             .AsNoTracking()
@@ -124,6 +133,8 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
                 && MatchesRequirements(chapter, ChapterSevenRequirements),
             ChapterEightId => chapter is { DisplayOrder: 80, Rewards: null }
                 && MatchesRequirements(chapter, ChapterEightRequirements),
+            ChapterNineId => chapter is { DisplayOrder: 90, Rewards: null }
+                && MatchesRequirements(chapter, ChapterNineRequirements),
             _ => false,
         };
         return valid ? chapter : null;

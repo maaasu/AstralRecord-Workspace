@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "astralrecord:sand_mail"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "astralrecord:sand_mail"
+      }
+    ]
+  }
+}

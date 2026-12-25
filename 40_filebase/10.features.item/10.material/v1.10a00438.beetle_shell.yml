@@ -1,0 +1,17 @@
+# design:
+#   motif: "動物 / 砂甲虫の硬い甲殻"
+#   progression: 9
+schemaVersion: 1
+id: 10a00438
+category: material
+name: "&fビートル・シェル"
+icon: NAUTILUS_SHELL
+customModelData: 230438
+rarity: COMMON
+maxStack: 64
+saleValue: 7
+lore:
+  - "&7デューン・ビートルの背中を覆っていた、衝撃を弾く硬い甲殻。"
+  - "&7防具職人でサンド・メイルの交換に使える。"
+unTradeable: false
+unSellable: false

@@ -1,0 +1,17 @@
+# design:
+#   motif: "遺跡 / 砂に埋もれた古貨"
+#   progression: 9
+schemaVersion: 1
+id: 10a00441
+category: material
+name: "&fサンド・コイン"
+icon: RESIN_CLUMP
+customModelData: 230441
+rarity: COMMON
+maxStack: 64
+saleValue: 18
+lore:
+  - "&7サンド・クリプトの地下砂窟から見つかる、砂に埋もれた古貨。"
+  - "&7買取係で売却するとゴールドになる。"
+unTradeable: false
+unSellable: false

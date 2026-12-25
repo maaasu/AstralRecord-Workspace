@@ -1,0 +1,2682 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "backup": null,
+    "model_format": "bedrock",
+    "box_uv": false
+  },
+  "name": "sand_mail_leggings",
+  "model_identifier": "astralrecord.sand_mail_leggings",
+  "visible_box": [
+    4,
+    4,
+    0.5
+  ],
+  "variable_placeholders": "",
+  "multi_file_ruleset": "",
+  "variable_placeholder_buttons": [],
+  "bedrock_animation_mode": "entity",
+  "timeline_setups": [],
+  "unhandled_root_fields": {},
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "Thick hip binding",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -3.9516,
+        -0.854,
+        -0.3763
+      ],
+      "to": [
+        3.9516,
+        0.7925,
+        4.3763
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        0,
+        -0.0308,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "2373766f-7a27-54b2-91b3-47663668a948"
+    },
+    {
+      "name": "Belt shaft buckle",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -1.1748,
+        -0.6137,
+        -0.8391
+      ],
+      "to": [
+        1.1748,
+        0.3297,
+        -0.3229
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        0,
+        -0.142,
+        -0.581
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "631c39fe-f91d-547f-899a-35c8cf70cbde"
+    },
+    {
+      "name": "Wrapped buckle detail",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -0.5073,
+        -0.765,
+        -0.9459
+      ],
+      "to": [
+        0.5073,
+        0.4454,
+        -0.6166
+      ],
+      "autouv": 0,
+      "color": 4,
+      "origin": [
+        0,
+        -0.1598,
+        -0.7813
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "b0902fef-43d7-513d-b13c-59f98388f5b3"
+    },
+    {
+      "name": "left woven leg",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -3.8982,
+        -8.063,
+        -0.1004
+      ],
+      "to": [
+        -0.1246,
+        -0.4535,
+        4.1093
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        -2.0114,
+        -4.2583,
+        2.0044
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "d17c386e-e253-542d-8c43-04e3a49607b4"
+    },
+    {
+      "name": "left outer thigh backing",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -4.3343,
+        -4.4229,
+        -0.3674
+      ],
+      "to": [
+        -2.9637,
+        -0.8718,
+        4.3051
+      ],
+      "autouv": 0,
+      "color": 1,
+      "rotation": [
+        0,
+        0,
+        22.5
+      ],
+      "origin": [
+        -3.649,
+        -2.6473,
+        1.9688
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "ee4a405c-ed00-5183-8b57-e7dee3b33ccf"
+    },
+    {
+      "name": "left external thigh wing",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -4.6814,
+        -3.7821,
+        -0.5899
+      ],
+      "to": [
+        -3.5956,
+        -0.7917,
+        4.4297
+      ],
+      "autouv": 0,
+      "color": 3,
+      "rotation": [
+        0,
+        0,
+        22.5
+      ],
+      "origin": [
+        -4.1385,
+        -2.2869,
+        1.9199
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "6531ad24-6fbc-52b5-b11a-54e2e314a703"
+    },
+    {
+      "name": "left raised angled thigh guard",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -4.3432,
+        -3.6397,
+        -1.0794
+      ],
+      "to": [
+        -1.3795,
+        -0.7383,
+        -0.0737
+      ],
+      "autouv": 0,
+      "color": 2,
+      "rotation": [
+        0,
+        0,
+        22.5
+      ],
+      "origin": [
+        -2.8613,
+        -2.189,
+        -0.5766
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "eb6a534f-5c42-5454-aa10-bb091bec1973"
+    },
+    {
+      "name": "left moss tucked into thigh seam",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -3.8537,
+        -3.5774,
+        -1.1061
+      ],
+      "to": [
+        -3.1061,
+        -2.723,
+        -0.6611
+      ],
+      "autouv": 0,
+      "color": 4,
+      "rotation": [
+        0,
+        0,
+        22.5
+      ],
+      "origin": [
+        -3.4799,
+        -3.1502,
+        -0.8836
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "db6af986-89df-52ba-a141-64b5a3fddc74"
+    },
+    {
+      "name": "left knee pad",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -3.8181,
+        -6.4343,
+        -0.5009
+      ],
+      "to": [
+        -0.3204,
+        -3.8889,
+        0.1844
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        -2.0693,
+        -5.1616,
+        -0.1583
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "43eba230-f008-5fb0-b3cf-e89908d210e2"
+    },
+    {
+      "name": "left main knee cup",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -3.6668,
+        -6.2029,
+        -1.115
+      ],
+      "to": [
+        -0.5429,
+        -4.0402,
+        -0.0826
+      ],
+      "autouv": 0,
+      "color": 3,
+      "rotation": [
+        -22.5,
+        0,
+        0
+      ],
+      "origin": [
+        -2.1049,
+        -5.1215,
+        -0.5988
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "16ea27b4-34c1-5abf-965d-c136cc93750a"
+    },
+    {
+      "name": "left beveled knee ridge",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -3.2752,
+        -6.0605,
+        -1.3464
+      ],
+      "to": [
+        -1.0502,
+        -4.3784,
+        -0.5899
+      ],
+      "autouv": 0,
+      "color": 2,
+      "rotation": [
+        22.5,
+        0,
+        0
+      ],
+      "origin": [
+        -2.1627,
+        -5.2195,
+        -0.9681
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "733d0411-d78e-550c-b212-cd2bac8a2faa"
+    },
+    {
+      "name": "left knee under lip",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -3.56,
+        -6.5945,
+        -0.9904
+      ],
+      "to": [
+        -0.4984,
+        -5.8024,
+        -0.3496
+      ],
+      "autouv": 0,
+      "color": 3,
+      "rotation": [
+        -22.5,
+        0,
+        0
+      ],
+      "origin": [
+        -2.0292,
+        -6.1985,
+        -0.67
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "725ba032-d4f9-5e8e-98da-86ecf8385990"
+    },
+    {
+      "name": "left knee shaft tie",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -3.8715,
+        -6.372,
+        -0.2695
+      ],
+      "to": [
+        -0.3026,
+        -5.8291,
+        4.2695
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        -2.087,
+        -6.1006,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "6f79eb07-c9df-5742-88dd-965e38e79686"
+    },
+    {
+      "name": "left woven back seam",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -2.8302,
+        -6.817,
+        4.0915
+      ],
+      "to": [
+        -1.1659,
+        -1.8953,
+        4.3674
+      ],
+      "autouv": 0,
+      "color": 0,
+      "rotation": [
+        0,
+        0,
+        22.5
+      ],
+      "origin": [
+        -1.9981,
+        -4.3562,
+        4.2294
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "2ced9bce-4839-53fc-bed6-2c8db3b55913"
+    },
+    {
+      "name": "right woven leg",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        0.1246,
+        -8.063,
+        -0.1004
+      ],
+      "to": [
+        3.8982,
+        -0.4535,
+        4.1093
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        2.0114,
+        -4.2583,
+        2.0044
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "7bc58667-3323-584c-b10b-2490d47d9168"
+    },
+    {
+      "name": "right outer thigh backing",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        2.9637,
+        -4.4229,
+        -0.3674
+      ],
+      "to": [
+        4.3343,
+        -0.8718,
+        4.3051
+      ],
+      "autouv": 0,
+      "color": 1,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
+      "origin": [
+        3.649,
+        -2.6473,
+        1.9688
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "64dbc12b-6e1d-5a79-be5c-561f4b4fb811"
+    },
+    {
+      "name": "right external thigh wing",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        3.5956,
+        -3.7821,
+        -0.5899
+      ],
+      "to": [
+        4.6814,
+        -0.7917,
+        4.4297
+      ],
+      "autouv": 0,
+      "color": 3,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
+      "origin": [
+        4.1385,
+        -2.2869,
+        1.9199
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "a0f417bd-948a-5c5b-955a-b0cbb460e82e"
+    },
+    {
+      "name": "right raised angled thigh guard",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.3795,
+        -3.6397,
+        -1.0794
+      ],
+      "to": [
+        4.3432,
+        -0.7383,
+        -0.0737
+      ],
+      "autouv": 0,
+      "color": 2,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
+      "origin": [
+        2.8613,
+        -2.189,
+        -0.5766
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "bff8b5bb-3c30-567d-90bc-94ae4065c795"
+    },
+    {
+      "name": "right moss tucked into thigh seam",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        3.1061,
+        -3.5774,
+        -1.1061
+      ],
+      "to": [
+        3.8537,
+        -2.723,
+        -0.6611
+      ],
+      "autouv": 0,
+      "color": 4,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
+      "origin": [
+        3.4799,
+        -3.1502,
+        -0.8836
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            11,
+            29,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            11,
+            39,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "1b1fb380-8519-5aa4-b6f5-9c621d043d10"
+    },
+    {
+      "name": "right knee pad",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        0.3204,
+        -6.4343,
+        -0.5009
+      ],
+      "to": [
+        3.8181,
+        -3.8889,
+        0.1844
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        2.0693,
+        -5.1616,
+        -0.1583
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "253e7a39-6d81-5572-8894-c0ac6f8f1bb8"
+    },
+    {
+      "name": "right main knee cup",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        0.5429,
+        -6.2029,
+        -1.115
+      ],
+      "to": [
+        3.6668,
+        -4.0402,
+        -0.0826
+      ],
+      "autouv": 0,
+      "color": 3,
+      "rotation": [
+        -22.5,
+        0,
+        0
+      ],
+      "origin": [
+        2.1049,
+        -5.1215,
+        -0.5988
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "43b5ebad-e578-5727-8425-80c554f8ccf9"
+    },
+    {
+      "name": "right beveled knee ridge",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.0502,
+        -6.0605,
+        -1.3464
+      ],
+      "to": [
+        3.2752,
+        -4.3784,
+        -0.5899
+      ],
+      "autouv": 0,
+      "color": 2,
+      "rotation": [
+        22.5,
+        0,
+        0
+      ],
+      "origin": [
+        2.1627,
+        -5.2195,
+        -0.9681
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "3c396b04-bbb1-5c4a-a8fd-68f5e806bf45"
+    },
+    {
+      "name": "right knee under lip",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        0.4984,
+        -6.5945,
+        -0.9904
+      ],
+      "to": [
+        3.56,
+        -5.8024,
+        -0.3496
+      ],
+      "autouv": 0,
+      "color": 3,
+      "rotation": [
+        -22.5,
+        0,
+        0
+      ],
+      "origin": [
+        2.0292,
+        -6.1985,
+        -0.67
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "f7d86355-c775-5f34-a810-c3dc284119eb"
+    },
+    {
+      "name": "right knee shaft tie",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        0.3026,
+        -6.372,
+        -0.2695
+      ],
+      "to": [
+        3.8715,
+        -5.8291,
+        4.2695
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        2.087,
+        -6.1006,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "d53da772-c163-5353-a195-88d77230c87d"
+    },
+    {
+      "name": "right woven back seam",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.1659,
+        -6.817,
+        4.0915
+      ],
+      "to": [
+        2.8302,
+        -1.8953,
+        4.3674
+      ],
+      "autouv": 0,
+      "color": 0,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
+      "origin": [
+        1.998,
+        -4.3562,
+        4.2294
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            9,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            1,
+            19,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "4f617f23-6d99-5f98-8979-a928efdabc29"
+    },
+    {
+      "name": "Carrying loop",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -0.63,
+        -0.42,
+        -0.45
+      ],
+      "to": [
+        0.63,
+        0.42,
+        0.45
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            21,
+            1,
+            29,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            31,
+            1,
+            39,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "c775dc57-19a4-50b6-8104-07f8d7210851"
+    }
+  ],
+  "groups": [
+    {
+      "name": "grip",
+      "uuid": "f972e7ec-ee26-5c4a-b6f2-41f8708308c1",
+      "export": true,
+      "locked": false,
+      "scope": 0,
+      "selected": false,
+      "visibility": true,
+      "_static": {
+        "properties": {},
+        "temp_data": {}
+      },
+      "name_regex": null,
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "bedrock_binding": "q.item_slot_to_bone_name(context.item_slot)",
+      "color": 0,
+      "children": [],
+      "reset": false,
+      "shade": true,
+      "mirror_uv": false,
+      "autouv": 0,
+      "isOpen": true,
+      "primary_selected": false
+    },
+    {
+      "name": "weapon",
+      "uuid": "7d687513-c3e8-5f13-934b-d644daa590e8",
+      "export": true,
+      "locked": false,
+      "scope": 0,
+      "selected": false,
+      "visibility": true,
+      "_static": {
+        "properties": {},
+        "temp_data": {}
+      },
+      "name_regex": null,
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "bedrock_binding": "",
+      "color": 0,
+      "children": [],
+      "reset": false,
+      "shade": true,
+      "mirror_uv": false,
+      "autouv": 0,
+      "isOpen": true,
+      "primary_selected": false
+    }
+  ],
+  "outliner": [
+    {
+      "uuid": "f972e7ec-ee26-5c4a-b6f2-41f8708308c1",
+      "isOpen": true,
+      "children": [
+        {
+          "uuid": "7d687513-c3e8-5f13-934b-d644daa590e8",
+          "isOpen": true,
+          "children": [
+            "2373766f-7a27-54b2-91b3-47663668a948",
+            "631c39fe-f91d-547f-899a-35c8cf70cbde",
+            "b0902fef-43d7-513d-b13c-59f98388f5b3",
+            "d17c386e-e253-542d-8c43-04e3a49607b4",
+            "ee4a405c-ed00-5183-8b57-e7dee3b33ccf",
+            "6531ad24-6fbc-52b5-b11a-54e2e314a703",
+            "eb6a534f-5c42-5454-aa10-bb091bec1973",
+            "db6af986-89df-52ba-a141-64b5a3fddc74",
+            "43eba230-f008-5fb0-b3cf-e89908d210e2",
+            "16ea27b4-34c1-5abf-965d-c136cc93750a",
+            "733d0411-d78e-550c-b212-cd2bac8a2faa",
+            "725ba032-d4f9-5e8e-98da-86ecf8385990",
+            "6f79eb07-c9df-5742-88dd-965e38e79686",
+            "2ced9bce-4839-53fc-bed6-2c8db3b55913",
+            "7bc58667-3323-584c-b10b-2490d47d9168",
+            "64dbc12b-6e1d-5a79-be5c-561f4b4fb811",
+            "a0f417bd-948a-5c5b-955a-b0cbb460e82e",
+            "bff8b5bb-3c30-567d-90bc-94ae4065c795",
+            "1b1fb380-8519-5aa4-b6f5-9c621d043d10",
+            "253e7a39-6d81-5572-8894-c0ac6f8f1bb8",
+            "43b5ebad-e578-5727-8425-80c554f8ccf9",
+            "3c396b04-bbb1-5c4a-a8fd-68f5e806bf45",
+            "f7d86355-c775-5f34-a810-c3dc284119eb",
+            "d53da772-c163-5353-a195-88d77230c87d",
+            "4f617f23-6d99-5f98-8979-a928efdabc29",
+            "c775dc57-19a4-50b6-8104-07f8d7210851"
+          ]
+        }
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "sand_mail_leggings.png",
+      "path": null,
+      "relative_path": null,
+      "folder": "item/custom",
+      "namespace": "astralrecord",
+      "id": "surface",
+      "group": "",
+      "scope": 0,
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "particle": true,
+      "use_as_default": false,
+      "layers_enabled": false,
+      "sync_to_project": "",
+      "file_format": "png",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "wrap_mode": "limited",
+      "pbr_channel": "color",
+      "fps": 7,
+      "force_translucent": false,
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "frame_order": "",
+      "frame_interpolate": false,
+      "visible": true,
+      "internal": true,
+      "saved": false,
+      "uuid": "b13957a6-1917-5beb-88cf-0c5669ca4836",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAADYklEQVR42u2WvWsVURDF8zeISMAPNIhgfIhFkIchEURBTGGIgqAoohDEIoVaBbSKIJLGwkIsrASxCtgqpLOzsFCEYGGjnWAjViuzcJZx9szcFd5LeDoHDu699yF7fnPu6tjtC7OV+PGdhQrP8LnZXnMmz1jjGT7W29ucnTy4p/bV6cnQvZ3ba+P3nn9svCz69ZMb1ef11aIf3Zqrxqw8ADp8BECH3woAEr4LAAkfAvCC6/0oOPbvzfdblsBsz5qB84IjWAkAzosAWHAWkAXHnrg0eR22i0t1RzA2cYQX31w4Wju8Aiy4BeAF9xrAps8a4F0bPXEbXk/W7unwsnYBRMG9D6MNrgENavL4RrBKs2rrwBoCzkMAXYKLo+AMgDdVFtaDEN3rlTO7XQA6/OWpcR9AKRD2JTyMFlgDQDRVQNFT9iy/8cIDACB44QEAECgAL7iEsrVnwfVZaaq24iWzuuvJY83qriePdfivQAlCBAAQBg2ATVVPnlkHthBaAH5t3K9KfvfsdPVt/VrRz+/2m5dbWzxQ+9ODqdaznOPl9O/ts5x///rhD79/u9baw772i6crrT3xXwOQ8F0ASPgIgA4fAbCAtgwAgpUA4BwAJKhYQ4isITCzsAwEC8tAFAHYsAjGJo7w4uVLk7V1OECwLdBNwLRZC8QSwJsmAoqXly7Wxtoa5y4ATNNO1wLAng4vawBg95hNVl8B+XN637ZmT7tLrTUIhPVAtACwSrNq68AaAs4tABtWTxfVtxYIFpo3TW/C2ufnZlp7RQA6vLyAB0CHlxfWAFiV7QdPT183QjfBA8BAMAAMRKcGaACA4IUHAECw9zsya4E1wrFp6nuP30R2AdhQevJYs7rryWPNKs8+eKzy9jrUf3+HWncJD7cAsKnqyTPrwAxCBECHjwDgN0MHsHp9ohK/eXi4+vLqVPXz41LF9q6cGK+t99le/9BE47MzR9z1/l07GkfrsWHLA6DXEQC9jgBYGF5gezZ0AHhxFhxrbRYca7EEhRfnj9PnqBn2LBswag0YOQCDbsBIXoFSAwCg1AAAKAXDc6kBmwJAXrrUANS/1ABcgVIDELIEatOuwH/fAAbA+xBaAHZv5P4jlEqlUqlUKpVKpVKpVCqVSqVSqVQqlUqlUqlUKpX6x/UbZBWrGi71GIwAAAAASUVORK5CYII="
+    }
+  ],
+  "animations": [
+    {
+      "uuid": "fdb97887-db02-580d-b69e-376b95d22a4b",
+      "name": "animation.astralrecord.sand_mail_leggings.first_person",
+      "loop": "loop",
+      "override": false,
+      "length": 0,
+      "snapping": 20,
+      "selected": false,
+      "saved": true,
+      "scope": 0,
+      "anim_time_update": "",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {
+        "f972e7ec-ee26-5c4a-b6f2-41f8708308c1": {
+          "name": "grip",
+          "type": "bone",
+          "rotation_global": false,
+          "quaternion_interpolation": false,
+          "keyframes": [
+            {
+              "animator": null,
+              "channel": "rotation",
+              "data_points": [
+                {
+                  "x": "-97",
+                  "y": "77",
+                  "z": "119"
+                }
+              ],
+              "uuid": "e42fbdfd-99e2-51a6-ad7e-ee3fd0f80031",
+              "time": 0,
+              "color": -1,
+              "interpolation": "linear"
+            },
+            {
+              "animator": null,
+              "channel": "position",
+              "data_points": [
+                {
+                  "x": "0",
+                  "y": "24",
+                  "z": "0"
+                }
+              ],
+              "uuid": "a2d106a0-17e7-5d62-81df-dceafc5315e2",
+              "time": 0,
+              "color": -1,
+              "interpolation": "linear"
+            },
+            {
+              "animator": null,
+              "channel": "scale",
+              "data_points": [
+                {
+                  "x": "1.08",
+                  "y": "1.08",
+                  "z": "1.08"
+                }
+              ],
+              "uuid": "5ce2ad56-4f83-5977-9825-ebed012b1a04",
+              "time": 0,
+              "color": -1,
+              "uniform": true,
+              "interpolation": "linear"
+            }
+          ]
+        }
+      },
+      "path": null
+    },
+    {
+      "uuid": "fefb6d2d-f614-52bb-b8ca-514a0f4f2000",
+      "name": "animation.astralrecord.sand_mail_leggings.third_person",
+      "loop": "loop",
+      "override": false,
+      "length": 0,
+      "snapping": 20,
+      "selected": false,
+      "saved": true,
+      "scope": 0,
+      "anim_time_update": "",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {
+        "f972e7ec-ee26-5c4a-b6f2-41f8708308c1": {
+          "name": "grip",
+          "type": "bone",
+          "rotation_global": false,
+          "quaternion_interpolation": false,
+          "keyframes": [
+            {
+              "animator": null,
+              "channel": "rotation",
+              "data_points": [
+                {
+                  "x": "-87",
+                  "y": "0",
+                  "z": "0"
+                }
+              ],
+              "uuid": "3f3aca4d-74ca-5915-937f-d3822ccb6a47",
+              "time": 0,
+              "color": -1,
+              "interpolation": "linear"
+            },
+            {
+              "animator": null,
+              "channel": "position",
+              "data_points": [
+                {
+                  "x": "0",
+                  "y": "24",
+                  "z": "0"
+                }
+              ],
+              "uuid": "d8b5ed41-49c5-5261-845a-7d6928ebd4d5",
+              "time": 0,
+              "color": -1,
+              "interpolation": "linear"
+            },
+            {
+              "animator": null,
+              "channel": "scale",
+              "data_points": [
+                {
+                  "x": "1.25",
+                  "y": "1.25",
+                  "z": "1.25"
+                }
+              ],
+              "uuid": "c2bb83ad-7134-51c7-8a34-fe6bbb09abd5",
+              "time": 0,
+              "color": -1,
+              "uniform": true,
+              "interpolation": "linear"
+            }
+          ]
+        }
+      },
+      "path": null
+    },
+    {
+      "uuid": "f6010feb-5f96-5554-9fd8-bafc11c88f40",
+      "name": "animation.astralrecord.sand_mail_leggings.attack",
+      "loop": "loop",
+      "override": false,
+      "length": 0.3,
+      "snapping": 20,
+      "selected": false,
+      "saved": true,
+      "scope": 0,
+      "anim_time_update": "variable.nox_swing * 0.3",
+      "blend_weight": "",
+      "start_delay": "",
+      "loop_delay": "",
+      "animators": {
+        "7d687513-c3e8-5f13-934b-d644daa590e8": {
+          "name": "weapon",
+          "type": "bone",
+          "rotation_global": false,
+          "quaternion_interpolation": false,
+          "keyframes": [
+            {
+              "animator": null,
+              "channel": "rotation",
+              "data_points": [
+                {
+                  "x": "0",
+                  "y": "0",
+                  "z": "0"
+                }
+              ],
+              "uuid": "0b866abe-3bd2-512a-a4a3-03ecc4fed399",
+              "time": 0,
+              "color": -1,
+              "interpolation": "linear"
+            },
+            {
+              "animator": null,
+              "channel": "rotation",
+              "data_points": [
+                {
+                  "x": "7",
+                  "y": "-6",
+                  "z": "-10"
+                }
+              ],
+              "uuid": "1a70ef16-a6b6-5004-bcde-f3fb8e64f0d6",
+              "time": 0.05,
+              "color": -1,
+              "interpolation": "linear"
+            },
+            {
+              "animator": null,
+              "channel": "rotation",
+              "data_points": [
+                {
+                  "x": "-11",
+                  "y": "12",
+                  "z": "18"
+                }
+              ],
+              "uuid": "3a6211d7-8326-5319-b010-413bf9909adb",
+              "time": 0.15,
+              "color": -1,
+              "interpolation": "linear"
+            },
+            {
+              "animator": null,
+              "channel": "rotation",
+              "data_points": [
+                {
+                  "x": "-3",
+                  "y": "4",
+                  "z": "8"
+                }
+              ],
+              "uuid": "bc3dd051-f33a-5011-aa3b-9950b2766e2f",
+              "time": 0.2,
+              "color": -1,
+              "interpolation": "linear"
+            },
+            {
+              "animator": null,
+              "channel": "rotation",
+              "data_points": [
+                {
+                  "x": "0",
+                  "y": "0",
+                  "z": "0"
+                }
+              ],
+              "uuid": "1e2819c8-852b-50f7-9eab-cb5e006b131d",
+              "time": 0.3,
+              "color": -1,
+              "interpolation": "linear"
+            }
+          ]
+        }
+      },
+      "path": null
+    }
+  ]
+}

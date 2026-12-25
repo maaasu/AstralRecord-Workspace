@@ -1,0 +1,81 @@
+# design:
+#   motif: "建築 / 地下砂窟の白骨の射手"
+#   progression: 9
+schemaVersion: 1
+id: sand_crypt_dune_shooter
+type: MOB
+category: ENEMY
+name: "&eデューン・シューター"
+level: 9
+entityType: PARCHED
+icon: PARCHED_SPAWN_EGG
+iconModel: mob_head_parched
+lore:
+  - "&7厚手の防砂布をまとい、砂窟の陰から鋭い矢を放つ遠距離の射手。"
+  - "&7近づきすぎると距離を取り直して狙い撃ってくる。"
+tags:
+  - midgard
+  - savanna
+  - undead
+  - skeleton
+  - ranged
+baseStats:
+  - status: MAX_HEALTH
+    value: 930
+  - status: RANGED_ATTACK
+    value: 72
+  - status: DEFENSE
+    value: 35.6
+  - status: ACCURACY
+    value: 96
+  - status: EVASION
+    value: 6.5
+  - status: SHIELD_BREAK
+    value: 4
+  - status: MOVEMENT_SPEED
+    value: 100
+  - status: NONE_RESISTANCE
+    value: 4.0
+  - status: FIRE_RESISTANCE
+    value: 4.0
+  - status: ICE_RESISTANCE
+    value: 4.0
+  - status: LIGHTNING_RESISTANCE
+    value: 4.0
+equipment:
+  mainHand: BOW
+  chestplate: LEATHER_CHESTPLATE
+  boots: LEATHER_BOOTS
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 10
+    speed: 0.9
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 24
+    deaggroRange: 30
+    leashRange: 32
+  combat:
+    style: RANGED
+    preferredRange: 12
+    skills:
+      - id: mob_dune_shooter_sand_shot
+        activationRange: 16
+        cooldownTicks: 34
+        castTimeTicks: 12
+        params:
+          damageRatio: 0.95
+          projectileSpeed: 1.32
+          projectileHitRadius: 0.22
+drops:
+  exp: 115
+  items:
+    - itemId:
+        ref: item:10a00437
+      rate: 60.0
+      amount: 1
+      luckAffected: false
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

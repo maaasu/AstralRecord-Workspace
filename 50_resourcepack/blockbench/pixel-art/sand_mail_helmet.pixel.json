@@ -1,0 +1,39 @@
+{
+  "format_version": 1,
+  "id": "sand_mail_helmet",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#2E1E12FF",
+    "w": "#533E2CFF",
+    "c": "#73573EFF",
+    "s": "#BC9968FF",
+    "h": "#DEC08CFF",
+    "l": "#F2DCAAFF",
+    "g": "#E2B345FF",
+    "y": "#F9DC85FF",
+    "a": "#B06626FF",
+    "b": "#D98834FF"
+  },
+  "pixels": [
+    "................",
+    "......oooo......",
+    ".....oabybo.....",
+    "....oabggbao....",
+    "...oohllllhoo...",
+    "..oohshssshsho..",
+    "..ohggyyyyggho..",
+    "..ohswwwwwssho..",
+    ".ooswo....owsoo.",
+    ".ohswo....owsho.",
+    ".ohsco....ocsho.",
+    "..ogco....ocgo..",
+    "..ooc......coo..",
+    "................",
+    "................",
+    "................"
+  ],
+  "png_sha256": "5e0539c29091a478414a3782008520df1ef609bb0d1132065a3c8e791e364cbf"
+}

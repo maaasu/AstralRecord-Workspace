@@ -1,0 +1,17 @@
+# design:
+#   motif: "建築 / 地下墓所の精鋭の苔紋片"
+#   progression: 7
+schemaVersion: 1
+id: 10a00439
+category: material
+name: "&aモス・クレスト"
+icon: PRISMARINE_SHARD
+customModelData: 230439
+rarity: UNCOMMON
+maxStack: 64
+saleValue: 25
+lore:
+  - "&7[精鋭] 苔鎧の墓守番兵や[精鋭] 深苔の狙撃手から手に入る、モス・トゥームの地下遺跡の苔紋片。"
+  - "&7補助武器を仕立てる際の素材になる。"
+unTradeable: false
+unSellable: false

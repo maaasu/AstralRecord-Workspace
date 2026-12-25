@@ -1,0 +1,85 @@
+# design:
+#   motif: "建築 / 太陽熱と砂岩を宿す地下砂窟の守護者"
+#   progression: 10
+schemaVersion: 1
+id: solg
+type: MOB
+category: BOSS
+name: "&6&l砂岩の番人 ソルグ"
+title: "&8-- サンド・クリプトの地下砂窟の守護者 --"
+level: 11
+entityType: IRON_GOLEM
+variant:
+  age: ADULT
+  scale: 1.05
+icon: IRON_GOLEM_SPAWN_EGG
+iconModel: mob_head_iron_golem
+nameVisible: true
+lore:
+  - "&7太陽熱と砂岩の巨躯をまとい、地下砂窟の最深部を守る守護者。"
+  - "&7サンド・メイルを全部位＋5前後まで育てて挑む強敵。"
+  - "&7砂波と熱砂の噴出を横へかわし、熱波の砂嵐では安全地帯へ退避しよう。"
+tags:
+  - boss
+  - midgard
+  - savanna
+# ステータス根拠（02-ステータス指標 / 防具＋5想定）:
+#   Lv.10標準HP 1,356 の約5.75倍 (7,800)、Lv.11標準DEF 43.65 に準拠 (44.0)。
+#   サンド・メイル全部位＋5（総DEF 約104〜114）のLv.9プレイヤーに対し、
+#   通常攻撃 (ATK 104) で約46〜50ダメージ（約5発耐え）、強攻撃 (1.25倍) で約70〜74ダメージとなる設定。
+baseStats:
+  - status: MAX_HEALTH
+    value: 7800
+  - status: ATTACK
+    value: 104
+  - status: DEFENSE
+    value: 44.0
+  - status: ACCURACY
+    value: 98
+  - status: EVASION
+    value: 6
+  - status: SHIELD_BREAK
+    value: 6
+  - status: MOVEMENT_SPEED
+    value: 102
+  - status: KNOCKBACK_RESISTANCE
+    value: 100
+  - status: NONE_RESISTANCE
+    value: 5.0
+  - status: FIRE_RESISTANCE
+    value: 5.0
+  - status: ICE_RESISTANCE
+    value: 5.0
+  - status: LIGHTNING_RESISTANCE
+    value: 5.0
+shield:
+  enabled: false
+ai:
+  idle:
+    behavior: STATIONARY
+    speed: 0.6
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 30
+    deaggroRange: 42
+    leashRange: 48
+  combat:
+    style: MELEE
+    preferredRange: 2.4
+    normalAttack:
+      range: 2.5
+      intervalTicks: 30
+    skills:
+      - id: mob_solg_sand_cleave
+        activationRange: 14
+      - id: mob_solg_dune_wave
+      - id: mob_solg_heat_geyser
+        activationRange: 14
+      - id: mob_solg_sandstorm_ring
+        activationRange: 14
+      - id: mob_solg_solar_quake
+        activationRange: 14
+drops:
+  exp: 1200
+  lootTable:
+    ref: loot_table:sand_crypt_armor_table

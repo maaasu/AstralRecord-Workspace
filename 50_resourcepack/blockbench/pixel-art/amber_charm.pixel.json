@@ -1,0 +1,37 @@
+{
+  "format_version": 1,
+  "id": "amber_charm",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "o": "#361608FF",
+    "g": "#D99F2EFF",
+    "h": "#F7D364FF",
+    "d": "#8C2E0EFF",
+    "m": "#CC5214FF",
+    "a": "#F28B22FF",
+    "l": "#FFD258FF",
+    "w": "#FFF8CCFF"
+  },
+  "pixels": [
+    "................",
+    ".......oo.......",
+    "......ohho......",
+    ".....og..go.....",
+    "......ohho......",
+    ".....ogllgo.....",
+    "....oglwllgo....",
+    "...ogalwwalgo...",
+    "...oaaallaaao...",
+    "...oaaaaamaao...",
+    "...ogmaaaamgo...",
+    "....ogmddmgo....",
+    ".....ogddgo.....",
+    "......oooo......",
+    "................",
+    "................"
+  ],
+  "png_sha256": "6dbf6149fd953b994e141ce46082c5f832333a159aa3d4087c5a861c65ba8c4b"
+}

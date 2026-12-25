@@ -22,7 +22,7 @@ public final class GuideService {
     private static final List<String> CHAPTER_IDS = List.of(
             "beginner_onboarding", "beginner_grassboar_hunt", "beginner_weapon_care",
             "beginner_skill_tree", "beginner_weapon_crafting", "beginner_class_change",
-            "beginner_moss_tomb_ruins", "beginner_savanna_frontier");
+            "beginner_moss_tomb_ruins", "beginner_savanna_frontier", "beginner_sand_crypt");
     private static final Key GUIDE_OPENED = new Key(CHAPTER_IDS.getFirst(), "open_guide");
     private static final Key ASTRAL_EDGE_BOUND = new Key(CHAPTER_IDS.get(1), "bind_astral_edge");
     private static final List<TutorialRequirement> TUTORIAL_REQUIREMENTS = List.of(
@@ -289,6 +289,7 @@ public final class GuideService {
             case 4 -> unlocked(chapters, progress.completed, 4) && !signal.type().equals("SKILL_BOUND");
             case 5 -> unlocked(chapters, progress.completed, 5);
             case 8 -> unlocked(chapters, progress.completed, 8);
+            case 9 -> unlocked(chapters, progress.completed, 9);
             default -> true;
         };
     }

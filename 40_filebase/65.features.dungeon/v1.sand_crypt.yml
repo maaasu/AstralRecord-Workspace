@@ -1,0 +1,164 @@
+# design:
+#   motif: "建築 / サバンナ地下の砂岩砂窟"
+#   progression: 9
+schemaVersion: 1
+id: sand_crypt
+displayName: "サンド・クリプトの地下砂窟"
+icon: CHISELED_SANDSTONE
+recommendedLevel: 9
+entry:
+  worldRef: world:arneria_island
+  x: -450.5
+  y: 4.0
+  z: -685.5
+  yaw: 0.0
+  pitch: 0.0
+challenge:
+  deathLimit: 5
+  reviveDelaySeconds: 5
+clearRewards:
+  items:
+    - itemId: item:10a00441
+      rate: 100.0
+      amount: "2~3"
+    - itemId: item:20a00491
+      rate: 20.0
+      amount: "1"
+    - itemId: item:20a00492
+      rate: 10.0
+      amount: "1"
+    - itemId: item:20a00493
+      rate: 5.0
+      amount: "1"
+    - itemId: item:20a00494
+      rate: 5.0
+      amount: "1"
+  lootTable: loot_table:dungeon_common_clear_rewards
+treasureRewards:
+  items:
+    - itemId: item:10a00441
+      rate: 100.0
+      amount: "3~5"
+    - itemId: item:10a00442
+      rate: 50.0
+      amount: "2~3"
+    - itemId: item:10a00443
+      rate: 15.0
+      amount: "1"
+  lootTable: loot_table:dungeon_common_clear_rewards
+generation:
+  area:
+    width: 144
+    depth: 144
+  baseY: 64
+  roomCount:
+    min: 10
+    max: 12
+  specialRooms:
+    treasure: 1
+    rest: 1
+    elite: 2
+  roomSize:
+    min: 11
+    max: 21
+  bossRoomSize:
+    min: 15
+    max: 21
+  roomHeight: 8
+  corridorWidth: 3
+  corridorHeight: 4
+  splitRatio:
+    min: 0.35
+    max: 0.50
+  roomShapes:
+    - type: RECTANGLE
+      weight: 3
+    - type: CYLINDER
+      weight: 1
+  roomTypes:
+    - type: STANDARD
+      weight: 4
+    - type: SUPPORT_HALL
+      weight: 3
+    - type: COLLAPSED
+      weight: 2
+theme:
+  floor:
+    - material: SMOOTH_SANDSTONE
+      weight: 6
+    - material: SANDSTONE
+      weight: 3
+    - material: CUT_SANDSTONE
+      weight: 2
+    - material: RED_SANDSTONE
+      weight: 1
+  wall:
+    - material: SANDSTONE
+      weight: 6
+    - material: CUT_SANDSTONE
+      weight: 3
+    - material: RED_SANDSTONE
+      weight: 2
+    - material: ORANGE_TERRACOTTA
+      weight: 1
+  ceiling:
+    - material: SMOOTH_SANDSTONE
+      weight: 6
+    - material: SANDSTONE
+      weight: 4
+    - material: RED_SANDSTONE
+      weight: 1
+  corridor:
+    - material: CUT_SANDSTONE
+      weight: 5
+    - material: SMOOTH_SANDSTONE
+      weight: 3
+    - material: RED_SANDSTONE
+      weight: 2
+  gateMaterial: IRON_BARS
+  lightMaterial: LANTERN
+  pillar:
+    enabled: true
+    chance: 0.25
+    material: CHISELED_SANDSTONE
+    stairMaterial: SANDSTONE_STAIRS
+  decorations:
+    supportMaterial: CHISELED_RED_SANDSTONE
+    beamMaterial: CUT_SANDSTONE
+    rubble:
+      - material: SANDSTONE
+        weight: 4
+      - material: RED_SANDSTONE
+        weight: 3
+      - material: ORANGE_TERRACOTTA
+        weight: 2
+      - material: SMOOTH_SANDSTONE
+        weight: 1
+    accent:
+      - material: CHISELED_SANDSTONE
+        weight: 3
+      - material: CHISELED_RED_SANDSTONE
+        weight: 2
+      - material: ORANGE_TERRACOTTA
+        weight: 1
+encounter:
+  normalMobPool:
+    - mobId: mob:sand_crypt_sand_guard
+      weight: 5
+    - mobId: mob:sand_crypt_dune_shooter
+      weight: 3
+    - mobId: mob:sand_crypt_dune_beetle
+      weight: 2
+  mobsPerRoom:
+    min: 2
+    max: 3
+  eliteMobPool:
+    - mobId: mob:sand_crypt_elite_sand_knight
+      weight: 3
+    - mobId: mob:sand_crypt_elite_sun_shaman
+      weight: 2
+  elitesPerRoom:
+    min: 1
+    max: 2
+  firstCombatRoomMaxMobLevel: 9
+  bossMobId: mob:solg
