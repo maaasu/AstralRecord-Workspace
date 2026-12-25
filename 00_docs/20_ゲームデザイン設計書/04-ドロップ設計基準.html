@@ -304,7 +304,7 @@ h3 { margin:0; font-size:19px; font-weight:600; }
       <a href="04-ドロップ設計基準.html" aria-current="page"><span class="doc-no">04</span>ドロップ設計基準</a>
     </nav>
 <header><h1>ドロップ設計基準</h1></header>
-<div class="doc-lead"><p>個別のアイテム名とドロップ設定はマスタデータ（40_filebase）を正本とし、本書では入手先ごとの役割・報酬分類・抽選枠と確率の共通基準を定める。</p>
+<div class="doc-lead"><p>個別のアイテム名とドロップ設定はマスタデータ（40_filebase）を正本とし、本書では基本装備の入手基準・報酬分類・抽選枠と確率・例外装備の追加方針を定める。</p>
       <div class="cat-key" aria-label="ステータスの分類"><span>分類</span><span class="cat cat-resource">リソース</span><span class="cat cat-primary">基本能力値</span><span class="cat cat-offense">攻撃</span><span class="cat cat-defense">防御</span><span class="cat cat-element">属性</span><span class="cat cat-condition">状態異常</span><span class="cat cat-utility">ユーティリティ</span></div>
 </div>
 <nav class="dr-picker" id="dr-picker" aria-label="入手先別の報酬案" tabindex="-1" hidden>
@@ -326,6 +326,7 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <ol><li><a href="#sources"><span class="toc-num">1</span>入手先と報酬</a><ol>
 <li><a href="#routes"><span class="toc-num">1.1</span>コンテンツ別の報酬案</a></li>
 <li><a href="#kinds"><span class="toc-num">1.2</span>アイテムの分類案</a></li>
+<li><a href="#equipment-rules"><span class="toc-num">1.3</span>基本装備の入手基準と例外運用</a></li>
 </ol></li>
 <li><a href="#field"><span class="toc-num">2</span>フィールドモブ</a><ol>
 <li><a href="#mobs"><span class="toc-num">2.1</span>モブ種別ごとのドロップ設計</a></li>
@@ -354,17 +355,18 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <ol class="ch-toc">
 <li><a href="#routes"><span class="toc-num">1.1</span><span class="ch-toc-title">コンテンツ別の報酬案</span><span class="ch-toc-desc">10種類の入手先と遊ぶ目的</span></a></li>
 <li><a href="#kinds"><span class="toc-num">1.2</span><span class="ch-toc-title">アイテムの分類案</span><span class="ch-toc-desc">13分類の用途</span></a></li>
+<li><a href="#equipment-rules"><span class="toc-num">1.3</span><span class="ch-toc-title">基本装備の入手基準と例外運用</span><span class="ch-toc-desc">戦闘6区分の標準割り当てと例外装備の追加手順</span></a></li>
 </ol>
 <section class="dr-part" id="routes" tabindex="-1">
 <div class="dr-head"><h3><span class="sub-num">1.1</span>コンテンツ別の報酬案</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<p>製作で必要な装備を確保し、直接ドロップで理想の一品を狙う。装備が揃った後も、消耗品や厳選素材、収集品に需要が残る構成とする。</p>
+<p>基本装備は製作・交換で確実に確保し、固有能力を持つ装備はボス戦などのレアドロップで狙う。装備が揃った後も、消耗品や厳選素材、収集品に需要が残る構成とする。</p>
 <table class="dr-table " aria-label="コンテンツ別の報酬案"><thead><tr><th scope="col">入手先</th><th scope="col">主な報酬</th><th scope="col">レア報酬</th><th scope="col">目的</th></tr></thead>
 <tbody>
-<tr id="routes-1" tabindex="-1"><th scope="row" data-label="入手先">フィールド通常モブ</th><td data-label="主な報酬">素材・消耗品・換金品</td><td data-label="レア報酬">装備・希少素材</td><td data-label="目的">素材集め・金策</td></tr>
-<tr id="routes-2" tabindex="-1"><th scope="row" data-label="入手先">フィールドエリート</th><td data-label="主な報酬">上質な素材・強化素材</td><td data-label="レア報酬">固有アクセサリ</td><td data-label="目的">探索・希少品集め</td></tr>
-<tr id="routes-3" tabindex="-1"><th scope="row" data-label="入手先">フィールドボス</th><td data-label="主な報酬">固有素材・討伐証</td><td data-label="レア報酬">固有装備・外見装備</td><td data-label="目的">大人数での討伐</td></tr>
-<tr id="routes-4" tabindex="-1"><th scope="row" data-label="入手先">ダンジョン道中</th><td data-label="主な報酬">製作素材・換金品</td><td data-label="レア報酬">宝箱・特殊素材</td><td data-label="目的">探索・素材集め</td></tr>
-<tr id="routes-5" tabindex="-1"><th scope="row" data-label="入手先">ダンジョンボス</th><td data-label="主な報酬">装備・固有素材・スキル関連</td><td data-label="レア報酬">固有武器・特殊レシピ</td><td data-label="目的">装備更新</td></tr>
+<tr id="routes-1" tabindex="-1"><th scope="row" data-label="入手先">フィールド通常モブ</th><td data-label="主な報酬">基本武器の素材・消耗品・換金品</td><td data-label="レア報酬">希少素材・装備品</td><td data-label="目的">基本武器づくり・金策</td></tr>
+<tr id="routes-2" tabindex="-1"><th scope="row" data-label="入手先">フィールドエリート</th><td data-label="主な報酬">アクセサリ・サブ武器の素材・上質な素材</td><td data-label="レア報酬">アクセサリ・サブ武器</td><td data-label="目的">探索・補助枠の強化</td></tr>
+<tr id="routes-3" tabindex="-1"><th scope="row" data-label="入手先">フィールドボス</th><td data-label="主な報酬">固有素材・討伐証</td><td data-label="レア報酬">固有能力付き防具・固有装備・外見装備</td><td data-label="目的">大人数での討伐</td></tr>
+<tr id="routes-4" tabindex="-1"><th scope="row" data-label="入手先">ダンジョン道中</th><td data-label="主な報酬">基本防具（ショップ交換用含む）の素材・換金品</td><td data-label="レア報酬">宝箱・強化/修理オーブ（エリート含む）</td><td data-label="目的">基本防具づくり・探索</td></tr>
+<tr id="routes-5" tabindex="-1"><th scope="row" data-label="入手先">ダンジョンボス</th><td data-label="主な報酬">強い武器の素材・固有素材・スキル関連</td><td data-label="レア報酬">固有能力付き防具・特殊レシピ</td><td data-label="目的">装備更新・固有品狙い</td></tr>
 <tr id="routes-6" tabindex="-1"><th scope="row" data-label="入手先">高難易度ダンジョン</th><td data-label="主な報酬">上位装備・加工素材</td><td data-label="レア報酬">特殊効果付き装備</td><td data-label="目的">装備の厳選</td></tr>
 <tr id="routes-7" tabindex="-1"><th scope="row" data-label="入手先">ステラシード</th><td data-label="主な報酬">シジル・ステラ関連素材</td><td data-label="レア報酬">特殊シジル・希少な挑戦媒体</td><td data-label="目的">スキルの厳選</td></tr>
 <tr id="routes-8" tabindex="-1"><th scope="row" data-label="入手先">採掘・採集</th><td data-label="主な報酬">鉱石・植物・木材</td><td data-label="レア報酬">希少資源</td><td data-label="目的">製作・金策</td></tr>
@@ -391,6 +393,20 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <tr id="kinds-13" tabindex="-1"><th scope="row" data-label="分類">レシピ</th><td data-label="アイテム例">武器設計図・調合書</td><td data-label="用途">製作できる品目の追加</td></tr>
 </tbody></table>
 </section>
+<section class="dr-part" id="equipment-rules" tabindex="-1">
+<div class="dr-head"><h3><span class="sub-num">1.3</span>基本装備の入手基準と例外運用</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
+<p>まずは戦闘6区分ごとの基本基準に沿って装備と素材を量産し、通して遊べる状態を整える。ダンジョン攻略前の最低限の防具は、街の販売や序盤報酬で補える構成とする。</p>
+<table class="dr-table" aria-label="基本装備の入手基準と例外運用"><thead><tr><th scope="col">敵の区分</th><th scope="col">基本装備の役割</th><th scope="col">入手方法の基準</th><th scope="col">備考</th></tr></thead>
+<tbody>
+<tr id="equipment-rules-1" tabindex="-1"><th scope="row" data-label="敵の区分">フィールド通常モブ</th><td data-label="基本装備の役割">基本武器</td><td data-label="入手方法の基準">素材を集めて製作・交換</td><td data-label="備考">消耗品素材・換金品も兼ねる</td></tr>
+<tr id="equipment-rules-2" tabindex="-1"><th scope="row" data-label="敵の区分">フィールドエリート</th><td data-label="基本装備の役割">アクセサリ・サブ武器</td><td data-label="入手方法の基準">素材製作・低確率の直ドロップ</td><td data-label="備考">探索中に挑む明確な理由にする</td></tr>
+<tr id="equipment-rules-3" tabindex="-1"><th scope="row" data-label="敵の区分">フィールドボス</th><td data-label="基本装備の役割">固有能力付き防具・固有装備</td><td data-label="入手方法の基準">レアドロップ（＋固有素材）</td><td data-label="備考">外見装備の候補もこの枠</td></tr>
+<tr id="equipment-rules-4" tabindex="-1"><th scope="row" data-label="敵の区分">ダンジョン道中雑魚</th><td data-label="基本装備の役割">基本防具（ショップ交換用含む）</td><td data-label="入手方法の基準">素材を集めて製作・交換</td><td data-label="備考">攻略を進めながら部位を揃える</td></tr>
+<tr id="equipment-rules-5" tabindex="-1"><th scope="row" data-label="敵の区分">ダンジョン内エリート</th><td data-label="基本装備の役割">防具・サブ武器・強化/修理補助</td><td data-label="入手方法の基準">上位素材・強化/修理オーブ・防具/サブ武器の直ドロップ</td><td data-label="備考">道中の山場に見返りを設ける</td></tr>
+<tr id="equipment-rules-6" tabindex="-1"><th scope="row" data-label="敵の区分">ダンジョンボス</th><td data-label="基本装備の役割">強い武器・固有能力付き防具</td><td data-label="入手方法の基準">強い武器は素材製作、固有能力付き防具はレアドロップ</td><td data-label="備考">その地域の装備更新の到達点</td></tr>
+</tbody></table>
+<p><strong>例外装備の追加方針</strong>　特殊な能力を持つ例外装備は量産初期から無理に設計せず、まずは上記の基本基準だけで装備を一巡させる。テストプレイの中で「ある職業に足りない能力」や「あると面白い挙動」が見つかった段階で、先にアイテムの能力・役割を定義し、その性質に最も合う場所（特定のエリート・ボス・宝箱など）へ例外枠として追加する。</p>
+</section>
 </section>
 <section class="dr-chapter" id="field">
 <h2><span class="ch-num">2</span>フィールドモブ</h2>
@@ -400,13 +416,13 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 </ol>
 <section class="dr-part" id="mobs" tabindex="-1">
 <div class="dr-head"><h3><span class="sub-num">2.1</span>モブ種別ごとのドロップ設計</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<p>モブの姿・生態・出現条件を手掛かりに、どの用途の素材が落ちるか予想できる構成とする。個別のモブ名・アイテム名・必要数はマスタデータ（40_filebase）を正本とする。</p>
+<p>基本武器の製作素材を中心に、モブの姿・生態・出現条件から用途を予想できる構成とする。入門用の最低限の防具は街の販売や序盤報酬で補い、個別のモブ名・アイテム名・必要数はマスタデータ（40_filebase）を正本とする。</p>
 <table class="dr-table" aria-label="モブ種別ごとのドロップ設計"><thead><tr><th scope="col">モブ区分</th><th scope="col">落とす分類</th><th scope="col">用途の目安</th><th scope="col">設計の指針</th></tr></thead>
 <tbody>
-<tr id="mobs-1" tabindex="-1"><th scope="row" data-label="モブ区分">獣・自然系</th><td data-label="落とす分類">基本素材・食材</td><td data-label="用途の目安">防具・補助品・料理</td><td data-label="設計の指針">討伐数が多い帯の主供給源とし、基本素材を安定して集められるようにする</td></tr>
+<tr id="mobs-1" tabindex="-1"><th scope="row" data-label="モブ区分">獣・自然系</th><td data-label="落とす分類">基本素材・食材</td><td data-label="用途の目安">基本武器の補助素材・消耗品・料理</td><td data-label="設計の指針">討伐数が多い帯の主供給源とし、基本武器や消耗品の素材を安定して集められるようにする</td></tr>
 <tr id="mobs-2" tabindex="-1"><th scope="row" data-label="モブ区分">夜間・特殊出現系</th><td data-label="落とす分類">副素材・調合素材</td><td data-label="用途の目安">魔法系装備・特殊消耗品</td><td data-label="設計の指針">出現条件が限られる分、用途を明確にして狙う理由を作る</td></tr>
 <tr id="mobs-3" tabindex="-1"><th scope="row" data-label="モブ区分">武装・人型系</th><td data-label="落とす分類">武器系素材・副素材</td><td data-label="用途の目安">武器・弓・補助装備</td><td data-label="設計の指針">保持している武器や装飾から落ちる素材を連想させる</td></tr>
-<tr id="mobs-4" tabindex="-1"><th scope="row" data-label="モブ区分">構築物・鉱物系</th><td data-label="落とす分類">防具系素材・核系素材</td><td data-label="用途の目安">防具・盾・製作装備</td><td data-label="設計の指針">硬さや役割を反映し、防御系装備や強化用途へつなげる</td></tr>
+<tr id="mobs-4" tabindex="-1"><th scope="row" data-label="モブ区分">構築物・鉱物系</th><td data-label="落とす分類">硬質素材・核系素材</td><td data-label="用途の目安">基本武器・盾・進行用製作</td><td data-label="設計の指針">硬さや役割を反映し、ダンジョン側の防具素材とも組み合わせられる素材にする</td></tr>
 <tr id="mobs-5" tabindex="-1"><th scope="row" data-label="モブ区分">環境固有系</th><td data-label="落とす分類">地域固有素材・副素材</td><td data-label="用途の目安">地域装備・進行用の製作</td><td data-label="設計の指針">特定の場所を探索する理由になるよう用途をまとめる</td></tr>
 <tr id="mobs-6" tabindex="-1"><th scope="row" data-label="モブ区分">全区分（希少枠）</th><td data-label="落とす分類">換金品・装備品・収集品</td><td data-label="用途の目安">金策・装備更新・収集</td><td data-label="設計の指針">どの狩場でも小さな当たりが起きる余地を残す</td></tr>
 </tbody></table>
@@ -428,33 +444,33 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <section class="dr-chapter" id="ruins">
 <h2><span class="ch-num">3</span>ダンジョンとボス</h2>
 <ol class="ch-toc">
-<li><a href="#dungeon"><span class="toc-num">3.1</span><span class="ch-toc-title">ダンジョンの報酬枠</span><span class="ch-toc-desc">道中・宝箱・中ボス・最終ボス・踏破報酬</span></a></li>
+<li><a href="#dungeon"><span class="toc-num">3.1</span><span class="ch-toc-title">ダンジョンの報酬枠</span><span class="ch-toc-desc">道中・宝箱・エリート・最終ボス・踏破報酬</span></a></li>
 <li><a href="#boss"><span class="toc-num">3.2</span><span class="ch-toc-title">ボス固有報酬の枠設計</span><span class="ch-toc-desc">固有素材・装備・外見・記念品の役割案</span></a></li>
 <li><a href="#repeat"><span class="toc-num">3.3</span><span class="ch-toc-title">周回ごとの目的案</span><span class="ch-toc-desc">装備更新からコレクションまで</span></a></li>
 </ol>
 <section class="dr-part" id="dungeon" tabindex="-1">
 <div class="dr-head"><h3><span class="sub-num">3.1</span>ダンジョンの報酬枠</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<p>道中の探索・ボス戦・踏破報酬で役割を分ける。中ボスと宝箱の追加枠は提案に含む。個別のダンジョン名・報酬アイテム・配置はマスタデータ（40_filebase）を正本とする。</p>
+<p>道中の探索・エリート戦・ボス戦・踏破報酬で役割を分ける。個別のダンジョン名・報酬アイテム・配置はマスタデータ（40_filebase）を正本とする。</p>
 <table class="dr-table" aria-label="ダンジョンの報酬枠"><thead><tr><th scope="col">入手先</th><th scope="col">報酬分類</th><th scope="col">用途の目安</th><th scope="col">位置づけ</th></tr></thead>
 <tbody>
-<tr id="dungeon-1" tabindex="-1"><th scope="row" data-label="入手先">道中モブ</th><td data-label="報酬分類">一般素材（基本・副）</td><td data-label="用途の目安">地域装備・消耗品の製作</td><td data-label="位置づけ">進行しながら素材を蓄える枠</td></tr>
+<tr id="dungeon-1" tabindex="-1"><th scope="row" data-label="入手先">道中モブ</th><td data-label="報酬分類">一般素材（基本・副）</td><td data-label="用途の目安">基本防具（ショップ交換用含む）の製作・交換</td><td data-label="位置づけ">進行しながら防具を揃える枠</td></tr>
 <tr id="dungeon-2" tabindex="-1"><th scope="row" data-label="入手先">探索宝箱</th><td data-label="報酬分類">換金品・消耗品</td><td data-label="用途の目安">金策・周回の維持</td><td data-label="位置づけ">脇道や探索への見返り</td></tr>
 <tr id="dungeon-3" tabindex="-1"><th scope="row" data-label="入手先">探索宝箱（希少枠）</th><td data-label="報酬分類">レシピ・特殊素材</td><td data-label="用途の目安">製作できる品目の追加</td><td data-label="位置づけ">追加案・低確率の発見枠</td></tr>
-<tr id="dungeon-4" tabindex="-1"><th scope="row" data-label="入手先">中ボス候補</th><td data-label="報酬分類">上質な素材・強化素材</td><td data-label="用途の目安">防具・補助装備の製作</td><td data-label="位置づけ">追加案・道中の山場への報酬</td></tr>
-<tr id="dungeon-5" tabindex="-1"><th scope="row" data-label="入手先">最終ボス</th><td data-label="報酬分類">固有素材・装備品</td><td data-label="用途の目安">固有装備の製作・更新</td><td data-label="位置づけ">攻略の主目的になる枠</td></tr>
+<tr id="dungeon-4" tabindex="-1"><th scope="row" data-label="入手先">ダンジョン内エリート</th><td data-label="報酬分類">上位素材・強化/修理オーブ・防具/サブ武器</td><td data-label="用途の目安">防具/サブ武器の直ドロップと強化・修理</td><td data-label="位置づけ">道中の山場への報酬枠</td></tr>
+<tr id="dungeon-5" tabindex="-1"><th scope="row" data-label="入手先">最終ボス</th><td data-label="報酬分類">強い武器の素材・固有能力付き防具</td><td data-label="用途の目安">強い武器の製作・固有能力付き防具のレアドロップ</td><td data-label="位置づけ">攻略の主目的になる枠</td></tr>
 <tr id="dungeon-6" tabindex="-1"><th scope="row" data-label="入手先">踏破報酬</th><td data-label="報酬分類">換金品・スキル関連素材</td><td data-label="用途の目安">金策・スキル習得</td><td data-label="位置づけ">現行の確定報酬枠</td></tr>
 <tr id="dungeon-7" tabindex="-1"><th scope="row" data-label="入手先">レア報酬</th><td data-label="報酬分類">固有アクセサリ・特殊装備</td><td data-label="用途の目安">ビルドの拡張</td><td data-label="位置づけ">追加案・長期周回の目標</td></tr>
 </tbody></table>
 </section>
 <section class="dr-part" id="boss" tabindex="-1">
 <div class="dr-head"><h3><span class="sub-num">3.2</span>ボス固有報酬の枠設計</h3><nav><a class="dr-back" href="#dr-picker">入手先一覧</a></nav></div>
-<p>ボスの特徴や戦闘スタイルを固有効果に取り入れ、次の地域に進んだ後も選択肢として残せるようにする。以下の効果・枠はすべて設計案。</p>
+<p>ダンジョンボスは強い武器の製作素材を主軸に、固有能力付き防具などのレアドロップを組み合わせる。例外的な固有効果は、テストプレイで必要になった能力から順に定義して適合するボスへ追加する。以下の効果・枠はすべて設計案。</p>
 <table class="dr-table" aria-label="ボス固有報酬の枠設計"><thead><tr><th scope="col">分類</th><th scope="col">ドロップ頻度の目安</th><th scope="col">用途・効果の方向性案</th><th scope="col">設計の指針</th></tr></thead>
 <tbody>
-<tr id="boss-1" tabindex="-1"><th scope="row" data-label="分類">固有素材（主）</th><td data-label="ドロップ頻度の目安">確定〜高確率</td><td data-label="用途・効果の方向性案">固有装備の製作</td><td data-label="設計の指針">数回の周回で製作に届く量を落とす</td></tr>
-<tr id="boss-2" tabindex="-1"><th scope="row" data-label="分類">固有素材（副）</th><td data-label="ドロップ頻度の目安">中〜高確率</td><td data-label="用途・効果の方向性案">防御系・補助系装備の製作</td><td data-label="設計の指針">主素材と組み合わせて部位を揃える動機にする</td></tr>
-<tr id="boss-3" tabindex="-1"><th scope="row" data-label="分類">固有武器</th><td data-label="ドロップ頻度の目安">低確率・または製作</td><td data-label="用途・効果の方向性案">討伐時回復や攻勢系の固有効果</td><td data-label="設計の指針">ボスの攻撃特性を活かした性能にする</td></tr>
-<tr id="boss-4" tabindex="-1"><th scope="row" data-label="分類">固有防具・盾</th><td data-label="ドロップ頻度の目安">低確率・または製作</td><td data-label="用途・効果の方向性案">被弾時の防御補助やシールド補充</td><td data-label="設計の指針">ボスの耐久ギミックを装備体験に映す</td></tr>
+<tr id="boss-1" tabindex="-1"><th scope="row" data-label="分類">固有素材（主）</th><td data-label="ドロップ頻度の目安">確定〜高確率</td><td data-label="用途・効果の方向性案">強い武器の製作</td><td data-label="設計の指針">数回の周回で製作に届く量を落とす</td></tr>
+<tr id="boss-2" tabindex="-1"><th scope="row" data-label="分類">固有素材（副）</th><td data-label="ドロップ頻度の目安">中〜高確率</td><td data-label="用途・効果の方向性案">補助装備・防具の製作補助</td><td data-label="設計の指針">主素材と組み合わせて製作・交換の動機にする</td></tr>
+<tr id="boss-3" tabindex="-1"><th scope="row" data-label="分類">強い武器（基本枠）</th><td data-label="ドロップ頻度の目安">製作主軸（例外でドロップ）</td><td data-label="用途・効果の方向性案">その地域の到達点となる武器</td><td data-label="設計の指針">まずは基本基準として素材製作で届く形にする</td></tr>
+<tr id="boss-4" tabindex="-1"><th scope="row" data-label="分類">固有能力付き防具・盾</th><td data-label="ドロップ頻度の目安">レアドロップ主軸</td><td data-label="用途・効果の方向性案">被弾時の防御補助やシールド補充</td><td data-label="設計の指針">例外能力はテストプレイ後に必要に応じて追加する</td></tr>
 <tr id="boss-5" tabindex="-1"><th scope="row" data-label="分類">固有アクセサリ</th><td data-label="ドロップ頻度の目安">低確率</td><td data-label="用途・効果の方向性案">回復力や特定能力の強化</td><td data-label="設計の指針">武器防具の更新後も長く使える枠にする</td></tr>
 <tr id="boss-6" tabindex="-1"><th scope="row" data-label="分類">外見装備</th><td data-label="ドロップ頻度の目安">極低確率</td><td data-label="用途・効果の方向性案">ボスを模した外見</td><td data-label="設計の指針">性能差に依存しない名誉報酬</td></tr>
 <tr id="boss-7" tabindex="-1"><th scope="row" data-label="分類">収集品</th><td data-label="ドロップ頻度の目安">極低確率</td><td data-label="用途・効果の方向性案">討伐記念の装飾品</td><td data-label="設計の指針">長期周回のコレクション目標</td></tr>
@@ -515,7 +531,7 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <h2><span class="ch-num">5</span>育成と取引</h2>
 <ol class="ch-toc">
 <li><a href="#cycle"><span class="toc-num">5.1</span><span class="ch-toc-title">コンテンツのつながり</span><span class="ch-toc-desc">装備とスキルを育てる2つの経路</span></a></li>
-<li><a href="#policy"><span class="toc-num">5.2</span><span class="ch-toc-title">設計の判断軸</span><span class="ch-toc-desc">入手・厳選・取引の方針案</span></a></li>
+<li><a href="#policy"><span class="toc-num">5.2</span><span class="ch-toc-title">設計の判断軸</span><span class="ch-toc-desc">入手・厳選・取引・例外追加の方針案</span></a></li>
 <li><a href="#plan"><span class="toc-num">5.3</span><span class="ch-toc-title">設計書の構成案</span><span class="ch-toc-desc">04にまとめた内容と今後の分冊案</span></a></li>
 </ol>
 <section class="dr-part" id="cycle" tabindex="-1">
@@ -530,6 +546,7 @@ h3 { margin:0; font-size:19px; font-weight:600; }
 <tr id="policy-1" tabindex="-1"><th scope="row" data-label="論点">装備の入手</th><td data-label="設計で比べる内容">製作と完成品ドロップの比率</td><td data-label="推奨案と狙い">製作で必要な装備を確保し、直接ドロップで理想の一品を狙う</td></tr>
 <tr id="policy-2" tabindex="-1"><th scope="row" data-label="論点">装備の厳選</th><td data-label="設計で比べる内容">同名装備の能力を固定するか、個体ごとに変えるか</td><td data-label="推奨案と狙い">周回で能力の違う装備を狙える形にし、更新後も選ぶ楽しみを残す</td></tr>
 <tr id="policy-3" tabindex="-1"><th scope="row" data-label="論点">プレイヤー間取引</th><td data-label="設計で比べる内容">希少装備やボス素材を取引可能にするか、本人の獲得に限るか</td><td data-label="推奨案と狙い">一般素材の売買で金策と製作をつなぐ。希少品は討伐の達成感と市場の需要を比較する</td></tr>
+<tr id="policy-4" tabindex="-1"><th scope="row" data-label="論点">例外装備の追加</th><td data-label="設計で比べる内容">量産前に網羅するか、テストプレイ後に足すか</td><td data-label="推奨案と狙い">まず基本基準だけで量産して遊べる状態にし、不足や面白さの着想が出た能力から例外枠へ配置する</td></tr>
 </tbody></table>
 </section>
 <section class="dr-part" id="plan" tabindex="-1">
@@ -554,11 +571,11 @@ h3 { margin:0; font-size:19px; font-weight:600; }
   const slots = picker.querySelector('.dr-slots');
   const preview = picker.querySelector('.dr-preview');
   const icons = {
-    'フィールド通常モブ':['--teal','M2 3h3v2h6V3h3v9h-2v2H4v-2H2zm2 4v2h2V7zm6 0v2h2V7zm-4 3v2h4v-2z','mobs rolls'],
-    'フィールドエリート':['--gold','M1 4h2v2h2v2h1V5h1V2h2v3h1v3h1V6h2V4h2v7H1zm1 8h12v2H2z','routes-2'],
-    'フィールドボス':['--cat-offense','M1 1h2v3h2v2h6V4h2V1h2v6h-2v5h-2v2H5v-2H3V7H1zm3 7v2h3V8zm5 0v2h3V8z','routes-3'],
-    'ダンジョン道中':['--cat-primary','M1 4h2V2h10v2h2v3H1zm0 4h5v3h4V8h5v6H1zm6-2h2v4H7z','dungeon'],
-    'ダンジョンボス':['--cat-offense','M10 1h5v5h-2v2h-2v2H9v2h1v2H8v-1H6v-2H4v2H2v2H0v-3h2v-2h2V8H2V6h2v1h2V5h2V3h2z','boss repeat'],
+    'フィールド通常モブ':['--teal','M2 3h3v2h6V3h3v9h-2v2H4v-2H2zm2 4v2h2V7zm6 0v2h2V7zm-4 3v2h4v-2z','equipment-rules mobs rolls'],
+    'フィールドエリート':['--gold','M1 4h2v2h2v2h1V5h1V2h2v3h1v3h1V6h2V4h2v7H1zm1 8h12v2H2z','equipment-rules'],
+    'フィールドボス':['--cat-offense','M1 1h2v3h2v2h6V4h2V1h2v6h-2v5h-2v2H5v-2H3V7H1zm3 7v2h3V8zm5 0v2h3V8z','equipment-rules boss'],
+    'ダンジョン道中':['--cat-primary','M1 4h2V2h10v2h2v3H1zm0 4h5v3h4V8h5v6H1zm6-2h2v4H7z','equipment-rules dungeon'],
+    'ダンジョンボス':['--cat-offense','M10 1h5v5h-2v2h-2v2H9v2h1v2H8v-1H6v-2H4v2H2v2H0v-3h2v-2h2V8H2V6h2v1h2V5h2V3h2z','equipment-rules boss repeat'],
     '高難易度ダンジョン':['--purple','M8 1h1v1h3v1h3v6h-2v2h-2v2H9v2H7v-2H5v-2H3V9H1V3h3V2h3V1zm-1 3v3H4v2h3v3h2V9h3V7H9V4z','repeat policy'],
     'ステラシード':['--gold','M7 1h2v3h1v2h5v2h-2v2h-2v2h1v3h-2v-1H9v-1H7v1H6v1H4v-3h1v-2H3V8H1V6h5V4h1z','sigils tiers seeds'],
     '採掘・採集':['--cat-defense','M4 1h6v1h2v2h2v2h1v6h-2V9h-2V7H9v2H7v2H5v2H3v2H1v-3h2v-2h2V8h2V6h2V5H7V4H4z','cycle'],
