@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.player.hud;
 
 import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -13,8 +14,6 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /** Javaパックの個人情報HUDと戦闘リソースを一つのアクションバーに描画する。 */
 public final class StatusHud {
@@ -94,6 +93,13 @@ public final class StatusHud {
 
     /** スキルツリーワールド滞在中の現在クラスの未使用 CP と未使用 PP。 */
     public record SkillTreePoints(String className, long classPoints, long passivePoints) {}
+
+    /** 職業表示名から装飾を除いたプレーン文字列を返す。空白時は fallbackId を返す。 */
+    public static String plainClassName(String rawClassName, String fallbackId) {
+        if (rawClassName == null || rawClassName.isBlank()) return fallbackId;
+        String plain = MessageCatalog.plainText(rawClassName).strip();
+        return plain.isBlank() ? fallbackId : plain;
+    }
 
     /** 所持金・職業経験値・スキルツリーポイントは取得できた場合にだけ表示する。 */
     public record Profile(int level, String className, int classLevel, Long gold, Integer classProgressPercent,
@@ -250,8 +256,8 @@ public final class StatusHud {
     }
 
     private static Line classLine(Profile profile) {
-        var title = LegacyComponentSerializer.legacyAmpersand().deserialize(profile.className());
-        var name = PlainTextComponentSerializer.plainText().serialize(title);
+        var title = MessageCatalog.legacy(profile.className());
+        var name = MessageCatalog.plainText(title);
         int nameWidth = classNameWidth(name);
         String levelDigits = Integer.toString(profile.classLevel());
         Component line = EMPTY_CLASS

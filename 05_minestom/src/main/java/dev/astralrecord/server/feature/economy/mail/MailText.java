@@ -7,7 +7,7 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 final class MailText {
     // 全角を含んでいても、本文のツールチップが横に大きく広がらない幅。
@@ -16,7 +16,8 @@ final class MailText {
     private MailText() {}
 
     static TextComponent parse(String text) {
-        return LegacyComponentSerializer.legacySection().deserialize(text.replace('&', '§'));
+        var parsed = MessageCatalog.legacy(text);
+        return parsed instanceof TextComponent component ? component : Component.text().append(parsed).build();
     }
 
     static List<Component> lines(String body) {

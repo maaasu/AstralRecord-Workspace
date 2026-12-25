@@ -20,7 +20,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
@@ -42,6 +41,7 @@ import dev.astralrecord.server.core.PlayerProfiles;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.quest.guide.GuideActions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** スキルツリーのJava向け入力。保存の有効化は表示とは別に制御する。 */
 public final class SkillTreePreviewControls {
@@ -372,7 +372,7 @@ public final class SkillTreePreviewControls {
                 id -> {
                     var clazz = definitions.characterClass(id);
                     if (clazz == null || !clazz.has("name")) return Component.text(id);
-                    return LegacyComponentSerializer.legacyAmpersand().deserialize(clazz.get("name").getAsString());
+                    return MessageCatalog.legacy(clazz.get("name").getAsString());
                 }, id -> displayed.values().getOrDefault(id.toUpperCase(java.util.Locale.ROOT), 0d),
                 choice -> {
                     if (!SkillTreeDisplays.unlockEnabled()) {
@@ -402,8 +402,7 @@ public final class SkillTreePreviewControls {
                     player, session, source, instance, target);
             return;
         }
-        Component nodeLabel = LegacyComponentSerializer.legacyAmpersand()
-                .deserialize(target.name().replace('§', '&'));
+        Component nodeLabel = MessageCatalog.legacy(target.name());
         SkillTreeRelockInteraction.open(player, draft, nodeLabel,
                 () -> relockEnabled.getAsBoolean() && active(player, sourceOf, source, instance),
                 confirmed -> {
@@ -475,7 +474,7 @@ public final class SkillTreePreviewControls {
                                     if (!optimisticSoundPlayed) GuiSound.SKILL_RELOCK.play(player);
                                     api.messages().sendSystem(player, sessions.language(player),
                                             "skilltree_relock_success",
-                                            LegacyComponentSerializer.legacyAmpersand().deserialize(target.name().replace('§', '&')),
+                                            MessageCatalog.legacy(target.name()),
                                             Component.text(result.goldCost()));
                                 }
                                 var inventory = session.inventory.view();
@@ -534,7 +533,7 @@ public final class SkillTreePreviewControls {
                             if (!optimisticSoundPlayed) GuiSound.SKILL_RELOCK.play(player);
                             api.messages().sendSystem(player, sessions.language(player),
                                     "skilltree_relock_success",
-                                    LegacyComponentSerializer.legacyAmpersand().deserialize(target.name().replace('§', '&')),
+                                    MessageCatalog.legacy(target.name()),
                                     Component.text(result.goldCost()));
                         }
                         profiles.load(player, session, false);

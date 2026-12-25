@@ -1279,9 +1279,7 @@ public final class SkillActions {
         if (state == null || !AttackActions.canFight(player) || !state.casting.refillFromNpc()) return;
         float restored = refillNpcHealth(player, effects.hpRecoveryMultiplier(player));
         if (restored > 0 && PlayerSettings.enabled(player, PlayerSettingKey.DAMAGE_LOG_MESSAGE)) {
-            var plain = PlainTextComponentSerializer.plainText().serialize(
-                    net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
-                            .deserialize(source.replace('§', '&')));
+            var plain = dev.astralrecord.server.shared.text.MessageCatalog.plainText(source);
             api.messages().sendSystem(player, sessions.language(player), "P_5356",
                     Component.text(CombatDisplay.amount(restored)), Component.text(plain.isBlank() ? "NPC" : plain));
         }

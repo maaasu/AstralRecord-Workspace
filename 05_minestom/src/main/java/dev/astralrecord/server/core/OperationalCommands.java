@@ -19,7 +19,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.ConsoleSender;
@@ -321,8 +320,7 @@ public final class OperationalCommands implements AutoCloseable {
         if (closed) return;
         clearAnnouncement();
         BossBar next = BossBar.bossBar(
-                LegacyComponentSerializer.legacyAmpersand()
-                        .deserialize(message.replace('§', '&').replace("\\n", "\n")),
+                MessageCatalog.legacy(message.replace("\\n", "\n")),
                 1.0f,
                 BossBar.Color.YELLOW,
                 BossBar.Overlay.PROGRESS);

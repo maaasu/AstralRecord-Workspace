@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.combat;
 
 import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -11,7 +12,6 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
@@ -85,20 +85,17 @@ public final class FieldRewardDisplay {
 
     private static Display create(Component text, boolean plaque, CombatRewardPlaque.Tier tier, boolean rare) {
         var layout = plaque ? CombatRewardPlaque.measure(List.of(text), tier, rare) : null;
-        var body = new Entity(EntityType.TEXT_DISPLAY);
-        body.setNoGravity(true);
-        body.setHasPhysics(false);
-        if (layout == null) {
-            body.editEntityMeta(TextDisplayMeta.class, meta -> {
+        var body = DisplayEntities.textDisplay(meta -> {
+            if (layout == null) {
                 meta.setText(text);
                 meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
                 meta.setSeeThrough(false);
                 meta.setShadow(true);
                 meta.setBrightness(15, 15);
-            });
-        } else {
-            body.editEntityMeta(TextDisplayMeta.class, meta -> layout.applyBody(meta, text));
-        }
+            } else {
+                layout.applyBody(meta, text);
+            }
+        });
         return new Display(layout == null ? List.of(body) : List.of(layout.createFrame(), body),
                 tier == CombatRewardPlaque.Tier.COMMON);
     }

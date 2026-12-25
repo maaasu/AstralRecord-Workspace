@@ -35,8 +35,6 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -58,6 +56,7 @@ import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.EntityTeleportPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /**
  * スキルツリーの統一デザイン2層ハイブリッド描画（遠景静的ベース＋同デザインの軽量フラット動的オーバーレイ
@@ -1093,7 +1092,7 @@ public final class SkillTreeDisplays {
 
     private static void setLabel(Entity label, SkillTreeViewPlan.Node node, LabelDetail detail,
                                  MasterData.Snapshot definitions, boolean javaPack, boolean bedrock) {
-        var name = LegacyComponentSerializer.legacyAmpersand().deserialize(node.name().replace('§', '&'));
+        var name = MessageCatalog.legacy(node.name());
         boolean unlocked = node.presentation() == SkillTreeViewPlan.Presentation.UNLOCKED;
         boolean available = node.presentation() == SkillTreeViewPlan.Presentation.AVAILABLE;
         boolean detailed = detail == LabelDetail.DETAILED;
@@ -1102,8 +1101,8 @@ public final class SkillTreeDisplays {
         Component divider = bedrock ? BEDROCK_LABEL_DIVIDER : LABEL_DIVIDER;
 
         Component baseHeading = unlocked ? name
-                : available ? Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.AQUA)
-                : Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.GRAY);
+                : available ? Component.text(MessageCatalog.plainText(name), NamedTextColor.AQUA)
+                : Component.text(MessageCatalog.plainText(name), NamedTextColor.GRAY);
         Component heading = nodeHeaderIcon(node, javaPack, bedrock).append(Component.space()).append(baseHeading);
 
         Component state = switch (node.presentation()) {
@@ -1315,9 +1314,7 @@ public final class SkillTreeDisplays {
         if (definitions != null) {
             var clazz = definitions.characterClass(classId);
             if (clazz != null && clazz.has("name") && !clazz.get("name").isJsonNull()) {
-                var parsed = LegacyComponentSerializer.legacyAmpersand()
-                        .deserialize(clazz.get("name").getAsString().replace('§', '&'));
-                String plain = PlainTextComponentSerializer.plainText().serialize(parsed).strip();
+                String plain = MessageCatalog.plainText(clazz.get("name").getAsString()).strip();
                 if (!plain.isBlank() && !plain.equalsIgnoreCase(classId)) return plain;
             }
         }
@@ -1367,8 +1364,7 @@ public final class SkillTreeDisplays {
                 if (shown >= 3) break;
                 var itemJson = definitions.item(ing.id());
                 Component itemName = itemJson != null && itemJson.has("name") && !itemJson.get("name").isJsonNull()
-                        ? LegacyComponentSerializer.legacyAmpersand()
-                                .deserialize(itemJson.get("name").getAsString().replace('§', '&'))
+                        ? MessageCatalog.legacy(itemJson.get("name").getAsString())
                         : Component.text(ing.id(), NamedTextColor.WHITE);
                 lines.add(Component.text("   習得素材: ", NamedTextColor.DARK_GRAY)
                         .append(itemName.colorIfAbsent(NamedTextColor.WHITE))

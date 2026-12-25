@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.combat;
 
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import java.util.List;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -8,7 +9,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import org.jetbrains.annotations.Nullable;
@@ -148,17 +148,13 @@ public final class CombatRewardPlaque {
                 case BOSS -> rare ? 0xe720 : 0xe710;
             };
             int glyph = base + lineCount - MIN_LINES;
-            var frame = new Entity(EntityType.TEXT_DISPLAY);
-            frame.setNoGravity(true);
-            frame.setHasPhysics(false);
-            frame.editEntityMeta(TextDisplayMeta.class, meta -> {
+            return DisplayEntities.textDisplay(meta -> {
                 applyDisplayStyle(meta, Component.text(Character.toString(glyph)).font(FONT),
                         FRAME_TEXTURE_WIDTH + 1, false);
                 meta.setScale(new Vec(SCALE * frameWidth / FRAME_TEXTURE_WIDTH, SCALE, SCALE));
                 // 1行の枠字形を、複数行ある本文の先頭の行にそろえる。
                 meta.setTranslation(new Vec(0, (lineCount - 1) * LINE_HEIGHT * SCALE, FRAME_DEPTH));
             });
-            return frame;
         }
     }
 

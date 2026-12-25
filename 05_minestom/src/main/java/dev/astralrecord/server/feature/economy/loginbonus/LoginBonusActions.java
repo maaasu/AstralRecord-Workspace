@@ -18,7 +18,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
@@ -116,7 +115,7 @@ public final class LoginBonusActions {
     public static Component rewardLabel(String id, com.google.gson.JsonElement masterName,
                                  java.util.function.Function<String, Component> translate) {
         if (masterName != null && masterName.isJsonPrimitive() && !masterName.getAsString().isBlank())
-            return LegacyComponentSerializer.legacyAmpersand().deserialize(masterName.getAsString().replace('§', '&'));
+            return MessageCatalog.legacy(masterName.getAsString());
         return switch (id) {
             case "99a00001" -> translate.apply("currency_name_99a00001");
             case "99a00008" -> translate.apply("currency_name_astrald");

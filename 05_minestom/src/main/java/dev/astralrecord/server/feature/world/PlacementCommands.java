@@ -55,12 +55,9 @@ import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.world.teleporter.WaystoneViewCache;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 import dev.astralrecord.server.shared.text.MessageCatalog;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 /** 管理者による配置再読込と、プレイヤーが使用するウェイストーンを接続する。 */
 public final class PlacementCommands implements AutoCloseable {
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final String TELEPORTER_USAGE =
             "/teleporter <set <名前> <true|false> <解除ゴールド> [アイコン]|remove <ID>|list|reload>";
     private static final String RELOAD_USAGE = "/worldplacements reload";
@@ -702,7 +699,7 @@ public final class PlacementCommands implements AutoCloseable {
     }
 
     static Component colored(String text) {
-        return text == null ? Component.empty() : COLORS.deserialize(text.replace('§', '&'));
+        return MessageCatalog.legacy(text);
     }
 
     @Override

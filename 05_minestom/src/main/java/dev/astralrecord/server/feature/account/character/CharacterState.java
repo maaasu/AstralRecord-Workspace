@@ -13,7 +13,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.function.BiFunction;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
@@ -33,7 +32,6 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
     private static final Tag<String> INSTANCE = Tag.String("astralrecord.instance");
     private static final Map<String, EquipmentSlot> ARMOR = Map.of("HEAD",EquipmentSlot.HELMET,
             "CHEST",EquipmentSlot.CHESTPLATE,"LEGS",EquipmentSlot.LEGGINGS,"FEET",EquipmentSlot.BOOTS);
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private static final int[] XP_WAVE = {0,90,35,140,60,185,95,230};
 
     public record Entry(String inventory, Integer slot, String itemId, String category, long quantity, UUID instanceId) {}
@@ -61,7 +59,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
 
         ItemStack stack() {
             ItemStack item = appearance.stack(quantity, instanceId != null)
-                    .withCustomName(ItemAppearance.enhancedTitle(COLORS.deserialize(name), instance)
+                    .withCustomName(ItemAppearance.enhancedTitle(MessageCatalog.legacy(name), instance)
                             .decoration(TextDecoration.ITALIC, false))
                     .withTag(ITEM_ID,id);
             return instanceId == null ? item : item.withTag(INSTANCE, instanceId.toString());
@@ -221,7 +219,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
     public List<String> describe(MessageCatalog messages, String language) {
         return List.of(
                 messages.format(language, "character_overview", Map.of("name",name,"level",String.valueOf(level),"xp",String.valueOf(experience),
-                        "class",COLORS.serialize(COLORS.deserialize(className)).replaceAll("&[0-9a-fk-orA-FK-OR]",""),
+                        "class",MessageCatalog.plainText(className),
                         "class_level",String.valueOf(classLevel),"class_xp",String.valueOf(classExperience))),
                 messages.format(language,"character_contents",Map.of("bag",count("BAG"),"currency",count("CURRENCY"),
                         "equipment",String.valueOf(equipment.size()),"hotbar",String.valueOf(hotbar.size()),

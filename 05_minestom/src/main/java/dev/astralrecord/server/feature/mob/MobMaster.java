@@ -36,6 +36,7 @@ import net.minestom.server.item.Material;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** 配信済みの配置・スポナー定義・Mobのレベルプロファイルを出現条件へ変換する。 */
 final class MobMaster {
@@ -566,7 +567,7 @@ final class MobMaster {
     }
 
     private static Component displayName(JsonObject row, String id) {
-        return LegacyComponentSerializer.legacyAmpersand().deserialize(text(row, "name", id).replace('§', '&'));
+        return MessageCatalog.legacy(text(row, "name", id));
     }
 
     private static JsonObject merge(JsonObject base, JsonObject override) {

@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.challenge.dungeon;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.AltarGuide;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.GateGuide;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.RoomGuide;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.HashMap;
 import java.util.List;
@@ -11,7 +12,6 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.instance.Instance;
@@ -30,20 +30,17 @@ public final class DungeonRoomGuides {
                 var text = render(room, messages, language);
                 var existing = displayed.get(room.number());
                 if (existing == null && instance.isChunkLoaded(room.position())) {
-                    var entity = new Entity(EntityType.TEXT_DISPLAY);
+                    var entity = DisplayEntities.textDisplay(meta -> {
+                        meta.setText(text);
+                        meta.setSeeThrough(false);
+                        meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                        meta.setShadow(true);
+                        meta.setLineWidth(240);
+                        meta.setViewRange(32f);
+                        meta.setUseDefaultBackground(false);
+                        meta.setBackgroundColor(0);
+                    });
                     try {
-                        entity.setHasPhysics(false);
-                        entity.setNoGravity(true);
-                        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
-                            meta.setText(text);
-                            meta.setSeeThrough(false);
-                            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-                            meta.setShadow(true);
-                            meta.setLineWidth(240);
-                            meta.setViewRange(32f);
-                            meta.setUseDefaultBackground(false);
-                            meta.setBackgroundColor(0);
-                        });
                         var mount = entity.setInstance(instance, room.position());
                         if (mount == null || !mount.isDone()) throw new IllegalStateException("部屋案内の配置が未完了です");
                         mount.join();
@@ -79,22 +76,19 @@ public final class DungeonRoomGuides {
                 var text = renderGate(gate, messages, language);
                 var existing = displayed.get(gate.connectionId());
                 if (existing == null && instance.isChunkLoaded(gate.position())) {
-                    var entity = new Entity(EntityType.TEXT_DISPLAY);
+                    var entity = DisplayEntities.textDisplay(meta -> {
+                        meta.setText(text);
+                        meta.setSeeThrough(false);
+                        meta.setBillboardRenderConstraints(BillboardConstraints.FIXED);
+                        meta.setScale(new Vec(0.85, 0.85, 0.85));
+                        meta.setBrightness(15, 15);
+                        meta.setShadow(true);
+                        meta.setLineWidth(240);
+                        meta.setViewRange(24f);
+                        meta.setUseDefaultBackground(false);
+                        meta.setBackgroundColor(0);
+                    });
                     try {
-                        entity.setHasPhysics(false);
-                        entity.setNoGravity(true);
-                        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
-                            meta.setText(text);
-                            meta.setSeeThrough(false);
-                            meta.setBillboardRenderConstraints(BillboardConstraints.FIXED);
-                            meta.setScale(new Vec(0.85, 0.85, 0.85));
-                            meta.setBrightness(15, 15);
-                            meta.setShadow(true);
-                            meta.setLineWidth(240);
-                            meta.setViewRange(24f);
-                            meta.setUseDefaultBackground(false);
-                            meta.setBackgroundColor(0);
-                        });
                         var mount = entity.setInstance(instance, gate.position());
                         if (mount == null || !mount.isDone()) throw new IllegalStateException("扉案内の配置が未完了です");
                         mount.join();
@@ -140,20 +134,17 @@ public final class DungeonRoomGuides {
                         : messages.component(language, "dungeon_altar_resolved", Component.text(altar.resolvedName()));
                 var existing = displayed.get(altar.roomId());
                 if (existing == null && instance.isChunkLoaded(altar.position())) {
-                    var entity = new Entity(EntityType.TEXT_DISPLAY);
+                    var entity = DisplayEntities.textDisplay(meta -> {
+                        meta.setText(text);
+                        meta.setSeeThrough(false);
+                        meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                        meta.setShadow(true);
+                        meta.setLineWidth(240);
+                        meta.setViewRange(28f);
+                        meta.setUseDefaultBackground(false);
+                        meta.setBackgroundColor(0);
+                    });
                     try {
-                        entity.setHasPhysics(false);
-                        entity.setNoGravity(true);
-                        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
-                            meta.setText(text);
-                            meta.setSeeThrough(false);
-                            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-                            meta.setShadow(true);
-                            meta.setLineWidth(240);
-                            meta.setViewRange(28f);
-                            meta.setUseDefaultBackground(false);
-                            meta.setBackgroundColor(0);
-                        });
                         var mount = entity.setInstance(instance, altar.position());
                         if (mount == null || !mount.isDone()) throw new IllegalStateException("祭壇案内の配置が未完了です");
                         mount.join();

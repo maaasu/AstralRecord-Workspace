@@ -1,6 +1,8 @@
 package dev.astralrecord.server.feature.world.textdisplay;
 
 import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -20,12 +22,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.instance.Chunk;
@@ -37,8 +36,6 @@ public final class DisplayPlacements implements AutoCloseable {
 
     private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
     private static final Pattern UNSAFE_INPUT = Pattern.compile("[\\p{javaWhitespace}\\p{Cntrl}\\u00A0§]+");
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.builder()
-            .character('&').hexColors().build();
 
     private final Function<String, Instance> resolveInstance;
     private Map<String, String> placementIds = Map.of();
@@ -160,7 +157,7 @@ public final class DisplayPlacements implements AutoCloseable {
     }
 
     public static Component colored(String text) {
-        return COLORS.deserialize(text.replace('§', '&'));
+        return MessageCatalog.legacy(text);
     }
 
     public static Component displayText(Placement placement) {
@@ -168,7 +165,7 @@ public final class DisplayPlacements implements AutoCloseable {
     }
 
     public static String removalTarget(Placement placement) {
-        String plain = PlainTextComponentSerializer.plainText().serialize(displayText(placement));
+        String plain = MessageCatalog.plainText(displayText(placement));
         String preview = UNSAFE_INPUT.matcher(plain).replaceAll(" ").strip();
         String id = URLEncoder.encode(placement.id(), StandardCharsets.UTF_8);
         if (id.length() > 64) {
@@ -224,18 +221,16 @@ public final class DisplayPlacements implements AutoCloseable {
         if (current != null && current.chunk() == chunk && !current.display().isRemoved()) return;
         if (current != null) despawn(entry.id());
 
-        var display = new Entity(EntityType.TEXT_DISPLAY);
-        display.setNoGravity(true);
-        display.setHasPhysics(false);
-        var meta = (TextDisplayMeta) display.getEntityMeta();
-        meta.setText(text.apply(entry));
-        meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-        meta.setLineWidth(ranking ? 420 : 320);
-        meta.setViewRange(ranking ? 48.0f : 96.0f);
-        meta.setShadow(true);
-        meta.setUseDefaultBackground(false);
-        meta.setBackgroundColor(ranking ? 0xcd0c1020 : 0);
-        if (ranking) meta.setBrightness(15, 15);
+        var display = DisplayEntities.textDisplay(meta -> {
+            meta.setText(text.apply(entry));
+            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+            meta.setLineWidth(ranking ? 420 : 320);
+            meta.setViewRange(ranking ? 48.0f : 96.0f);
+            meta.setShadow(true);
+            meta.setUseDefaultBackground(false);
+            meta.setBackgroundColor(ranking ? 0xcd0c1020 : 0);
+            if (ranking) meta.setBrightness(15, 15);
+        });
         var attachment = display.setInstance(instance, location.position());
         if (attachment == null) {
             display.remove();

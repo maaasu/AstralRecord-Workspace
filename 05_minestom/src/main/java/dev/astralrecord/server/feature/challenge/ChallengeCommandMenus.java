@@ -13,16 +13,15 @@ import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** 管理者用のボス・ダンジョン受付一覧。 */
 public final class ChallengeCommandMenus {
     private static final int PAGE_SIZE = 45;
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private final Actions actions;
 
     public ChallengeCommandMenus(Actions actions) {
@@ -117,10 +116,10 @@ public final class ChallengeCommandMenus {
         if (entry.recommendedLevel() != null) {
             lore.add(text(player, "challenge_recommended_level", entry.recommendedLevel()));
         }
-        for (String detail : entry.details()) lore.add(COLORS.deserialize(detail.replace('§', '&')).colorIfAbsent(NamedTextColor.GRAY));
+        for (String detail : entry.details()) lore.add(MessageCatalog.legacy(detail).colorIfAbsent(NamedTextColor.GRAY));
         lore.add(text(player, entry.available() ? "challenge_entry_select" : "challenge_entry_unavailable")
                 .color(entry.available() ? NamedTextColor.AQUA : NamedTextColor.RED));
-        var title = COLORS.deserialize(entry.displayName().replace('§', '&'))
+        var title = MessageCatalog.legacy(entry.displayName())
                 .decorate(TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false);
         ItemStack custom = actions.entryIcon(entry, title, lore);
         if (custom != null) return ActionMenu.control(custom);
@@ -138,7 +137,7 @@ public final class ChallengeCommandMenus {
     }
 
     private Component text(Player player, String key, Object... args) {
-        return COLORS.deserialize(actions.message(player, key, args).replace('§', '&'));
+        return MessageCatalog.legacy(actions.message(player, key, args));
     }
 
     private Component heading(Player player, String key) {

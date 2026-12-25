@@ -36,6 +36,7 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.quest.record.AdventureRecordMobIcon;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiChrome;
@@ -71,8 +72,6 @@ import java.util.stream.Stream;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.condition.CommandCondition;
@@ -131,8 +130,6 @@ import dev.astralrecord.server.feature.challenge.dungeon.DungeonRoomGuides;
 /** コマンド・ゲーム入力・キャラクターセッションを挑戦ランタイムに接続する。 */
 public final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns.Hooks,
         ChallengeAdmission.Hooks, ShutdownSequence.Challenges {
-    private static final net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer LEGACY =
-            net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
     /** 毎秒のカウントダウン表示と、開始の瞬間に続けて送る挑戦パネルのコマ（約 1.5 秒）が消えるまでの tick 数。 */
     private static final int COUNTDOWN_TITLE_TICKS = 32;
     private static final Tag<Boolean> LOADING_MENU = Tag.Transient("astralrecord.challenge_loading_menu");
@@ -899,7 +896,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             var text = FieldRewardText.render(api.messages(), session.language, title,
                     receipt.experience(), receipt.gold(), receipt.drops(), plaque, id -> {
                         var item = definitions.item(id);
-                        return item == null ? null : LEGACY.deserialize(item.get("name") instanceof com.google.gson.JsonPrimitive label
+                        return item == null ? null : MessageCatalog.legacy(item.get("name") instanceof com.google.gson.JsonPrimitive label
                                 && label.isString() ? label.getAsString() : id);
                     });
             try {
@@ -1705,10 +1702,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         }
         refreshDungeonGuides(run);
         // 鍵獲得アニメーション（浮上・回転しながらパーティクルを散らして消滅）
-        Entity display = new Entity(EntityType.ITEM_DISPLAY);
-        display.setNoGravity(true);
-        display.setHasPhysics(false);
-        display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+        Entity display = DisplayEntities.itemDisplay(meta -> {
             meta.setItemStack(ItemStack.of(keyMat));
             meta.setScale(new Vec(0.85, 0.85, 0.85));
             meta.setTransformationInterpolationDuration(2);
@@ -2137,8 +2131,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private static ChallengeType type(ChallengeCommands.Kind kind) { return ChallengeType.valueOf(kind.name()); }
 
     private static String plain(String name) {
-        return PlainTextComponentSerializer.plainText().serialize(
-                LegacyComponentSerializer.legacyAmpersand().deserialize(name.replace('§', '&')));
+        return MessageCatalog.plainText(name);
     }
 
     @Override public CompletableFuture<Void> suspend() {

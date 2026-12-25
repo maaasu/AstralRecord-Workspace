@@ -40,7 +40,6 @@ import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
@@ -839,7 +838,7 @@ public final class StellaSeedChallenges implements AutoCloseable {
         String rawName = rawBossMaster.has("name") && rawBossMaster.get("name").isJsonPrimitive()
                 ? rawBossMaster.get("name").getAsString()
                 : "ステラシード・ボス";
-        Component bossDisplayName = LegacyComponentSerializer.legacyAmpersand().deserialize(rawName.replace('§', '&'));
+        Component bossDisplayName = MessageCatalog.legacy(rawName);
         run.bossName = bossDisplayName;
 
         CombatMob boss = CombatMob.challenge(

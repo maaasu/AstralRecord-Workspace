@@ -24,7 +24,6 @@ import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -35,7 +34,6 @@ import dev.astralrecord.server.feature.inventory.InventoryActions;
 
 /** 職業案内NPCの一覧を開き、確定時に正本の職業・進行度を再検証する。 */
 public final class ClassSelectionActions {
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
     private final PlayerSessions sessions;
     private final AstralApi api;
     private final InventoryActions inventories;
@@ -93,7 +91,7 @@ public final class ClassSelectionActions {
             boolean available = target.allowed(state, adminNow);
             var label = Component.text(selected ? "● " : available ? "○ " : "× ",
                     selected ? NamedTextColor.GREEN : available ? NamedTextColor.GRAY : NamedTextColor.RED)
-                    .append(LEGACY.deserialize(name(model, target.id())).decorate(TextDecoration.BOLD));
+                    .append(MessageCatalog.legacy(name(model, target.id())).decorate(TextDecoration.BOLD));
             var lore = new ArrayList<Component>();
             var role = switch (value(model, "role")) {
                 case "TANK" -> "タンク";
@@ -102,13 +100,13 @@ public final class ClassSelectionActions {
                 default -> "";
             };
             if (!role.isEmpty()) lore.add(Component.text("ロール: " + role + " / 種別: 職業", NamedTextColor.GRAY));
-            if (!value(model, "description").isBlank()) lore.add(LEGACY.deserialize(value(model, "description")));
+            if (!value(model, "description").isBlank()) lore.add(MessageCatalog.legacy(value(model, "description")));
             if (target.playerLevel() > 1) lore.add(Component.text("プレイヤー Lv." + target.playerLevel(),
                     state.level() >= target.playerLevel() ? NamedTextColor.GRAY : NamedTextColor.RED));
             for (var requirement : target.requirements()) {
                 var colour = state.progress(requirement.classId()).level() >= requirement.level() ? NamedTextColor.GRAY : NamedTextColor.RED;
                 var prior = classes.get(requirement.classId());
-                lore.add(LEGACY.deserialize(name(prior, requirement.classId())).append(Component.text(" Lv." + requirement.level(), colour)));
+                lore.add(MessageCatalog.legacy(name(prior, requirement.classId())).append(Component.text(" Lv." + requirement.level(), colour)));
             }
             String status = selected ? "class_selection_current" : available
                     ? "class_selection_click" : "class_selection_locked";
@@ -308,7 +306,7 @@ public final class ClassSelectionActions {
     }
 
     private static Component className(MasterData.Snapshot snapshot, String id) {
-        return LEGACY.deserialize(name(snapshot.characterClass(id), id));
+        return MessageCatalog.legacy(name(snapshot.characterClass(id), id));
     }
 
     private boolean current(Owner owner) {

@@ -12,8 +12,6 @@ import java.util.List;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /** Javaパックのクエスト追跡HUD互換版4へ、受注順の依頼と条件を送る。 */
 public final class QuestTrackingHud {
@@ -264,7 +262,6 @@ public final class QuestTrackingHud {
     }
 
     private static String plain(String text) {
-        return PlainTextComponentSerializer.plainText().serialize(
-                LegacyComponentSerializer.legacyAmpersand().deserialize(text.replace('§', '&')));
+        return MessageCatalog.plainText(text);
     }
 }

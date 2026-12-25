@@ -1,6 +1,8 @@
 package dev.astralrecord.server.feature.world.teleporter;
 
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -9,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.collision.CollisionUtils;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -116,7 +117,7 @@ public final class WaystoneEntities implements AutoCloseable {
     }
 
     private static Display stage(WaystoneDefinition definition, Instance instance) {
-        var icon = new Entity(EntityType.ITEM_DISPLAY) {
+        var icon = DisplayEntities.configure(new Entity(EntityType.ITEM_DISPLAY) {
             @Override public void updateNewViewer(Player viewer) {
                 if (!BedrockInventoryBridge.isBedrock(viewer)) super.updateNewViewer(viewer);
             }
@@ -124,28 +125,27 @@ public final class WaystoneEntities implements AutoCloseable {
             @Override public void updateOldViewer(Player viewer) {
                 if (!BedrockInventoryBridge.isBedrock(viewer)) super.updateOldViewer(viewer);
             }
-        };
-        configureDisplay(icon);
-        icon.updateViewableRule(viewer -> !BedrockInventoryBridge.isBedrock(viewer));
-        icon.editEntityMeta(ItemDisplayMeta.class, metadata -> {
+        }, ItemDisplayMeta.class, metadata -> {
             metadata.setItemStack(ItemStack.of(definition.displayIcon()));
             metadata.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
             metadata.setDisplayContext(ItemDisplayMeta.DisplayContext.GROUND);
             metadata.setScale(new Vec(1.2, 1.2, 1.2));
         });
-        var name = displayEntity(EntityType.TEXT_DISPLAY);
-        name.editEntityMeta(TextDisplayMeta.class, metadata -> {
-            metadata.setText(LegacyComponentSerializer.legacyAmpersand().deserialize(definition.name().replace('§', '&')));
+        icon.setAutoViewable(false);
+        icon.updateViewableRule(viewer -> !BedrockInventoryBridge.isBedrock(viewer));
+        var name = DisplayEntities.textDisplay(metadata -> {
+            metadata.setText(MessageCatalog.legacy(definition.name()));
             metadata.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
             metadata.setShadow(true);
         });
-        var hitbox = displayEntity(EntityType.INTERACTION);
-        hitbox.setBoundingBox(1, 1.8, 1);
-        hitbox.editEntityMeta(InteractionMeta.class, metadata -> {
+        name.setAutoViewable(false);
+        var hitbox = DisplayEntities.interaction(metadata -> {
             metadata.setWidth(1);
             metadata.setHeight(1.8f);
             metadata.setResponse(true);
         });
+        hitbox.setAutoViewable(false);
+        hitbox.setBoundingBox(1, 1.8, 1);
         var display = new Display(definition, instance, icon, name, hitbox, new BedrockWaystoneDisplay(), new JavaWaystoneModel());
         try {
             var center = definition.center();
@@ -160,18 +160,6 @@ public final class WaystoneEntities implements AutoCloseable {
             display.remove();
             throw failed;
         }
-    }
-
-    private static Entity displayEntity(EntityType type) {
-        var entity = new Entity(type);
-        configureDisplay(entity);
-        return entity;
-    }
-
-    private static void configureDisplay(Entity entity) {
-        entity.setAutoViewable(false);
-        entity.setHasPhysics(false);
-        entity.setNoGravity(true);
     }
 
     @Override

@@ -13,14 +13,12 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.Material;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 final class GatheringDefinitions {
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final long DAY_TICKS = 24_000;
 
     enum Category { MINING, HARVESTING }
@@ -67,7 +65,7 @@ final class GatheringDefinitions {
                 JsonObject row = entry.getValue();
                 JsonObject scale = object(row, "displayScale");
                 var size = new Vec(positive(scale, "x", 1), positive(scale, "y", 1), positive(scale, "z", 1));
-                var name = COLORS.deserialize(string(row, "name", id).replace('§', '&'));
+                var name = MessageCatalog.legacy(string(row, "name", id));
                 var required = new java.util.LinkedHashSet<String>();
                 for (JsonElement raw : elements(row, "requiredToolTags")) {
                     if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isString())

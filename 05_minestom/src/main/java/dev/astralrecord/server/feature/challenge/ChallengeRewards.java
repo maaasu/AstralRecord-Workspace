@@ -31,7 +31,6 @@ import java.util.function.DoubleSupplier;
 import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -466,8 +465,7 @@ public final class ChallengeRewards {
     }
 
     private static Component rewardName(String label) {
-        return LegacyComponentSerializer.legacyAmpersand()
-                .deserialize(label.replace('§', '&').replace('\r', ' ').replace('\n', ' '));
+        return MessageCatalog.legacy(label.replace('\r', ' ').replace('\n', ' '));
     }
 
     public static ItemStack withRewardInstructions(ItemStack item, MessageCatalog messages, String language, long count) {

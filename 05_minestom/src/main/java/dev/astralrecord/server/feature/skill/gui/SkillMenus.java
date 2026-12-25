@@ -32,7 +32,6 @@ import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -58,7 +57,6 @@ public final class SkillMenus {
     private record SelectedSlot(Slot category, int slot, String label) {}
 
     private static final int PAGE_SIZE = 45;
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.builder().character('&').hexColors().build();
     private final Player player;
     private final SkillLoadout loadout;
     private final MasterData.Snapshot masters;
@@ -654,7 +652,7 @@ public final class SkillMenus {
                 var field = master == null ? null : master.get("name");
                 var name = field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isString()
                         && !field.getAsString().isBlank()
-                        ? COLORS.deserialize(field.getAsString().replace('§', '&'))
+                        ? MessageCatalog.legacy(field.getAsString())
                         : messages.component(language, "P_5748");
                 long have = ownedItems.getOrDefault(material.id(), 0L);
                 boolean enough = have >= material.amount();

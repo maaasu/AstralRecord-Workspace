@@ -20,7 +20,6 @@ import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
@@ -30,8 +29,6 @@ import net.minestom.server.item.Material;
 public final class CurrencyMenus {
     private static final int PAGE_SIZE = 45;
     private static final int SUMMARY_SIZE = 10;
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private final MessageCatalog messages;
 
     public CurrencyMenus(MessageCatalog messages) {
@@ -149,7 +146,7 @@ public final class CurrencyMenus {
 
     private Component name(String language, MasterData.Snapshot masters, String id) {
         var master = masters.item(id);
-        if (master != null) return COLORS.deserialize(configuredName(master, id).replace('§', '&'))
+        if (master != null) return MessageCatalog.legacy(configuredName(master, id))
                 .decoration(TextDecoration.ITALIC, false);
         if (id.equals(GoldCurrency.GOLD_ITEM_ID)) return text(language, "currency_name_99a00001").color(NamedTextColor.GOLD);
         return id.equals(GoldCurrency.ASTRALD_ITEM_ID) ? text(language, "currency_name_astrald") : Component.text(id);

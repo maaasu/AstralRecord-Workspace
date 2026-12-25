@@ -45,14 +45,13 @@ import java.util.concurrent.Semaphore;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** 冒険記録（モブ図鑑・カテゴリ絞込・ドロップ検索・詳細・ドロップ一覧・レベル選択）を提供する GUI。 */
 public final class AdventureRecordMenus {
@@ -983,7 +982,7 @@ public final class AdventureRecordMenus {
         JsonObject master = defs.item(itemId);
         if (master == null) return itemId;
         String raw = text(master, "name", itemId);
-        return PlainTextComponentSerializer.plainText().serialize(legacy(raw)).strip();
+        return MessageCatalog.plainText(raw).strip();
     }
 
     private static Set<Source> spawnSources(JsonObject summary, JsonObject detail) {
@@ -1238,7 +1237,7 @@ public final class AdventureRecordMenus {
     }
 
     private static Component legacy(String raw) {
-        return LegacyComponentSerializer.legacyAmpersand().deserialize(raw.replace('§', '&'))
+        return MessageCatalog.legacy(raw)
                 .decoration(TextDecoration.ITALIC, false);
     }
 

@@ -20,7 +20,6 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
@@ -281,7 +280,7 @@ public final class QuestActions {
     }
 
     private static Component colored(String value) {
-        return LegacyComponentSerializer.legacyAmpersand().deserialize(value.replace('§', '&'));
+        return MessageCatalog.legacy(value);
     }
 
     public void visitBoard(Worlds worlds, Player player, Entity entity, String click) {

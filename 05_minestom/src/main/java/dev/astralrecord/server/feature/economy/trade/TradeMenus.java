@@ -18,7 +18,6 @@ import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
@@ -33,7 +32,6 @@ public final class TradeMenus {
     static final int CLEAR = 9, LOWER_STEP = 10, MINUS = 11, HALF = 12, AMOUNT = 13;
     static final int DOUBLE = 14, PLUS = 15, RAISE_STEP = 16, MAX = 17;
     private static final long STEP_MAXIMUM = 1_000_000_000_000_000_000L;
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private final MessageCatalog messages;
 
     public TradeMenus(MessageCatalog messages) {
@@ -158,7 +156,7 @@ public final class TradeMenus {
     }
 
     public Component itemName(JsonObject master, String language) {
-        return COLORS.deserialize(rawName(master, language));
+        return MessageCatalog.legacy(rawName(master, language));
     }
 
     private String rawName(JsonObject master, String language) {

@@ -10,13 +10,12 @@ import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 final class StorageMenuAppearance {
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
 
     private StorageMenuAppearance() {}
 
@@ -51,6 +50,6 @@ final class StorageMenuAppearance {
     }
 
     private static Component colored(String value) {
-        return COLORS.deserialize(value.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
+        return MessageCatalog.legacy(value).decoration(TextDecoration.ITALIC, false);
     }
 }

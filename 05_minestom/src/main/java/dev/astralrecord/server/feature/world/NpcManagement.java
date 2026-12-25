@@ -24,8 +24,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
@@ -312,8 +310,7 @@ public final class NpcManagement implements AutoCloseable {
     }
 
     static List<String> selectors(String id, String name) {
-        var text = LegacyComponentSerializer.legacyAmpersand().deserialize(name.replace('§', '&'));
-        String display = PlainTextComponentSerializer.plainText().serialize(text).strip().replaceAll("\\s+", "");
+        String display = MessageCatalog.plainText(name).strip().replaceAll("\\s+", "");
         return display.isEmpty() || display.equals(id) ? List.of(id) : List.of(id, display, id + "（" + display + "）");
     }
 

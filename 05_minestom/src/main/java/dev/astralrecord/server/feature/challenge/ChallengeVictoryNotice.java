@@ -10,12 +10,9 @@ import java.util.function.IntFunction;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 /** 確定した同じ戦績を、チャットの各行と討伐地点の参加者別プレートへ整形する。 */
 public final class ChallengeVictoryNotice {
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final Component RULE = Component.text("◈───────────◈", NamedTextColor.DARK_GRAY);
     private static final int DETAIL_LINES = 6;
 
@@ -96,14 +93,14 @@ public final class ChallengeVictoryNotice {
             var values = new Component[] {whole(row.taken().amount()), Component.text(row.taken().rank()),
                     percent(row.taken().percent()), whole(row.healing().amount()), Component.text(row.healing().rank()),
                     percent(row.healing().percent())};
-            Arrays.stream(messages.text(language, "P_6559").split("\\R")).map(COLORS::deserialize)
+            Arrays.stream(messages.text(language, "P_6559").split("\\R")).map(MessageCatalog::legacy)
                     .map(line -> MessageCatalog.insert(line, values)).forEach(lines::add);
             groups.add(lines);
         }
         return groups;
     }
 
-    private static Component name(String name) { return COLORS.deserialize(name.replace('§', '&')); }
+    private static Component name(String name) { return MessageCatalog.legacy(name); }
     private static Component elapsed(MessageCatalog messages, String language, VictorySummary result) {
         return messages.component(language, "P_6556", Component.text(result.elapsedSeconds()));
     }
