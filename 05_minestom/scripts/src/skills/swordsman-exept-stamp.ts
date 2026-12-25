@@ -2,8 +2,10 @@ import { defineSkill } from "@astralrecord/api";
 import type { ScriptCommand } from "@astralrecord/api";
 import { cmd, param, vec, vfx } from "@astralrecord/kit";
 
-// 滞空・急降下・着地の監視間隔（2 tick = 0.1秒ごとに高速判定）
-const FLIGHT_POLL_TICKS = 2;
+// 滞空・急降下・着地の監視間隔（1 tick = 0.05秒ごとに同期判定して入力遅延を抑える）
+const FLIGHT_POLL_TICKS = 1;
+// 跳躍パケット反映を待つ上限（束縛や低天井で離陸できないまま同期監視が空回りするのを防ぐ）
+const MAX_TAKEOFF_WAIT_TICKS = 12;
 const DIVING_TAG = "exept_stamp_diving";
 const SLOW_DEBUFF_ID = "debuff:swordsman_exept_stamp_slow";
 
@@ -31,17 +33,29 @@ export default defineSkill({
             accepted: true,
             commands: [
                 cmd.clearTag({ key: DIVING_TAG }),
+                // 前方上空へ大きく跳躍
+                cmd.velocity({ forward: launchH, up: launchV }),
                 cmd.sound("astralrecord:skill.swordsman_exept_stamp.leap", feet, 1.05, 1.0),
                 // 踏み切り時の琥珀シェーダーリング＋土煙
                 vfx.shaderRing(vec.addY(feet, 0.12), vfx.PALETTE.AMBER, 0.8, 2.8, 7),
                 cmd.ringFx(vec.addY(feet, 0.15), 1.4, "cloud", 12),
-                // 前方上空へ大きく跳躍
-                cmd.velocity({ forward: launchH, up: launchV }),
-                // 滞空中のスニーク急降下＆着地を監視するタイマー
-                cmd.timer("stamp_flight", 4, {
+                // 滞空中のスニーク急降下＆着地を毎 tick 同期監視（周囲探索を省いて軽量化）
+                cmd.timer("stamp_flight", FLIGHT_POLL_TICKS, {
                     repeatTicks: FLIGHT_POLL_TICKS,
                     maxRuns,
-                    state: { radius, damageRatio, slowPercent, slowTicks, diveVelocity, maxFlightTicks },
+                    sync: true,
+                    includeNearby: false,
+                    state: {
+                        radius,
+                        damageRatio,
+                        slowPercent,
+                        slowTicks,
+                        diveVelocity,
+                        maxFlightTicks,
+                        leftGround: false,
+                        takeoffWaitTicks: 0,
+                        previousSneaking: ctx.caster.sneaking === true,
+                    },
                 }),
             ],
         };
@@ -55,28 +69,57 @@ export default defineSkill({
         const slowTicks = param.int(ctx.state, "slowTicks", 100);
         const diveVelocity = param.num(ctx.state, "diveVelocity", 2.4);
         const maxFlightTicks = param.int(ctx.state, "maxFlightTicks", 100);
+        const leftGround = ctx.state?.leftGround === true;
+        const previousSneaking = ctx.state?.previousSneaking === true;
 
         const pos = ctx.caster.position;
         const isDiving = (ctx.caster.tags?.[DIVING_TAG] ?? 0) > 0;
         const onGround = ctx.caster.onGround === true;
         const sneaking = ctx.caster.sneaking === true;
+        const baseState = { radius, damageRatio, slowPercent, slowTicks, diveVelocity, maxFlightTicks };
 
-        // 1. 空中スニークを検知したら急降下を開始
-        if (!onGround && sneaking && !isDiving) {
+        // 0. 跳躍パケット反映前の地上判定で誤終了しないよう、離陸するまで待機する。
+        // 離陸前に押されたスニーク（早押し）は維持し、地上スニークのまま発動したときだけ誤発動を防ぐ。
+        if (!leftGround && onGround) {
+            const takeoffWaitTicks = param.int(ctx.state, "takeoffWaitTicks", 0) + 1;
+            if (takeoffWaitTicks >= MAX_TAKEOFF_WAIT_TICKS) {
+                return {
+                    commands: [
+                        cmd.cancelTimer("stamp_flight"),
+                        cmd.clearTag({ key: DIVING_TAG }),
+                    ],
+                };
+            }
             return {
+                state: {
+                    ...baseState,
+                    leftGround: false,
+                    takeoffWaitTicks,
+                    previousSneaking: previousSneaking && sneaking,
+                },
+            };
+        }
+
+        const nextState = { ...baseState, leftGround: true, previousSneaking: sneaking };
+
+        // 1. 空中スニークの立ち上がりを検知したら即座に急降下を開始
+        if (!onGround && sneaking && !previousSneaking && !isDiving) {
+            return {
+                state: nextState,
                 commands: [
                     cmd.setTag({ key: DIVING_TAG, value: 1, durationTicks: maxFlightTicks }),
-                    cmd.sound("astralrecord:skill.swordsman_exept_stamp.dive", pos, 1.1, 1.05),
                     cmd.velocity({ x: 0, y: -diveVelocity, z: 0 }),
+                    cmd.sound("astralrecord:skill.swordsman_exept_stamp.dive", pos, 1.1, 1.05),
                     vfx.shaderFlare(vec.addY(pos, 0.6), vfx.PALETTE.AMBER, 0.7, 1.8, 5, 1),
                     cmd.cloudFx(pos, "flame", 8, vec.of(0.35, 0.4, 0.35), 0.08),
                 ],
             };
         }
 
-        // 2. 急降下中にまだ空中なら落下トレイルを添えて下向き速度を維持
+        // 2. 急降下中にまだ空中なら落下トレイルを描画
         if (!onGround && isDiving) {
             return {
+                state: nextState,
                 commands: [
                     cmd.dust(vec.addY(pos, 0.6), [245, 148, 38], 1.15, 5, vec.of(0.3, 0.3, 0.3)),
                 ],
@@ -123,9 +166,9 @@ export default defineSkill({
                     ]),
                 );
             }
-            return { commands };
+            return { state: nextState, commands };
         }
 
-        return {};
+        return { state: nextState };
     },
 });

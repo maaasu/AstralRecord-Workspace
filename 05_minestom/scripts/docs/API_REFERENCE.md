@@ -68,7 +68,7 @@
 | `spawnZone` | Skill / Mob / Boss | `zoneId`, `shape?` (`circle`/`ring`/`line`), `origin?`, `direction?`, `radius?`, `innerRadius?`, `length?`, `width?`, `durationTicks`, `tickIntervalTicks?`, `particle?`, `rgb?`, `itemModel?`, `material?`, `modelScale?`, `followCaster?`, `state?` |
 | `spawnSummon` | Skill | `summonId`, `origin?`, `durationTicks`, `tickIntervalTicks?`, `maxCount?`, `followCaster?`, `orbitRadius?`, `orbitSpeedDeg?`, `heightOffset?`, `itemModel?`, `material?`, `modelScale?`, `particle?`, `rgb?`, `state?` |
 | `despawnSummon` | Skill | `summonId?` |
-| `scheduleTimer` / `cancelTimer` | Skill / Mob / Boss | `timerId`, `delayTicks`, `repeatTicks?`, `maxRuns?`, `state?` |
+| `scheduleTimer` / `cancelTimer` | Skill / Mob / Boss | `timerId`, `delayTicks`, `repeatTicks?`, `maxRuns?`, `sync?`（Skill のみ）, `includeNearby?`（Skill のみ）, `state?` |
 
 ### 演出・UI・ボス専用
 | `type` | 対象 | フィールド |

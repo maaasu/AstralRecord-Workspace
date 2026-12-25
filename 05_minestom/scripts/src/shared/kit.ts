@@ -439,7 +439,13 @@ export const cmd = {
     timer: (
         timerId: string,
         delayTicks: number,
-        opts: { repeatTicks?: number; maxRuns?: number; state?: Record<string, unknown> } = {},
+        opts: {
+            repeatTicks?: number;
+            maxRuns?: number;
+            sync?: boolean;
+            includeNearby?: boolean;
+            state?: Record<string, unknown>;
+        } = {},
     ): ScheduleTimerCommand => ({
         type: "scheduleTimer",
         timerId,
