@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.skill.effect;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.combat.effect.CueAudience;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions.Type;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -11,7 +12,6 @@ import net.kyori.adventure.text.format.TextColor;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
@@ -222,10 +222,7 @@ final class MobConditionVisuals {
         }
         removeDisplay(existing);
 
-        var display = new Entity(EntityType.BLOCK_DISPLAY);
-        display.setNoGravity(true);
-        display.setHasPhysics(false);
-        display.editEntityMeta(BlockDisplayMeta.class, meta -> {
+        var display = DisplayEntities.blockDisplay(meta -> {
             meta.setBlockState(Block.ICE);
             meta.setPosRotInterpolationDuration(FROZEN_INTERPOLATION_TICKS);
             meta.setViewRange(1f);

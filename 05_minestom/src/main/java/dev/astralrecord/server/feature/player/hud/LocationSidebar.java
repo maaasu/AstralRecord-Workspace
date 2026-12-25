@@ -8,12 +8,12 @@ import java.util.function.Predicate;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.skill.hud.EquippedSkillHud;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.entity.Player;
 import net.minestom.server.scoreboard.Sidebar;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** 現在地パック表示が使えない接続の、プレイヤー別サイドバー。 */
 public final class LocationSidebar {
@@ -127,7 +127,7 @@ public final class LocationSidebar {
         rows.put("profile", Component.text("--- ステータス ---", NamedTextColor.DARK_AQUA));
         rows.put("player_level", row("レベル", NamedTextColor.GOLD, "Lv." + profile.level(), NamedTextColor.YELLOW));
         if (profile.className() != null && !profile.className().isBlank()) {
-            var name = LegacyComponentSerializer.legacyAmpersand().deserialize(profile.className().replace('§', '&'));
+            var name = MessageCatalog.legacy(profile.className());
             rows.put("class", Component.text("クラス", NamedTextColor.DARK_AQUA)
                     .append(Component.text(": ", NamedTextColor.GRAY)).append(name)
                     .append(Component.text(" Lv." + profile.classLevel(), NamedTextColor.GRAY)));

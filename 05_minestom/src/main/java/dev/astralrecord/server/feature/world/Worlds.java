@@ -7,7 +7,9 @@ import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.buildticket.BuildDecorationEntities;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -29,7 +31,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -41,10 +42,8 @@ import net.minestom.server.entity.metadata.MobMeta;
 import net.minestom.server.entity.metadata.avatar.MannequinMeta;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
-import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
-import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
@@ -946,10 +945,7 @@ public final class Worlds {
     }
 
     private static String guidePlainName(String value) {
-        if (value == null) return "";
-        var styled = LegacyComponentSerializer.legacyAmpersand().deserialize(value.replace('§', '&'));
-        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
-                .serialize(styled).strip();
+        return value == null ? "" : MessageCatalog.plainText(value).strip();
     }
 
     public JsonObject npc(Entity entity) {
@@ -1261,8 +1257,7 @@ public final class Worlds {
                     avatar ? 1.8f : (float) Math.max(.1, extent.y()));
             entity = living;
         }
-        String name = npc.get("name").getAsString().replace('§', '&');
-        var label = placementLabel(LegacyComponentSerializer.legacyAmpersand().deserialize(name));
+        var label = placementLabel(MessageCatalog.legacy(npc.get("name").getAsString()));
         final double labelHeight = blockNpc(type) ? 1.1 : type.equals("player") ? 2
                 : Math.max(.5, entity.getBoundingBox().relativeEnd().y() + .2);
         var assembled = new java.util.ArrayList<>(presentation);
@@ -1293,10 +1288,7 @@ public final class Worlds {
 
     /** ネイティブ名札でなく、壁で隠れるテキストとして同じ表示名を描画する。 */
     private static Entity placementLabel(net.kyori.adventure.text.Component name) {
-        var entity = new Entity(EntityType.TEXT_DISPLAY);
-        entity.setNoGravity(true);
-        entity.setHasPhysics(false);
-        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
+        return DisplayEntities.textDisplay(meta -> {
             meta.setText(name);
             meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
             meta.setLineWidth(240);
@@ -1307,18 +1299,15 @@ public final class Worlds {
             meta.setBackgroundColor(0);
             meta.setSeeThrough(false);
         });
-        return entity;
     }
 
     private static Entity npcHitbox(float width, float height) {
-        var hitbox = new Entity(EntityType.INTERACTION);
+        var hitbox = DisplayEntities.interaction(meta -> {
+            meta.setWidth(width);
+            meta.setHeight(height);
+            meta.setResponse(true);
+        });
         hitbox.setBoundingBox(width, height, width);
-        var meta = (InteractionMeta) hitbox.getEntityMeta();
-        meta.setWidth(width);
-        meta.setHeight(height);
-        meta.setResponse(true);
-        hitbox.setHasPhysics(false);
-        hitbox.setNoGravity(true);
         return hitbox;
     }
 

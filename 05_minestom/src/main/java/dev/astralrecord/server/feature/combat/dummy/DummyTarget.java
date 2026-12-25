@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.combat.dummy;
 
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummyStore.Definition;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Vec;
@@ -11,7 +12,6 @@ import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
-import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.entity.metadata.other.ArmorStandMeta;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -115,10 +115,7 @@ final class DummyTarget extends LivingEntity {
     }
 
     private static Entity createLabel(Component name) {
-        var entity = new Entity(EntityType.TEXT_DISPLAY);
-        entity.setNoGravity(true);
-        entity.setHasPhysics(false);
-        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
+        return DisplayEntities.textDisplay(meta -> {
             meta.setText(name);
             meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
             meta.setTranslation(new Vec(0, .15, 0));
@@ -129,6 +126,5 @@ final class DummyTarget extends LivingEntity {
             meta.setBackgroundColor(0);
             meta.setSeeThrough(false);
         });
-        return entity;
     }
 }

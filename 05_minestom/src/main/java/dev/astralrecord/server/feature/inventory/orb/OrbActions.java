@@ -35,7 +35,6 @@ import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
@@ -46,12 +45,12 @@ import net.minestom.server.item.Material;
 import net.minestom.server.tag.Tag;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** 所持オーブから装備を選び、消費と結果を同じ接続のメモリ状態へ反映する。 */
 public final class OrbActions {
     private static final int PREVIOUS = 45, INFO = 49, NEXT = 53, MAX_BATCH = 10;
     private static final Tag<Controls> CONTROLS = Tag.Transient("astralrecord.orb_controls");
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
 
     private final AstralApi api;
     private final PlayerSessions sessions;
@@ -691,6 +690,6 @@ public final class OrbActions {
     }
 
     private static Component styled(String text) {
-        return COLORS.deserialize(text.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
+        return MessageCatalog.legacy(text).decoration(TextDecoration.ITALIC, false);
     }
 }

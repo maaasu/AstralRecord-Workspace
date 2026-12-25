@@ -29,8 +29,6 @@ import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
@@ -43,11 +41,11 @@ import dev.astralrecord.server.core.PlayerProfiles;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.economy.currency.EconomySettlement;
 import java.util.function.BiConsumer;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** 公開コマンドと NPC から同じショップの決済へ接続する。 */
 public final class ShopCommands {
     private static final int PRODUCTS_PER_PAGE = 28;
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final EconomySettlement settlement;
@@ -441,7 +439,7 @@ public final class ShopCommands {
             return;
         }
         String name = itemName(player, item, product.itemId());
-        tell(player, "shop_complete", COLORS.deserialize(name.replace('§', '&')), Component.text(quote.amount()));
+        tell(player, "shop_complete", MessageCatalog.legacy(name), Component.text(quote.amount()));
         GuiSound.PURCHASE.play(player);
         onPurchased.accept(player, product.id());
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu) {
@@ -559,8 +557,8 @@ public final class ShopCommands {
     }
 
     private static Component title(Page page, boolean weaponShop) {
-        var styled = COLORS.deserialize(page.shop().name().replace('§', '&'));
-        return weaponShop ? Component.text(PlainTextComponentSerializer.plainText().serialize(styled)) : styled;
+        var styled = MessageCatalog.legacy(page.shop().name());
+        return weaponShop ? Component.text(MessageCatalog.plainText(styled)) : styled;
     }
 
     private String itemName(Player player, JsonObject master, String itemId) {
@@ -572,7 +570,7 @@ public final class ShopCommands {
 
     private Component loreItemName(Player player, Page page, String itemId) {
         var master = page.definitions().item(itemId);
-        var display = COLORS.deserialize(itemName(player, master, itemId).replace('§', '&'));
+        var display = MessageCatalog.legacy(itemName(player, master, itemId));
         var session = sessions.get(player);
         return ItemLoreReference.name(master, display, session != null && session.guiPackReady,
                 BedrockInventoryBridge.isBedrock(player));

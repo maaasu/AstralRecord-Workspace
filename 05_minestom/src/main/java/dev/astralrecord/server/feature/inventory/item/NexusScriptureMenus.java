@@ -34,7 +34,6 @@ import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
@@ -45,12 +44,12 @@ import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.tag.Tag;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** ネクサスの聖典の登録・解除・合成画面と、手に持った聖典の右クリック導線を提供する。 */
 public final class NexusScriptureMenus {
     private static final int PREVIOUS = 45, BACK = 49, NEXT = 53, PAGE_SIZE = 28;
     private static final Tag<Boolean> NEXUS_SCREEN = Tag.Transient("astralrecord.nexus_screen");
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
 
     private enum Action {
         REGISTER, UNREGISTER, FUSE
@@ -597,7 +596,7 @@ public final class NexusScriptureMenus {
     }
 
     private static Component styled(String text) {
-        return COLORS.deserialize(text.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
+        return MessageCatalog.legacy(text).decoration(TextDecoration.ITALIC, false);
     }
 
     private static JsonArray array(JsonObject object, String key) {

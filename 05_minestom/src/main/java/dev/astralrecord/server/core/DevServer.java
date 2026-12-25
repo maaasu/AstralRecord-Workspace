@@ -41,7 +41,6 @@ import dev.astralrecord.server.feature.world.ReturnToBaseActions;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.InputSeat;
-import dev.astralrecord.server.shared.item.ItemTooltip;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import dev.astralrecord.server.feature.player.PlayerPlayTimeService;
 import java.io.BufferedReader;
@@ -61,8 +60,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.GameMode;
@@ -200,7 +197,8 @@ public final class DevServer {
                     return EquippedSkillHud.render(spectating ? List.of() : skills.resourcePackSkillEntries(player),
                             performance, api.messages(), session.language, features.locationHudVersion(),
                             spectating ? null : hudLocation(player, worlds), challengeRows,
-                            spectating ? List.of() : hudBuffs(player));
+                            spectating ? List.of() : EquippedSkillHud.collectBuffs(
+                                    player, PlayerSettings.enabled(player, PlayerSettingKey.BUFF_SIDEBAR_DISPLAY)));
                 },
                 (player, session, character, details) -> {
                     var vitals = skills.resourcePackVitals(player);
@@ -229,20 +227,13 @@ public final class DevServer {
         var inventory = session.inventory.view();
         Long gold = inventory == null ? null : GoldCurrency.balance(inventory);
         Integer progress = QuestRewardProgress.classProgressPercent(
-                masters.snapshot().characterClass(character.classId()), character.classLevel(), character.classExperience());
+                masters.snapshot(), character.classId(), character.classLevel(), character.classExperience());
         var provider = skillTreePoints.get();
         var balance = provider == null ? null : provider.apply(player);
         var points = balance == null ? null
-                : new StatusHud.SkillTreePoints(plainClassName(character), balance.classPoints(), balance.passivePoints());
+                : new StatusHud.SkillTreePoints(StatusHud.plainClassName(character.className(), character.classId()),
+                        balance.classPoints(), balance.passivePoints());
         return new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress, points);
-    }
-
-    private static String plainClassName(dev.astralrecord.server.feature.account.character.CharacterState character) {
-        String raw = character.className();
-        if (raw == null || raw.isBlank()) return character.classId();
-        String plain = PlainTextComponentSerializer.plainText()
-                .serialize(LegacyComponentSerializer.legacyAmpersand().deserialize(raw.replace('§', '&'))).strip();
-        return plain.isBlank() ? character.classId() : plain;
     }
 
     private StatusHud.Profile fallbackHudProfile(Player player, ServerResourcePack.Features features) {
@@ -310,55 +301,6 @@ public final class DevServer {
             return label.withRegion(region.name(), region.level());
         }
         return label;
-    }
-
-    private List<EquippedSkillHud.BuffEntry> hudBuffs(Player player) {
-        boolean showBuffs = PlayerSettings.enabled(player, PlayerSettingKey.BUFF_SIDEBAR_DISPLAY);
-        var active = SkillBuffs.active(player);
-        if (active.isEmpty()) return List.of();
-        var entries = new java.util.ArrayList<EquippedSkillHud.BuffEntry>(active.size());
-        for (var buff : active) {
-            if (!showBuffs && !buff.negative()) continue;
-            entries.add(new EquippedSkillHud.BuffEntry(
-                    buffLabel(buff),
-                    buff.remainingTicks(),
-                    buff.negative(),
-                    buffIconGlyph(buff)));
-        }
-        return List.copyOf(entries);
-    }
-
-    private static String buffLabel(SkillBuffs.Active buff) {
-        if (!buff.modifiers().isEmpty()) {
-            String status = buff.modifiers().getFirst().status();
-            String label = ItemTooltip.statusLabel(status);
-            if (!label.isBlank()) return label;
-        }
-        String raw = buff.id();
-        int sep = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf(':'));
-        if (sep >= 0 && sep + 1 < raw.length()) raw = raw.substring(sep + 1);
-        return raw.replace('_', ' ');
-    }
-
-    private static int buffIconGlyph(SkillBuffs.Active buff) {
-        if (!buff.modifiers().isEmpty()) {
-            String status = buff.modifiers().getFirst().status().toUpperCase(Locale.ROOT);
-            int glyph = switch (status) {
-                case "ATTACK", "PHYSICAL_ATTACK", "STRENGTH" -> 0xEA02;
-                case "DEFENSE", "VITALITY" -> 0xEA03;
-                case "ATTACK_SPEED", "COOLDOWN_REDUCTION", "HASTE" -> 0xEA04;
-                case "MOVEMENT_SPEED", "AGILITY" -> 0xEA05;
-                case "MAGIC_ATTACK", "INTELLIGENCE" -> 0xEA06;
-                case "MAGIC_DEFENSE" -> 0xEA07;
-                case "CRITICAL_RATE", "LUCK" -> 0xEA08;
-                case "CRITICAL_DAMAGE" -> 0xEA09;
-                case "MP_REGEN", "MAX_MANA" -> 0xEA0A;
-                case "HP_REGEN", "MAX_HEALTH" -> 0xEA0D;
-                default -> 0;
-            };
-            if (glyph != 0) return glyph;
-        }
-        return buff.negative() ? 0xEA01 : 0xEA00;
     }
 
     private Runnable startGameplaySubsystems = () -> {};
@@ -450,7 +392,7 @@ public final class DevServer {
                     var character = session == null || session.joining || session.reloading || session.transferring
                             ? null : session.character;
                     if (character == null) return null;
-                    var className = LegacyComponentSerializer.legacyAmpersand().deserialize(character.className());
+                    var className = MessageCatalog.legacy(character.className());
                     return new PartyFeature.MemberDetails(className, character.classLevel(), character.level());
                 });
         guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
@@ -623,7 +565,9 @@ public final class DevServer {
                         LocationSidebar.rows(hudLocation(player, worlds), hudPerformance(player),
                                 LocationSidebar.clockAvailable(player, bedrockLocationClock::ready),
                                 fallbackHudProfile(player, packFeatures)),
-                        hudBuffs(player)), bedrockQuestPanel, this::challengeHudRows);
+                        EquippedSkillHud.collectBuffs(
+                                player, PlayerSettings.enabled(player, PlayerSettingKey.BUFF_SIDEBAR_DISPLAY))),
+                        bedrockQuestPanel, this::challengeHudRows);
         var displays = DisplayCommands.register(bootstrap.getAsJsonObject("placementSnapshot"), worlds, api, sessions, adminAccess, api::serverRecords);
         var temporaryWorlds = new TemporaryWorlds(worlds, api.developmentServer());
         temporaryWorlds.loadAllFromDisk();
@@ -959,7 +903,7 @@ public final class DevServer {
             var job = masters.snapshot().characterClass(character.classId());
             var tab = TabProfiles.PublicProfile.from(character, job, afk.isAfk(player));
             var display = job == null ? null
-                    : LegacyComponentSerializer.legacyAmpersand().deserialize(tab.job().replace('§', '&'));
+                    : MessageCatalog.legacy(tab.job());
             return new PartyFeature.ChatProfile(character.name(), character.slotIndex(), display, tab.classLevel(),
                     tab.classLevelMax(), tab.afk(), tab.accountNameOnly());
         });
@@ -1260,8 +1204,7 @@ public final class DevServer {
     }
 
     private String npcStatusPlain(String language) {
-        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
-                .serialize(dev.astralrecord.server.shared.text.MessageCatalog.legacy(npcStatus(language)));
+        return MessageCatalog.plainText(npcStatus(language));
     }
 
     private void readConsole() throws IOException {

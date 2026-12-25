@@ -25,14 +25,12 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.item.Material;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** 共有マスターの表示情報と、習得個体ごとの発動値を同じ定義から取得する。 */
 public final class SkillDefinition {
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static final Pattern INDEXED_PARAM = Pattern.compile("(.+)\\[(\\d+)]");
     private static final Pattern PLACEHOLDER = Pattern.compile(
@@ -85,12 +83,12 @@ public final class SkillDefinition {
 
     public String id() { return text(master, "id"); }
     public String implementationId() { return text(master, "implementationId"); }
-    public Component name() { return COLORS.deserialize(text(master, "name").replace('§', '&')); }
+    public Component name() { return MessageCatalog.legacy(text(master, "name")); }
     public String plainName() {
         String plain = PLAIN.serialize(name()).strip();
         return plain.isBlank() ? id() : plain;
     }
-    public Component description() { return COLORS.deserialize(text(master, "description").replace('§', '&')); }
+    public Component description() { return MessageCatalog.legacy(text(master, "description")); }
     public int requiredLevel() { return (int) number(master, "requiredLevel", 1); }
     public int maxLevel() { return (int) number(master, "maxLevel", 1); }
     public boolean passive() { return master.get("passive") instanceof JsonObject; }
@@ -414,7 +412,7 @@ public final class SkillDefinition {
             matcher.appendReplacement(template, Matcher.quoteReplacement(token));
         }
         matcher.appendTail(template);
-        Component component = COLORS.deserialize(template.toString().replace('§', '&'));
+        Component component = MessageCatalog.legacy(template.toString());
         if (replacements.isEmpty()) return component;
         return component.replaceText(TextReplacementConfig.builder()
                 .match(PLACEHOLDER_TOKEN)

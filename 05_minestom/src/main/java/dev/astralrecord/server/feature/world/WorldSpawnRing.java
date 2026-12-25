@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.world;
 
 import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.HashMap;
 import java.util.List;
@@ -12,9 +13,7 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
-import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.event.EventListener;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.InstanceContainer;
@@ -148,10 +147,7 @@ public final class WorldSpawnRing implements AutoCloseable {
     }
 
     private Entity createReturnPromptEntity() {
-        var entity = new Entity(EntityType.TEXT_DISPLAY);
-        entity.setNoGravity(true);
-        entity.setHasPhysics(false);
-        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
+        return DisplayEntities.textDisplay(meta -> {
             meta.setText(messages.component("ja", RETURN_PROMPT_KEY));
             meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
             meta.setLineWidth(240);
@@ -160,7 +156,6 @@ public final class WorldSpawnRing implements AutoCloseable {
             meta.setShadow(true);
             meta.setSeeThrough(false);
         });
-        return entity;
     }
 
     @Override

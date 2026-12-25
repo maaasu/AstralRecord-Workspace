@@ -7,8 +7,6 @@ import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /** 挑戦の状態をJavaの固定表示と標準サイドバーの共通行へ整形する。 */
 public final class ChallengeHud {
@@ -230,7 +228,6 @@ public final class ChallengeHud {
     }
 
     private static String plain(String text) {
-        return PlainTextComponentSerializer.plainText().serialize(
-                LegacyComponentSerializer.legacyAmpersand().deserialize(text.replace('§', '&')));
+        return MessageCatalog.plainText(text);
     }
 }

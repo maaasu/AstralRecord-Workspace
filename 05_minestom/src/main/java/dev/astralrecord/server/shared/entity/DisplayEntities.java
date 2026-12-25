@@ -37,12 +37,18 @@ public final class DisplayEntities {
         return create(EntityType.ITEM, ItemEntityMeta.class, configure);
     }
 
-    private static <M extends EntityMeta> Entity create(EntityType type, Class<M> metaType, Consumer<M> configure) {
+    /** 既存の Display / Interaction エンティティ（WireEntity 等）へ定型初期化を適用する。 */
+    public static <E extends Entity, M extends EntityMeta> E configure(E entity, Class<M> metaType, Consumer<M> configure) {
+        Objects.requireNonNull(entity, "entity");
+        Objects.requireNonNull(metaType, "metaType");
         Objects.requireNonNull(configure, "configure");
-        var entity = new Entity(type);
         entity.setNoGravity(true);
         entity.setHasPhysics(false);
         entity.editEntityMeta(metaType, configure);
         return entity;
+    }
+
+    private static <M extends EntityMeta> Entity create(EntityType type, Class<M> metaType, Consumer<M> configure) {
+        return configure(new Entity(type), metaType, configure);
     }
 }

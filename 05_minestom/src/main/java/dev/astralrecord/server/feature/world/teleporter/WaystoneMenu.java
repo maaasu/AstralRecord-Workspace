@@ -13,7 +13,6 @@ import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
@@ -44,7 +43,7 @@ public final class WaystoneMenu {
         menu.setTag(WAYSTONE_MENU, true);
         for (int index = first; index < last; index++) {
             var stone = ordered.get(index);
-            Component name = LegacyComponentSerializer.legacyAmpersand().deserialize(stone.name().replace('§', '&'));
+            Component name = MessageCatalog.legacy(stone.name());
             boolean available = stone.isUnlocked(unlocked);
             var item = ItemStack.of(stone.displayIcon())
                     .withCustomName(name.colorIfAbsent(available ? NamedTextColor.AQUA : NamedTextColor.DARK_GRAY)

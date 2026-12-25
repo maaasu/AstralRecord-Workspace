@@ -7,6 +7,7 @@ import com.google.gson.stream.JsonToken;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.entity.Player;
 
 import java.io.IOException;
@@ -29,6 +30,7 @@ public final class MessageCatalog {
     private static final Pattern POSITIONAL = Pattern.compile("\\{([0-9]+)}");
     private static final LegacyComponentSerializer COLORS =
             LegacyComponentSerializer.builder().character('&').hexColors().build();
+    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private final Map<String, String> japanese;
     private final Map<String, String> english;
     private final MessageCatalog shared;
@@ -115,9 +117,22 @@ public final class MessageCatalog {
 
     public boolean englishAvailable() { return !english.isEmpty(); }
 
-    /** サーバー共通のレガシー色コード（&amp; / § / hex）パーサー。 */
+    /** サーバー共通のレガシー色コード（&amp; / § / hex）パーサー。null や空文字は空 Component を返す。 */
     public static Component legacy(String text) {
+        if (text == null || text.isEmpty()) return Component.empty();
         return COLORS.deserialize(text.replace('§', '&'));
+    }
+
+    /** レガシー色コード文字列（&amp; / § / hex）から装飾を除いたプレーン文字列を返す。null は空文字を返す。 */
+    public static String plainText(String text) {
+        if (text == null || text.isEmpty()) return "";
+        return PLAIN.serialize(legacy(text));
+    }
+
+    /** Component から装飾を除いたプレーン文字列を返す。null は空文字を返す。 */
+    public static String plainText(Component component) {
+        if (component == null) return "";
+        return PLAIN.serialize(component);
     }
 
     public Component component(String language, String key, Component... values) {

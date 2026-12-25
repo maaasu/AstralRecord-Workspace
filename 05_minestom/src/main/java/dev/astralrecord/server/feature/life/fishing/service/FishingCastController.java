@@ -1,12 +1,12 @@
 package dev.astralrecord.server.feature.life.fishing.service;
 
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import java.util.*;
 import java.util.random.RandomGenerator;
 import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.*;
 import net.minestom.server.entity.*;
-import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.item.*;
 import net.minestom.server.item.component.CustomModelData;
 import net.minestom.server.tag.Tag;
@@ -20,7 +20,9 @@ public final class FishingCastController implements AutoCloseable {
     private static final class Cast {
         final FishingService.Launch launch;
         final LoadedFishingWorld world;
-        final Entity display=new Entity(EntityType.ITEM_DISPLAY);
+        final Entity display=DisplayEntities.itemDisplay(meta ->
+                meta.setItemStack(ItemStack.of(Material.TRIPWIRE_HOOK).with(DataComponents.CUSTOM_MODEL_DATA,
+                        new CustomModelData(List.of(),List.of(),List.of("fishing_hook"),List.of()))));
         Pos hook;
         Vec velocity;
         Phase phase=Phase.OUTBOUND;
@@ -82,13 +84,12 @@ public final class FishingCastController implements AutoCloseable {
         var launch=service.capture(player);
         if(launch==null) return false;
         if(!holdingRod(player,launch)) { service.retire(launch);return false; }
-        Pos tip=rodTip(player);var cast=new Cast(launch,tip,player.getPosition().direction().mul(1.5),()->effects.castClosed(player));
+        Pos tip=rodTip(player);Cast cast;
+        try { cast=new Cast(launch,tip,player.getPosition().direction().mul(1.5),()->effects.castClosed(player)); }
+        catch(RuntimeException failure) { service.retire(launch);throw failure; }
         casts.put(player,cast);
         try {
-            cast.display.setNoGravity(true);cast.display.setHasPhysics(false);cast.display.setAutoViewable(false);
-            var meta=(ItemDisplayMeta)cast.display.getEntityMeta();
-            meta.setItemStack(ItemStack.of(Material.TRIPWIRE_HOOK).with(DataComponents.CUSTOM_MODEL_DATA,
-                    new CustomModelData(List.of(),List.of(),List.of("fishing_hook"),List.of())));
+            cast.display.setAutoViewable(false);
             if(!effects.ownsCastDisplay()){cast.world.spawn(cast.display,tip);cast.display.addViewer(player);}
             render(player,cast);effects.cast(player,player.getPosition());
             cast.task=player.scheduler().buildTask(()->tick(player,cast)).delay(TaskSchedule.tick(1)).repeat(TaskSchedule.tick(1)).schedule();

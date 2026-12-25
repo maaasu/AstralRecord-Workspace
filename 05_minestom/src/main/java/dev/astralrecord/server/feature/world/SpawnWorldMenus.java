@@ -22,7 +22,6 @@ import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.component.DataComponents;
@@ -326,7 +325,7 @@ public final class SpawnWorldMenus {
         var name = item == null ? null : item.get("name");
         if (name != null && name.isJsonPrimitive() && name.getAsJsonPrimitive().isString()
                 && !name.getAsString().isBlank())
-            return LegacyComponentSerializer.legacyAmpersand().deserialize(name.getAsString().replace('§', '&'));
+            return MessageCatalog.legacy(name.getAsString());
         return messages.component(sessions.language(player), "spawn_world_unknown_key");
     }
 
@@ -352,7 +351,7 @@ public final class SpawnWorldMenus {
             if (party != null) lore.add(messages.component(language, "spawn_world_recommended_party",
                     Component.text(party + "人", NamedTextColor.GREEN)));
             for (String note : guide.notes()) lore.add(Component.text("・", NamedTextColor.DARK_GRAY)
-                    .append(LegacyComponentSerializer.legacyAmpersand().deserialize(note.replace('§', '&'))));
+                    .append(MessageCatalog.legacy(note)));
         }
         if (destination.requirement() != null && !destination.requirement().isBlank() && !destination.consumes()) {
             lore.add(Component.empty());
@@ -405,7 +404,7 @@ public final class SpawnWorldMenus {
                     worlds.contains(destination.id()), destination.requirement() == null ? 0 : owned(player, destination.requirement()),
                     requirementName(player, destination.requirement()));
             var item = ItemStack.of(material == null || material == Material.AIR ? Material.GRASS_BLOCK : material)
-                    .withCustomName(LegacyComponentSerializer.legacyAmpersand().deserialize(destination.name().replace('§', '&'))
+                    .withCustomName(MessageCatalog.legacy(destination.name())
                             .decorate(TextDecoration.BOLD))
                     .withLore(lore);
             menu.button(destination.slot(), item, () -> {

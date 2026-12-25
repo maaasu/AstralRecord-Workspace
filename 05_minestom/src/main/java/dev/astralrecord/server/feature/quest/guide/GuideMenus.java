@@ -39,7 +39,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -58,8 +57,6 @@ public final class GuideMenus {
     private static final int REWARD_SLOT = 51;
     private static final String GUIDE_COMMAND = "/guide";
     private static final Pattern ITEM = Pattern.compile("\\{item:([^}]+)}");
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final System.Logger LOG = System.getLogger(GuideMenus.class.getName());
 
     @FunctionalInterface
@@ -528,7 +525,7 @@ public final class GuideMenus {
 
     private Component masterText(String text) {
         String replaced = ITEM.matcher(text).replaceAll(match -> Matcher.quoteReplacement(resolveItem(match.group(1))));
-        return COLORS.deserialize(replaced.replace('§', '&'));
+        return MessageCatalog.legacy(replaced);
     }
 
     private String resolveItem(String id) {

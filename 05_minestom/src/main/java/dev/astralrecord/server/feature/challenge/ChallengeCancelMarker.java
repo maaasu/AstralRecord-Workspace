@@ -2,15 +2,13 @@ package dev.astralrecord.server.feature.challenge;
 
 import java.util.List;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.State;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
-import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
-import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 
@@ -44,8 +42,7 @@ public final class ChallengeCancelMarker implements AutoCloseable {
         if (center == null || !instance.isChunkLoaded(center)) return null;
         var lower = block(Block.POLISHED_BLACKSTONE, new Vec(-.45, 0, -.45), new Vec(.9, .35, .9));
         var upper = block(Block.REDSTONE_BLOCK, new Vec(-.3, 0, -.3), new Vec(.6, .55, .6));
-        var interaction = part(EntityType.INTERACTION);
-        interaction.editEntityMeta(InteractionMeta.class, meta -> {
+        var interaction = DisplayEntities.interaction(meta -> {
             meta.setWidth(1.8f);
             meta.setHeight(1.8f);
         });
@@ -84,8 +81,7 @@ public final class ChallengeCancelMarker implements AutoCloseable {
     public boolean matches(Entity target) { return interaction != null && target == interaction && !interaction.isRemoved(); }
 
     private static Entity prompt(Component text) {
-        var prompt = part(EntityType.TEXT_DISPLAY);
-        prompt.editEntityMeta(TextDisplayMeta.class, meta -> {
+        return DisplayEntities.textDisplay(meta -> {
             meta.setText(text);
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setLineWidth(260);
@@ -95,7 +91,6 @@ public final class ChallengeCancelMarker implements AutoCloseable {
             meta.setUseDefaultBackground(false);
             meta.setBackgroundColor(0);
         });
-        return prompt;
     }
 
     public void showResult(Component text) {
@@ -107,19 +102,10 @@ public final class ChallengeCancelMarker implements AutoCloseable {
     }
 
     private static Entity block(Block block, Vec translation, Vec scale) {
-        var part = part(EntityType.BLOCK_DISPLAY);
-        part.editEntityMeta(BlockDisplayMeta.class, meta -> {
+        return DisplayEntities.blockDisplay(meta -> {
             meta.setBlockState(block);
             meta.setTranslation(translation);
             meta.setScale(scale);
         });
-        return part;
-    }
-
-    private static Entity part(EntityType type) {
-        var part = new Entity(type);
-        part.setNoGravity(true);
-        part.setHasPhysics(false);
-        return part;
     }
 }

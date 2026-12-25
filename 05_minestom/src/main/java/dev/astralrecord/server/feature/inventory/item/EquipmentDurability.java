@@ -18,7 +18,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.sound.SoundEvent;
 
@@ -33,8 +32,6 @@ public final class EquipmentDurability {
     public static final long REMINDER_INTERVAL_SECONDS = 180L;
 
     private static final Set<String> ARMOR_SLOTS = Set.of("HEAD", "CHEST", "LEGS", "FEET");
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
 
     private EquipmentDurability() {}
 
@@ -137,7 +134,7 @@ public final class EquipmentDurability {
                                         List<WearEvent> events, BiConsumer<Player, String> onBroken) {
         if (player == null || !player.isOnline() || events == null || events.isEmpty()) return;
         for (var event : events) {
-            Component name = COLORS.deserialize(event.displayName());
+            Component name = MessageCatalog.legacy(event.displayName());
             if (event.broke()) {
                 messages.sendSystem(player, language, "P_5279", name);
                 player.playSound(Sound.sound(SoundEvent.ENTITY_ITEM_BREAK, Sound.Source.PLAYER, 0.9f, 0.75f));
@@ -162,7 +159,7 @@ public final class EquipmentDurability {
                                             List<String> brokenNames) {
         if (player == null || !player.isOnline() || brokenNames == null || brokenNames.isEmpty()) return;
         String delimiter = "en".equalsIgnoreCase(language) ? "&r&f, " : "&r&f、";
-        Component joined = COLORS.deserialize(String.join(delimiter, brokenNames));
+        Component joined = MessageCatalog.legacy(String.join(delimiter, brokenNames));
         messages.sendSystem(player, language, "P_5283", joined);
     }
 

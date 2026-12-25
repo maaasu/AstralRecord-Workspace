@@ -27,6 +27,7 @@ import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.ResolvableProfile;
 import net.minestom.server.potion.PotionType;
 import net.minestom.server.utils.Unit;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** マスターが指定する素材・モデル・外観と、表示用ツールチップの入口。 */
 public record ItemAppearance(String icon, String iconTexture, int maxStack, int customModelData, boolean glint,
@@ -110,8 +111,7 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
         int level = integer(instance, "enhanceLevel");
         if (level <= 0) return name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
         return Component.empty().decoration(TextDecoration.ITALIC, false).append(name).append(
-                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
-                        .deserialize(" &7[ &e+ &f&l" + level + "&r&7 ]"));
+                MessageCatalog.legacy(" &7[ &e+ &f&l" + level + "&r&7 ]"));
     }
 
     public static ItemStack hideVanillaTooltip(ItemStack item) {

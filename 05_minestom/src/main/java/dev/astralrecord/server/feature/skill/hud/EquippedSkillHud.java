@@ -2,11 +2,11 @@ package dev.astralrecord.server.feature.skill.hud;
 
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.skill.SkillLoadout;
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.shared.hud.HudGlyphs;
+import dev.astralrecord.server.shared.item.ItemTooltip;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import dev.astralrecord.server.feature.world.Worlds;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -14,6 +14,7 @@ import java.util.function.BiFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.minestom.server.entity.Player;
 
 /** 既存の現在地HUDと同じ座標・配色で性能情報と装備スキルを描画する。 */
 public final class EquippedSkillHud {
@@ -89,8 +90,60 @@ public final class EquippedSkillHud {
     }
 
     private static String plain(String input) {
-        return input == null ? null : PlainTextComponentSerializer.plainText().serialize(
-                LegacyComponentSerializer.legacyAmpersand().deserialize(input.replace('§', '&'))).strip();
+        return input == null ? null : MessageCatalog.plainText(input).strip();
+    }
+
+    /** プレイヤーに付与中のバフを HUD 表示用のエントリへ変換する。 */
+    public static List<BuffEntry> collectBuffs(Player player, boolean showBuffs) {
+        return collectBuffs(SkillBuffs.active(player), showBuffs);
+    }
+
+    /** アクティブなバフ一覧を HUD 表示用のエントリへ変換する。 */
+    private static List<BuffEntry> collectBuffs(List<SkillBuffs.Active> active, boolean showBuffs) {
+        if (active == null || active.isEmpty()) return List.of();
+        var entries = new ArrayList<BuffEntry>(active.size());
+        for (var buff : active) {
+            if (!showBuffs && !buff.negative()) continue;
+            entries.add(new BuffEntry(
+                    buffLabel(buff),
+                    buff.remainingTicks(),
+                    buff.negative(),
+                    buffIconGlyph(buff)));
+        }
+        return List.copyOf(entries);
+    }
+
+    private static String buffLabel(SkillBuffs.Active buff) {
+        if (!buff.modifiers().isEmpty()) {
+            String status = buff.modifiers().getFirst().status();
+            String label = ItemTooltip.statusLabel(status);
+            if (!label.isBlank()) return label;
+        }
+        String raw = buff.id();
+        int sep = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf(':'));
+        if (sep >= 0 && sep + 1 < raw.length()) raw = raw.substring(sep + 1);
+        return raw.replace('_', ' ');
+    }
+
+    private static int buffIconGlyph(SkillBuffs.Active buff) {
+        if (!buff.modifiers().isEmpty()) {
+            String status = buff.modifiers().getFirst().status().toUpperCase(Locale.ROOT);
+            int glyph = switch (status) {
+                case "ATTACK", "PHYSICAL_ATTACK", "STRENGTH" -> 0xEA02;
+                case "DEFENSE", "VITALITY" -> 0xEA03;
+                case "ATTACK_SPEED", "COOLDOWN_REDUCTION", "HASTE" -> 0xEA04;
+                case "MOVEMENT_SPEED", "AGILITY" -> 0xEA05;
+                case "MAGIC_ATTACK", "INTELLIGENCE" -> 0xEA06;
+                case "MAGIC_DEFENSE" -> 0xEA07;
+                case "CRITICAL_RATE", "LUCK" -> 0xEA08;
+                case "CRITICAL_DAMAGE" -> 0xEA09;
+                case "MP_REGEN", "MAX_MANA" -> 0xEA0A;
+                case "HP_REGEN", "MAX_HEALTH" -> 0xEA0D;
+                default -> 0;
+            };
+            if (glyph != 0) return glyph;
+        }
+        return buff.negative() ? 0xEA01 : 0xEA00;
     }
 
     private record LocationRow(String name, String value, int icon, int namePalette, int valuePalette) {}

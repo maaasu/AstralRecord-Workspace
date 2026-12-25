@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.combat;
 
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.combat.effect.CueAudience;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -15,7 +16,6 @@ import net.kyori.adventure.text.format.TextColor;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
@@ -134,8 +134,7 @@ final class WeaponAttackEffects {
             case STAFF -> 0.4;
             default -> throw new IllegalArgumentException(attack.name());
         };
-        Entity display = new Entity(EntityType.ITEM_DISPLAY);
-        display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+        Entity display = DisplayEntities.itemDisplay(meta -> {
             meta.setItemStack(ItemStack.of(material));
             meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
             meta.setScale(new Vec(size));
@@ -201,9 +200,7 @@ final class WeaponAttackEffects {
         });
         if (viewers.isEmpty()) return;
 
-        Entity display = new Entity(EntityType.TEXT_DISPLAY);
-        display.updateViewableRule(viewers::contains);
-        display.editEntityMeta(TextDisplayMeta.class, meta -> {
+        Entity display = DisplayEntities.textDisplay(meta -> {
             meta.setText(glyph(column, 0));
             meta.setTranslation(new Vec(0, -width / 2, 0));
             meta.setScale(new Vec(width / 0.4f));
@@ -212,6 +209,7 @@ final class WeaponAttackEffects {
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setPosRotInterpolationDuration(1);
         });
+        display.updateViewableRule(viewers::contains);
         placeDisplay(instance, display, start);
         for (int frame = 1; frame <= FRAME_COUNT; frame++) {
             int index = frame;
@@ -231,8 +229,6 @@ final class WeaponAttackEffects {
     }
 
     private static void placeDisplay(Instance instance, Entity display, Pos start) {
-        display.setNoGravity(true);
-        display.setHasPhysics(false);
         display.setAutoViewEntities(false);
         display.setInstance(instance, start).exceptionally(error -> {
             ServerExceptions.report("WeaponAttackEffects#placeDisplay", error);

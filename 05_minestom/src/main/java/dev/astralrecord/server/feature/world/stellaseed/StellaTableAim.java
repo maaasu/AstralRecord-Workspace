@@ -4,6 +4,7 @@ import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.stellaseed.StellaMapTable.Control;
 import dev.astralrecord.server.feature.world.stellaseed.StellaMapTable.Piece;
 import dev.astralrecord.server.feature.world.stellaseed.StellaMapTable.Target;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.List;
 import net.minestom.server.collision.BoundingBox;
@@ -13,10 +14,8 @@ import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
-import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
@@ -34,10 +33,7 @@ record StellaTableAim(Target model, Control control) {
 
     static Entity mount(Instance instance, Pos center) {
         // 固定 11×11 ブロックの測量卓天面＋外枠の操作部品全体を覆う。
-        Entity receiver = new Entity(EntityType.INTERACTION);
-        receiver.setNoGravity(true);
-        receiver.setHasPhysics(false);
-        receiver.editEntityMeta(InteractionMeta.class, meta -> {
+        Entity receiver = DisplayEntities.interaction(meta -> {
             meta.setWidth(2 * StellaMapTable.FIXED_RADIUS + 3);
             meta.setHeight(0.95f);
             meta.setResponse(true);

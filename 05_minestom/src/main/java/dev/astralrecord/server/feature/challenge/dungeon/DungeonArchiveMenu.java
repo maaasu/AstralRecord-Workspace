@@ -44,7 +44,6 @@ import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
@@ -68,7 +67,6 @@ public final class DungeonArchiveMenu {
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter
             .ofPattern("yyyy/MM/dd HH:mm")
             .withZone(ZoneId.systemDefault());
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
 
     /** API または直近クリアの踏破記録。 */
     public record RecordEntry(String dungeonId, long clearCount, Instant lastClearedAt) {
@@ -544,6 +542,6 @@ public final class DungeonArchiveMenu {
     }
 
     private static Component legacyName(String raw) {
-        return LEGACY.deserialize((raw == null ? "" : raw).replace('§', '&'));
+        return MessageCatalog.legacy(raw);
     }
 }

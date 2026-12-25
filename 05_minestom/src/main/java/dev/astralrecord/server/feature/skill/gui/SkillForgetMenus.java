@@ -25,7 +25,6 @@ import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -36,7 +35,6 @@ import net.minestom.server.item.Material;
 public final class SkillForgetMenus {
     public static final long PAID_FORGET_COST = 100L;
     private static final int PAGE_SIZE = 45;
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.builder().character('&').hexColors().build();
 
     /** 忘却後の再描画でも一覧のページ位置を維持する。 */
     public static final class ViewState {
@@ -214,7 +212,7 @@ public final class SkillForgetMenus {
             var field = quote.itemMaster().get("name");
             Component itemName = field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isString()
                     && !field.getAsString().isBlank()
-                    ? COLORS.deserialize(field.getAsString().replace('§', '&'))
+                    ? MessageCatalog.legacy(field.getAsString())
                     : messages.component(language, "P_5748");
             lore.add(Component.text("返却: ", NamedTextColor.GRAY)
                     .append(ItemLoreReference.name(quote.itemMaster(), itemName, themedItems, bedrock))

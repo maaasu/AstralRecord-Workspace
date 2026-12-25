@@ -33,7 +33,6 @@ import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
@@ -48,7 +47,6 @@ public final class PlayerInfoMenus {
     private static final int PUBLIC_HEAD = 4;
     private static final int LIST_PAGE_SIZE = 45, LIST_PREVIOUS = 45, LIST_BACK = 49, LIST_NEXT = 53;
     private static final Tag<Boolean> OWN_MENU = Tag.Transient("astralrecord.player_info_menu");
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private final MessageCatalog messages;
     private final Function<Player, CombatDefense> defense;
 
@@ -95,7 +93,7 @@ public final class PlayerInfoMenus {
             headLore.add(profile.text("gold", whole(gold)).color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
         }
         if (world != null && !world.isBlank()) {
-            headLore.add(profile.text("world", COLORS.deserialize(world.replace('§', '&'))).color(NamedTextColor.GRAY));
+            headLore.add(profile.text("world", MessageCatalog.legacy(world)).color(NamedTextColor.GRAY));
         }
         menu.setItemStack(StatusSheetKit.PORTRAIT_SLOT, InventoryMenusPaperArt.head(viewer,
                 icon(Material.PLAYER_HEAD, characterName, headLore)).with(DataComponents.TOOLTIP_STYLE, StatusSheetKit.TOOLTIP_STYLE));
@@ -256,7 +254,7 @@ public final class PlayerInfoMenus {
     }
 
     private static Component className(CharacterState character) {
-        return COLORS.deserialize(character.className().replace('§', '&'));
+        return MessageCatalog.legacy(character.className());
     }
 
     private static Component whole(long value) {

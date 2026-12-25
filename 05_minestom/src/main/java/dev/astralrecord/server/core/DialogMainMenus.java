@@ -18,11 +18,11 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.dialog.DialogAfterAction;
 import net.minestom.server.dialog.DialogInput;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /**
  * Java 版のプレイヤー設定をネイティブ Dialog で提供する。
@@ -34,7 +34,6 @@ public final class DialogMainMenus {
     private static final TextColor GOLD_TITLE = TextColor.color(0xFFE9A0);
     private static final TextColor ACCENT = TextColor.color(0x7FD4DC);
     private static final TextColor MUTED = TextColor.color(0xC8BEAA);
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
 
     private enum Category {
         DAMAGE("damage", "ダメージ設定", "ダメージ数値・ログ・DPSの表示を設定します", "settings", false, List.of(
@@ -431,7 +430,6 @@ public final class DialogMainMenus {
 
     private static String plainLegacy(String raw) {
         if (raw == null || raw.isEmpty()) return "";
-        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
-                .serialize(LEGACY.deserialize(raw.replace('§', '&')));
+        return MessageCatalog.plainText(raw);
     }
 }

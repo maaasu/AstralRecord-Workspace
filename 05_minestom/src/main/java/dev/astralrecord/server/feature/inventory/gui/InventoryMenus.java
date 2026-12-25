@@ -38,7 +38,6 @@ import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.AbstractInventory;
@@ -105,8 +104,6 @@ public final class InventoryMenus {
     private static final Tag<String> PROJECTED_INSTANCE = Tag.String("astralrecord.instance");
     private static final Tag<Boolean> NATIVE_BAG = Tag.Boolean("astralrecord.bag_display");
     private static final String EMPTY_HOTBAR_MODEL = "astralrecord:hotbar_empty_slot";
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.legacyAmpersand();
     private static final int PRESETS_PER_PAGE = 27;
     // 装備画面の空き枠・未実装枠に使う gui-icons.json の役割名。
     private static final String MAIN_HAND_ICON = "equipment_slot_main_hand";
@@ -1269,6 +1266,6 @@ public final class InventoryMenus {
     }
 
     private static Component text(String value) {
-        return COLORS.deserialize(value.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
+        return MessageCatalog.legacy(value).decoration(TextDecoration.ITALIC, false);
     }
 }

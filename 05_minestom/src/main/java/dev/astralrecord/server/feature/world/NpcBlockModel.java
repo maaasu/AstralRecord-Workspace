@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.world;
 
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.UUID;
 import net.minestom.server.coordinate.Vec;
@@ -19,30 +20,28 @@ final class NpcBlockModel {
     private NpcBlockModel() {}
 
     static WireEntity marker(boolean storage) {
-        var entity = new WireEntity(EntityType.TEXT_DISPLAY, UUID.randomUUID(), storage ? 2 : 3, true);
-        entity.setHasPhysics(false);
-        entity.setNoGravity(true);
+        var entity = DisplayEntities.configure(
+                new WireEntity(EntityType.TEXT_DISPLAY, UUID.randomUUID(), storage ? 2 : 3, true),
+                TextDisplayMeta.class, meta -> {
+                    meta.setUseDefaultBackground(false);
+                    meta.setBackgroundColor(0);
+                });
         entity.updateViewableRule(BedrockInventoryBridge::isBedrock);
-        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
-            meta.setUseDefaultBackground(false);
-            meta.setBackgroundColor(0);
-        });
         return entity;
     }
 
     static WireEntity furnaceFallback() {
-        var entity = new WireEntity(EntityType.BLOCK_DISPLAY, UUID.randomUUID(), 3, false);
-        entity.setHasPhysics(false);
-        entity.setNoGravity(true);
+        var entity = DisplayEntities.configure(
+                new WireEntity(EntityType.BLOCK_DISPLAY, UUID.randomUUID(), 3, false),
+                BlockDisplayMeta.class, meta -> {
+                    meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.FIXED);
+                    meta.setScale(new Vec(.75));
+                    meta.setTranslation(new Vec(-.375, 0, -.375));
+                    meta.setBlockState(Block.BLAST_FURNACE);
+                    meta.setBrightness(15, 15);
+                    meta.setViewRange(64);
+                });
         entity.updateViewableRule(BedrockInventoryBridge::isBedrock);
-        entity.editEntityMeta(BlockDisplayMeta.class, meta -> {
-            meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.FIXED);
-            meta.setScale(new Vec(.75));
-            meta.setTranslation(new Vec(-.375, 0, -.375));
-            meta.setBlockState(Block.BLAST_FURNACE);
-            meta.setBrightness(15, 15);
-            meta.setViewRange(64);
-        });
         return entity;
     }
 

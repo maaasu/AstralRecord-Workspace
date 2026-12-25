@@ -8,9 +8,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.item.Material;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** 共有 API のワールド定義。ID に紐づくスポーンと管理画面の表示項目を保持する。 */
 public record WorldDefinition(
@@ -19,8 +19,6 @@ public record WorldDefinition(
         boolean allowBlockPlace, boolean allowMobSpawn, boolean daylightCycleEnabled, Pos spawn,
         String description, Material icon) {
     private static final Pattern ID = Pattern.compile("[a-z0-9_-]+");
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
 
     public enum Category {
         BASE(Material.OAK_DOOR), HUB(Material.BEACON), OVERWORLD(Material.MAP),
@@ -61,7 +59,7 @@ public record WorldDefinition(
     }
 
     public static Component colored(String text) {
-        return COLORS.deserialize(text.replace('§', '&'));
+        return MessageCatalog.legacy(text);
     }
 
     private static Pos position(JsonObject spawn) {

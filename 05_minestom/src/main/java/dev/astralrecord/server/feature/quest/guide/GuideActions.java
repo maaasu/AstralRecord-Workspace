@@ -15,7 +15,6 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Metadata;
@@ -23,6 +22,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
 import net.minestom.server.timer.TaskSchedule;
 import dev.astralrecord.server.core.PlayerSessions;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** ガイドの記録を選択キャラクターの接続キューと通常の操作入口へ接続する。 */
 public final class GuideActions {
@@ -214,7 +214,7 @@ public final class GuideActions {
 
     private Component guideNpcName(String language, String name) {
         return name.isBlank() ? api.messages().component(language, "guide_npc_fallback_name")
-                : LegacyComponentSerializer.legacyAmpersand().deserialize(name.replace('§', '&'));
+                : MessageCatalog.legacy(name);
     }
 
     public void clearHighlight(Player player) {

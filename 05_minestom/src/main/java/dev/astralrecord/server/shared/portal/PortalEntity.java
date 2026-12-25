@@ -1,6 +1,7 @@
 package dev.astralrecord.server.shared.portal;
 
 import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.Collection;
 import java.util.HashMap;
@@ -26,7 +27,6 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
-import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
@@ -356,18 +356,15 @@ public final class PortalEntity {
     }
 
     private Entity createInteractionEntity() {
-        var entity = new Entity(EntityType.INTERACTION);
-        entity.setAutoViewable(spec.interactionAutoViewable());
-        entity.setNoGravity(true);
-        entity.setHasPhysics(false);
-        double w = spec.interactionWidth();
-        double h = spec.interactionHeight();
-        entity.setBoundingBox(w, h, w);
-        entity.editEntityMeta(InteractionMeta.class, meta -> {
+        var entity = DisplayEntities.interaction(meta -> {
             meta.setWidth(spec.interactionWidth());
             meta.setHeight(spec.interactionHeight());
             meta.setResponse(true);
         });
+        entity.setAutoViewable(spec.interactionAutoViewable());
+        double w = spec.interactionWidth();
+        double h = spec.interactionHeight();
+        entity.setBoundingBox(w, h, w);
         return entity;
     }
 

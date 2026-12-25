@@ -25,11 +25,11 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** Paper の共通アイテムツールチップを、表示用のスタックへ組み立てる。 */
 public final class ItemTooltip {
@@ -51,8 +51,6 @@ public final class ItemTooltip {
     }
     private static final String STYLE = "astralrecord:shared_item";
     private static final Key FONT = Key.key("astralrecord:tooltip_icons");
-    private static final LegacyComponentSerializer COLORS =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final String LABEL = "&#C5D0E1";
     private static final Component DIVIDER = text("&8◈───────────◈");
     private static final JsonArray EMPTY = new JsonArray();
@@ -898,7 +896,7 @@ public final class ItemTooltip {
     }
 
     static Component text(String line) {
-        return COLORS.deserialize(line.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
+        return MessageCatalog.legacy(line).decoration(TextDecoration.ITALIC, false);
     }
 
     private static JsonObject object(JsonObject value, String key) {

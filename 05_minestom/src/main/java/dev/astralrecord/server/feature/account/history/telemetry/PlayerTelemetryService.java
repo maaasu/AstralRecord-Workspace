@@ -38,11 +38,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /**
  * Minestom ゲームサーバーのプレイ統計・チャット履歴・攻略履歴・ビルド構成スナップショットを
@@ -900,8 +899,7 @@ public final class PlayerTelemetryService implements AutoCloseable {
 
     private static String plainText(String raw) {
         if (raw == null || raw.isBlank()) return "";
-        return PlainTextComponentSerializer.plainText().serialize(
-                LegacyComponentSerializer.legacyAmpersand().deserialize(raw.replace('§', '&')));
+        return MessageCatalog.plainText(raw);
     }
 
     private static String sha256Hex(String input) {

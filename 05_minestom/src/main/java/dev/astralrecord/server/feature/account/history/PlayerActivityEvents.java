@@ -31,11 +31,10 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.tag.Tag;
+import dev.astralrecord.server.shared.text.MessageCatalog;
 
 /** ゲーム内の確定値を取得し、運営用履歴の失敗をゲーム側の処理から分離する。 */
 public final class PlayerActivityEvents {
@@ -267,8 +266,7 @@ public final class PlayerActivityEvents {
                     participant.settle();
                     participants.add(new BossParticipant(participant.player, participant.damage, participant.deaths));
                 }
-                String name = PlainTextComponentSerializer.plainText().serialize(
-                        LegacyComponentSerializer.legacyAmpersand().deserialize(run.definition().name().replace('§', '&')));
+                String name = MessageCatalog.plainText(run.definition().name());
                 service.recordBossClear(new BossClearEvent(run.id(), run.definition().id(), name,
                         fight.started, Instant.now(), participants));
                 return;
