@@ -12,12 +12,12 @@
 | --- | --- | --- |
 | 起動・配線・セッション | [core](../src/main/java/dev/astralrecord/server/core/) | サーバー組み立て、正常停止、グローバルコマンド／イベント配線、接続セッション、メニュー・ロビー転送・リソースパック配信・TAB 管理 |
 | 既存 REST API 連携 | [infrastructure/api](../src/main/java/dev/astralrecord/server/infrastructure/api/) | 内部 CA と認証、所有者と選択キャラクターの照合、保存権限と確定結果の確認 |
-| 配信マスター | [infrastructure/master](../src/main/java/dev/astralrecord/server/infrastructure/master/) | 世代を照合したマスター集合の読込と切り替え |
+| 配信マスター | [infrastructure/master](../src/main/java/dev/astralrecord/server/infrastructure/master/) | 世代を照合したマスター集合の読込・切り替え、`MasterData` ゼロコピー参照（`MasterData.Snapshot`） |
 | スクリプト実行基盤 | [infrastructure/scripting](../src/main/java/dev/astralrecord/server/infrastructure/scripting/) | GraalJS ランタイム、バンドル／マニフェスト検証、監視と世代公開 |
 | ネットワーク連携 | [infrastructure/network](../src/main/java/dev/astralrecord/server/infrastructure/network/) | Velocity / Proxy / ネットワーク系連携 |
 | パフォーマンス計測 | [infrastructure/perf](../src/main/java/dev/astralrecord/server/infrastructure/perf/) | ティック・区間集計、スパイク記録、JFR プロファイル、`/perf` コマンド（[パフォーマンス計測](パフォーマンス計測.md)） |
 | Java エージェント | [infrastructure/hotswap](../src/main/java/dev/astralrecord/server/infrastructure/hotswap/) | 稼働中クラスの差分判定・適用と結果記録 |
-| 共通部品 | [shared/command](../src/main/java/dev/astralrecord/server/shared/command/)・[shared/gui](../src/main/java/dev/astralrecord/server/shared/gui/)・[shared/hud](../src/main/java/dev/astralrecord/server/shared/hud/)・[shared/item](../src/main/java/dev/astralrecord/server/shared/item/)・[shared/persistence](../src/main/java/dev/astralrecord/server/shared/persistence/)・[shared/text](../src/main/java/dev/astralrecord/server/shared/text/) | 管理者権限チェック、GUI 共通フレーム・操作音・画面遷移時のカーソル維持規約（[GUIの演出とサウンド規約](GUIの演出とサウンド規約.md)）・統合版物理チェスト、HUD 共通部品、アイテム外観・タグ・ツールチップ、版付き保存共通、多言語辞書・共通チャット通知（[システムチャット規約](システムチャット規約.md)） |
+| 共通部品 | [shared/command](../src/main/java/dev/astralrecord/server/shared/command/)・[shared/entity](../src/main/java/dev/astralrecord/server/shared/entity/)・[shared/gui](../src/main/java/dev/astralrecord/server/shared/gui/)・[shared/hud](../src/main/java/dev/astralrecord/server/shared/hud/)・[shared/item](../src/main/java/dev/astralrecord/server/shared/item/)・[shared/persistence](../src/main/java/dev/astralrecord/server/shared/persistence/)・[shared/portal](../src/main/java/dev/astralrecord/server/shared/portal/)・[shared/text](../src/main/java/dev/astralrecord/server/shared/text/) | 管理者権限チェック、Display / Interaction 共通初期化（`DisplayEntities`）、GUI 共通フレーム・操作音・画面遷移時のカーソル維持規約（[GUIの演出とサウンド規約](GUIの演出とサウンド規約.md)）・統合版物理チェスト、HUD 共通部品、アイテム外観・タグ・ツールチップ、版付き保存共通、ポータル演出・判定、多言語辞書・色変換（`MessageCatalog.legacy`）・共通チャット通知（[システムチャット規約](システムチャット規約.md)） |
 
 ### ゲーム機能ドメイン（`feature/` 12 ドメイン）
 
@@ -62,7 +62,7 @@
 
 ## ビルドとテスト
 
-- テストは `src/test/java/dev/astralrecord/server/` の対応パッケージに置きます。
+- テストは `src/test/java/dev/astralrecord/server/` の対応パッケージに置きます。ビルド時には [ArchitectureConventionsTest.java](../src/test/java/dev/astralrecord/server/ArchitectureConventionsTest.java) が共通部品利用と MSPT 対策規約（色変換・Display 初期化・アクションバー送信・`relight`・スクリプト入口）を自動検査します。
 - 配布 JAR の `Main-Class` は起動入口、`Premain-Class` は HotSwap エージェントを指定します。クラス構成やリソース変更を伴う反映は [minestom-dev](../../60_tool/deploy/minestom-dev/README.md)、稼働中メソッド本体のみの反映は [deploy/minestom-hotswap](../../60_tool/deploy/minestom-hotswap/README.md) を使用します。
 
 ## ワールド配置と環境の判定
