@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -69,6 +70,7 @@ import net.minestom.server.particle.Particle;
 import net.minestom.server.registry.RegistryKey;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
+import net.minestom.server.world.DimensionType;
 import net.minestom.server.world.attribute.EnvironmentAttribute;
 import net.minestom.server.world.biome.Biome;
 import net.minestom.server.world.biome.BiomeEffects;
@@ -97,6 +99,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private static final int MAX_STREAM_CHUNK_RADIUS = 10;
     private static final int MAX_EMPTY_CHUNKS_PER_TICK = 2;
     private static final int MAX_PRELOAD_SECTOR_DIST = 6;
+    static final int MAX_CONCURRENT_INITIALIZATIONS = 2;
     private static final String SHOP_NPC_TEMPLATE_ID = "stella_merchant";
     private static final PerfSection PERF_TICK = Perf.section("world.stella_worlds");
 
@@ -164,6 +167,7 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
     private final RegistryKey<Biome> stellaBiome;
     private final RegistryKey<Biome> stellaOpenBiome;
     private final ExecutorService loader = Executors.newVirtualThreadPerTaskExecutor();
+    private final Semaphore initPermits = new Semaphore(MAX_CONCURRENT_INITIALIZATIONS, true);
     private final Map<UUID, StellaUserWorld> byOwner = new ConcurrentHashMap<>();
     private final Map<Instance, StellaUserWorld> byInstance = new ConcurrentHashMap<>();
     private final Map<UUID, AtomicLong> ownerGenerations = new ConcurrentHashMap<>();
@@ -1409,7 +1413,23 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 created.readyFuture.complete(null);
                 return null;
             }
-            initializeWorld(created);
+            if (!acquireInitPermit(initPermits, () -> created.phaseLabel = "生成待機中...")) {
+                byOwner.remove(ownerUserId, created);
+                disposeWorld(created);
+                created.readyFuture.complete(null);
+                return null;
+            }
+            try {
+                if (closed || created.disposed || ownerLock.get() != expectedGeneration) {
+                    byOwner.remove(ownerUserId, created);
+                    disposeWorld(created);
+                    created.readyFuture.complete(null);
+                    return null;
+                }
+                initializeWorld(created);
+            } finally {
+                initPermits.release();
+            }
             boolean aborted = false;
             boolean pendingMapRefresh = false;
             List<SectorCoord> pendingExpansion = List.of();
@@ -1488,6 +1508,18 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         }
     }
 
+    static boolean acquireInitPermit(Semaphore permits, Runnable onWaiting) {
+        if (permits.tryAcquire()) return true;
+        if (onWaiting != null) onWaiting.run();
+        try {
+            permits.acquire();
+            return true;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     private void initializeWorld(StellaUserWorld world) {
         world.phaseLabel = "準備中...";
         world.progressPercent = 8;
@@ -1526,7 +1558,9 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                 world::isUrgentChunk, () -> isAborted(world));
         world.generator = generator;
 
-        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        // 初期チャンク生成・広場整地・バリア構築が完了するまで InstanceManager へ未登録のまま裏で組み上げ、
+        // 生成中のロックや tick 巡回が他プレイヤーの MSPT へ波及するのを防ぐ。
+        InstanceContainer instance = new InstanceContainer(UUID.randomUUID(), DimensionType.OVERWORLD);
         if (!instance.getCachedDimensionType().hasFixedTime() && instance.defaultClock() != null) {
             // 昼夜サイクルで霧色・空色が変化しないよう正午に固定する。
             instance.setTime(6000L);
@@ -1539,7 +1573,6 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
         instance.enableAutoChunkLoad(false);
         synchronized (world) {
             if (isAborted(world)) {
-                unregisterInstanceSafely(instance, world.ownerUserId);
                 return;
             }
             world.instance = instance;
@@ -1609,6 +1642,10 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     "ステラ観測商人 NPC（" + SHOP_NPC_TEMPLATE_ID + "）のマスター定義が未配信のため配置を見送りました。");
         }
         attachInstanceListeners(world, instance);
+        synchronized (world) {
+            if (isAborted(world)) return;
+            MinecraftServer.getInstanceManager().registerInstance(instance);
+        }
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             StellaHubReturnPortal portal;
             InstanceContainer targetInstance;
