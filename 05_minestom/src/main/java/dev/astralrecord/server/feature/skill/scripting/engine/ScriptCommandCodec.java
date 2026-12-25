@@ -16,8 +16,10 @@ import java.util.function.Predicate;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -33,7 +35,60 @@ import net.minestom.server.particle.Particle;
 
 /** TypeScript コンテンツスクリプトとの JSON スナップショット／コマンド・演出変換。 */
 public final class ScriptCommandCodec {
+    private static final Predicate<Player> ALL_VIEWERS = ignored -> true;
+    private static final Predicate<Player> JAVA_VIEWERS = player -> !BedrockInventoryBridge.isBedrock(player);
+    private static final Predicate<Player> BEDROCK_VIEWERS = BedrockInventoryBridge::isBedrock;
+
+    private static final Map<String, SkillDamage.Attack> ATTACK_LOOKUP = buildEnumLookup(SkillDamage.Attack.values());
+    private static final Map<String, SkillDamage.Element> ELEMENT_LOOKUP = buildEnumLookup(SkillDamage.Element.values());
+    private static final Map<String, SkillBuffs.Operation> BUFF_OP_LOOKUP = buildEnumLookup(SkillBuffs.Operation.values());
+    private static final Map<String, SkillConditions.Type> CONDITION_LOOKUP = buildConditionLookup();
+
     private ScriptCommandCodec() {}
+
+    private static <E extends Enum<E>> Map<String, E> buildEnumLookup(E[] values) {
+        Map<String, E> map = new HashMap<>(values.length * 4);
+        for (E value : values) {
+            String upper = value.name();
+            map.put(upper, value);
+            map.put(upper.toLowerCase(Locale.ROOT), value);
+        }
+        return Map.copyOf(map);
+    }
+
+    private static Map<String, SkillConditions.Type> buildConditionLookup() {
+        Map<String, SkillConditions.Type> map = new HashMap<>(64);
+        putAlias(map, "BURN", SkillConditions.Type.BURNING);
+        putAlias(map, "BURNING", SkillConditions.Type.BURNING);
+        putAlias(map, "FREEZE", SkillConditions.Type.FROZEN);
+        putAlias(map, "FROZEN", SkillConditions.Type.FROZEN);
+        putAlias(map, "CHILL", SkillConditions.Type.CHILLED);
+        putAlias(map, "CHILLED", SkillConditions.Type.CHILLED);
+        putAlias(map, "SHOCK", SkillConditions.Type.SHOCKED);
+        putAlias(map, "SHOCKED", SkillConditions.Type.SHOCKED);
+        putAlias(map, "POISON", SkillConditions.Type.POISON);
+        putAlias(map, "POISONED", SkillConditions.Type.POISON);
+        putAlias(map, "BLIND", SkillConditions.Type.BLINDNESS);
+        putAlias(map, "BLINDNESS", SkillConditions.Type.BLINDNESS);
+        putAlias(map, "WEAK", SkillConditions.Type.WEAKNESS);
+        putAlias(map, "WEAKNESS", SkillConditions.Type.WEAKNESS);
+        putAlias(map, "HEALING_INHIBITION", SkillConditions.Type.HEALING_INHIBITION);
+        putAlias(map, "ANTI_HEAL", SkillConditions.Type.HEALING_INHIBITION);
+        return Map.copyOf(map);
+    }
+
+    private static void putAlias(Map<String, SkillConditions.Type> map, String upper, SkillConditions.Type type) {
+        map.put(upper, type);
+        map.put(upper.toLowerCase(Locale.ROOT), type);
+    }
+
+    private static <T> T lookupCaseInsensitive(Map<String, T> map, String raw, T fallback) {
+        if (raw == null || raw.isBlank()) return fallback;
+        T exact = map.get(raw);
+        if (exact != null) return exact;
+        T upper = map.get(raw.toUpperCase(Locale.ROOT));
+        return upper != null ? upper : fallback;
+    }
 
     public static JsonObject vecToJson(Vec vec) {
         var obj = new JsonObject();
@@ -164,36 +219,15 @@ public final class ScriptCommandCodec {
     }
 
     public static SkillDamage.Attack parseAttack(String raw) {
-        if (raw == null) return SkillDamage.Attack.MAGIC;
-        return switch (raw.toUpperCase(Locale.ROOT)) {
-            case "MELEE" -> SkillDamage.Attack.MELEE;
-            case "RANGED" -> SkillDamage.Attack.RANGED;
-            default -> SkillDamage.Attack.MAGIC;
-        };
+        return lookupCaseInsensitive(ATTACK_LOOKUP, raw, SkillDamage.Attack.MAGIC);
     }
 
     public static SkillDamage.Element parseElement(String raw) {
-        if (raw == null || raw.isBlank()) return SkillDamage.Element.NONE;
-        try {
-            return SkillDamage.Element.valueOf(raw.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ignored) {
-            return SkillDamage.Element.NONE;
-        }
+        return lookupCaseInsensitive(ELEMENT_LOOKUP, raw, SkillDamage.Element.NONE);
     }
 
     public static SkillConditions.Type parseCondition(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        return switch (raw.toUpperCase(Locale.ROOT)) {
-            case "BURN", "BURNING" -> SkillConditions.Type.BURNING;
-            case "FREEZE", "FROZEN" -> SkillConditions.Type.FROZEN;
-            case "CHILL", "CHILLED" -> SkillConditions.Type.CHILLED;
-            case "SHOCK", "SHOCKED" -> SkillConditions.Type.SHOCKED;
-            case "POISON", "POISONED" -> SkillConditions.Type.POISON;
-            case "BLIND", "BLINDNESS" -> SkillConditions.Type.BLINDNESS;
-            case "WEAK", "WEAKNESS" -> SkillConditions.Type.WEAKNESS;
-            case "HEALING_INHIBITION", "ANTI_HEAL" -> SkillConditions.Type.HEALING_INHIBITION;
-            default -> null;
-        };
+        return lookupCaseInsensitive(CONDITION_LOOKUP, raw, null);
     }
 
     public static List<SkillBuffs.Modifier> parseModifiers(JsonArray array) {
@@ -202,13 +236,8 @@ public final class ScriptCommandCodec {
             if (!(element instanceof JsonObject obj)) continue;
             String status = string(obj, "status", "");
             if (status.isBlank()) continue;
-            String opName = string(obj, "operation", "FLAT").toUpperCase(Locale.ROOT);
-            SkillBuffs.Operation op;
-            try {
-                op = SkillBuffs.Operation.valueOf(opName);
-            } catch (IllegalArgumentException ignored) {
-                op = SkillBuffs.Operation.FLAT;
-            }
+            SkillBuffs.Operation op = lookupCaseInsensitive(
+                    BUFF_OP_LOOKUP, string(obj, "operation", "FLAT"), SkillBuffs.Operation.FLAT);
             double value = number(obj, "value", 0d);
             modifiers.add(new SkillBuffs.Modifier(status, op, value));
         }
@@ -244,11 +273,11 @@ public final class ScriptCommandCodec {
     }
 
     public static Predicate<Player> parseViewerFilter(String raw) {
-        if (raw == null || raw.isBlank()) return ignored -> true;
+        if (raw == null || raw.isBlank()) return ALL_VIEWERS;
         return switch (raw.strip().toLowerCase(Locale.ROOT)) {
-            case "java" -> player -> !BedrockInventoryBridge.isBedrock(player);
-            case "bedrock" -> BedrockInventoryBridge::isBedrock;
-            default -> ignored -> true;
+            case "java" -> JAVA_VIEWERS;
+            case "bedrock" -> BEDROCK_VIEWERS;
+            default -> ALL_VIEWERS;
         };
     }
 
@@ -317,7 +346,7 @@ public final class ScriptCommandCodec {
             Instance world, String shape, Vec origin, Vec direction,
             double radius, double innerRadius, double length, double width, double angle, Particle particle) {
         renderTelegraph(world, shape, origin, direction, radius, innerRadius, length, width, 0.0,
-                angle, -angle * 0.5, angle * 0.5, particle, ignored -> true);
+                angle, -angle * 0.5, angle * 0.5, particle, ALL_VIEWERS);
     }
 
     public static void renderTelegraph(
@@ -325,7 +354,7 @@ public final class ScriptCommandCodec {
             double radius, double innerRadius, double length, double width, double height,
             double angle, double startAngle, double endAngle, Particle particle, Predicate<Player> viewers) {
         if (world == null) return;
-        Predicate<Player> filter = viewers == null ? ignored -> true : viewers;
+        Predicate<Player> filter = viewers == null ? ALL_VIEWERS : viewers;
         Vec ground = origin.add(0, 0.15, 0);
         Vec flatDir = normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
         Vec right = rightVector(flatDir);
