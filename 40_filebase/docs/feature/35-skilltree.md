@@ -27,8 +27,22 @@ Skilltree は、スキルや能力解放の順序、前提関係、選択分岐�
 - 中央の `r < 14.5` は将来の拡張用余白（中央聖域）としてノード・接続を一切置きません。
 - 全職共通の 0PP 開始リング（`r ≈ 16.5`）から4本の非対称 PP 幹線と四象限の冒険者領域へ伸ばし、下位職ほど中央寄り、上位職ほど外周寄り（冒険者 → 一次職 → 二次職）の円盤状に配置します。
 - 同時に表示されない兄弟職とその子孫は同じ配置ひな形・座標を共有し、他職ノードが非表示になっても欠けた地図に見えないようにします。
-- 同時に表示されるノード同士は祖先職を含め 1.7 ブロック以上離し、端点を共有しない可視接続同士は交差・重複させません。
-- 既定構造は `astral` とし、個別のノード配置・座標・集計は正本 JSON および生成ツール側で管理します。
+- 同時に表示されるノード同士は祖先職を含め 1.7 ブロック以上（推奨 2.0 ブロック以上）離し、端点を共有しない可視接続同士は交差・重複させません。可視ノードと非接続辺の離隔も 1.0 ブロック以上確保します。
+- 既定構造は `astral` とし、個別のノード配置・座標・接続は正本 JSON（[`structures/astral.json`](../../35.features.skilltree/structures/astral.json)）で管理します。
+
+### PP 幹線と CP 領域の接続・拡張ルール
+
+PoE 2 のパッシブツリーと同様に、PP 幹線と CP 領域が一体化した星図ネットワークとして機能するよう、既存領域および今後追加する新階層（三次職以降など）の配置・接続は次の方針に従います。
+
+- **自然な距離で寄り添わせる**: PP 幹線と CP 領域のあいだに広い空白帯（溝）を残したまま長い直線橋を架けません。各象限の広がりと PP 幹線のうねりを互いに寄り添わせ、PP-CP 連絡線の長さも通常エッジと同等（目安 2.5〜4.8 ブロック）に収めます。
+- **各階層・各象限で少しずつ非対称に結ぶ**: 開始リング 4 箇所に加え、冒険者・一次職・二次職・今後の上位階層それぞれで、各象限 1〜2 箇所ずつ要所で PP 幹線と接続します。同じ半径に並ぶ格子状や近接する平行二重橋を避け、位置をずらして有機的な迂回・越境ルートを作ります。
+- **接続先ノードの制限**: PP 幹線からの接続先は通常の小ノード（通過点・街道）に限定します。主要ノード（`notable`）、キーストーン（`keystone`）、道標（`gateway`）、`skill` ノードへ直接短絡させず、到達経路の長さによる価値調整を保ちます。
+- **兄弟職で共有スロットへ統一接続する**: 一次職・二次職・今後の上位職群では、全兄弟職が座標を共有しているスロットへ接続し、同一座標を共有する全兄弟職に同じ PP-CP 接続を張ります（職固有スキルノードへの個別接続は行いません）。
+- **外周・新階層へ広げるときの延長原則**: 新階層を外周へ追加するときは、4 本の PP 幹線も対象階層の外縁までうねりを保って延長し、各象限で通常エッジ長で合流させます（幹線先端を空白へ孤立させません）。中央聖域（`r < 14.5`）への内向き拡張や連絡線通過は禁止します。
+- **既存プレイヤー互換**: 意図的な再構成と移行対応を伴う場合を除き、既存の接続は維持して取得済みノードの孤立・意図しない解除を避けます。
+- **配置変更時の連動更新**:
+  - 座標・接続を変更したら、`50_resourcepack/scripts/generators/generate-skilltree-overview.py` で全職の俯瞰静的タイルと `skilltree-class-tiles.json` を再生成し、`--check` とリソースパックビルドで整合を確認します。
+  - 外周拡張で全体半径が俯瞰タイルの描画範囲（現行 `HALF_SPAN = 96` ブロック、ノード配置目安 `r ≤ 77.5`）を超える場合は、同スクリプトの `GRID` / `HALF_SPAN` に加え、Minestom 側の俯瞰表示設定（`SkillTreeOverviewTiles`・`SkillTreeViewPlan`・`SkillTreeBeaconPackets`）と Web ビューアの初期ズームを同期更新します。
 
 ## ノード能力・表示の再利用
 
@@ -42,8 +56,9 @@ Skilltree は、スキルや能力解放の順序、前提関係、選択分岐�
 ## 生成・検証手順
 
 1. 職業マスタで祖先を確認し、象限のテーマと技能の前提を定めます。既存ノード JSON と照合し、同一効果の表現を再利用します。
-2. [astral 生成・検証ツール](../../../99_work/skilltree-astral/README.md) の手順に従い、対象領域の生成と全体検証（間隔・交差・root 到達性・共有座標・到達コスト・配分上限・プリセット整合）を実行します。
-3. GUI 上の編集・表示確認は [マスタデータエディタ](../../../60_tool/master-data-editor/README.md) を使用します。
+2. 正本 JSON（[`nodes/`](../../35.features.skilltree/nodes/)・[`structures/astral.json`](../../35.features.skilltree/structures/astral.json)）の更新後、全職業系統で JSON Schema・可視ノード間隔（1.7 ブロック以上）・非交差・非接続辺離隔（1.0 ブロック以上）・中央聖域（`r < 14.5` 非侵入）・`rootNodeId` 到達性・共有座標・進行プリセット整合を検証します。
+3. 座標・接続を変更した場合は `50_resourcepack/scripts/generators/generate-skilltree-overview.py` で俯瞰静的タイルと `skilltree-class-tiles.json` を再生成し、`--check` とリソースパックビルドを通します。
+4. GUI 上の編集・表示確認は [マスタデータエディタ](../../../60_tool/master-data-editor/README.md) を使用します。
 
 ## progression
 
@@ -55,5 +70,5 @@ Skilltree は、スキルや能力解放の順序、前提関係、選択分岐�
 - JSON Schema: [schemas](../../35.features.skilltree/schemas/)
 - 正本ノード・構造: [`nodes/`](../../35.features.skilltree/nodes/)、[`structures/astral.json`](../../35.features.skilltree/structures/astral.json)
 - 共有カタログ: [v1.status_types.yml](../../75.shared.status/v1.status_types.yml)、[v1.tags.yml](../../76.shared.tag/v1.tags.yml)
-- 生成・検証: [skilltree-astral README](../../../99_work/skilltree-astral/README.md)
+- 俯瞰タイル生成: [generate-skilltree-overview.py](../../../50_resourcepack/scripts/generators/generate-skilltree-overview.py)、[skilltree-class-tiles.json](../../../50_resourcepack/skilltree-class-tiles.json)
 - エディタ・API・実装: [マスタデータエディタ](../../../60_tool/master-data-editor/README.md)、[Minestom スキル実装](../../../05_minestom/src/main/java/dev/astralrecord/server/feature/skill)、[SkillTreeEditorController.cs](../../../20_api/AstralRecordApi/AstralRecordApi/Controllers/SkillTreeEditorController.cs)
