@@ -1,74 +1,403 @@
-"""Draw the faint silhouettes shown in empty equipment-screen slots."""
+"""Draw 16x16 Minecraft-style carved/debossed silhouettes for empty equipment and skill slots.
 
-from gui_equipment_state_icon_art import EQUIPMENT_DRAWINGS
-from gui_menu_icon_art import Canvas, Pixel, SIZE, STEEL, STEEL_LIGHT, STEEL_SHADE, TRANSPARENT
+Each icon is authored on Minecraft's native 16x16 slot pixel grid (shipped at 32x32 via
+exact 2x2 nearest-neighbor blocks) without harsh black cartoon outlines, so empty slots
+recede cleanly into the stone floor on both Java Edition and Bedrock Edition while
+equipped items stand out immediately.
+"""
 
-# 空き枠の目印は暗い石色に沈め、装備中の実物より目立たないようにする。
-CONTOUR = (30, 25, 22, 255)
+from gui_menu_icon_art import Pixel, TRANSPARENT
 
+# Engraved stone tones (100% opaque 1-bit alpha for identical JE/BE rendering):
+#   S = carved upper-left recess shadow / inner groove
+#   B = recessed silhouette body
+#   M = subtle inner relief facet
+ACTIVE_PALETTE = (
+    (56, 53, 50, 255),
+    (78, 75, 71, 255),
+    (92, 88, 84, 255),
+)
+LOCKED_PALETTE = (
+    (48, 45, 42, 255),
+    (66, 63, 59, 255),
+    (82, 78, 74, 255),
+)
+# スキル未設定枠の破線・空きソケットは 1px 線が多いため、黒ずまず石面に自然に沈む明度にする。
+SKILL_EMPTY_PALETTE = (
+    (68, 65, 61, 255),
+    (86, 82, 77, 255),
+    (102, 98, 92, 255),
+)
 
-def pet(canvas: Canvas) -> None:
-    # ペット枠の足跡。肉球と4本の指で、鞍の素材と関係なく用途を伝える。
-    canvas.ellipse(8, 15, 24, 28, STEEL_SHADE)
-    canvas.ellipse(9, 16, 23, 26, STEEL)
-    canvas.ellipse(11, 17, 18, 22, STEEL_LIGHT)
-    for left, top in ((4, 9), (10, 4), (17, 4), (23, 9)):
-        canvas.ellipse(left, top, left + 6, top + 8, STEEL_SHADE)
-        canvas.ellipse(left + 1, top + 1, left + 5, top + 6, STEEL)
-        canvas.rectangle(left + 2, top + 2, left + 4, top + 4, STEEL_LIGHT)
+LOCKED_TEMPLATE: tuple[str, ...] = (
+    "................",
+    "................",
+    ".....######.....",
+    "....##....##....",
+    "....##....##....",
+    "....##....##....",
+    "...##########...",
+    "...##mmmmmm##...",
+    "...##########...",
+    "...####ss####...",
+    "...####ss####...",
+    "...####ss####...",
+    "...##########...",
+    "...##########...",
+    "................",
+    "................",
+)
 
-
-def locked(canvas: Canvas) -> None:
-    # 16px 表示でも左右の余白と鍵穴が揃うように 2px 単位で描く。
-    canvas.rectangle(12, 4, 20, 8, STEEL_LIGHT)
-    for x, corner in ((8, 10), (20, 20)):
-        canvas.rectangle(x, 8, x + 4, 14, STEEL)
-        canvas.rectangle(corner, 6, corner + 2, 8, STEEL_LIGHT)
-    canvas.rectangle(6, 14, 26, 28, STEEL_SHADE)
-    canvas.rectangle(6, 14, 26, 26, STEEL)
-    canvas.rectangle(6, 14, 26, 16, STEEL_LIGHT)
-    canvas.rectangle(14, 18, 18, 24, TRANSPARENT)
-
-
-# 役割名の末尾と、描く絵柄。メインハンドは剣、補助装備は盾の絵柄を流用する。
-SLOT_DRAWINGS = {
-    "helmet": EQUIPMENT_DRAWINGS["helmet"],
-    "chestplate": EQUIPMENT_DRAWINGS["chestplate"],
-    "leggings": EQUIPMENT_DRAWINGS["leggings"],
-    "boots": EQUIPMENT_DRAWINGS["boots"],
-    "skillbook": EQUIPMENT_DRAWINGS["skillbook"],
-    "main_hand": EQUIPMENT_DRAWINGS["sword"],
-    "offhand": EQUIPMENT_DRAWINGS["offhand"],
-    "amulet": EQUIPMENT_DRAWINGS["amulet"],
-    "talisman": EQUIPMENT_DRAWINGS["talisman"],
-    "charm": EQUIPMENT_DRAWINGS["charm"],
-    "core": EQUIPMENT_DRAWINGS["core"],
-    "relic": EQUIPMENT_DRAWINGS["relic"],
-    "pet": pet,
-    "locked": locked,
+EQUIPMENT_TEMPLATES_16: dict[str, tuple[str, ...]] = {
+    "helmet": (
+        "................",
+        "................",
+        "................",
+        ".....######.....",
+        "....########....",
+        "...##########...",
+        "...##mmmmmm##...",
+        "...##########...",
+        "...###ssss###...",
+        "...###....###...",
+        "...###....###...",
+        "...###....###...",
+        "....##....##....",
+        "................",
+        "................",
+        "................",
+    ),
+    "chestplate": (
+        "................",
+        "................",
+        "..####....####..",
+        ".#####....#####.",
+        ".##############.",
+        ".##############.",
+        ".####mmmmmm####.",
+        ".###m######m###.",
+        "...##########...",
+        "...##########...",
+        "...###mmmm###...",
+        "...##########...",
+        "...##########...",
+        "....########....",
+        "................",
+        "................",
+    ),
+    "leggings": (
+        "................",
+        "................",
+        "...##########...",
+        "...##mmssmm##...",
+        "...##########...",
+        "...##########...",
+        "...####..####...",
+        "...####..####...",
+        "...####..####...",
+        "...####..####...",
+        "...####..####...",
+        "...####..####...",
+        "...####..####...",
+        "...###....###...",
+        "................",
+        "................",
+    ),
+    "boots": (
+        "................",
+        "................",
+        "................",
+        "................",
+        "...###....###...",
+        "...#m#....#m#...",
+        "...###....###...",
+        "...###....###...",
+        "...###....###...",
+        "..####....####..",
+        ".#####....#####.",
+        ".#mmm#....#mmm#.",
+        ".#####....#####.",
+        "................",
+        "................",
+        "................",
+    ),
+    "main_hand": (
+        "................",
+        "................",
+        "...........###..",
+        "..........####..",
+        ".........##m##..",
+        "........##m##...",
+        ".......##m##....",
+        "...#..##m##.....",
+        "...##.##m#......",
+        "....#####.......",
+        ".....###........",
+        "....###.#.......",
+        "...###..##......",
+        "..###...........",
+        "..##............",
+        "................",
+    ),
+    "offhand": (
+        "................",
+        "................",
+        "...##########...",
+        "...##########...",
+        "...##m#ss#m##...",
+        "...##m#ss#m##...",
+        "...##ssssss##...",
+        "...##m#ss#m##...",
+        "...##m#ss#m##...",
+        "....###ss###....",
+        "....###ss###....",
+        ".....######.....",
+        "......####......",
+        ".......##.......",
+        "................",
+        "................",
+    ),
+    "skillbook": (
+        "................",
+        "................",
+        "..####....####..",
+        ".######..######.",
+        ".######ss######.",
+        ".#m##m#ss#m##m#.",
+        ".######ss######.",
+        ".#m##m#ss#m##m#.",
+        ".######ss######.",
+        ".#m##m#ss#m##m#.",
+        ".######ss######.",
+        "..#####ss#####..",
+        "....###..###....",
+        "................",
+        "................",
+        "................",
+    ),
+    "amulet": (
+        "................",
+        ".....######.....",
+        "....##....##....",
+        "...##......##...",
+        "...#........#...",
+        "...#........#...",
+        "....#......#....",
+        ".....##..##.....",
+        "......####......",
+        ".....######.....",
+        "....###mm###....",
+        "....##mmmm##....",
+        ".....##mm##.....",
+        "......####......",
+        ".......##.......",
+        "................",
+    ),
+    "talisman": (
+        "................",
+        "......####......",
+        "......#..#......",
+        "....########....",
+        "....########....",
+        "....##ssss##....",
+        "....##mmmm##....",
+        "....##s##s##....",
+        "....##mmmm##....",
+        "....##ssss##....",
+        "....########....",
+        "....########....",
+        ".....######.....",
+        "......#..#......",
+        "......#..#......",
+        "................",
+    ),
+    "core": (
+        "................",
+        ".......##.......",
+        ".......##.......",
+        "......####......",
+        "...#..####..#...",
+        "....########....",
+        "...####mm####...",
+        ".#####m..m#####.",
+        ".#####m..m#####.",
+        "...####mm####...",
+        "....########....",
+        "...#..####..#...",
+        "......####......",
+        ".......##.......",
+        ".......##.......",
+        "................",
+    ),
+    "charm": (
+        "................",
+        "................",
+        "......####......",
+        ".....##..##.....",
+        ".....##..##.....",
+        "......####......",
+        ".....######.....",
+        "....###mm###....",
+        "...####mm####...",
+        "...###mmmm###...",
+        "....###mm###....",
+        ".....######.....",
+        "......####......",
+        ".......##.......",
+        "................",
+        "................",
+    ),
+    "relic": (
+        "................",
+        "................",
+        "..############..",
+        "..#mmmmmmmmmm#..",
+        "...##########...",
+        "...###mmmm###...",
+        "....###mm###....",
+        ".....######.....",
+        "......####......",
+        "......#mm#......",
+        "......####......",
+        "....########....",
+        "...#mmmmmmmm#...",
+        "..############..",
+        "................",
+        "................",
+    ),
+    "pet": (
+        "................",
+        "................",
+        ".....##..##.....",
+        ".....##..##.....",
+        "..##.##..##.##..",
+        "..##........##..",
+        "..##..####..##..",
+        ".....######.....",
+        "....########....",
+        "....##mmmm##....",
+        "...###mmmm###...",
+        "...##########...",
+        "....########....",
+        ".....######.....",
+        "................",
+        "................",
+    ),
+    "locked": LOCKED_TEMPLATE,
 }
-EQUIPMENT_SLOT_ROLES = {f"equipment_slot_{kind}": kind for kind in SLOT_DRAWINGS}
+
+# スキルマネージャーの未設定／ロック枠。
+# 装着済みスキルの鮮やかな絵柄と明確に見分けられるよう、装備枠と同じ 16x16 彫り込み表現で統一する。
+# 右下の個数表示（スロット番号）に重なりにくいよう、右下隅の余白を確保している。
+# 文字トークン:
+#   # = 自動陰影（上端・左端が shadow、内部が body）
+#   b = body 固定（細いコーナー枠などが黒ずまないよう柔らかな窪み色を使う）
+#   s = shadow 固定（彫り込みの深い溝）
+#   m = relief 固定（わずかな面取りハイライト）
+SKILL_SLOT_TEMPLATES_16: dict[str, tuple[str, ...]] = {
+    # 左クリック未設定: 左ボタンが窪んだマウスシルエット + 控えめな空き枠コーナー
+    "skill_left": (
+        "................",
+        ".bb..........bb.",
+        ".b...######...b.",
+        "....##ss####....",
+        "....##ss##m#....",
+        "....##ss##m#....",
+        "....##ss##m#....",
+        "....##ssss##....",
+        "....########....",
+        "....########....",
+        "....##mmmm##....",
+        ".....######.....",
+        "................",
+        ".b..............",
+        ".bb.............",
+        "................",
+    ),
+    # パッシブ未設定: 控えめな空きソケット四隅 + 彫り込みの円環と中央の「＋」
+    "skill_passive": (
+        "................",
+        ".bb..........bb.",
+        ".b............b.",
+        ".....######.....",
+        "....###mm###....",
+        "...##......##...",
+        "...##..##..##...",
+        "...##.####.##...",
+        "...##.####.##...",
+        "...##..##..##...",
+        "...##......##...",
+        "....###mm###....",
+        ".....######.....",
+        ".b..............",
+        ".bb.............",
+        "................",
+    ),
+    # アクション未設定: 控えめな空きソケット四隅 + 彫り込みのひし形枠と中央の「＋」
+    "skill_active": (
+        "................",
+        ".bb..........bb.",
+        ".b.....##.....b.",
+        "......####......",
+        ".....###m##.....",
+        "....##....##....",
+        "...##..##..##...",
+        "..##..####..##..",
+        "..##..####..##..",
+        "...##..##..##...",
+        "....##....##....",
+        ".....###m##.....",
+        "......####......",
+        ".b.....##.......",
+        ".bb.............",
+        "................",
+    ),
+    "skill_locked": LOCKED_TEMPLATE,
+}
+
+EQUIPMENT_SLOT_ROLES = {f"equipment_slot_{kind}": kind for kind in EQUIPMENT_TEMPLATES_16}
+SKILL_SLOT_ROLES = {role: role for role in SKILL_SLOT_TEMPLATES_16}
 
 
-def ghost(pixel: Pixel) -> Pixel:
-    red, green, blue, alpha = pixel
-    luma = (54 * red + 183 * green + 19 * blue) // 256
-    gray = 62 + 3 * luma // 10
-    return gray - 2, gray, gray + 6, alpha
+def _render_carved_16(
+    template: tuple[str, ...],
+    palette: tuple[Pixel, Pixel, Pixel] = ACTIVE_PALETTE,
+) -> list[list[Pixel]]:
+    if len(template) != 16 or any(len(row) != 16 for row in template):
+        raise ValueError("Slot silhouette templates must be strictly 16x16")
+    shadow, body, relief = palette
+    grid16: list[list[Pixel]] = [[TRANSPARENT] * 16 for _ in range(16)]
+    for y in range(16):
+        for x in range(16):
+            ch = template[y][x]
+            if ch == ".":
+                continue
+            if ch == "b":
+                grid16[y][x] = body
+                continue
+            if ch == "m":
+                grid16[y][x] = relief
+                continue
+            if ch == "s":
+                grid16[y][x] = shadow
+                continue
+            top_empty = (y == 0) or (template[y - 1][x] == ".")
+            left_empty = (x == 0) or (template[y][x - 1] == ".")
+            grid16[y][x] = shadow if (top_empty or left_empty) else body
+    # Nearest-neighbor 2x -> 32x32 PNG for JE/BE shared GUI icon contract.
+    return [[pixel for pixel in row for _ in range(2)] for row in grid16 for _ in range(2)]
 
 
 def equipment_slot_icon(role: str) -> list[list[Pixel]]:
-    canvas = Canvas()
-    SLOT_DRAWINGS[EQUIPMENT_SLOT_ROLES[role]](canvas)
-    shape = [[ghost(pixel) if pixel[3] else pixel for pixel in row] for row in canvas.pixels]
-    # 鍵は輪郭も 2px に揃え、16px に間引いたとき片側の縁だけが消えるのを防ぐ。
-    step = 2 if role == "equipment_slot_locked" else 1
-    neighbors = ((0, -step), (-step, 0), (step, 0), (0, step))
-    pixels = [[TRANSPARENT] * SIZE for _ in range(SIZE)]
-    for y in range(step, SIZE - step):
-        for x in range(step, SIZE - step):
-            if shape[y][x][3]:
-                pixels[y][x] = shape[y][x]
-            elif any(shape[y + dy][x + dx][3] for dx, dy in neighbors):
-                pixels[y][x] = CONTOUR
-    return pixels
+    kind = EQUIPMENT_SLOT_ROLES[role]
+    return _render_carved_16(
+        EQUIPMENT_TEMPLATES_16[kind],
+        LOCKED_PALETTE if kind == "locked" else ACTIVE_PALETTE,
+    )
+
+
+def skill_slot_icon(role: str) -> list[list[Pixel]]:
+    return _render_carved_16(
+        SKILL_SLOT_TEMPLATES_16[role],
+        LOCKED_PALETTE if role == "skill_locked" else SKILL_EMPTY_PALETTE,
+    )

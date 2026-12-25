@@ -137,6 +137,78 @@
     },
     {
       "type": "bitmap",
+      "file": "astralrecord:gui/panel_list_action.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea40"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_trash.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea41"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_quest_board.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea42"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_quest_detail.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea43"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_guide_list.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea44"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_guide_chapter.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea45"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_mail_detail.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea46"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:gui/panel_list_paged.png",
+      "height": 222,
+      "ascent": 13,
+      "chars": [
+        "\uea47"
+      ]
+    },
+    {
+      "type": "bitmap",
       "file": "astralrecord:gui/panel_status_player_0.png",
       "height": 204,
       "ascent": 13,

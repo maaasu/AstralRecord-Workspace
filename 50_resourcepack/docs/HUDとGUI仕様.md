@@ -4,11 +4,23 @@ Java Edition と Bedrock Edition の GUI、HUD、挑戦パネル、キー操作�
 
 ## GUI
 
-スキルマネージャー（`panel_skill_manager.png` / `U+EA29`）と冒険記録の図鑑（`panel_bestiary.png` / `U+EA2A`）は JE の 6 行画面です。両背景を含むパック（`versions/skill-and-bestiary-panels-version.txt` = `1`、manifest `skillAndBestiaryPanels: "1"`）の適用後に切り替えます。BE では共通コンテナを使い、両版で `skill_*` と `bestiary_*` の操作アイコンを共有します。
+チェスト GUI 全体は、共通の焦げ茶の木枠・四隅金具・臙脂の見出し帯と、バニラ風の明灰石面・窪みスロット（文字焼き込みなし）で統一します。標準の 1〜6 行チェスト（`panel_1.png`〜`panel_6.png` / `U+EA10`〜`U+EA15`）に加え、主要機能ごとの専用配置背景を JE パックの互換マーカー適用後に切り替えます。
 
-スキルの下段は画面の上から左クリックと通常攻撃、パッシブ、アクション、プリセットの順です。図鑑は上段にサマリー、出現場所、絞り込み、ドロップ検索を置き、中央の 4 行に 36 体を表示します。出現場所は Mob 一覧の `spawnSources` を使い、Web 図鑑と同じ判定で複数の場所に分類できます。
-
-標準画面とサーバー管理の 1〜6 行チェストは、紺と金の枠・天体装飾で揃えます。JE の管理チェストは互換版 `1` 適用後にタイトル字形で背景を重ね、オーブ遠隔アクセストークン所持時のオーブ一覧（6 行、`versions/orb-remote-panel-version.txt` = `1` / manifest `orbRemotePanel: "1"`）は深い紫の専用背景（`panel_orb_remote.png` / `\uea26`）へ、プレイヤー情報と冒険記録モブ詳細の 5 行タブ切替シート（`versions/status-sheet-panel-version.txt` = `1` / manifest `statusSheetPanel: "1"`）はタブ連動背景（`panel_status_player_0..6.png` / `\uea30〜\uea36`、`panel_status_adventure_0..6.png` / `\uea38〜\uea3e`）と 9×9 ツールチップ字形（`astralrecord:status_icons` / `\ue620〜\ue626`）へ、装備画面（6 行、`versions/equipment-panel-version.txt` = `1` / manifest `equipmentPanel: "1"`）は装備とアクセサリーの並びに合わせた専用背景（`panel_equipment.png` / `\uea28`）へ切り替えます。BE は Classic / Pocket の各画面定義（`bedrock/ui/`）と共通 32 px アイコン（`status_*` / `adventure_reward` / 装備の空き枠 `equipment_slot_*`）を適用します。背景は `scripts/generators/generate-gui-panels.py` で生成します。共通アイコンの契約と対応範囲は [GUI 対応表](GUI_COVERAGE.md) を参照してください。
+- **装備・スキル・図鑑・ステータスシート**:
+  - 装備（6 行、`versions/equipment-panel-version.txt` = `1` / manifest `equipmentPanel: "1"`）: `panel_equipment.png`（`U+EA28`）。空き装備枠（`equipment_slot_*`）は 16 px グリッドの彫り込みシルエット（32 px 等倍配布）で統一します。
+  - スキルマネージャー（6 行、`versions/skill-and-bestiary-panels-version.txt` = `1` / manifest `skillAndBestiaryPanels: "1"`）: `panel_skill_manager.png`（`U+EA29`）。下段は上から左クリックと通常攻撃、パッシブ、アクション、プリセットの順で、未設定枠（`skill_left` / `skill_passive` / `skill_active`）およびロック枠（`skill_locked`）も 16 px 彫り込みシルエットで装着済みスキルと見分けやすくします。
+  - 冒険記録の図鑑（6 行、同マーカー）: `panel_bestiary.png`（`U+EA2A`）。上段にサマリー、出現場所、絞り込み、ドロップ検索、中央 4 行に 36 体を表示します。出現場所は Mob 一覧の `spawnSources` を使い、Web 図鑑と同じ判定で複数の場所に分類できます。
+  - プレイヤー情報・冒険記録モブ詳細（5 行、`versions/status-sheet-panel-version.txt` = `1` / manifest `statusSheetPanel: "1"`）: タブ連動背景（`panel_status_player_0..6.png` / `U+EA30`〜`U+EA36`、`panel_status_adventure_0..6.png` / `U+EA38`〜`U+EA3E`）と 9×9 ツールチップ字形（`astralrecord:status_icons` / `U+E620`〜`U+E626`）。
+- **主要メニュー専用レイアウト（6 行、`versions/menu-layout-panels-version.txt` = `1` / manifest `menuLayoutPanels: "1"`）**:
+  - `panel_list_action.png`（`U+EA40`）: カレンシー・メール一覧・アイテム保護（上 5 行＋最下行 45/47/49/53）
+  - `panel_trash.png`（`U+EA41`）: ゴミ箱一覧（上 5 行＋最下行 45/46/47/49/52/53）
+  - `panel_quest_board.png`（`U+EA42`）: クエスト一覧（中央 7×4 窪みボード＋最下行 45/49/53）
+  - `panel_quest_detail.png`（`U+EA43`）: クエスト詳細（13・19〜25・28〜34・49）
+  - `panel_guide_list.png`（`U+EA44`）: ガイド章一覧（上 5 行＋49）
+  - `panel_guide_chapter.png`（`U+EA45`）: ガイド章詳細（4・22・28〜34・49・51）
+  - `panel_mail_detail.png`（`U+EA46`）: メール詳細（4・22・45・49・53）
+  - `panel_list_paged.png`（`U+EA47`）: 汎用ページ付き一覧（上 5 行＋最下行 45/49/53）
+- **その他専用背景・BE 共有**: オーブ遠隔アクセストークン所持時のオーブ一覧（6 行、`versions/orb-remote-panel-version.txt` = `1` / manifest `orbRemotePanel: "1"`）は `panel_orb_remote.png`（`U+EA26`）へ切り替えます。BE は Classic / Pocket の各画面定義（`bedrock/ui/`）と共通 32 px アイコン（`status_*` / `adventure_reward` / `equipment_slot_*` / `skill_*` / `bestiary_*`）を適用します。背景は `scripts/generators/generate-gui-panels.py` で生成します。共通アイコンの契約と対応範囲は [GUI 対応表](GUI_COVERAGE.md) を参照してください。
 
 - **所持品**: 銘板を表示し、2×2 クラフト欄の矢印・見出しを非表示にします（JE は通常所持品のみレシピボタンを背景同色化、BE Classic は天体アイコンへ差し替え）。
 - **共通操作・ホットバー**: 共通操作は紺台座＋金縁、プレイ中 HUD ホットバーは青灰色＋選択時金縁（`generate-java-hotbar.py` / `generate-bedrock-hotbar.py` で検証）。
