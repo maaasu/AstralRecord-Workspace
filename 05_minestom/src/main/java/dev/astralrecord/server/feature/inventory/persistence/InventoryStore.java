@@ -15,6 +15,7 @@ import dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewEvaluation.M
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.item.ItemAppearance;
+import dev.astralrecord.server.shared.item.ItemTooltip;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -429,7 +430,7 @@ public final class InventoryStore {
                 String status = rawStatus.strip().replace(' ', '_').replace('-', '_').toUpperCase(Locale.ROOT);
                 double value = required.getAsDouble();
                 double current = primaryBase(status) + requirementBonuses.getOrDefault(status, 0d);
-                if (current < value) return new Denial("P_5275", status, number(value), number(current));
+                if (current < value) return new Denial("P_5275", ItemTooltip.statusLabel(status), number(value), number(current));
             }
             return null;
         }
