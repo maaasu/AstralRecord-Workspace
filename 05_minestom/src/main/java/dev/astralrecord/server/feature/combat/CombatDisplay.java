@@ -152,6 +152,11 @@ public final class CombatDisplay {
         boolean questHud = PlayerSettings.enabled(player, QUEST_HUD_DISPLAY);
         boolean ringCooldown = hudPack && resourceHud.features().actionRingCooldown()
                 && PlayerSettings.enabled(player, ACTION_RING_COOLDOWN_DISPLAY);
+        boolean ringCooldownCenter = ringCooldown
+                && ServerResourcePack.javaActionRingCooldownCenterReady(player, resourceHud.features())
+                && PlayerSettings.enabled(player, ACTION_RING_COOLDOWN_CENTER_DISPLAY);
+        int ringCenterOpacity = ringCooldownCenter
+                ? PlayerSettings.percentage(player, ACTION_RING_COOLDOWN_CENTER_OPACITY) : 0;
         int heldSlot = ringCooldown ? player.getHeldSlot() : state.lastRingHeldSlot;
         boolean castingActive = casting != Component.empty() && !casting.equals(Component.empty());
         boolean fixedProfile = hudPack && resourceHud.features().profile();
@@ -166,6 +171,8 @@ public final class CombatDisplay {
                 && fallbackLocation == state.lastFallbackLocation && bedrockQuestReady == state.lastBedrockQuestReady
                 && questHud == state.lastQuestHud && showDps == state.lastShowDps
                 && ringCooldown == state.lastRingCooldown
+                && ringCooldownCenter == state.lastRingCooldownCenter
+                && ringCenterOpacity == state.lastRingCenterOpacity
                 && actionBarSuppressed == state.lastActionBarSuppressed
                 && (!ringCooldown || heldSlot == state.lastRingHeldSlot)
                 && (casting == state.lastCasting || casting.equals(state.lastCasting))) return;
@@ -227,6 +234,8 @@ public final class CombatDisplay {
         state.lastQuestHud = questHud;
         state.lastShowDps = showDps;
         state.lastRingCooldown = ringCooldown;
+        state.lastRingCooldownCenter = ringCooldownCenter;
+        state.lastRingCenterOpacity = ringCenterOpacity;
         state.lastRingHeldSlot = heldSlot;
         state.lastActionBarSuppressed = actionBarSuppressed;
         state.nextHudTick = now + REFRESH_TICKS;
@@ -664,6 +673,8 @@ public final class CombatDisplay {
         public boolean lastQuestHud;
         public boolean lastShowDps;
         public boolean lastRingCooldown;
+        public boolean lastRingCooldownCenter;
+        public int lastRingCenterOpacity;
         public int lastRingHeldSlot;
         public boolean lastActionBarSuppressed;
         public int numberSequence;

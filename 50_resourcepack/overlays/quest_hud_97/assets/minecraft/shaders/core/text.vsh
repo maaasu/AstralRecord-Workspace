@@ -341,6 +341,44 @@ void main() {
     }
 #endif
     // END ASTRALRECORD ACTION RING COOLDOWN HUD
+    // BEGIN ASTRALRECORD ACTION RING COOLDOWN CENTER HUD
+#if defined(IS_GUI)
+    int ringCenterCount = 8 - (questCode.g >> 4);
+    int ringCenterSlot = questCode.g & 15;
+    int ringCenterLayer = questCode.b & 7;
+    int ringCenterOpacityStep = questCode.b >> 3;
+    bool ringCenterHub = questCode.g == 8;
+    if (questProjection && questType == 232
+            && ringCenterOpacityStep >= 1 && ringCenterOpacityStep <= 31
+            && (ringCenterHub ? ringCenterLayer == 0 : ringCenterSlot < ringCenterCount && ringCenterLayer <= 5)
+            && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {
+        vec2 rcViewport = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
+        // Match the open Action Ring center (arViewport * 0.5 + (0, -12)) and orbit radius (60px).
+        vec2 rcCenter = rcViewport * 0.5 + vec2(0.0, -12.0);
+        float rcFitScale = clamp((min(rcViewport.x, questHeight) - 16.0) / 160.0, 0.0, 1.0);
+        float rcOrbit = 60.0 * rcFitScale;
+        float rcSize = (ringCenterHub ? 160.0 : 30.0) * rcFitScale;
+        if (!ringCenterHub) {
+            float rcAngle = 6.28318530718 * float(ringCenterSlot) / float(ringCenterCount);
+            rcCenter += vec2(sin(rcAngle), -cos(rcAngle)) * rcOrbit;
+            float rcColumn = ringCenterLayer == 2 ? -2.5 : ringCenterLayer == 3 ? 2.5
+                : ringCenterLayer == 4 ? -4.0 : ringCenterLayer == 5 ? 4.0 : 0.0;
+            rcCenter.x += rcColumn * (30.0 / 14.0) * rcFitScale;
+        }
+        if (rcFitScale < 0.45) {
+            rcSize = 0.0;
+        }
+        int rcCorner = gl_VertexIndex & 3;
+        if ((questScreen.y - questHeight > 4038.0) != (rcCorner == 1 || rcCorner == 2)) {
+            rcCorner ^= 2;
+        }
+        vec2 rcPos = rcCenter + rcSize * vec2(rcCorner >= 2 ? 0.5 : -0.5,
+            rcCorner == 1 || rcCorner == 2 ? 0.5 : -0.5);
+        gl_Position.xy = (vec2(-1.0, 1.0) + rcPos / rcViewport * vec2(2.0, -2.0)) * gl_Position.w;
+        vertexColor = vec4(1.0, 1.0, 1.0, Color.a * (float(ringCenterOpacityStep) / 31.0));
+    }
+#endif
+    // END ASTRALRECORD ACTION RING COOLDOWN CENTER HUD
     // BEGIN ASTRALRECORD ACTION RING VFX
 #if defined(IS_GUI)
     float arVfxY = questScreen.y - questHeight * 0.5;

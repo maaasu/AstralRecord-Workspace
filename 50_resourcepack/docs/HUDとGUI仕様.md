@@ -41,7 +41,7 @@ Java Edition と Bedrock Edition の GUI、HUD、挑戦パネル、キー操作�
 
 ## アクションリング CT HUD
 
-JE の manifest `java.actionRingCooldownHud: "2"` 適用接続で、ホットバー左下に設定済みスキルをリングと同順で表示します（金弧＝残り割合、数字＝切り上げ秒数最大 `999+`、青緑ひし形＝使用可能、灰点＝条件未達）。オフハンド枠とクエスト欄を回避し、狭い画面では縮小・省略します。検証は `python scripts/generators/generate-action-ring-cooldown.py --check --preview <PNG>` と `python scripts/validators/validate-action-ring-cooldown-layout.py`（4 世代レイアウト検査）で行います。リング本体・ラベル・VFX は [アクションリング](ボスと演出仕様.md#アクションリング) を参照してください。
+JE の manifest `java.actionRingCooldownHud: "2"` / `"3"` 適用接続で、ホットバー左下に設定済みスキルをリングと同順で表示します（金弧＝残り割合、数字＝切り上げ秒数最大 `999+`、青緑ひし形＝使用可能、灰点＝条件未達）。オフハンド枠とクエスト欄を回避し、狭い画面では縮小・省略します。互換版 `3` ではプレイヤー設定により、アクションリング非表示中に中央（開いたリングと同じ中心 `(0, -12)`・半径 `60 px`）へ半透明で表示するマーカー `R=232` にも対応します。検証は `python scripts/generators/generate-action-ring-cooldown.py --check --preview <PNG>` と `python scripts/validators/validate-action-ring-cooldown-layout.py`（4 世代レイアウト検査）で行います。リング本体・ラベル・VFX は [アクションリング](ボスと演出仕様.md#アクションリング) を参照してください。
 
 ## ドッジ回数 HUD
 

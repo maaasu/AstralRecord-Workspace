@@ -426,6 +426,9 @@ public final class ActionRing {
             JavaSession session = new JavaSession(player, context, holding, javaRingLabel, javaRingVfx,
                 hudOpacityReady.test(player));
             sessions.put(player, session);
+            if (PlayerSettings.enabled(player, PlayerSettingKey.ACTION_RING_COOLDOWN_CENTER_DISPLAY)) {
+                CombatDisplay.invalidateHud(player);
+            }
             renderJava(player, session, configured);
             GuiSound.OPEN.play(player);
         } else {
@@ -607,6 +610,10 @@ public final class ActionRing {
 
     public boolean isSelectingBedrock(Player player) {
         return player != null && sessions.get(player) instanceof BedrockSession;
+    }
+
+    public boolean isSelectingJava(Player player) {
+        return player != null && sessions.get(player) instanceof JavaSession;
     }
 
     private void closeSelection(Player player, boolean restore) {

@@ -15,10 +15,10 @@ def clamp(value, minimum, maximum):
     return max(minimum, min(maximum, value))
 
 
-def block(path):
+def block(path, marker="ACTION RING COOLDOWN HUD"):
     source = (PACK / path).read_text(encoding="utf-8")
-    return source.split("// BEGIN ASTRALRECORD ACTION RING COOLDOWN HUD", 1)[1].split(
-        "// END ASTRALRECORD ACTION RING COOLDOWN HUD", 1
+    return source.split(f"// BEGIN ASTRALRECORD {marker}", 1)[1].split(
+        f"// END ASTRALRECORD {marker}", 1
     )[0]
 
 
@@ -32,6 +32,16 @@ def main():
     assert all(value == coordinates[0] for value in coordinates), "layout variants disagree"
     assert re.search(r"right = hotbarCenter - 124\.0;", coordinates[0])
     assert "center = vec2(right - width * 0.5, top + width * 0.5)" in coordinates[0]
+
+    center_blocks = [block(path, "ACTION RING COOLDOWN CENTER HUD") for path in SHADERS]
+    center_coords = [
+        shader.split("        vec2 rcViewport =", 1)[1].split("        int rcCorner =", 1)[0]
+        for shader in center_blocks
+    ]
+    assert all(value == center_coords[0] for value in center_coords), "center layout variants disagree"
+    assert "vec2 rcCenter = rcViewport * 0.5 + vec2(0.0, -12.0);" in center_coords[0]
+    assert "float rcOrbit = 60.0 * rcFitScale;" in center_coords[0]
+    assert "questType == 232" in center_blocks[0]
     cases = 0
     for width in range(320, 1921):
         for height in (240, 241, 270, 360, 480, 720, 1080):
@@ -52,7 +62,15 @@ def main():
                 quest_top = clamp(stop - panel_height * scale, 4, 48)
                 assert left >= quest_right + 2 or top >= quest_top + panel_height * scale + 2
                 cases += 1
-    print(f"OK: {len(SHADERS)} shader layouts; {cases} viewport / quest-row cases")
+            fit = clamp((min(width, height) - 16) / 160, 0, 1)
+            assert fit >= 0.45
+            cx, cy = width * 0.5, height * 0.5 - 12.0
+            slot_radius = 60.0 * fit + 15.0 * fit
+            hub_radius = 80.0 * fit
+            outer_radius = max(slot_radius, hub_radius)
+            assert 0 <= cx - outer_radius and cx + outer_radius <= width
+            assert 0 <= cy - outer_radius and cy + outer_radius <= height
+    print(f"OK: {len(SHADERS)} shader layouts (left + center); {cases} viewport / quest-row cases")
 
 
 if __name__ == "__main__":
