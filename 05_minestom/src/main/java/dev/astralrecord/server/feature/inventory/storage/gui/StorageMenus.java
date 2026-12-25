@@ -254,7 +254,7 @@ public final class StorageMenus {
     }
 
     static Amount amount(Click click, GuiQuantityMode mode) {
-        return switch (click) {
+        return switch (ActionMenu.normalizeClick(click)) {
             case Click.Left ignored -> switch (mode) {
                 case ONE -> Amount.ONE;
                 case HALF -> Amount.HALF;

@@ -302,7 +302,7 @@ public final class SellCommands {
     }
 
     public static long units(Click click, long halfBasis, int stackLimit) {
-        return switch (click) {
+        return switch (ActionMenu.normalizeClick(click)) {
             case Click.Left ignored -> 1;
             case Click.Right ignored -> halfBasis / 2 + halfBasis % 2;
             case Click.LeftShift ignored -> stackLimit;

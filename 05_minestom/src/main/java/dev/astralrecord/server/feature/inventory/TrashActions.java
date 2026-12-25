@@ -428,7 +428,7 @@ public final class TrashActions {
 
     public static long amount(Click click, long available, int limit) {
         if (available <= 0) return 0;
-        return switch (click) {
+        return switch (ActionMenu.normalizeClick(click)) {
             case Click.Left ignored -> 1;
             case Click.Right ignored -> 1 + (available - 1) / 2;
             case Click.LeftShift ignored -> Math.min(available, Math.max(1, limit));

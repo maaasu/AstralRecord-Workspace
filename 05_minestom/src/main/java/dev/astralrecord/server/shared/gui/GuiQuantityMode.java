@@ -64,7 +64,7 @@ public enum GuiQuantityMode {
     public long resolve(Click click, long available, int stackLimit) {
         if (available <= 0) return 0;
         int limit = Math.max(1, stackLimit);
-        return switch (click) {
+        return switch (ActionMenu.normalizeClick(click)) {
             case Click.Left ignored -> resolve(available, limit);
             case Click.Right ignored -> HALF.resolve(available, limit);
             case Click.LeftShift ignored -> STACK.resolve(available, limit);
@@ -75,8 +75,9 @@ public enum GuiQuantityMode {
 
     /** クリックの種類が数量操作の対象か（右クリック・Shift 補助を含む）を返す。 */
     public static boolean isActionClick(Click click) {
-        return click instanceof Click.Left || click instanceof Click.Right
-                || click instanceof Click.LeftShift || click instanceof Click.RightShift;
+        Click normalized = ActionMenu.normalizeClick(click);
+        return normalized instanceof Click.Left || normalized instanceof Click.Right
+                || normalized instanceof Click.LeftShift || normalized instanceof Click.RightShift;
     }
 
     /**
