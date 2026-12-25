@@ -2191,6 +2191,148 @@
       "java_virtual_trident": false,
       "render_mode": "generated",
       "max_stack_size": 1
+    },
+    {
+      "id": "dust_jackal_fang",
+      "base_item": "minecraft:ghast_tear",
+      "custom_model_data": 230426,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "dust_jackal_fur",
+      "base_item": "minecraft:rabbit_hide",
+      "custom_model_data": 230427,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "horn_gazelle_horn",
+      "base_item": "minecraft:goat_horn",
+      "custom_model_data": 230428,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "horn_gazelle_leather",
+      "base_item": "minecraft:phantom_membrane",
+      "custom_model_data": 230429,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sand_hyena_claw",
+      "base_item": "minecraft:pointed_dripstone",
+      "custom_model_data": 230430,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sand_hyena_howl_stone",
+      "base_item": "minecraft:echo_shard",
+      "custom_model_data": 230431,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "spike_weed_dry_seed",
+      "base_item": "minecraft:wheat_seeds",
+      "custom_model_data": 230432,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "spike_weed_needle_spine",
+      "base_item": "minecraft:cactus",
+      "custom_model_data": 230433,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "dry_bone_bleached_bone",
+      "base_item": "minecraft:bone_meal",
+      "custom_model_data": 230434,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "dry_bone_sunbone_plate",
+      "base_item": "minecraft:armadillo_scute",
+      "custom_model_data": 230435,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "sundust_talisman",
+      "base_item": "minecraft:raw_gold",
+      "custom_model_data": 220481,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "sandbone_sword",
+      "base_item": "minecraft:iron_sword",
+      "custom_model_data": 220482,
+      "java_virtual_trident": true,
+      "grip": [8, 2.96, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sandbone_hammer",
+      "base_item": "minecraft:mace",
+      "custom_model_data": 220483,
+      "java_virtual_trident": true,
+      "grip": [8, 4.7, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sandbone_spear",
+      "base_item": "minecraft:trident",
+      "custom_model_data": 220484,
+      "java_virtual_trident": true,
+      "grip": [8, 4, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sandbone_bow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220485,
+      "java_virtual_trident": true,
+      "grip": [5.94, 8, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sandbone_shortbow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220486,
+      "java_virtual_trident": true,
+      "grip": [5.94, 8, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sandbone_longbow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220487,
+      "java_virtual_trident": true,
+      "grip": [5.94, 8, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sandbone_wand",
+      "base_item": "minecraft:blaze_rod",
+      "custom_model_data": 220488,
+      "java_virtual_trident": true,
+      "grip": [8, 4.7, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "sandbone_staff",
+      "base_item": "minecraft:wooden_shovel",
+      "custom_model_data": 220489,
+      "java_virtual_trident": true,
+      "grip": [8, 4.7, 8],
+      "java_gui_sprite": true
     }
   ]
 }

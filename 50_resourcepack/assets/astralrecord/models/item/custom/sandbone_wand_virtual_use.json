@@ -1,0 +1,39 @@
+{
+  "parent": "astralrecord:item/custom/sandbone_wand",
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        39.97809,
+        27.78751,
+        18.56826
+      ],
+      "translation": [
+        2.71335,
+        0.30567,
+        -8.90894
+      ],
+      "scale": [
+        0.88,
+        0.88,
+        0.88
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        -140.02191,
+        -27.78751,
+        161.43174
+      ],
+      "translation": [
+        2.71335,
+        0.30567,
+        -8.90894
+      ],
+      "scale": [
+        0.88,
+        0.88,
+        0.88
+      ]
+    }
+  }
+}

@@ -1,14 +1,14 @@
 {
   "format_version": 1,
   "scope": {
-    "weapon": 15,
-    "accessory": 16,
+    "weapon": 23,
+    "accessory": 17,
     "subweapon": 4,
     "armor": 8,
     "tool": 15
   },
-  "new_3d_items": 39,
-  "new_2d_items": 16,
+  "new_3d_items": 47,
+  "new_2d_items": 17,
   "preexisting_3d_items": 3,
   "native_editor": "Blockbench 5.2.2 / 5.2.4",
   "armor_sets": [
@@ -1166,6 +1166,205 @@
         "blockbench/items/stella_map.bedrock.bbmodel": "ad0269756fed526f8cce07ace125f6ab49b484226f6953be05a008d9199fb0e4",
         "blockbench/items/stella_map.java.bbmodel": "a705a4eead4e6dd68115f8a9fd8128fffd20749992ae2bd6f88654bb7a4e8ad3",
         "blockbench/pixel-art/stella_map.pixel.json": "e3af52de1fc83afe5b3e3423742c74fd59b580b41b9240150772f4b83fe7698d"
+      }
+    },
+    {
+      "id": "sandbone_sword",
+      "master_id": "20a00479",
+      "category": "weapon",
+      "slot": "WEAPON",
+      "base_item": "minecraft:iron_sword",
+      "custom_model_data": 220482,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/sandbone_sword.json": "8dc4ca1cb953bf8e4a7c1522eeb923b8b32ebd4c5cc12ae89d5c65ac6a451f69",
+        "assets/astralrecord/models/item/custom/sandbone_sword_virtual_use.json": "b852cc21b4fb95604fa7a5096c14dd2df5eeb49d2546ee0fd20e4e47c20c9dd5",
+        "assets/astralrecord/textures/item/custom/sandbone_sword.png": "b6b717cad74dba5651f61d208ecca600f2639c936d45b4157ac2463b444e364f",
+        "bedrock/animations/sandbone_sword.animation.json": "48b65d200a74b1d961da7b8da5f663c6d16b386403622e5398fe0c296114caf8",
+        "bedrock/attachables/sandbone_sword.json": "afc0467a3101172aaa75388ae737f54d461172e44966092108ec85ba2eb5ce44",
+        "bedrock/models/entity/items/sandbone_sword.geo.json": "bec8fe93adb0dedfd9fd4c89fbfa844d3a3d2d56fdfb766bc4efd3e4a7d61606",
+        "bedrock/textures/entity/items/sandbone_sword.png": "b6b717cad74dba5651f61d208ecca600f2639c936d45b4157ac2463b444e364f",
+        "bedrock/textures/items/sandbone_sword.png": "b920b1981011898f1fa58d8861b2bdd3948c9ca36a13baa5830923af9acf4f3b",
+        "blockbench/items/sandbone_sword.bedrock.bbmodel": "909eacf1ecfa0bee0e2b42d01b4dc982e95d07e1f4d98c13752d2f8e4184ca79",
+        "blockbench/items/sandbone_sword.java.bbmodel": "b12d2ae62c59ec1c312e9dab2b9786eda70bb4790f1e3252ca9f1e8e8cfdcc3a",
+        "blockbench/pixel-art/sandbone_sword.pixel.json": "1af800654568c65124098175ceaf5e259f1867b3574fccea4428e5267945fd9f"
+      }
+    },
+    {
+      "id": "sandbone_hammer",
+      "master_id": "20a00480",
+      "category": "weapon",
+      "slot": "WEAPON",
+      "base_item": "minecraft:mace",
+      "custom_model_data": 220483,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/sandbone_hammer.json": "03351b18cb01fccbd7b24504103dfb899ad7c7505241ffc694cbb3db227eb15d",
+        "assets/astralrecord/models/item/custom/sandbone_hammer_virtual_use.json": "8380972d9a0f2238797403b3cd47961980e215888aafbc38b2d61a7673b79e7b",
+        "assets/astralrecord/textures/item/custom/sandbone_hammer.png": "82002b083f980b70f6024fbfd12b58590997a88c365bec2fe0abd91e5d990f47",
+        "bedrock/animations/sandbone_hammer.animation.json": "37ae8b64be64c0143e6efc78a3b7c786f9c2ec3edc9764aaab3b1e694bf80aaf",
+        "bedrock/attachables/sandbone_hammer.json": "227a21b258bf124f6f6b9a49d70e9811d68b864dcacdb36ef105197feb135d06",
+        "bedrock/models/entity/items/sandbone_hammer.geo.json": "90a2fb8cc0ffc8c736e477d77b4baad10a1b5c559418bbefefa52b22d9d3626a",
+        "bedrock/textures/entity/items/sandbone_hammer.png": "82002b083f980b70f6024fbfd12b58590997a88c365bec2fe0abd91e5d990f47",
+        "bedrock/textures/items/sandbone_hammer.png": "a1c8fd4451aa5968c79567683d75147f6c933581c58b3ca517ee79548efa3742",
+        "blockbench/items/sandbone_hammer.bedrock.bbmodel": "9b5258bba824960996c680b4207e48d5f89ac69420756fad93a5fff114116068",
+        "blockbench/items/sandbone_hammer.java.bbmodel": "38862c7fbe37c10b78f283532b57f821153598eee420b37b34d12fa0cf134606",
+        "blockbench/pixel-art/sandbone_hammer.pixel.json": "69909d8b9c5d2c4eeb40b6b5e5514d170a781c7af1968ab72ef97a42748d7ddc"
+      }
+    },
+    {
+      "id": "sandbone_spear",
+      "master_id": "20a00481",
+      "category": "weapon",
+      "slot": "WEAPON",
+      "base_item": "minecraft:trident",
+      "custom_model_data": 220484,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/sandbone_spear.json": "3a892c7359967bcf3debb9bccc55686c334ee2ebae84f76a306f3aa516948182",
+        "assets/astralrecord/models/item/custom/sandbone_spear_virtual_use.json": "4d4d6475ace066cb2006b448f76eb99b9182d6fdbbfb8b21794f4097a90c37ab",
+        "assets/astralrecord/textures/item/custom/sandbone_spear.png": "5514fe1b69ce96210bc31a6b5a428ef45762441d401862babeb12e1ef5da5359",
+        "bedrock/animations/sandbone_spear.animation.json": "b83f765bc23344567ce73762827f2f79cd4505c343ad6262180346d02986fff0",
+        "bedrock/attachables/sandbone_spear.json": "9f9c8c2b8e1bddd6fa8d9bff36bb7103fbad515fd50b251db8fb276842c0ba8c",
+        "bedrock/models/entity/items/sandbone_spear.geo.json": "604c68540217fcbb62b6115772e03127c9c8ceb56605b7db6ba4d23edcb622f5",
+        "bedrock/textures/entity/items/sandbone_spear.png": "5514fe1b69ce96210bc31a6b5a428ef45762441d401862babeb12e1ef5da5359",
+        "bedrock/textures/items/sandbone_spear.png": "7e0260a8c1973bc1f9716df77f0d74454cae0a6312a4e917726607fac08ac697",
+        "blockbench/items/sandbone_spear.bedrock.bbmodel": "a5a2d57aca1512f7eba23bb31c93e7dc6ac063ffd92ec086a5c01c65f6fa65bf",
+        "blockbench/items/sandbone_spear.java.bbmodel": "4b007c44763cc1c4524f4b6487751e1b5f12580b1d4178823be2013387b11a73",
+        "blockbench/pixel-art/sandbone_spear.pixel.json": "005dba61590f998171d7a02a05b525eb2863564d831480786176a035d69c5216"
+      }
+    },
+    {
+      "id": "sandbone_bow",
+      "master_id": "20a00482",
+      "category": "weapon",
+      "slot": "WEAPON",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220485,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/sandbone_bow.json": "4552c54afe1e5513fb35b348ac74bdfd12af50a06ed07d35dba0dd65e846d73d",
+        "assets/astralrecord/models/item/custom/sandbone_bow_pull_0.json": "e3c4dfbd2c8cd60a47d74b7b1e5e0b3c97dd50bcafe13e46b565b027cce43615",
+        "assets/astralrecord/models/item/custom/sandbone_bow_pull_1.json": "622cb6dfd5b527f35c4eca6da4ffaa9b9e4c7a2f463a13204bc6621404ed8883",
+        "assets/astralrecord/models/item/custom/sandbone_bow_pull_2.json": "13e4f3bd65e96f933ef942f9be2dd827d3fba2b524e529cd27d6f3639a31a402",
+        "assets/astralrecord/models/item/custom/sandbone_bow_virtual_use.json": "0689a26f57b6aaba4ae2f1415251b363b99ab7b5387293d91e48028b983cf5de",
+        "assets/astralrecord/textures/item/custom/sandbone_bow.png": "5defe6bd285e9f2145729eb0cba06403935137640df3ad6ff31dd4161a677c03",
+        "bedrock/animations/sandbone_bow.animation.json": "6a2cdb1bfad4dfeafe9dd9e6fad16ce1acac327aab9c7b3ac0cb224ac6150e26",
+        "bedrock/attachables/sandbone_bow.json": "b63ea289f671b2a1f9ed12e6c7f1b8b58a1d37aaa4dc1316dd62d289ee0c554d",
+        "bedrock/models/entity/items/sandbone_bow.geo.json": "5f98a8cf73a91ae26623257524a9453305ffd7a5e401a546877e9ee8ee565af2",
+        "bedrock/textures/entity/items/sandbone_bow.png": "5defe6bd285e9f2145729eb0cba06403935137640df3ad6ff31dd4161a677c03",
+        "bedrock/textures/items/sandbone_bow.png": "73b037f32d704c5630fe78787d72a381087b03727b36b7d4d9f447607d814786",
+        "blockbench/items/sandbone_bow.bedrock.bbmodel": "2a6810d4ea3dcf516fbe598ead9757275cfe0c3cef74e371fbf031216e6c0435",
+        "blockbench/items/sandbone_bow.java.bbmodel": "411f40f4df90e3d085ba2199a491abab02c73f623e31f29ba16f3a0f26f2ab20",
+        "blockbench/items/sandbone_bow_pull_0.java.bbmodel": "3a07d5f35026ce1ab64e7173eee95b11c565a2f23d8d279cbd35ef96c7d06da2",
+        "blockbench/items/sandbone_bow_pull_1.java.bbmodel": "2848fea2619e0277c3a8ad2d34cacbb3dbed029bb086f233cafd1dd4a33c63cc",
+        "blockbench/items/sandbone_bow_pull_2.java.bbmodel": "2bab4e293e81f887baf382bb6bcfd9e85e95b4052b4bdce416a949e07a55945e",
+        "blockbench/pixel-art/sandbone_bow.pixel.json": "ae100b0af72b4f7e8127d138a8ee25e2742c2e50f0fcab912373a24e264a6d21"
+      }
+    },
+    {
+      "id": "sandbone_shortbow",
+      "master_id": "20a00483",
+      "category": "weapon",
+      "slot": "WEAPON",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220486,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/sandbone_shortbow.json": "150728c845b1243ed4abdb615f43de9cb6b3b0641f2cb31a0ff0f2b557cf431f",
+        "assets/astralrecord/models/item/custom/sandbone_shortbow_pull_0.json": "85fea78d2bccf123fe97994d6a0ea6af700322c11177e660beb6e26e514a52df",
+        "assets/astralrecord/models/item/custom/sandbone_shortbow_pull_1.json": "4e120cb298d164f260dbb2c9fb729a9499d1c6914f4097e6e23ac4835289fc5a",
+        "assets/astralrecord/models/item/custom/sandbone_shortbow_pull_2.json": "84ff9f7e2b6cb7143b80bf76247b01900daaea1dd678f25da5bda62839589889",
+        "assets/astralrecord/models/item/custom/sandbone_shortbow_virtual_use.json": "09338009c07b2b3575d2187655707dbf439efbab4578e6f9711ee92effd4092f",
+        "assets/astralrecord/textures/item/custom/sandbone_shortbow.png": "5defe6bd285e9f2145729eb0cba06403935137640df3ad6ff31dd4161a677c03",
+        "bedrock/animations/sandbone_shortbow.animation.json": "0f192610929a370cf08051c0ae0cc2bc6d0d04ee76900c1a98fba439445d13c1",
+        "bedrock/attachables/sandbone_shortbow.json": "4337237b74dd183d42579821ec51cc0201558af116fe4aaec10aa99c74f5f6a1",
+        "bedrock/models/entity/items/sandbone_shortbow.geo.json": "7982f2f94c2a04a790577a9a59282de42c9fe50cce3d70f95544aaa18cb61734",
+        "bedrock/textures/entity/items/sandbone_shortbow.png": "5defe6bd285e9f2145729eb0cba06403935137640df3ad6ff31dd4161a677c03",
+        "bedrock/textures/items/sandbone_shortbow.png": "04d20cde671338bb7daad07f5c9585f390aab8d276d41bff1520f2258b7ec5a7",
+        "blockbench/items/sandbone_shortbow.bedrock.bbmodel": "6fe6319be4f992b1e5cae4b7279e76d77c00c4cd1d839a307ee9aff500dabbc8",
+        "blockbench/items/sandbone_shortbow.java.bbmodel": "ad6a9372aeb370d204cf37b7222503bf766fecfa6ab06980c52f791b5b267a81",
+        "blockbench/items/sandbone_shortbow_pull_0.java.bbmodel": "93f3e7bcba63856416ae62925bb1e086bd161c4edf29191c2b278632e3179b2e",
+        "blockbench/items/sandbone_shortbow_pull_1.java.bbmodel": "9fde01bf56d371935b1fb7f55f9c8537f38104fea7161c0df5c1bd954b61f625",
+        "blockbench/items/sandbone_shortbow_pull_2.java.bbmodel": "5265603176a80fe1bd746c16c663726c1931d22bce943ab4cfb18383c4022fe2",
+        "blockbench/pixel-art/sandbone_shortbow.pixel.json": "8814e1e792d7a572dcb01c70c5616b33bb8567d26794c7077fa0d4665d5dc7c6"
+      }
+    },
+    {
+      "id": "sandbone_longbow",
+      "master_id": "20a00484",
+      "category": "weapon",
+      "slot": "WEAPON",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220487,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/sandbone_longbow.json": "1e5b045e1f537397d91540679e6473e2892b50a61bccbafa44dcca68aebc1e14",
+        "assets/astralrecord/models/item/custom/sandbone_longbow_pull_0.json": "cd412e63e601ceba2bcf58c39cbc735328697db44d31272721042e06aa471eb3",
+        "assets/astralrecord/models/item/custom/sandbone_longbow_pull_1.json": "2331df496de6828e509c6860ff37e43ea5f18ba8795a86289b6336e29ae301ab",
+        "assets/astralrecord/models/item/custom/sandbone_longbow_pull_2.json": "ef7e9d56af17b9e1191d24cc14a11ad5e546b8c8ff21ad4b3a40b2d771e01aa9",
+        "assets/astralrecord/models/item/custom/sandbone_longbow_virtual_use.json": "31106b8797816a951c3f906da0e722bfad76576f8ea9e83c368b5dda742db16f",
+        "assets/astralrecord/textures/item/custom/sandbone_longbow.png": "5defe6bd285e9f2145729eb0cba06403935137640df3ad6ff31dd4161a677c03",
+        "bedrock/animations/sandbone_longbow.animation.json": "ee6402185ab404fea65dad51fac91c67429fda3712d15916ff676199d31d2e0e",
+        "bedrock/attachables/sandbone_longbow.json": "3040b2d9ca8209c97219fc925f76835f431dd04f582bd314f012eb5d4b765c0a",
+        "bedrock/models/entity/items/sandbone_longbow.geo.json": "86d3b65446022aaffe95c37d715a24095ea2e97ad35c0703cdd372f644f933f6",
+        "bedrock/textures/entity/items/sandbone_longbow.png": "5defe6bd285e9f2145729eb0cba06403935137640df3ad6ff31dd4161a677c03",
+        "bedrock/textures/items/sandbone_longbow.png": "425e02761f26490954f68e2ef7bcee97ad068090152590aa8cb18468d3ecaacf",
+        "blockbench/items/sandbone_longbow.bedrock.bbmodel": "46c9cf234e0343a2fe4e431ec37892d55f8cc93e8e43a2b517fe642aff6ba466",
+        "blockbench/items/sandbone_longbow.java.bbmodel": "d40c6176845748a11389135e881ae24fcbcedfdde53e6feaeb3f50819d015ebb",
+        "blockbench/items/sandbone_longbow_pull_0.java.bbmodel": "3ce116b7db610866e2bcea4821a15378e4dda1ca1a872e3cd5e4d09279ac045e",
+        "blockbench/items/sandbone_longbow_pull_1.java.bbmodel": "361ae26ccf81e7c6dfa2214516c22867b1f63d67d0122d5b7179e8acf547b6a7",
+        "blockbench/items/sandbone_longbow_pull_2.java.bbmodel": "675f040ab51548c5695e98f9476e9a47a54bc28821047f0ba290a8294118d284",
+        "blockbench/pixel-art/sandbone_longbow.pixel.json": "ea94473654ead642b450216aea3621de6f231f59a60def77ca3c91cb31cabaa5"
+      }
+    },
+    {
+      "id": "sandbone_wand",
+      "master_id": "20a00485",
+      "category": "weapon",
+      "slot": "WEAPON",
+      "base_item": "minecraft:blaze_rod",
+      "custom_model_data": 220488,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/sandbone_wand.json": "dc0aba074c990705c323baf34282766b8e6a5511fd147eb8a722927a7ce3d8bc",
+        "assets/astralrecord/models/item/custom/sandbone_wand_virtual_use.json": "9611385b1d32ca29981c294194c27d43c46690c6bb89da07030ec2d7eb088314",
+        "assets/astralrecord/textures/item/custom/sandbone_wand.png": "8fcd66fedd771e75499786c640d98884754d36f4638fa32063328ecda2407431",
+        "bedrock/animations/sandbone_wand.animation.json": "b98c925aebf95d131cc6003ad7a49d12f3cb7130dedb46f3ae965b85b73a2e25",
+        "bedrock/attachables/sandbone_wand.json": "39c8af47bc2ed474861d444ae859e449339de23221e7fa01d750df737d06d3d0",
+        "bedrock/models/entity/items/sandbone_wand.geo.json": "785e356e152c9e87f0d7a56d7fe6274fcf5832cf8d21b6b2c9095989d677cc3d",
+        "bedrock/textures/entity/items/sandbone_wand.png": "8fcd66fedd771e75499786c640d98884754d36f4638fa32063328ecda2407431",
+        "bedrock/textures/items/sandbone_wand.png": "f70e2aa305dbc3104ff81fc90d23ec1b4011e84b6a82099014d101925126c3aa",
+        "blockbench/items/sandbone_wand.bedrock.bbmodel": "43a9f7d74f3e3227143cca3ad2cd41f45137473fe6aa38cb70feb4a9e1618b53",
+        "blockbench/items/sandbone_wand.java.bbmodel": "e06849086b59baae26c6d59e4d1dfdd2e4694fd2a5886907aa64368bc4f77337",
+        "blockbench/pixel-art/sandbone_wand.pixel.json": "ec4d3d767ed7bc091126e23d2ba85db4276f397d863aa76ae9f0e231bc9e2c64"
+      }
+    },
+    {
+      "id": "sandbone_staff",
+      "master_id": "20a00486",
+      "category": "weapon",
+      "slot": "WEAPON",
+      "base_item": "minecraft:wooden_shovel",
+      "custom_model_data": 220489,
+      "sha256": {
+        "assets/astralrecord/models/item/custom/sandbone_staff.json": "9b56f33b36ca0982341bb35e018e9adf0e31111750a11e0f3f849e7caa38b6aa",
+        "assets/astralrecord/models/item/custom/sandbone_staff_virtual_use.json": "5f75b2d05dd435c2d2fc1c98229835085da94e94ef5bf9df35bb47e4062c1328",
+        "assets/astralrecord/textures/item/custom/sandbone_staff.png": "7bc689f4b3401e938506a7990086dafab76de929f55b7040ae0859f66ae7cf01",
+        "bedrock/animations/sandbone_staff.animation.json": "7e4faed31500f3e8e31f4deb3661be92ad50349e4d7b7861e5afc590392efc76",
+        "bedrock/attachables/sandbone_staff.json": "b907adabfd88cffece0eda4355f3d96cf3d8dc62624f26b37897972671777c3c",
+        "bedrock/models/entity/items/sandbone_staff.geo.json": "4ea4fc4e628d954343e63f7a962c1c508f59db091c849c3ce0dce14b945ee288",
+        "bedrock/textures/entity/items/sandbone_staff.png": "7bc689f4b3401e938506a7990086dafab76de929f55b7040ae0859f66ae7cf01",
+        "bedrock/textures/items/sandbone_staff.png": "cd419255fa87277aaa28082c14038249a61ec188a1209c6bc0edbbfcdad1d285",
+        "blockbench/items/sandbone_staff.bedrock.bbmodel": "2d1c2f834c55f192cff54c31cf55f70d708412cfa79607e4d4f6c60e4f9525f3",
+        "blockbench/items/sandbone_staff.java.bbmodel": "4f39c30c67f6ced080e7eb0ae33a481d736b5d006f030159b70f4c14e9441ef9",
+        "blockbench/pixel-art/sandbone_staff.pixel.json": "13950c61584e26c56cd747800fa98d066bbb366ef7dedf07cf4e225bce686f79"
+      }
+    },
+    {
+      "id": "sundust_talisman",
+      "master_id": "20a00478",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:raw_gold",
+      "custom_model_data": 220481,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/sundust_talisman.png": "7fd6a73c938f9bda06bff0b09c8059b4fd2ba8d8161ecc6251af45d54a39d69c",
+        "bedrock/textures/items/sundust_talisman.png": "7fd6a73c938f9bda06bff0b09c8059b4fd2ba8d8161ecc6251af45d54a39d69c",
+        "blockbench/pixel-art/sundust_talisman.pixel.json": "8f96f2c2b384b282a9dcf213622cbc946e2e048df74fc066bdfd527db31631de"
       }
     }
   ],

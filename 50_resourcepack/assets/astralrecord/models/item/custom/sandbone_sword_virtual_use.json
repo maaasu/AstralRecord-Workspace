@@ -1,0 +1,39 @@
+{
+  "parent": "astralrecord:item/custom/sandbone_sword",
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        34.38532,
+        27.69995,
+        21.05673
+      ],
+      "translation": [
+        2.24074,
+        1.67655,
+        -8.87153
+      ],
+      "scale": [
+        0.84,
+        0.84,
+        0.84
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        -145.61468,
+        -27.69995,
+        158.94327
+      ],
+      "translation": [
+        2.24074,
+        1.67655,
+        -8.87153
+      ],
+      "scale": [
+        0.84,
+        0.84,
+        0.84
+      ]
+    }
+  }
+}
