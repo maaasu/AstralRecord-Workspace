@@ -140,6 +140,10 @@ public final class StellaSeedMapTemplates {
     /**
      * 指定エリアのテンプレートから 1 スロット（最大 8 バリエーションから決定的に選定）を抽出し、
      * 原点 (0..175, 0..175) に正規化された新規 {@link InstanceContainer} とマーカー座標を返す。
+     *
+     * <p>チャンク読込・ブロック配置・事前 {@code LightingChunk.relight} はすべて未登録の
+     * {@link InstanceContainer} 上で完結させ、最後に {@code InstanceManager#registerInstance}
+     * することで {@code Ms-TickScheduler} とのロック競合スパイクを完全に回避する。
      */
     public LoadedMap loadIsolatedMap(StellaSeedArea requestedArea, long selectionSeed, UUID runId) throws IOException {
         TemplateSource source = resolveSource(requestedArea);
@@ -170,7 +174,8 @@ public final class StellaSeedMapTemplates {
                 copyRelevantRegions(source.worldDir(), regionDir, tempCopy, candidateSlots);
             }
             loader = new AnvilLoader(tempCopy, DimensionType.OVERWORLD.key());
-            readerInstance = MinecraftServer.getInstanceManager().createInstanceContainer(loader);
+            // 一時読込用インスタンスは InstanceManager に一切登録せず構築し、tick 対象から完全に隔離する。
+            readerInstance = new InstanceContainer(UUID.randomUUID(), DimensionType.OVERWORLD, loader);
 
             // 実際にブロックが存在するスロットだけを有効候補として選定する。
             int preferredIndex = Math.floorMod(Long.hashCode(selectionSeed), candidateSlots.size());
@@ -178,8 +183,7 @@ public final class StellaSeedMapTemplates {
             List<Chunk> chosenChunks = null;
             for (int attempt = 0; attempt < candidateSlots.size(); attempt++) {
                 int slot = candidateSlots.get((preferredIndex + attempt) % candidateSlots.size());
-                List<Chunk> loaded = loadSlotChunks(readerInstance, loader, slot, touchedRegions);
-                allLoadedSourceChunks.addAll(loaded);
+                List<Chunk> loaded = loadSlotChunks(readerInstance, loader, slot, touchedRegions, allLoadedSourceChunks);
                 if (hasMeaningfulBlocks(loaded, slot)) {
                     chosenSlot = slot;
                     chosenChunks = loaded;
@@ -190,7 +194,8 @@ public final class StellaSeedMapTemplates {
                 throw new IOException("テンプレートワールドに建築済みマップが見つかりません: " + source.sourceLabel());
             }
 
-            targetInstance = MinecraftServer.getInstanceManager().createInstanceContainer();
+            // 挑戦用インスタンスも未登録状態でチャンク確保・ブロック転写・relight をすべて済ませてから登録する。
+            targetInstance = new InstanceContainer(UUID.randomUUID(), DimensionType.OVERWORLD);
             targetInstance.setChunkSupplier(LightingChunk::new);
             if (!targetInstance.getCachedDimensionType().hasFixedTime() && targetInstance.defaultClock() != null) {
                 targetInstance.setTime(6000L);
@@ -278,8 +283,9 @@ public final class StellaSeedMapTemplates {
                 if (!tooClose) mobPoints.add(candidate);
             }
 
-            // 入場前に非同期スレッド側でチャンク光源を事前計算し、入場時のスパイクを平準化する。
+            // 未登録のまま非同期スレッド側でチャンク光源を事前計算し、ティックスレッドのロック待ちを完全に防ぐ。
             LightingChunk.relight(targetInstance, targetInstance.getChunks());
+            MinecraftServer.getInstanceManager().registerInstance(targetInstance);
 
             InstanceContainer completed = targetInstance;
             targetInstance = null;
@@ -313,10 +319,10 @@ public final class StellaSeedMapTemplates {
                 }
             }
             if (readerInstance != null) {
-                unregisterSafely(readerInstance);
+                disposeUnfinishedInstance(readerInstance);
             }
             if (targetInstance != null) {
-                unregisterSafely(targetInstance);
+                disposeUnfinishedInstance(targetInstance);
             }
             deleteQuietly(tempCopy);
         }
@@ -372,7 +378,11 @@ public final class StellaSeedMapTemplates {
     }
 
     private static List<Chunk> loadSlotChunks(
-            InstanceContainer readerInstance, AnvilLoader loader, int slot, Set<Long> touchedRegions) {
+            InstanceContainer readerInstance,
+            AnvilLoader loader,
+            int slot,
+            Set<Long> touchedRegions,
+            List<Chunk> allLoadedSink) {
         int minX = (slot % GRID_COLS) * SLOT_STRIDE;
         int minZ = (slot / GRID_COLS) * SLOT_STRIDE;
         int maxX = minX + SLOT_SIZE - 1;
@@ -383,6 +393,7 @@ public final class StellaSeedMapTemplates {
                 touchedRegions.add(regionKey(cx >> 5, cz >> 5));
                 Chunk chunk = loader.loadChunk(readerInstance, cx, cz);
                 if (chunk != null) {
+                    allLoadedSink.add(chunk);
                     chunks.add(chunk);
                 }
             }
@@ -526,13 +537,20 @@ public final class StellaSeedMapTemplates {
         return best;
     }
 
-    private static void unregisterSafely(InstanceContainer instance) {
+    private static void disposeUnfinishedInstance(InstanceContainer instance) {
         try {
-            if (MinecraftServer.getInstanceManager().getInstances().contains(instance)) {
+            if (instance.isRegistered() || MinecraftServer.getInstanceManager().getInstances().contains(instance)) {
                 MinecraftServer.getInstanceManager().unregisterInstance(instance);
             }
         } catch (RuntimeException failure) {
             ServerExceptions.report("StellaSeedMapTemplates#unregisterInstance", failure);
+        }
+        for (Chunk chunk : List.copyOf(instance.getChunks())) {
+            try {
+                instance.unloadChunk(chunk);
+            } catch (RuntimeException failure) {
+                ServerExceptions.report("StellaSeedMapTemplates#unloadUnfinishedChunk", failure);
+            }
         }
     }
 
