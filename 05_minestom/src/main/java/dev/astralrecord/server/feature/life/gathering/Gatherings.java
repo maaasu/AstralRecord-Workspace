@@ -6,6 +6,7 @@ import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.Objec
 import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.Spawner;
 import dev.astralrecord.server.feature.life.gathering.GatheringPlacements.Site;
 import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import dev.astralrecord.server.feature.world.PlacementCommands;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +41,6 @@ import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.instance.EntityTracker;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Metadata;
 import net.minestom.server.entity.MetadataDef;
@@ -50,9 +51,6 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
-import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
-import net.minestom.server.entity.metadata.display.TextDisplayMeta;
-import net.minestom.server.entity.metadata.item.ItemEntityMeta;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
@@ -137,6 +135,9 @@ public final class Gatherings implements AutoCloseable {
     private final Function<Player, String> language;
     private final MessageCatalog messages;
     private final Map<Site, Node> nodes = new HashMap<>();
+    private final Map<Site, Integer> aliveBySource = new HashMap<>();
+    private final Map<Instance, Map<Long, List<Node>>> nodesByInstanceChunk = new IdentityHashMap<>();
+    private final Map<Instance, Boolean> tickActiveInstances = new IdentityHashMap<>();
     private final Map<Player, MiningSession> previewMiners = new HashMap<>();
     private Function<Player, HeldTool> previewTools;
     private Predicate<Player> resourcePackReady = player -> false;
@@ -306,7 +307,7 @@ public final class Gatherings implements AutoCloseable {
             }
         }
         if (broken) {
-            if (!nodes.remove(node.site(), node)) return;
+            if (!removeNode(node)) return;
             previewMiners.entrySet().removeIf(entry -> entry.getValue().node() == node);
             emitBreakParticles(node);
             node.remove();
@@ -378,9 +379,17 @@ public final class Gatherings implements AutoCloseable {
     }
 
     private static void emitAmbientParticles(Node node) {
+        var players = node.instance().getPlayers();
+        if (players.isEmpty()) return;
         var origin = node.site().center().add(0, node.type().scale().y() * .55, 0);
-        boolean hasNearby = node.instance().getPlayers().stream()
-                .anyMatch(viewer -> viewer.getPosition().distanceSquared(origin) <= AMBIENT_RANGE * AMBIENT_RANGE);
+        double rangeSq = AMBIENT_RANGE * AMBIENT_RANGE;
+        boolean hasNearby = false;
+        for (Player viewer : players) {
+            if (viewer.getPosition().distanceSquared(origin) <= rangeSq) {
+                hasNearby = true;
+                break;
+            }
+        }
         if (!hasNearby) return;
         boolean mining = node.type().category() == Category.MINING;
         sendNearbyParticle(node.instance(), origin,
@@ -642,12 +651,15 @@ public final class Gatherings implements AutoCloseable {
         if (next.equals(placements)) return;
         if (placements != null) {
             nextCheck.keySet().removeIf(site -> !java.util.Objects.equals(next.get(site), placements.get(site)));
-            nodes.entrySet().removeIf(entry -> {
-                var source = entry.getValue().source();
-                if (source == null || java.util.Objects.equals(next.get(source), placements.get(source))) return false;
-                entry.getValue().remove();
-                return true;
-            });
+            var iterator = nodes.entrySet().iterator();
+            while (iterator.hasNext()) {
+                var node = iterator.next().getValue();
+                var source = node.source();
+                if (source == null || java.util.Objects.equals(next.get(source), placements.get(source))) continue;
+                iterator.remove();
+                unindexNode(node);
+                node.remove();
+            }
         }
         installPlacements(next);
         if (next.isEmpty()) {
@@ -668,6 +680,7 @@ public final class Gatherings implements AutoCloseable {
         if (closed) return;
         ticks++;
         previewTick();
+        if (MinecraftServer.getConnectionManager().getOnlinePlayers().isEmpty()) return;
         if (ticks % AMBIENT_INTERVAL_TICKS == 0 && !nodes.isEmpty()) {
             var active = List.copyOf(nodes.values());
             int count = Math.min(AMBIENT_NODES_PER_PULSE, active.size());
@@ -678,39 +691,96 @@ public final class Gatherings implements AutoCloseable {
             }
         }
         int remaining = Math.min(SITES_PER_TICK, orderedSites.size());
-        while (remaining-- > 0) {
-            Site site = orderedSites.get(nextSite++);
-            if (nextSite == orderedSites.size()) nextSite = 0;
-            Spawner spawner = spawners.get(placements.get(site));
-            if (spawner == null || spawner.targets().isEmpty() || ticks < nextCheck.getOrDefault(site, 0L)) continue;
-            nextCheck.put(site, saturatedAdd(ticks, spawner.interval()));
-            if (spawnAtSite(site, spawner)) return;
+        if (remaining == 0) return;
+        try {
+            while (remaining-- > 0) {
+                Site site = orderedSites.get(nextSite++);
+                if (nextSite == orderedSites.size()) nextSite = 0;
+                Instance instance = findWorld.apply(site.world());
+                if (instance == null || !hasActivePlayer(instance)) continue;
+                Spawner spawner = spawners.get(placements.get(site));
+                if (spawner == null || spawner.targets().isEmpty() || ticks < nextCheck.getOrDefault(site, 0L)) continue;
+                nextCheck.put(site, saturatedAdd(ticks, spawner.interval()));
+                if (spawnAtSite(instance, site, spawner)) return;
+            }
+        } finally {
+            tickActiveInstances.clear();
         }
     }
 
-    private boolean spawnAtSite(Site site, Spawner spawner) {
-        Instance instance = findWorld.apply(site.world());
-        if (instance == null || !spawner.activeAt(instance.getTime())) return false;
+    private boolean hasActivePlayer(Instance instance) {
+        Boolean cached = tickActiveInstances.get(instance);
+        if (cached != null) return cached;
+        boolean active = false;
+        var players = instance.getPlayers();
+        if (!players.isEmpty()) {
+            for (Player player : players) {
+                if (player.isOnline() && player.getGameMode() != GameMode.SPECTATOR) {
+                    active = true;
+                    break;
+                }
+            }
+        }
+        tickActiveInstances.put(instance, active);
+        return active;
+    }
+
+    private boolean spawnAtSite(Instance instance, Site site, Spawner spawner) {
+        if (!spawner.activeAt(instance.getTime())) return false;
         Pos origin = site.center();
         double radiusSquared = spawner.radius() * spawner.radius();
-        long players = instance.getPlayers().stream()
-                .filter(player -> player.getGameMode() != GameMode.SPECTATOR)
-                .filter(player -> player.getPosition().distanceSquared(origin) <= radiusSquared)
-                .limit(MAX_PLAYER_SCALE).count();
-        if (players == 0) return false;
-        long desired = Math.min(spawner.maxAlive(), players * spawner.perPlayer());
-        int alive = 0;
-        int nearby = 0;
-        for (var entry : nodes.entrySet()) {
-            if (entry.getValue().instance() != instance) continue;
-            if (site.equals(entry.getValue().source())) alive++;
-            if (entry.getKey().center().distanceSquared(origin) <= radiusSquared) nearby++;
+        int players = 0;
+        for (Player player : instance.getPlayers()) {
+            if (!player.isOnline() || player.getGameMode() == GameMode.SPECTATOR) continue;
+            if (player.getPosition().distanceSquared(origin) <= radiusSquared) {
+                if (++players >= MAX_PLAYER_SCALE) break;
+            }
         }
-        if (alive >= desired || nearby >= spawner.maxNearby()) return false;
+        if (players == 0) return false;
+        long desired = Math.min(spawner.maxAlive(), (long) players * spawner.perPlayer());
+        int alive = aliveBySource.getOrDefault(site, 0);
+        if (alive >= desired) return false;
+        if (countNearby(instance, origin, spawner.radius(), radiusSquared, spawner.maxNearby()) >= spawner.maxNearby())
+            return false;
         ObjectType type = objects.get(spawner.nextTarget());
         if (type == null) return false;
         Site candidate = findGround(instance, site, spawner, radiusSquared);
         return candidate != null && spawn(instance, candidate, type, site) != null;
+    }
+
+    private int countNearby(Instance instance, Pos origin, double radius, double radiusSquared, int limit) {
+        if (limit <= 0 || !(radius >= 0d)) return 0;
+        var byChunk = nodesByInstanceChunk.get(instance);
+        if (byChunk == null || byChunk.isEmpty()) return 0;
+        int minChunkX = (int) Math.floor((origin.x() - radius) / 16.0);
+        int maxChunkX = (int) Math.floor((origin.x() + radius) / 16.0);
+        int minChunkZ = (int) Math.floor((origin.z() - radius) / 16.0);
+        int maxChunkZ = (int) Math.floor((origin.z() + radius) / 16.0);
+        long spanX = (long) maxChunkX - minChunkX + 1L;
+        long spanZ = (long) maxChunkZ - minChunkZ + 1L;
+        int nearby = 0;
+        if (spanX > 0 && spanZ > 0 && spanX <= byChunk.size() && spanZ <= byChunk.size() / spanX) {
+            for (int cx = minChunkX; cx <= maxChunkX; cx++) {
+                for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
+                    var bucket = byChunk.get(CoordConversion.chunkIndex(cx, cz));
+                    if (bucket == null) continue;
+                    for (int i = 0; i < bucket.size(); i++) {
+                        if (bucket.get(i).site().center().distanceSquared(origin) <= radiusSquared) {
+                            if (++nearby >= limit) return nearby;
+                        }
+                    }
+                }
+            }
+        } else {
+            for (var bucket : byChunk.values()) {
+                for (int i = 0; i < bucket.size(); i++) {
+                    if (bucket.get(i).site().center().distanceSquared(origin) <= radiusSquared) {
+                        if (++nearby >= limit) return nearby;
+                    }
+                }
+            }
+        }
+        return nearby;
     }
 
     /** 1 回の判定で探す列数・高さを制限し、読込済みのチャンクにだけ配置する。 */
@@ -764,26 +834,14 @@ public final class Gatherings implements AutoCloseable {
         if (closed || type == null || nodes.containsKey(site) || !instance.isChunkLoaded(site.center())) return null;
         var dimension = instance.getCachedDimensionType();
         if (site.y() < dimension.minY() || site.y() >= dimension.maxY()) return null;
-        var block = new Entity(EntityType.BLOCK_DISPLAY);
-        var text = new Entity(EntityType.TEXT_DISPLAY);
-        var aura = new Entity(EntityType.ITEM_DISPLAY);
-        var marker = new Entity(EntityType.ITEM);
-        block.setNoGravity(true);
-        block.setHasPhysics(false);
-        text.setNoGravity(true);
-        text.setHasPhysics(false);
-        aura.setNoGravity(true);
-        aura.setHasPhysics(false);
-        marker.setNoGravity(true);
-        marker.setHasPhysics(false);
         var scale = type.scale();
         var startScale = new Vec(scale.x() * 0.15, scale.y() * 0.15, scale.z() * 0.15);
-        block.editEntityMeta(BlockDisplayMeta.class, meta -> {
+        var block = DisplayEntities.blockDisplay(meta -> {
             meta.setBlockState(type.block());
             meta.setScale(startScale);
             meta.setTranslation(new Vec(-startScale.x() / 2, 0, -startScale.z() / 2));
         });
-        text.editEntityMeta(TextDisplayMeta.class, meta -> {
+        var text = DisplayEntities.textDisplay(meta -> {
             meta.setText(type.name().colorIfAbsent(NamedTextColor.WHITE));
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setShadow(true);
@@ -793,19 +851,19 @@ public final class Gatherings implements AutoCloseable {
         });
         double auraFootprint = Math.max(scale.x(), scale.z()) * 0.95;
         String auraModel = type.category() == Category.MINING ? MODEL_MINING : MODEL_HARVESTING;
-        aura.editEntityMeta(ItemDisplayMeta.class, meta -> {
+        var aura = DisplayEntities.itemDisplay(meta -> {
             meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, auraModel));
             meta.setScale(new Vec(auraFootprint, scale.y() * 0.95, auraFootprint));
         });
         // リソースパック未適用・統合版クライアントには専用アイテムを表示しない。
         aura.updateViewableRule(player -> resourcePackReady.test(player));
         // 統合版は BLOCK_DISPLAY の表示に依存せず、非拾得の浮遊アイテムを目印として出す。
-        marker.editEntityMeta(ItemEntityMeta.class, meta -> meta.setItem(ItemStack.of(markerMaterial(type))));
+        var marker = DisplayEntities.markerItem(meta -> meta.setItem(ItemStack.of(markerMaterial(type))));
         marker.updateViewableRule(BedrockInventoryBridge::isBedrock);
         block.updateViewableRule(player -> !BedrockInventoryBridge.isBedrock(player));
         Node node = new Node(instance, site, origin, block, text, aura, marker, type, type.mining(), new HashMap<>());
         if (previewTools != null) block.setTag(PREVIEW_NODE, node);
-        nodes.put(site, node);
+        indexNode(node);
         try {
             var blockReady = block.setInstance(instance, site.center());
             var nameReady = text.setInstance(instance, site.center().add(0, scale.y() + 0.25, 0));
@@ -814,7 +872,7 @@ public final class Gatherings implements AutoCloseable {
             CompletableFuture.allOf(blockReady, nameReady, auraReady, markerReady).whenComplete((ignored, failure) -> {
                 synchronized (this) {
                     if (failure != null || nodes.get(site) != node) {
-                        nodes.remove(site, node);
+                        removeNode(node);
                         node.remove();
                         if (failure != null) LOG.log(System.Logger.Level.WARNING, "採集物を配置できませんでした " + site, failure);
                         return;
@@ -829,12 +887,56 @@ public final class Gatherings implements AutoCloseable {
                 }
             });
         } catch (RuntimeException failure) {
-            nodes.remove(site, node);
+            removeNode(node);
             node.remove();
             LOG.log(System.Logger.Level.WARNING, "採集物を配置できませんでした " + site, failure);
             return null;
         }
         return nodes.get(site) == node ? block.getUuid() : null;
+    }
+
+    private void indexNode(Node node) {
+        nodes.put(node.site(), node);
+        if (node.source() != null) {
+            aliveBySource.merge(node.source(), 1, Integer::sum);
+        }
+        nodesByInstanceChunk
+                .computeIfAbsent(node.instance(), ignored -> new HashMap<>())
+                .computeIfAbsent(chunkKey(node.site()), ignored -> new ArrayList<>(2))
+                .add(node);
+    }
+
+    private boolean removeNode(Node node) {
+        if (!nodes.remove(node.site(), node)) return false;
+        unindexNode(node);
+        return true;
+    }
+
+    private void unindexNode(Node node) {
+        if (node.source() != null) {
+            aliveBySource.computeIfPresent(node.source(), (ignored, count) -> count <= 1 ? null : count - 1);
+        }
+        var byChunk = nodesByInstanceChunk.get(node.instance());
+        if (byChunk != null) {
+            long key = chunkKey(node.site());
+            var bucket = byChunk.get(key);
+            if (bucket != null) {
+                for (int i = bucket.size() - 1; i >= 0; i--) {
+                    if (bucket.get(i) == node) {
+                        bucket.remove(i);
+                        break;
+                    }
+                }
+                if (bucket.isEmpty()) byChunk.remove(key);
+            }
+            if (byChunk.isEmpty()) nodesByInstanceChunk.remove(node.instance());
+        }
+    }
+
+    private static long chunkKey(Site site) {
+        return CoordConversion.chunkIndex(
+                CoordConversion.globalToChunk(site.x()),
+                CoordConversion.globalToChunk(site.z()));
     }
 
     private static Material markerMaterial(ObjectType type) {
@@ -850,6 +952,8 @@ public final class Gatherings implements AutoCloseable {
     private void clearNodes() {
         List<Node> removed = List.copyOf(nodes.values());
         nodes.clear();
+        aliveBySource.clear();
+        nodesByInstanceChunk.clear();
         previewMiners.clear();
         removed.forEach(Node::remove);
     }

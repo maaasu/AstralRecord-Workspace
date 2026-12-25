@@ -13,16 +13,14 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
-import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
-import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerChunkUnloadEvent;
@@ -183,8 +181,7 @@ public final class SpawnerDisplays implements AutoCloseable {
     }
 
     private static int showBlock(Player player, Site site) {
-        var display = new Entity(EntityType.BLOCK_DISPLAY);
-        display.editEntityMeta(BlockDisplayMeta.class, meta -> {
+        var display = DisplayEntities.blockDisplay(meta -> {
             meta.setBlockState(site.material().block());
             meta.setScale(new Vec(.75d, .75d, .75d));
         });
@@ -192,8 +189,7 @@ public final class SpawnerDisplays implements AutoCloseable {
     }
 
     private static int showLabel(Player player, Site site) {
-        var display = new Entity(EntityType.TEXT_DISPLAY);
-        display.editEntityMeta(TextDisplayMeta.class, meta -> {
+        var display = DisplayEntities.textDisplay(meta -> {
             meta.setText(site.label());
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setScale(new Vec(.8d, .8d, .8d));

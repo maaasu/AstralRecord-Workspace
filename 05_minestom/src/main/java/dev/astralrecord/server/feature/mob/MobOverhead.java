@@ -2,14 +2,19 @@ package dev.astralrecord.server.feature.mob;
 
 import dev.astralrecord.server.ServerExceptions;
 
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.feature.combat.CombatDisplay;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import net.kyori.adventure.key.Key;
@@ -20,7 +25,6 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Metadata;
 import net.minestom.server.entity.MetadataDef;
 import net.minestom.server.entity.Player;
@@ -59,6 +63,13 @@ public final class MobOverhead {
     private static final String BEDROCK_NAME_GLYPHS = loadBedrockNameGlyphs();
     private static final int TEXT = MetadataDef.TextDisplay.TEXT.index();
     private static final int OPACITY = MetadataDef.TextDisplay.TEXT_OPACITY.index();
+    private static final Style[] STYLE_BY_INDEX = {
+            new Style(false, false, false),
+            new Style(false, true, false),
+            new Style(true, false, false),
+            new Style(true, true, false),
+            new Style(false, true, true)
+    };
     private static final Map<Integer, Projection> LABELS = new ConcurrentHashMap<>();
 
     private final Map<Player, Style> viewers = new HashMap<>();
@@ -68,6 +79,7 @@ public final class MobOverhead {
     private Values values;
     private long activeUntil;
     private boolean active;
+    private boolean dirty;
 
     /** cues は Java の細いゲージと警告字形を収録した配布物を適用済みの接続。 */
     private record Style(boolean bedrock, boolean pack, boolean cues) {
@@ -75,10 +87,36 @@ public final class MobOverhead {
     }
     private record Values(double health, double maxHealth, double shield, double maxShield,
                           boolean nameOnly, int castProgress, String castName) {}
-    private record Projection(Predicate<Player> ready, Predicate<Player> cues, Component[] labels) {
+    private static final class Projection {
+        private final Predicate<Player> ready;
+        private final Predicate<Player> cues;
+        private final Component mobName;
+        private final int mobLevel;
+        private final Values values;
+        private final boolean active;
+        private final AtomicReferenceArray<Component> labels = new AtomicReferenceArray<>(STYLE_BY_INDEX.length);
+
+        Projection(Predicate<Player> ready, Predicate<Player> cues,
+                   Component mobName, int mobLevel, Values values, boolean active) {
+            this.ready = ready;
+            this.cues = cues;
+            this.mobName = mobName;
+            this.mobLevel = mobLevel;
+            this.values = values;
+            this.active = active;
+        }
+
         Style style(Player viewer) {
             boolean bedrock = BedrockInventoryBridge.isBedrock(viewer), pack = ready.test(viewer);
             return new Style(bedrock, pack, !bedrock && pack && cues.test(viewer));
+        }
+
+        Component label(int index) {
+            Component cached = labels.get(index);
+            if (cached != null) return cached;
+            Component built = buildText(mobName, mobLevel, values, active, STYLE_BY_INDEX[index]);
+            Component existing = labels.compareAndExchange(index, null, built);
+            return existing != null ? existing : built;
         }
     }
 
@@ -89,26 +127,38 @@ public final class MobOverhead {
 
     synchronized void update(CombatMob mob, double health, double maxHealth, double shield, double maxShield,
                              boolean nameOnly, int castProgress, String castName) {
+        update(mob, mob.getViewers(), health, maxHealth, shield, maxShield, nameOnly, castProgress, castName);
+    }
+
+    synchronized void update(CombatMob mob, Collection<? extends Player> mobViewers,
+                             double health, double maxHealth, double shield, double maxShield,
+                             boolean nameOnly, int castProgress, String castName) {
         var instance = mob.getInstance();
         if (display != null && (display.isRemoved() || display.getInstance() != null && display.getInstance() != instance)) close();
-        var next = new Values(health, maxHealth, shield, maxShield, nameOnly, castProgress, castName);
         long tick = mob.getAliveTicks();
         boolean healthChanged = values != null && (values.health() != health || values.maxHealth() != maxHealth
                 || values.shield() != shield || values.maxShield() != maxShield);
         // 非戦闘時は半透明とし、HP・シールドの変動または詠唱中のみ不透明で表示する。
         if (healthChanged || castProgress >= 0) activeUntil = tick + ACTIVE_TICKS;
         boolean nextActive = tick < activeUntil;
-        boolean changed = !next.equals(values) || active != nextActive;
+        boolean valuesChanged = !sameValues(health, maxHealth, shield, maxShield, nameOnly, castProgress, castName);
+        boolean changed = valuesChanged || active != nextActive;
         active = nextActive;
-        values = next;
+        if (valuesChanged) values = new Values(health, maxHealth, shield, maxShield, nameOnly, castProgress, castName);
+        var tracking = display == null ? Set.<Player>of() : display.getViewers();
+        if (mobViewers.isEmpty() && tracking.isEmpty()) {
+            if (!viewers.isEmpty()) viewers.clear();
+            if (changed) dirty = true;
+            return;
+        }
         if (display == null) {
             create(mob);
             return;
         }
-        if (changed) refresh(mob, display);
-        var tracking = display.getViewers();
+        if (changed || dirty) refresh(mob, display);
         viewers.keySet().removeIf(viewer -> !tracking.contains(viewer));
         var projection = LABELS.get(display.getEntityId());
+        if (projection == null) return;
         for (var viewer : tracking) {
             if (!viewer.isOnline() || viewer.getInstance() != instance) continue;
             var style = projection.style(viewer);
@@ -116,13 +166,21 @@ public final class MobOverhead {
         }
     }
 
+    private boolean sameValues(double health, double maxHealth, double shield, double maxShield,
+                               boolean nameOnly, int castProgress, String castName) {
+        return values != null
+                && Double.compare(values.health(), health) == 0
+                && Double.compare(values.maxHealth(), maxHealth) == 0
+                && Double.compare(values.shield(), shield) == 0
+                && Double.compare(values.maxShield(), maxShield) == 0
+                && values.nameOnly() == nameOnly
+                && values.castProgress() == castProgress
+                && Objects.equals(values.castName(), castName);
+    }
+
     private void create(CombatMob mob) {
         var instance = mob.getInstance();
-        var label = new Entity(EntityType.TEXT_DISPLAY);
-        display = label;
-        label.setNoGravity(true);
-        label.setHasPhysics(false);
-        label.editEntityMeta(TextDisplayMeta.class, meta -> {
+        var label = DisplayEntities.textDisplay(meta -> {
             meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
             meta.setTranslation(new Vec(0, .15, 0));
             meta.setLineWidth(240);
@@ -131,6 +189,7 @@ public final class MobOverhead {
             meta.setUseDefaultBackground(false);
             meta.setBackgroundColor(BACKGROUND_TRANSPARENT);
         });
+        display = label;
         refresh(mob, label);
         var registration = label.setInstance(instance, mob.getPosition());
         if (registration == null) {
@@ -157,6 +216,7 @@ public final class MobOverhead {
         values = null;
         activeUntil = 0;
         active = false;
+        dirty = false;
         if (label != null) {
             LABELS.remove(label.getEntityId());
             if (label.getInstance() != null && !label.isRemoved()) label.remove();
@@ -164,12 +224,11 @@ public final class MobOverhead {
     }
 
     private void refresh(CombatMob mob, Entity label) {
-        var labels = new Component[] {text(mob, new Style(false, false, false)), text(mob, new Style(false, true, false)),
-                text(mob, new Style(true, false, false)), text(mob, new Style(true, true, false)),
-                text(mob, new Style(false, true, true))};
-        LABELS.put(label.getEntityId(), new Projection(packReady, cuesReady, labels));
+        var projection = new Projection(packReady, cuesReady, mob.displayName(), mob.mobLevel(), values, active);
+        LABELS.put(label.getEntityId(), projection);
+        dirty = false;
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
-            meta.setText(labels[0]);
+            meta.setText(projection.label(0));
             meta.setTextOpacity(active ? (byte) -1 : (byte) 128);
         });
     }
@@ -182,18 +241,18 @@ public final class MobOverhead {
         int index = projection.style(viewer).index();
         if (index == 0) return packet;
         var entries = new HashMap<>(metadata.entries());
-        entries.put(TEXT, Metadata.Component(projection.labels()[index]));
+        entries.put(TEXT, Metadata.Component(projection.label(index)));
         return new EntityMetaDataPacket(metadata.entityId(), entries);
     }
 
     /**
      * 詠唱中は名前の上に詠唱名と進捗を表示する。HPはバニラ風ノッチゲージとハート付き数値で表す。
      */
-    private Component text(CombatMob mob, Style style) {
-        var name = values.nameOnly() ? mob.displayName() : stripTrailingLevel(mob.displayName());
+    private static Component buildText(Component mobName, int mobLevel, Values values, boolean active, Style style) {
+        var name = values.nameOnly() ? mobName : stripTrailingLevel(mobName);
         if (style.bedrock() && style.pack()) name = bedrockName(name);
         Component title = values.nameOnly() ? name
-                : Component.text("Lv." + mob.mobLevel() + " ", LEVEL).append(name);
+                : Component.text("Lv." + mobLevel + " ", LEVEL).append(name);
         var lines = new ArrayList<Component>(6);
         if (!values.nameOnly() && values.castProgress() >= 0) {
             var color = values.castProgress() * 3 >= CAST_STEPS * 2 ? CAST_IMMINENT : CAST;
@@ -206,7 +265,7 @@ public final class MobOverhead {
         if (!values.nameOnly()) {
             int health = filled(values.health(), values.maxHealth(), CAST_STEPS);
             int shield = filled(values.shield(), values.maxShield(), CAST_STEPS);
-            lines.add(healthBar(style, health, shield));
+            lines.add(healthBar(values, style, health, shield));
             if (values.maxShield() > 0 && !style.cues())
                 lines.add(cells(style, shield, CAST_STEPS, style.pack() ? GLYPH_CELLS : TEXT_CELLS, NamedTextColor.AQUA));
             Component heart = !style.pack() ? Component.text("❤", NamedTextColor.RED)
@@ -313,7 +372,7 @@ public final class MobOverhead {
         return cells(style, filled, steps, cells, color);
     }
 
-    private Component healthBar(Style style, int health, int shield) {
+    private static Component healthBar(Values values, Style style, int health, int shield) {
         var barColor = healthBarColor(values.health(), values.maxHealth());
         if (!style.cues()) return cells(style, health, CAST_STEPS, style.pack() ? GLYPH_CELLS : TEXT_CELLS, barColor);
         var bar = Component.text(Character.toString(CUE_GAUGE + Math.clamp(health, 0, CAST_STEPS)), barColor);

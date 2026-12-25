@@ -4,6 +4,7 @@ import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
 import dev.astralrecord.server.feature.skill.scripting.engine.ScriptCommandCodec;
+import dev.astralrecord.server.shared.entity.DisplayEntities;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -19,7 +20,6 @@ import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
@@ -954,8 +954,7 @@ final class MobTelegraph {
     }
 
     private static Entity warning(double size, boolean billboard3d) {
-        var display = new Entity(EntityType.TEXT_DISPLAY);
-        display.editEntityMeta(TextDisplayMeta.class, meta -> {
+        return DisplayEntities.textDisplay(meta -> {
             meta.setText(WARNING);
             meta.setUseDefaultBackground(false);
             meta.setBackgroundColor(0);
@@ -968,7 +967,6 @@ final class MobTelegraph {
             meta.setScale(new Vec(size / .2));
             meta.setTranslation(new Vec(0, -size * .5, 0));
         });
-        return display;
     }
 
     private static SendablePacket warningState(Entity warning, double progress, int duration) {
@@ -986,9 +984,7 @@ final class MobTelegraph {
     }
 
     private static Entity display(String model, Vec scale, float[] leftRotation) {
-        var display = new Entity(EntityType.ITEM_DISPLAY);
-        display.setNoGravity(true);
-        display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+        return DisplayEntities.itemDisplay(meta -> {
             meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, model));
             meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.FIXED);
             meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
@@ -997,6 +993,5 @@ final class MobTelegraph {
             meta.setScale(scale);
             if (leftRotation != null) meta.setLeftRotation(leftRotation);
         });
-        return display;
     }
 }
