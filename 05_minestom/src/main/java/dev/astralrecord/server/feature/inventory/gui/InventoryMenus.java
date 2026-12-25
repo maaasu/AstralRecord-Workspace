@@ -13,6 +13,7 @@ import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import dev.astralrecord.server.shared.gui.StatusSheetKit;
 import dev.astralrecord.server.feature.world.stellaseed.StellaItemData;
 import dev.astralrecord.server.shared.item.ItemAppearance;
@@ -540,6 +541,7 @@ public final class InventoryMenus {
             }
             nativeItem(p, slot, icon);
         }
+        PlayerInventoryOverlay.refreshBagProjection(p);
 
         if (!BedrockInventoryBridge.isBedrock(p)) {
             for (int slot = PlayerInventoryUtils.CRAFT_RESULT;

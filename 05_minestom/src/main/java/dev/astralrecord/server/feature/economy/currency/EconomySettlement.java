@@ -145,11 +145,6 @@ public final class EconomySettlement {
         return inventories.menus.storageSource(player, slot);
     }
 
-    /** 下段バッグのスクロールボタン（上下矢印）が押された場合に表示行を送る。 */
-    public boolean scrollBag(Player player, int slot) {
-        return inventories.menus.scrollBag(player, slot);
-    }
-
     public <T> void external(Player player, View expected, ExternalChange<T> change,
                       Consumer<T> success, Consumer<Exception> failure) {
         start(player, expected, null, null, null, (one, two, id) -> change.apply(one, id), success, failure);

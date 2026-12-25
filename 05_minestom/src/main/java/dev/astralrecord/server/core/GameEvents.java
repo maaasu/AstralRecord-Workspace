@@ -1,7 +1,6 @@
 package dev.astralrecord.server.core;
 
 import dev.astralrecord.server.ServerExceptions;
-import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
@@ -22,6 +21,7 @@ import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.DisplayedItems;
+import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.List;
@@ -93,7 +93,7 @@ public final class GameEvents {
                           Predicate<InventoryPreClickEvent> clickOrb,
                           Predicate<InventoryPreClickEvent> clickEconomy) {
         var events = MinecraftServer.getGlobalEventHandler();
-        events.addListener(InventoryCloseEvent.class, e -> SkillInventoryOverlay.closed(e.getPlayer(), e.getInventory()));
+        events.addListener(InventoryCloseEvent.class, e -> PlayerInventoryOverlay.closed(e.getPlayer(), e.getInventory()));
         events.addListener(InventoryCloseEvent.class, BedrockInventoryBridge::inventoryClosed);
         events.addListener(InventoryCloseEvent.class, storage.menus::close);
         events.addListener(InventoryCloseEvent.class, closeTrash);
@@ -110,7 +110,7 @@ public final class GameEvents {
                     if (event.isCancelled()) return;
                     Player player = event.getPlayer();
                     boolean personal = event.getInventory() == player.getInventory();
-                    if (personal && SkillInventoryOverlay.active(player)) {
+                    if (personal && PlayerInventoryOverlay.replacesBag(player)) {
                         ActionMenu.click(event);
                         return;
                     }
@@ -119,9 +119,14 @@ public final class GameEvents {
                             && !session.joining && !session.reloading && !session.transferring;
                     var click = event.getClick();
                     boolean ordinary = click instanceof Click.Left || click instanceof Click.Right;
-                    if (ready && (ordinary || click instanceof Click.LeftShift || click instanceof Click.RightShift)
-                            && inventories.scrollBag(player, event.getSlot())) {
+                    boolean bagScrollClick = ordinary || click instanceof Click.LeftShift
+                            || click instanceof Click.RightShift || click instanceof Click.Double;
+                    if (ready && bagScrollClick && inventories.scrollBag(player, event.getSlot())) {
                         event.setCancelled(true);
+                        return;
+                    }
+                    if (personal && PlayerInventoryOverlay.projectsBag(player)) {
+                        ActionMenu.click(event);
                         return;
                     }
                     if (clickEconomy.test(event) || clickTrash.test(event) || storage.menus.click(event)

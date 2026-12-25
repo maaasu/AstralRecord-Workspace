@@ -83,6 +83,13 @@
 - **Dialog → Chest**: `button` / `exitAction` から直接インベントリを開く（`InventoryOpenEvent` で `ClearDialogPacket` を送らず Dialog セッションのみ解除する）。
 - **ゲーム画面へ戻る終了時のみ**: `player.closeInventory()` / `DialogMenus.close` / `buttonAndClose` / `exitClose` / `exitAndClose` を使い、明示的に閉じる。
 
+## 下段インベントリオーバーレイとバッグページング規約
+
+GUI を開いている間にプレイヤーインベントリ側（下 36 枠）の見た目だけを差し替える場合は、共通基盤 `shared/gui/PlayerInventoryOverlay` を使い、用途に応じて 2 つのモードを必ず使い分ける。
+
+- **バッグ表示を維持する仮投影（`PlayerInventoryOverlay.projectBag`）**: 売却画面やステラの儀式画面のように、下段のバッグからアイテムを選んで仮選択中の見た目（残数・前詰め・非表示等）だけ差し替える画面で使う。共通イベント（`GameEvents`）が下段バッグの上下矢印によるページングを自動処理し、スクロール直後に登録済みプロジェクタで自動再投影するため、各画面に個別のスクロール処理を書かない。
+- **下段 36 枠の完全置き換え（`PlayerInventoryOverlay.replace`）**: スキル管理画面のように、下段 36 枠すべてを独自 UI（専用スロット・独自矢印）に置き換える画面でのみ使う。このモードではバッグのページングを無効化し、下段クリックをすべて画面側ハンドラへ渡す。
+
 ## アクションバー直接送信の禁止と HUD 振り分け規約
 
 Java 版の常設 HUD（装備スキル・現在地・クエストガイド・ステータス・バフ等）はすべて `CombatDisplay` が単一のアクションバー文字列として統合描画している。各機能が `player.sendActionBar(...)` を直接呼ぶと常設 HUD 全体が上書き・消去され、再送までの間チカチカする。**新規・既存を問わず、各機能から `player.sendActionBar(...)` を直接送信しない。**

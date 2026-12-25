@@ -4,7 +4,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import dev.astralrecord.server.feature.mob.MobOverhead;
 import dev.astralrecord.server.feature.mob.scripting.AnimatedEntityModels;
 import dev.astralrecord.server.feature.player.DeathSpectate;
-import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
+import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import dev.astralrecord.server.feature.skill.input.HotbarProjection;
 import dev.astralrecord.server.feature.world.WorldChunkRecovery;
 import net.minestom.server.network.ConnectionState;
@@ -150,7 +150,7 @@ public final class HudPlayer extends Player {
                 || original instanceof SetPlayerInventorySlotPacket) {
             var rendered = PlayerSettingPresentation.render(this,
                     DeathSpectate.project(this,
-                            SkillInventoryOverlay.project(this,
+                            PlayerInventoryOverlay.project(this,
                                     HotbarProjection.project(this,
                                             CartographHeldDisplay.project(this,
                                                     StellaCartography.project(this, original))))));

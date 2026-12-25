@@ -19,6 +19,7 @@ public final class BedrockInventoryBridge {
     // 物理インベントリだけに保持する。クライアントへの送信や静的なプレイヤー参照は発生しない。
     private static final Tag<ActionMenu> PAGE = Tag.Transient("astralrecord.bedrock_menu_page");
     private static final Tag<Runnable> REPLACED = Tag.Transient("astralrecord.menu_replaced");
+    private static final Tag<Runnable> OVERLAY_REPLACED = Tag.Transient("astralrecord.overlay_replaced");
 
     private static final Tag<Object> PAGE_REQUEST = Tag.Transient("astralrecord.menu_page_request");
 
@@ -64,6 +65,11 @@ public final class BedrockInventoryBridge {
     /** 閉じるイベントを経由せず別のメニューへ移ったときの通知。 */
     public static void onReplace(ActionMenu page, Runnable action) {
         page.setTag(REPLACED, action);
+    }
+
+    /** 画面本体の {@link #onReplace} と干渉せずにオーバーレイ解除を登録する。 */
+    static void onOverlayReplace(ActionMenu page, Runnable action) {
+        page.setTag(OVERLAY_REPLACED, action);
     }
 
     public static boolean ownsReplaceLifecycle(ActionMenu page) {
@@ -131,7 +137,12 @@ public final class BedrockInventoryBridge {
     }
 
     private static void replaced(ActionMenu previous, ActionMenu next) {
-        if (previous != next && previous.hasTag(REPLACED)) previous.getTag(REPLACED).run();
+        if (previous == next) return;
+        try {
+            if (previous.hasTag(REPLACED)) previous.getTag(REPLACED).run();
+        } finally {
+            if (previous.hasTag(OVERLAY_REPLACED)) previous.getTag(OVERLAY_REPLACED).run();
+        }
     }
 
     private static boolean chest(InventoryType type) {

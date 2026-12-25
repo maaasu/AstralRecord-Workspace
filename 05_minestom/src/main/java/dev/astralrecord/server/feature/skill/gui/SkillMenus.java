@@ -13,6 +13,7 @@ import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.item.ItemLoreReference;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -115,7 +116,7 @@ public final class SkillMenus {
     public void open() {
         var previous = BedrockInventoryBridge.page(player.getOpenInventory());
         open(loadout.selectedPresetIndex());
-        if (SkillInventoryOverlay.active(player) && BedrockInventoryBridge.page(player.getOpenInventory()) != previous)
+        if (PlayerInventoryOverlay.replacesBag(player) && BedrockInventoryBridge.page(player.getOpenInventory()) != previous)
             GuiSound.OPEN.play(player);
     }
 
@@ -265,11 +266,11 @@ public final class SkillMenus {
         }
 
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu existing
-                && SkillInventoryOverlay.active(player) && existing.refreshFrom(menu)) {
+                && PlayerInventoryOverlay.replacesBag(player) && existing.refreshFrom(menu)) {
             BedrockInventoryBridge.refresh(player, existing);
-            SkillInventoryOverlay.show(player, existing, bottom);
+            PlayerInventoryOverlay.replace(player, existing, bottom);
         } else if (BedrockInventoryBridge.open(player, menu) != null) {
-            SkillInventoryOverlay.show(player, menu, bottom);
+            PlayerInventoryOverlay.replace(player, menu, bottom);
         }
     }
 
@@ -852,7 +853,7 @@ public final class SkillMenus {
     }
 
     private void show(ActionMenu menu) {
-        if (!SkillInventoryOverlay.active(player)
+        if (!PlayerInventoryOverlay.active(player)
                 && BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu existing
                 && existing.refreshFrom(menu)) {
             BedrockInventoryBridge.refresh(player, existing);
