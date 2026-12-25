@@ -33,6 +33,7 @@ public final class ActionMenu extends Inventory {
     private final Map<Integer, Runnable> buttons = new HashMap<>();
     private final Map<Integer, Runnable> dropButtons = new HashMap<>();
     private final Map<Integer, Consumer<Click>> clickButtons = new HashMap<>();
+    private final Map<Integer, Consumer<Click>> rawClickButtons = new HashMap<>();
 
     private BiConsumer<Integer, Click> playerInventoryClick;
 
@@ -173,6 +174,17 @@ public final class ActionMenu extends Inventory {
         clickButtons.put(slot, action);
     }
 
+    /** ダブルクリックを左クリックへ正規化せず、生のクリック種別を受け取る例外ボタン。 */
+    public void buttonRawClick(int slot, ItemStack item, Consumer<Click> action) {
+        setItemStack(slot, control(item));
+        rawClickButtons.put(slot, action);
+    }
+
+    /** GUI ではダブルクリックを通常の左クリックとして扱う。 */
+    public static Click normalizeClick(Click click) {
+        return click instanceof Click.Double doubleClick ? new Click.Left(doubleClick.slot()) : click;
+    }
+
     /** 所持品のクリックを読み取り、バニラの移動は行わない。 */
     public void onPlayerInventoryClick(BiConsumer<Integer, Click> handler) {
         playerInventoryClick = handler;
@@ -233,6 +245,8 @@ public final class ActionMenu extends Inventory {
         dropButtons.putAll(content.dropButtons);
         clickButtons.clear();
         clickButtons.putAll(content.clickButtons);
+        rawClickButtons.clear();
+        rawClickButtons.putAll(content.rawClickButtons);
         playerInventoryClick = content.playerInventoryClick;
         for (int slot = 0; slot < getSize(); slot++) {
             ItemStack item = content.getItemStack(slot);
@@ -248,12 +262,20 @@ public final class ActionMenu extends Inventory {
             if (event.getInventory() == event.getPlayer().getInventory()
                     && event.getSlot() >= 0 && event.getSlot() < 36) {
                 var handler = BedrockInventoryBridge.logical(menu).playerInventoryClick;
-                if (handler != null) handler.accept(event.getSlot(), event.getClick());
+                if (handler != null) handler.accept(event.getSlot(), normalizeClick(event.getClick()));
             }
             return;
         }
         menu = BedrockInventoryBridge.logical(menu);
-        Click click = event.getClick();
+        Click rawClick = event.getClick();
+        var withRawClick = menu.rawClickButtons.get(event.getSlot());
+        if (withRawClick != null && (rawClick instanceof Click.Left || rawClick instanceof Click.Right
+                || rawClick instanceof Click.LeftShift || rawClick instanceof Click.RightShift
+                || rawClick instanceof Click.Double)) {
+            withRawClick.accept(rawClick);
+            return;
+        }
+        Click click = normalizeClick(rawClick);
         var withClick = menu.clickButtons.get(event.getSlot());
         if (withClick != null && (click instanceof Click.Left || click instanceof Click.Right
                 || click instanceof Click.LeftShift || click instanceof Click.RightShift)) {
@@ -261,9 +283,9 @@ public final class ActionMenu extends Inventory {
             return;
         }
         Runnable action;
-        if (event.getClick() instanceof Click.DropSlot) {
+        if (click instanceof Click.DropSlot) {
             action = menu.dropButtons.get(event.getSlot());
-        } else if (event.getClick() instanceof Click.Left || event.getClick() instanceof Click.Right) {
+        } else if (click instanceof Click.Left || click instanceof Click.Right) {
             action = menu.buttons.get(event.getSlot());
         } else return;
         if (action != null) action.run();

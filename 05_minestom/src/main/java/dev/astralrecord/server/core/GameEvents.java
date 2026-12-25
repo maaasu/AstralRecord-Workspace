@@ -117,10 +117,10 @@ public final class GameEvents {
                     Session session = personal ? sessions.get(player) : null;
                     boolean ready = session != null && session.character != null
                             && !session.joining && !session.reloading && !session.transferring;
-                    var click = event.getClick();
+                    var click = ActionMenu.normalizeClick(event.getClick());
                     boolean ordinary = click instanceof Click.Left || click instanceof Click.Right;
                     boolean bagScrollClick = ordinary || click instanceof Click.LeftShift
-                            || click instanceof Click.RightShift || click instanceof Click.Double;
+                            || click instanceof Click.RightShift;
                     if (ready && bagScrollClick && inventories.scrollBag(player, event.getSlot())) {
                         event.setCancelled(true);
                         return;

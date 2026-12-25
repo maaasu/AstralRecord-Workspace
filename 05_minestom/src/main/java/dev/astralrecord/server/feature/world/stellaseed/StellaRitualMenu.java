@@ -390,8 +390,9 @@ final class StellaRitualMenu {
     }
 
     private static boolean isSelectClick(Click click) {
-        return click instanceof Click.Left || click instanceof Click.Right
-                || click instanceof Click.LeftShift || click instanceof Click.RightShift;
+        Click normalized = ActionMenu.normalizeClick(click);
+        return normalized instanceof Click.Left || normalized instanceof Click.Right
+                || normalized instanceof Click.LeftShift || normalized instanceof Click.RightShift;
     }
 
     private static OwnedStella findByEntryId(List<OwnedStella> list, UUID entryId) {

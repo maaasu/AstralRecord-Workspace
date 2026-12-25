@@ -109,14 +109,15 @@ public final class OrbActions {
         boolean cancelled = event.isCancelled();
         event.setCancelled(true);
         if (cancelled || !available(player, sessions.get(player))) return true;
+        Click click = ActionMenu.normalizeClick(event.getClick());
         if (event.getInventory() != display) {
             if (event.getInventory() == player.getInventory()
-                    && (event.getClick() instanceof Click.Left || event.getClick() instanceof Click.Right))
+                    && (click instanceof Click.Left || click instanceof Click.Right))
                 inventory.menus.clickNative(player, event.getSlot());
             return true;
         }
         var action = controls.buttons().get(event.getSlot());
-        if (action != null) action.accept(event.getClick());
+        if (action != null) action.accept(click);
         return true;
     }
 

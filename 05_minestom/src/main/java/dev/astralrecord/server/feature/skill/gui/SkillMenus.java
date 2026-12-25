@@ -456,12 +456,29 @@ public final class SkillMenus {
                     edit.accept(proposal);
                 });
             } else {
-                ItemStack icon = withHint(skillIcon(row.id(), row.skill(), false),
-                        row.skill() == null ? "クリックで詳細・習得を開く" : "クリックで詳細・強化・シジル管理を開く", NamedTextColor.YELLOW);
-                menu.button(i - start, icon, () -> {
-                    GuiSound.SELECT.play(player);
-                    details(row, () -> open(preset.index()));
-                });
+                var def = definition(row.id());
+                boolean quickBindable = row.skill() != null && row.skill().learnedId() != null
+                        && def != null && (!def.passive() || def.bindRequired());
+                if (quickBindable) {
+                    ItemStack icon = withHints(skillIcon(row.id(), row.skill(), false),
+                            quickBindHints(preset, row.skill(), def));
+                    menu.buttonRawClick(i - start, icon, click -> {
+                        if (click instanceof Click.Double) {
+                            GuiSound.SELECT.play(player);
+                            details(row, () -> open(preset.index()));
+                        } else if (click instanceof Click.Left) {
+                            quickBind(preset, row.skill(), def);
+                        }
+                    });
+                } else {
+                    ItemStack icon = withHint(skillIcon(row.id(), row.skill(), false),
+                            row.skill() == null ? "クリックで詳細・習得を開く" : "クリックで詳細・強化・シジル管理を開く",
+                            NamedTextColor.YELLOW);
+                    menu.button(i - start, icon, () -> {
+                        GuiSound.SELECT.play(player);
+                        details(row, () -> open(preset.index()));
+                    });
+                }
             }
         }
         if (items.isEmpty()) {
@@ -785,10 +802,86 @@ public final class SkillMenus {
                 themedItems, bedrock, null, masters::item, masters::characterClass);
     }
 
+    private void quickBind(SkillLoadout.Preset preset, CharacterState.Skill skill, SkillDefinition def) {
+        if (!preset.unlocked() || skill.learnedId() == null) {
+            GuiSound.DENY.play(player);
+            return;
+        }
+        String bindingId = skill.learnedId().toString();
+        if (def.passive()) {
+            if (preset.passive().contains(bindingId)) {
+                GuiSound.DENY.play(player);
+                messages.sendSystemBody(player, language,
+                        Component.text("このスキルは既にパッシブスロットに設定されています", NamedTextColor.RED));
+                return;
+            }
+            int usable = loadout.usablePassiveSlots(player);
+            int empty = firstEmptySlot(preset.passive(), usable);
+            if (empty < 0) {
+                GuiSound.DENY.play(player);
+                messages.sendSystemBody(player, language,
+                        Component.text("空きパッシブスロットがありません", NamedTextColor.RED));
+                return;
+            }
+            GuiSound.TOGGLE.play(player);
+            edit.accept(loadout.bind(preset.index(), Slot.PASSIVE, empty, bindingId, usable));
+            return;
+        }
+        int empty = firstEmptySlot(preset.active(), loadout.activeSlotCount());
+        if (empty < 0) {
+            GuiSound.DENY.play(player);
+            messages.sendSystemBody(player, language,
+                    Component.text("空きアクションスロットがありません", NamedTextColor.RED));
+            return;
+        }
+        GuiSound.TOGGLE.play(player);
+        edit.accept(loadout.bind(preset.index(), Slot.ACTIVE, empty, bindingId));
+    }
+
+    private List<Component> quickBindHints(SkillLoadout.Preset preset, CharacterState.Skill skill, SkillDefinition def) {
+        var hints = new ArrayList<Component>(2);
+        if (def.passive()) {
+            String bindingId = skill.learnedId().toString();
+            if (preset.passive().contains(bindingId)) {
+                hints.add(Component.text("パッシブスロットに設定済み", NamedTextColor.GREEN)
+                        .decoration(TextDecoration.ITALIC, false));
+            } else if (firstEmptySlot(preset.passive(), loadout.usablePassiveSlots(player)) >= 0) {
+                hints.add(Component.text("左クリックで空きパッシブスロットへ設定", NamedTextColor.GREEN)
+                        .decoration(TextDecoration.ITALIC, false));
+            } else {
+                hints.add(Component.text("空きパッシブスロットがありません", NamedTextColor.RED)
+                        .decoration(TextDecoration.ITALIC, false));
+            }
+        } else {
+            if (firstEmptySlot(preset.active(), loadout.activeSlotCount()) >= 0) {
+                hints.add(Component.text("左クリックで空きアクションスロットへ設定", NamedTextColor.GREEN)
+                        .decoration(TextDecoration.ITALIC, false));
+            } else {
+                hints.add(Component.text("空きアクションスロットがありません", NamedTextColor.RED)
+                        .decoration(TextDecoration.ITALIC, false));
+            }
+        }
+        hints.add(Component.text("ダブルクリックで詳細・強化・シジル管理を開く", NamedTextColor.YELLOW)
+                .decoration(TextDecoration.ITALIC, false));
+        return hints;
+    }
+
+    static int firstEmptySlot(List<String> slots, int limit) {
+        int max = Math.min(slots.size(), Math.max(0, limit));
+        for (int i = 0; i < max; i++) {
+            if (slots.get(i) == null) return i;
+        }
+        return -1;
+    }
+
     private static ItemStack withHint(ItemStack item, String hint, NamedTextColor color) {
+        return withHints(item, List.of(Component.text(hint, color).decoration(TextDecoration.ITALIC, false)));
+    }
+
+    private static ItemStack withHints(ItemStack item, List<Component> hints) {
         var lore = new ArrayList<>(item.get(DataComponents.LORE, List.of()));
-        if (!lore.isEmpty()) lore.add(Component.empty());
-        lore.add(Component.text(hint, color).decoration(TextDecoration.ITALIC, false));
+        if (!lore.isEmpty() && !hints.isEmpty()) lore.add(Component.empty());
+        lore.addAll(hints);
         return item.withLore(lore);
     }
 
