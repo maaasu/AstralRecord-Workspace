@@ -353,7 +353,7 @@ public final class DevServer {
                 PlayerSettingMenu::closed);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
         navigation.itemProtection = new ItemProtectionMenus(api, masters, sessions, inventories);
-        navigation.adventureRecord = new AdventureRecordMenus(api, masters, sessions);
+        navigation.adventureRecord = new AdventureRecordMenus(api, masters, sessions, inventories);
         mail.inventories = inventories;
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
