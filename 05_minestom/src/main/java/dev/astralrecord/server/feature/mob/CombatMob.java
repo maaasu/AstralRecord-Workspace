@@ -769,14 +769,15 @@ public final class CombatMob extends EntityCreature {
 
     private synchronized void updateOverhead() {
         if (isDead() || isRemoved() || getInstance() == null) return;
+        var viewers = getViewers();
         if (overheadHidden) {
             overhead.close();
-            telegraph.sync(getViewers(), getInstance(), combatCues, combatCuesV3, getAliveTicks());
+            telegraph.sync(viewers, getInstance(), combatCues, combatCuesV3, getAliveTicks());
             return;
         }
-        overhead.update(this, currentHealth(), maximumHealth(), shield.current(), shield.displayCapacity(),
+        overhead.update(this, viewers, currentHealth(), maximumHealth(), shield.current(), shield.displayCapacity(),
                 healthInBossBar, -1, null);
-        telegraph.sync(getViewers(), getInstance(), combatCues, combatCuesV3, getAliveTicks());
+        telegraph.sync(viewers, getInstance(), combatCues, combatCuesV3, getAliveTicks());
     }
 
     private void updateCombat(long time) {
@@ -1111,7 +1112,7 @@ public final class CombatMob extends EntityCreature {
             if (tick >= wanderExpires || getNavigator().isComplete()) endWander(tick);
             return;
         }
-        if (tick < wanderAt || tick < nextPath) return;
+        if (tick < wanderAt || tick < nextPath || getViewers().isEmpty()) return;
         var random = ThreadLocalRandom.current();
         double radius = Math.min(behavior.wanderRadius(), behavior.leash());
         double angle = random.nextDouble(2.0 * Math.PI);
