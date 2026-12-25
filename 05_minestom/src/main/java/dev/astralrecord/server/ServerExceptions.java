@@ -28,6 +28,11 @@ public final class ServerExceptions {
     static final String SUPPRESS_IO_ERRORS_PROPERTY = "minestom.suppress-connection-io-errors";
     static final String KEEP_ALIVE_KICK_PROPERTY = "minestom.keep-alive-kick";
     static final String DEFAULT_KEEP_ALIVE_KICK_MS = "30000";
+    static final String DISPATCHER_THREADS_PROPERTY = "minestom.dispatcher-threads";
+    static final String CHUNK_VIEW_DISTANCE_PROPERTY = "minestom.chunk-view-distance";
+    static final String ENTITY_VIEW_DISTANCE_PROPERTY = "minestom.entity-view-distance";
+    static final String DEFAULT_CHUNK_VIEW_DISTANCE = "10";
+    static final String DEFAULT_ENTITY_VIEW_DISTANCE = "8";
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static volatile Function<Instance, String> worldNameResolver =
             instance -> instance == null ? "none" : instance.getUuid().toString();
@@ -35,16 +40,25 @@ public final class ServerExceptions {
     private ServerExceptions() {}
 
     /**
-     * {@link MinecraftServer#init} より前に呼び出し、ソケット I/O 例外の既定抑制解除と
-     * KeepAlive タイムアウトの既定値（30 秒・バニラ／Velocity 標準相当）を設定する。
+     * {@link MinecraftServer#init} より前に呼び出し、Minestom 標準システムプロパティの未指定時既定値
+     * （ソケット I/O 例外の抑制解除、KeepAlive タイムアウト、ディスパッチャスレッド数、チャンク／エンティティ視野距離）を設定する。
      * 既に明示指定がある場合はそちらを尊重する。
      */
     public static void configureSystemProperties() {
-        if (System.getProperty(SUPPRESS_IO_ERRORS_PROPERTY) == null) {
-            System.setProperty(SUPPRESS_IO_ERRORS_PROPERTY, "false");
-        }
-        if (System.getProperty(KEEP_ALIVE_KICK_PROPERTY) == null) {
-            System.setProperty(KEEP_ALIVE_KICK_PROPERTY, DEFAULT_KEEP_ALIVE_KICK_MS);
+        setDefaultProperty(SUPPRESS_IO_ERRORS_PROPERTY, "false");
+        setDefaultProperty(KEEP_ALIVE_KICK_PROPERTY, DEFAULT_KEEP_ALIVE_KICK_MS);
+        setDefaultProperty(DISPATCHER_THREADS_PROPERTY, Integer.toString(defaultDispatcherThreads()));
+        setDefaultProperty(CHUNK_VIEW_DISTANCE_PROPERTY, DEFAULT_CHUNK_VIEW_DISTANCE);
+        setDefaultProperty(ENTITY_VIEW_DISTANCE_PROPERTY, DEFAULT_ENTITY_VIEW_DISTANCE);
+    }
+
+    static int defaultDispatcherThreads() {
+        return Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 2, 8);
+    }
+
+    private static void setDefaultProperty(String key, String defaultValue) {
+        if (System.getProperty(key) == null) {
+            System.setProperty(key, defaultValue);
         }
     }
 
