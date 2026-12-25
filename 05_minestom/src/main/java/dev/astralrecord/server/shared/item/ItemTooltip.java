@@ -300,18 +300,7 @@ public final class ItemTooltip {
                 if (line != null) performance.add(line);
             }
         } else {
-            for (JsonElement element : array(instance, "statRolls")) {
-                if (!(element instanceof JsonObject roll)) continue;
-                String status = value(roll, "status");
-                String type = rollType(stats, status, integer(roll, "sortOrder"));
-                Component line = stat(status, type, value(roll, "min"), value(roll, "max"));
-                if (line != null) {
-                    int order = integer(roll, "sortOrder");
-                    String range = order >= 0 && order < stats.size() && stats.get(order) instanceof JsonObject definition
-                            && status.equalsIgnoreCase(value(definition, "status")) ? randomRange(definition) : "";
-                    performance.add(range.isEmpty() ? line : line.insertion(ROLL_RANGE + range));
-                }
-            }
+            appendInstanceStats(performance, gear, instance);
         }
         if (!performance.isEmpty()) {
             section(lore, "&6❖ 性能");
@@ -350,7 +339,6 @@ public final class ItemTooltip {
             if (!(element instanceof JsonObject status)) continue;
             lore.add(row("必要能力値", "&f" + status(value(status, "status")).label() + " " + value(status, "value")));
         }
-        if (!requiredStatuses.isEmpty()) lore.add(text("&8装備を除いた能力値で判定"));
         int maximum = instance == null ? integer(object(gear, "durability"), "max") : integer(instance, "durabilityMax");
         if (maximum > 0) {
             int remaining = instance == null ? maximum : integer(instance, "durabilityValue");
@@ -486,14 +474,245 @@ public final class ItemTooltip {
         return min.replace('~', '-').replace('～', '-') + "～" + max.replace('~', '-').replace('～', '-');
     }
 
-    private static String rollType(JsonArray stats, String status, int order) {
-        if (order >= 0 && order < stats.size() && stats.get(order) instanceof JsonObject definition
-                && status.equalsIgnoreCase(value(definition, "status"))) return value(definition, "type");
-        for (JsonElement element : stats) {
-            if (element instanceof JsonObject definition && status.equalsIgnoreCase(value(definition, "status")))
-                return value(definition, "type");
+    private static String normalizeStatus(String raw) {
+        return raw.strip().replace(' ', '_').replace('-', '_').toUpperCase(Locale.ROOT);
+    }
+
+    private record StatKey(String status, boolean scalar) {}
+
+    private record StatRange(BigDecimal min, BigDecimal max) {
+        static final StatRange ZERO = new StatRange(BigDecimal.ZERO, BigDecimal.ZERO);
+        static final StatRange ONE = new StatRange(BigDecimal.ONE, BigDecimal.ONE);
+
+        StatRange add(StatRange other) {
+            return new StatRange(min.add(other.min), max.add(other.max));
         }
-        return "";
+
+        StatRange subtract(StatRange other) {
+            return new StatRange(min.subtract(other.min), max.subtract(other.max));
+        }
+
+        StatRange multiply(StatRange other) {
+            BigDecimal a = min.multiply(other.min), b = min.multiply(other.max);
+            BigDecimal c = max.multiply(other.min), d = max.multiply(other.max);
+            return new StatRange(a.min(b).min(c.min(d)), a.max(b).max(c.max(d)));
+        }
+
+        StatRange ordered() {
+            return new StatRange(min.min(max), min.max(max));
+        }
+
+        boolean isZero() {
+            return min.signum() == 0 && max.signum() == 0;
+        }
+    }
+
+    /** 装備個体の抽選値に現在の強化上昇分を反映して性能行を組み立てる。 */
+    private static void appendInstanceStats(List<Component> performance, JsonObject gear, JsonObject instance) {
+        JsonArray stats = array(gear, "stats");
+        int level = integer(instance, "enhanceLevel");
+        int maxLevel = effectiveTranscendenceMax(gear, instance, "enhance", "maxLevel", "overridesEnhanceMaxLevel");
+        var enhancements = enhanceStats(gear, level);
+        var optionalMultipliers = takeOptionalMultipliers(stats, enhancements);
+        Map<Integer, Map<StatKey, StatRange>> futureChanges = null;
+        var baseKeys = new java.util.HashSet<StatKey>();
+
+        for (JsonElement element : array(instance, "statRolls")) {
+            if (!(element instanceof JsonObject roll)) continue;
+            String rawStatus = value(roll, "status");
+            if (rawStatus.isBlank()) continue;
+            int order = integer(roll, "sortOrder");
+            JsonObject definition = findStatDefinition(stats, rawStatus, order);
+            boolean scalar = "SCALAR".equals(upper(definition, "type"));
+            String normalized = normalizeStatus(rawStatus);
+            StatKey key = new StatKey(normalized, scalar);
+
+            StatRange base = parseRollBounds(value(roll, "min"), value(roll, "max"));
+            if (base == null) continue;
+            baseKeys.add(key);
+            base = base.ordered();
+            StatRange bonus = enhancements.getOrDefault(key, StatRange.ZERO);
+            boolean optionalFlat = isOptionalFlat(definition);
+            StatRange multiplier = optionalFlat ? optionalMultipliers.get(normalized) : null;
+            StatRange current = base.add(bonus);
+            StatRange displayBonus = bonus;
+            if (multiplier != null) {
+                current = base.multiply(multiplier).add(bonus);
+                displayBonus = bonus.add(base.multiply(multiplier.subtract(StatRange.ONE)));
+            }
+            if (current.isZero()) {
+                if (futureChanges == null) futureChanges = futureEnhanceChanges(gear, level, maxLevel);
+                if (!hasNonZeroChange(futureChanges, key)) continue;
+            }
+            Component line = statLine(normalized, scalar, current, displayBonus, false);
+            String range = order >= 0 && order < stats.size() && stats.get(order) instanceof JsonObject exact
+                    && rawStatus.equalsIgnoreCase(value(exact, "status")) ? randomRange(exact) : "";
+            performance.add(range.isEmpty() ? line : line.insertion(ROLL_RANGE + range));
+        }
+
+        // 基礎ロールにない補正方式を含め、強化のみで付く性能も表示する。
+        for (var entry : enhancements.entrySet()) {
+            StatKey key = entry.getKey();
+            if (baseKeys.contains(key)) continue;
+            StatRange bonus = entry.getValue();
+            if (bonus.isZero()) {
+                if (futureChanges == null) futureChanges = futureEnhanceChanges(gear, level, maxLevel);
+                if (!hasNonZeroChange(futureChanges, key)) continue;
+            }
+            performance.add(statLine(key.status(), key.scalar(), bonus, StatRange.ZERO, true));
+        }
+    }
+
+    @FunctionalInterface
+    private interface EnhanceIncreaseConsumer {
+        void accept(int step, StatKey key, StatRange amount);
+    }
+
+    private static void forEachEnhanceIncrease(JsonObject gear, int minExclusive, int maxInclusive,
+                                               EnhanceIncreaseConsumer consumer) {
+        if (minExclusive >= maxInclusive) return;
+        for (JsonElement element : array(object(gear, "enhance"), "levels")) {
+            if (!(element instanceof JsonObject entry)) continue;
+            int step = parseEnhanceLevel(entry);
+            if (step <= minExclusive || step > maxInclusive) continue;
+            for (JsonElement incElement : array(entry, "statIncrease")) {
+                if (!(incElement instanceof JsonObject inc)) continue;
+                String rawStatus = value(inc, "status");
+                if (rawStatus.isBlank()) continue;
+                StatRange amount = parseEnhanceValue(inc);
+                if (amount == null) continue;
+                consumer.accept(step, new StatKey(normalizeStatus(rawStatus), "SCALAR".equals(upper(inc, "type"))), amount);
+            }
+        }
+    }
+
+    private static int parseEnhanceLevel(JsonObject entry) {
+        String raw = value(entry, "level").strip();
+        if (raw.isEmpty()) return 0;
+        try {
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException invalid) {
+            return 0;
+        }
+    }
+
+    private static Map<StatKey, StatRange> enhanceStats(JsonObject gear, int enhanceLevel) {
+        var result = new java.util.LinkedHashMap<StatKey, StatRange>();
+        forEachEnhanceIncrease(gear, 0, enhanceLevel, (step, key, amount) -> result.merge(key, amount, StatRange::add));
+        return result;
+    }
+
+    private static Map<String, StatRange> takeOptionalMultipliers(JsonArray definitions,
+                                                                   Map<StatKey, StatRange> enhancements) {
+        var multipliers = new HashMap<String, StatRange>();
+        for (JsonElement element : definitions) {
+            if (!(element instanceof JsonObject definition) || !isOptionalFlat(definition)) continue;
+            String normalized = normalizeStatus(value(definition, "status"));
+            StatRange removed = enhancements.remove(new StatKey(normalized, true));
+            if (removed != null) multipliers.put(normalized, removed);
+        }
+        return multipliers;
+    }
+
+    private static Map<Integer, Map<StatKey, StatRange>> futureEnhanceChanges(JsonObject gear,
+                                                                              int currentLevel, int maxLevel) {
+        var changesByLevel = new HashMap<Integer, Map<StatKey, StatRange>>();
+        forEachEnhanceIncrease(gear, Math.max(0, currentLevel), maxLevel,
+                (step, key, amount) -> changesByLevel.computeIfAbsent(step, ignored -> new HashMap<>())
+                        .merge(key, amount, StatRange::add));
+        return changesByLevel;
+    }
+
+    private static boolean hasNonZeroChange(Map<Integer, Map<StatKey, StatRange>> changesByLevel, StatKey key) {
+        for (var perLevel : changesByLevel.values()) {
+            StatRange change = perLevel.get(key);
+            if (change != null && !change.isZero()) return true;
+        }
+        return false;
+    }
+
+    private static JsonObject findStatDefinition(JsonArray stats, String status, int order) {
+        if (order >= 0 && order < stats.size() && stats.get(order) instanceof JsonObject definition
+                && status.strip().equalsIgnoreCase(value(definition, "status").strip())) return definition;
+        for (JsonElement element : stats) {
+            if (element instanceof JsonObject definition
+                    && status.strip().equalsIgnoreCase(value(definition, "status").strip())) return definition;
+        }
+        return null;
+    }
+
+    private static boolean isOptionalFlat(JsonObject definition) {
+        if (definition == null || "SCALAR".equals(upper(definition, "type"))) return false;
+        var random = object(definition, "random");
+        if (random == null) return false;
+        try {
+            return decimal(random, "zeroChance", BigDecimal.ZERO).signum() > 0;
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
+    }
+
+    private static StatRange parseRollBounds(String min, String max) {
+        if (min.isBlank()) return null;
+        try {
+            BigDecimal low = new BigDecimal(min.split("[~～]", 2)[0].strip());
+            BigDecimal high = max.isBlank() ? low : new BigDecimal(max.split("[~～]", 2)[0].strip());
+            return new StatRange(low, high);
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
+    private static StatRange parseEnhanceValue(JsonObject inc) {
+        JsonObject rangeObj = object(inc, "value");
+        if (rangeObj != null) {
+            StatRange parsed = parseRollBounds(value(rangeObj, "min"), value(rangeObj, "max"));
+            return parsed == null ? null : parsed.ordered();
+        }
+        String raw = value(inc, "value");
+        if (raw.isBlank()) return null;
+        try {
+            String[] ends = raw.split("\\s*[~～]\\s*", 2);
+            BigDecimal low = new BigDecimal(ends[0].strip());
+            BigDecimal high = ends.length == 2 ? new BigDecimal(ends[1].strip()) : low;
+            return new StatRange(low, high).ordered();
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
+    private static Component statLine(String normalizedStatus, boolean scalar, StatRange current,
+                                      StatRange displayBonus, boolean enhanceOnly) {
+        Status status = status(normalizedStatus);
+        String label = scalar ? "最終" + status.label() + "乗数" : status.label();
+        boolean percent = scalar || status.percent();
+        String valueText = formatRange(current, scalar, percent);
+        String suffix = "";
+        if (enhanceOnly) {
+            suffix = " &e[強化]";
+        } else if (!displayBonus.isZero()) {
+            suffix = " &e[" + formatEnhanceDelta(displayBonus, scalar, percent) + "&e]";
+        }
+        return row(status.color() + label, valueText + suffix);
+    }
+
+    private static String formatRange(StatRange range, boolean scalar, boolean percent) {
+        String text = statBound(range.min(), scalar, percent);
+        if (range.min().compareTo(range.max()) != 0) text += "&8～" + statBound(range.max(), scalar, percent);
+        return text;
+    }
+
+    private static String formatEnhanceDelta(StatRange delta, boolean scalar, boolean percent) {
+        String text = statDeltaBound(delta.min(), scalar, percent);
+        if (delta.min().compareTo(delta.max()) != 0) text += "&8～" + statDeltaBound(delta.max(), scalar, percent);
+        return text;
+    }
+
+    private static String statDeltaBound(BigDecimal value, boolean scalar, boolean percent) {
+        BigDecimal shown = scalar ? value.movePointRight(2) : value;
+        BigDecimal rounded = shown.setScale(2, RoundingMode.DOWN);
+        String number = (rounded.signum() == 0 ? shown : rounded).stripTrailingZeros().toPlainString();
+        return (value.signum() < 0 ? "" : "+") + number + (percent ? "%" : "");
     }
 
     private record Bounds(BigDecimal min, BigDecimal max) {
