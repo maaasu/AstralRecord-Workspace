@@ -1,12 +1,12 @@
 # design:
-#   motif: "進行設計 / 初心者編（第1〜7章）"
+#   motif: "進行設計 / 初心者編（第1〜8章）"
 #   progression: 0
 schemaVersion: 1
 type: GAME_FLOW
 id: beginner_onboarding
-name: "初心者編 詳細フロー（第1〜7章）"
+name: "初心者編 詳細フロー（第1〜8章）"
 icon: NETHER_STAR
-description: "ゲーム開始から第7章（モス・トゥームの地下遺跡の初踏破）までの詳細手順。上から下へ第1〜7章の順に並べ、各章の左に見出し付箋、右側に手順・分岐・報酬を展開する。矢印は原則ガイドの案内順。"
+description: "ゲーム開始から第8章（アルネリア・サバンナの討伐とサンドボーン武器の交換）までの詳細手順。上から下へ第1〜8章の順に並べ、各章の左に見出し付箋、右側に手順・分岐・報酬を展開する。矢印は原則ガイドの案内順。"
 nodes:
   # ============================================================
   # 第1章 初めての討伐に挑もう
@@ -312,8 +312,8 @@ nodes:
     y: 2960
   - id: c5_accept_arneria_hunt
     ref: mob:village_elder
-    label: "アルネリアの討伐依頼を受ける"
-    note: "星影の街ノクスの村長マルクスから受注する。受注後に倒した敵を数える。"
+    label: "アルネリア平原の討伐依頼を受ける"
+    note: "星影の街ノクスの村長マルクスから受注する。受注後に倒した敵を数える。完了から10分後に再受注できる。"
     x: 0
     y: 3140
   - id: c5_obtain_crafted_weapon
@@ -480,6 +480,121 @@ nodes:
     x: 1560
     y: 4500
 
+  # ============================================================
+  # 第8章 アルネリア・サバンナで新たな武器を仕立てよう
+  # ============================================================
+  - id: c8_header
+    icon: ACACIA_SAPLING
+    label: "第8章\nアルネリア・サバンナ"
+    note: "第7章クリア後に解放する。モス・トゥームの地下遺跡を周回してモス・メイルを整えたプレイヤーLv.7前後が目安。討伐する5種の順番は自由。"
+    x: 1040
+    y: 4920
+    width: 196
+    height: 64
+  - id: c8_armor_craftsman
+    ref: mob:armor_craftsman
+    label: "防具職人（NPC）"
+    note: "星影の街ノクスにいるNPC。モス・トゥームの地下遺跡の素材と苔甲のかけら・450ゴールドでモス・メイル各部位を交換できる。"
+    x: 1300
+    y: 4700
+  - id: c8_armor_shop
+    ref: shop:armor_craftsman_shop
+    label: "モス・メイルを整える"
+    note: "遺跡周回で集めた1部位あたりボーン・プレート×14、ボーン・シャフト×11、モス・ファイバー×7、苔甲のかけら×4、450Gで各部位を揃える。この時点でプレイヤーLv.7前後。"
+    x: 1560
+    y: 4700
+  - id: c8_moss_mail_plate
+    ref: item:20a00463
+    label: "モス・メイル（防具一式）"
+    note: "頭・胴・脚・足の4部位。装備にはプレイヤーLv.5が必要。"
+    x: 1820
+    y: 4700
+  - id: c8_accept_savanna_hunt
+    ref: mob:village_elder
+    label: "アルネリアサバンナの討伐依頼を受ける"
+    note: "村長マルクスから受注する。受注後に倒した5種を数える。完了から10分後に再受注できる。"
+    x: 1300
+    y: 4920
+  - id: c8_hunt_savanna
+    role: action
+    icon: GOLDEN_SWORD
+    label: "アルネリア・サバンナで5種を討伐"
+    note: "アルネリア始まりの島の到着地点から東へ進み、草原の北にある石塀の門（X:-324、Z:-618付近）を北へ抜けるとサバンナ地帯に出る。5種の討伐順は自由。"
+    x: 1560
+    y: 4920
+  - id: c8_dust_jackal
+    ref: mob:arneria_dust_jackal
+    label: "ダスト・ジャッカル ×25"
+    note: "Lv.7。ジャッカルの牙・ダストファーと、低確率でサンダスト・タリスマンをドロップ。"
+    x: 1820
+    y: 4860
+  - id: c8_spike_weed
+    ref: mob:arneria_spike_weed
+    label: "スパイク・ウィード ×20"
+    note: "Lv.7。ドライシード・ニードルスパインと、低確率でサンダスト・タリスマンをドロップ。"
+    x: 1820
+    y: 4980
+  - id: c8_horn_gazelle
+    ref: mob:arneria_horn_gazelle
+    label: "ホーン・ガゼル ×20"
+    note: "Lv.8。ガゼルホーン・スウィフトレザーと、低確率でサンダスト・タリスマンをドロップ。"
+    x: 1820
+    y: 5100
+  - id: c8_sand_hyena
+    ref: mob:arneria_sand_hyena
+    label: "サンド・ハイエナ ×20"
+    note: "Lv.8。ハイエナの爪・ハウルストーンと、低確率でサンダスト・タリスマンをドロップ。"
+    x: 1820
+    y: 5220
+  - id: c8_dry_bone
+    ref: mob:arneria_dry_bone
+    label: "ドライ・ボーン ×20"
+    note: "Lv.8。ブリーチボーン・サンボーンプレートと、低確率でサンダスト・タリスマンをドロップ。"
+    x: 1820
+    y: 5340
+  - id: c8_talisman
+    ref: item:20a00478
+    label: "サンダスト・タリスマン（低確率）"
+    note: "サバンナの雑魚5種すべてからまれにドロップ。プレイヤーLv.7から装備画面の「タリスマン 1」または「タリスマン 2」に装備できる。"
+    x: 1560
+    y: 5120
+  - id: c8_report_savanna_hunt
+    ref: mob:village_elder
+    label: "村長マルクスに報告"
+    note: "5種すべての討伐を終えたらメインメニューの「帰還」で戻り、村長マルクスに報告する。"
+    x: 1300
+    y: 5160
+  - id: c8_orb_rewards
+    role: action
+    icon: ENDER_PEARL
+    label: "サバンナ討伐依頼の報酬"
+    note: "テュール、イージス、フレイヤ、シンドリのオーブ各6個を受け取る。"
+    x: 1040
+    y: 5160
+  - id: c8_weapon_craftsman
+    ref: mob:weapon_craftsman
+    label: "武器職人（NPC）"
+    x: 1300
+    y: 5340
+  - id: c8_weapon_shop
+    ref: shop:weapon_craftsman_shop
+    label: "サンドボーン武器を仕立てる"
+    note: "通常素材5種各6個、サンボーンプレート2個、1000ゴールドで好きな系統のサンドボーン武器1本を交換する。装備にはプレイヤーLv.8が必要。"
+    x: 1560
+    y: 5340
+  - id: c8_sandbone_sword
+    ref: item:20a00479
+    label: "サンドボーン武器（例 サンドボーン・ソード）"
+    note: "全8武器種から職業に合う1本を選ぶ。"
+    x: 1820
+    y: 5480
+  - id: c8_clear
+    ref: guide:beginner_savanna_frontier
+    label: "第8章クリア"
+    note: "サバンナ討伐依頼の受注・報告と、サンドボーン武器1本の交換を達成するとクリア。"
+    x: 1560
+    y: 5520
+
 edges:
   # 第1章
   - { from: c1_header, to: c1_open_menu, fromPort: right, toPort: left }
@@ -582,3 +697,25 @@ edges:
   - { from: c7_ruins, to: c7_morgras, fromPort: right, toPort: left }
   - { from: c7_morgras, to: c7_clear, fromPort: right, toPort: left, label: "1回踏破" }
   - { from: c7_clear, to: c7_claim_rewards, fromPort: bottom, toPort: top }
+
+  # 第7章 → 第8章（周回で防具製作）
+  - { from: c7_claim_rewards, to: c8_armor_shop, fromPort: bottom, toPort: top, label: "遺跡周回で防具更新" }
+  - { from: c8_armor_craftsman, to: c8_armor_shop, fromPort: right, toPort: left, label: "店を開く" }
+  - { from: c8_armor_shop, to: c8_moss_mail_plate, fromPort: right, toPort: left }
+  - { from: c8_armor_shop, to: c8_accept_savanna_hunt, fromPort: bottom, toPort: top, label: "第8章へ" }
+
+  # 第8章
+  - { from: c8_header, to: c8_accept_savanna_hunt, fromPort: right, toPort: left }
+  - { from: c8_accept_savanna_hunt, to: c8_hunt_savanna, fromPort: right, toPort: left }
+  - { from: c8_hunt_savanna, to: c8_dust_jackal, fromPort: right, toPort: left }
+  - { from: c8_hunt_savanna, to: c8_spike_weed, fromPort: right, toPort: left }
+  - { from: c8_hunt_savanna, to: c8_horn_gazelle, fromPort: right, toPort: left }
+  - { from: c8_hunt_savanna, to: c8_sand_hyena, fromPort: right, toPort: left }
+  - { from: c8_hunt_savanna, to: c8_dry_bone, fromPort: right, toPort: left }
+  - { from: c8_hunt_savanna, to: c8_talisman, fromPort: bottom, toPort: top, label: "5種から低確率ドロップ" }
+  - { from: c8_hunt_savanna, to: c8_report_savanna_hunt, fromPort: bottom, toPort: top, label: "5種の討伐後" }
+  - { from: c8_report_savanna_hunt, to: c8_orb_rewards, fromPort: left, toPort: right, label: "報告時に受取" }
+  - { from: c8_report_savanna_hunt, to: c8_weapon_craftsman, fromPort: bottom, toPort: top }
+  - { from: c8_weapon_craftsman, to: c8_weapon_shop, fromPort: right, toPort: left, label: "店を開く" }
+  - { from: c8_weapon_shop, to: c8_sandbone_sword, fromPort: right, toPort: left, label: "工賃1000G" }
+  - { from: c8_weapon_shop, to: c8_clear, fromPort: bottom, toPort: top }

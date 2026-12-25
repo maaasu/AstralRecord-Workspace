@@ -6,10 +6,10 @@ type: "GAME_FLOW"
 id: "game_progression_overview"
 name: "ゲーム進行の全体フロー"
 icon: "MAP"
-description: "中央の横軸がゲーム進行の主線（第1〜7章）。上レーンは初期支給・詳細フロー参照・到達時点の想定ビルド、下レーンは主な戦闘対象・武器更新・報酬を並べる。第1〜7章の具体的な手順は「初心者編 詳細フロー（第1〜7章）」にまとめている。ドロップや報酬の内訳は、入手元のノードにポインターを重ねるか選択すると表示される。"
+description: "中央の横軸がゲーム進行の主線（第1〜8章）。上レーンは初期支給・詳細フロー参照・到達時点の想定ビルド、下レーンは主な戦闘対象・武器更新・報酬を並べる。第1〜8章の具体的な手順は「初心者編 詳細フロー（第1〜8章）」にまとめている。ドロップや報酬の内訳は、入手元のノードにポインターを重ねるか選択すると表示される。"
 nodes:
   # ============================================================
-  # 中央主線（y: 0）: ゲーム開始 〜 第7章クリア
+  # 中央主線（y: 0）: ゲーム開始 〜 第8章クリア
   # ============================================================
   - { id: action, role: action, label: "ゲーム開始", x: 0, y: 0 }
   - id: chapter_1_clear
@@ -61,6 +61,13 @@ nodes:
     note: "モス・トゥームの地下遺跡を1回踏破。転職先で使うストーンモス武器を装備している想定。踏破報酬の受け取りは任意で、受け取る前に章を達成する。"
     x: 5120
     y: 0
+  - id: chapter_8_clear
+    ref: guide:beginner_savanna_frontier
+    icon: ACACIA_SAPLING
+    label: "第8章クリア"
+    note: "モス・トゥームの地下遺跡を周回してモス・メイルを整えたあと、アルネリアサバンナの討伐依頼（5種計105体）を完了し、武器職人でサンドボーン武器を1本仕立てた状態。サバンナ素材各6個・サンボーンプレート2個・工賃1000ゴールドは消費済み。村長報告時に4種類のオーブを各6個受け取る。"
+    x: 6160
+    y: 0
 
   # ============================================================
   # 上レーン（y: -220 / -420）: 初期支給・詳細フロー・想定ビルド
@@ -73,8 +80,8 @@ nodes:
 
   - id: beginner_onboarding_detail
     ref: game_flow:beginner_onboarding
-    label: "初心者編 詳細フロー（第1〜7章）"
-    note: "第1〜7章の具体的な手順、NPC、ショップ、分岐をまとめた詳細フロー。"
+    label: "初心者編 詳細フロー（第1〜8章）"
+    note: "第1〜8章の具体的な手順、NPC、ショップ、分岐をまとめた詳細フロー。"
     x: 320
     y: -220
 
@@ -145,6 +152,24 @@ nodes:
     note: "メイジ。プレイヤーLv.5・職業Lv.12。ストーンモス・スタッフを装備し、マナバースト・ライトニングボルト・ヒールオーラを設定。"
     x: 5360
     y: -220
+  - id: chapter_8_swordsman_build
+    ref: progression_preset:swordsman_chapter_8_clear
+    classes: [class:swordsman]
+    note: "ソードマン。プレイヤーLv.8・職業Lv.20。モス・メイル一式・サンドボーン・ソード・サンダスト・タリスマンを装備し、第8章まで完了。"
+    x: 5920
+    y: -220
+  - id: chapter_8_hunter_build
+    ref: progression_preset:hunter_chapter_8_clear
+    classes: [class:hunter]
+    note: "ハンター。プレイヤーLv.8・職業Lv.20。モス・メイル一式・サンドボーン・ボウ・サンダスト・タリスマンを装備し、第8章まで完了。"
+    x: 6160
+    y: -220
+  - id: chapter_8_mage_build
+    ref: progression_preset:mage_chapter_8_clear
+    classes: [class:mage]
+    note: "メイジ。プレイヤーLv.8・職業Lv.20。モス・メイル一式・サンドボーン・スタッフ・サンダスト・タリスマンを装備し、第8章まで完了。"
+    x: 6400
+    y: -220
 
   # ============================================================
   # 下レーン（y: 220）: 主な戦闘対象・武器更新・報酬
@@ -204,6 +229,17 @@ nodes:
   - { id: chapter_7_morgras, ref: "mob:morgras", note: "モス・トゥームの地下遺跡の最深部で討伐する。", x: 4880, y: 220 }
   - { id: chapter_7_rewards, ref: "dungeon:middle_earth_ruins", label: "遺跡の踏破報酬", note: "討伐後に開く報酬画面で30秒以内に受け取る。ルイン・コインとスキルジェムの原石(無印)は確定枠。", x: 5120, y: 220 }
 
+  # 第7章→第8章の間（防具更新）と第8章のサバンナ討伐・武器更新
+  - { id: chapter_8_moss_mail, ref: "item:20a00463", label: "モス・メイル一式（防具更新）", note: "モス・トゥームの地下遺跡を周回し、防具職人で4部位を整える。この時点でプレイヤーLv.7前後が目安。", x: 5440, y: 220 }
+  - { id: chapter_8_dust_jackal, ref: "mob:arneria_dust_jackal", label: "ダスト・ジャッカル ×25", note: "アルネリア・サバンナ（Lv.7）。ジャッカルの牙とダストファーを落とす。", x: 5680, y: 220 }
+  - { id: chapter_8_spike_weed, ref: "mob:arneria_spike_weed", label: "スパイク・ウィード ×20", note: "アルネリア・サバンナ（Lv.7）。ドライシードとニードルスパインを落とす。", x: 5920, y: 220 }
+  - { id: chapter_8_horn_gazelle, ref: "mob:arneria_horn_gazelle", label: "ホーン・ガゼル ×20", note: "アルネリア・サバンナ（Lv.8）。ガゼルホーンとスウィフトレザーを落とす。", x: 6160, y: 220 }
+  - { id: chapter_8_sand_hyena, ref: "mob:arneria_sand_hyena", label: "サンド・ハイエナ ×20", note: "アルネリア・サバンナ（Lv.8）。ハイエナの爪とハウルストーンを落とす。", x: 6400, y: 220 }
+  - { id: chapter_8_dry_bone, ref: "mob:arneria_dry_bone", label: "ドライ・ボーン ×20", note: "アルネリア・サバンナ（Lv.8）。ブリーチボーンとサンボーンプレートを落とす。", x: 6640, y: 220 }
+  - { id: chapter_8_talisman, ref: "item:20a00478", label: "サンダスト・タリスマン（任意）", note: "サバンナの雑魚5種すべてから低確率でドロップ。プレイヤーLv.7から装備可能。", x: 6880, y: 220 }
+  - { id: chapter_8_sandbone_weapon, ref: "item:20a00479", label: "サンドボーン武器（例 サンドボーン・ソード）", note: "武器職人ショップで通常素材5種各6個、サンボーンプレート2個、1000ゴールドで交換。装備にはプレイヤーLv.8が必要。", x: 7120, y: 220 }
+  - { id: chapter_8_orb_rewards, role: action, icon: ENDER_PEARL, label: "サバンナ討伐依頼のオーブ報酬", note: "村長マルクスへの報告時にテュール、イージス、フレイヤ、シンドリのオーブを各6個受け取る。完了10分後に再受注可能。", x: 7360, y: 220 }
+
 edges:
   # 主線
   - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
@@ -213,9 +249,10 @@ edges:
   - { from: chapter_4_clear, to: chapter_5_clear, fromPort: right, toPort: left }
   - { from: chapter_5_clear, to: chapter_6_clear, fromPort: right, toPort: left }
   - { from: chapter_6_clear, to: chapter_7_clear, fromPort: right, toPort: left }
+  - { from: chapter_7_clear, to: chapter_8_clear, fromPort: right, toPort: left }
 
   # 詳細フロー参照
-  - { from: action, to: beginner_onboarding_detail, fromPort: top, toPort: bottom, label: "詳細手順（第1〜7章）" }
+  - { from: action, to: beginner_onboarding_detail, fromPort: top, toPort: bottom, label: "詳細手順（第1〜8章）" }
 
   # 上レーン（初期支給・ビルド）
   - { from: action, to: initial_login, fromPort: top, toPort: bottom }
@@ -236,6 +273,9 @@ edges:
   - { from: chapter_7_clear, to: chapter_7_swordsman_build, fromPort: top, toPort: bottom, classes: [class:swordsman] }
   - { from: chapter_7_clear, to: chapter_7_hunter_build, fromPort: top, toPort: bottom, classes: [class:hunter] }
   - { from: chapter_7_clear, to: chapter_7_mage_build, fromPort: top, toPort: bottom, classes: [class:mage] }
+  - { from: chapter_8_clear, to: chapter_8_swordsman_build, fromPort: top, toPort: bottom, classes: [class:swordsman] }
+  - { from: chapter_8_clear, to: chapter_8_hunter_build, fromPort: top, toPort: bottom, classes: [class:hunter] }
+  - { from: chapter_8_clear, to: chapter_8_mage_build, fromPort: top, toPort: bottom, classes: [class:mage] }
 
   # 下レーン（戦闘・武器・報酬）
   - { from: action, to: starter_weapon, fromPort: bottom, toPort: top, label: "雑貨店で20G" }
@@ -260,3 +300,12 @@ edges:
 
   - { from: chapter_7_clear, to: chapter_7_morgras, fromPort: bottom, toPort: top }
   - { from: chapter_7_clear, to: chapter_7_rewards, fromPort: bottom, toPort: top, label: "任意で受取" }
+  - { from: chapter_7_rewards, to: chapter_8_moss_mail, fromPort: right, toPort: left, label: "周回で防具製作" }
+  - { from: chapter_8_clear, to: chapter_8_dust_jackal, fromPort: bottom, toPort: top }
+  - { from: chapter_8_clear, to: chapter_8_spike_weed, fromPort: bottom, toPort: top }
+  - { from: chapter_8_clear, to: chapter_8_horn_gazelle, fromPort: bottom, toPort: top }
+  - { from: chapter_8_clear, to: chapter_8_sand_hyena, fromPort: bottom, toPort: top }
+  - { from: chapter_8_clear, to: chapter_8_dry_bone, fromPort: bottom, toPort: top }
+  - { from: chapter_8_clear, to: chapter_8_talisman, fromPort: bottom, toPort: top, label: "5種から低確率ドロップ" }
+  - { from: chapter_8_clear, to: chapter_8_sandbone_weapon, fromPort: bottom, toPort: top, label: "武器職人で交換" }
+  - { from: chapter_8_clear, to: chapter_8_orb_rewards, fromPort: bottom, toPort: top, label: "報告時に受取" }

@@ -1,0 +1,17 @@
+# design:
+#   motif: "植物 / 乾燥地帯の硬い種"
+#   progression: 6
+schemaVersion: 1
+id: 10a00432
+category: material
+name: "&fドライシード"
+icon: WHEAT_SEEDS
+customModelData: 230432
+rarity: COMMON
+maxStack: 64
+saleValue: 5
+lore:
+  - "&7スパイク・ウィードが抱えていた乾いた種。"
+  - "&7武器職人でサンドボーン武器の交換に使える。"
+unTradeable: false
+unSellable: false

@@ -1,0 +1,43 @@
+# design:
+#   motif: "サバンナ / 乾いた荒野の外周狩場"
+#   progression: 6
+schemaVersion: 1
+id: arneria_savanna_lv7_8_edge_spawner
+type: MOB_SPAWNER
+region: "アルネリア・サバンナ"
+radiusMeters: 26
+spawnGroundMaterials:
+  - GRASS_BLOCK
+  - MOSS_BLOCK
+  - ROOTED_DIRT
+  - COARSE_DIRT
+
+spawnMobs:
+  - mobId: mob:arneria_dust_jackal
+    level: 7
+    weight: 120
+  - mobId: mob:arneria_spike_weed
+    level: 7
+    weight: 90
+  - mobId: mob:arneria_horn_gazelle
+    level: 8
+    weight: 100
+  - mobId: mob:arneria_sand_hyena
+    level: 8
+    weight: 90
+  - mobId: mob:arneria_dry_bone
+    level: 8
+    weight: 100
+
+spawnTimes:
+  - startTick: 0
+    endTick: 23999
+
+itemMaterial: SPAWNER
+spawnIntervalTicks: 80
+spawnChancePercent: 100.0
+
+spawnLimit:
+  maxAlivePerSpawner: 36
+  maxNearbyMobs: 60
+  spawnPerPlayer: 8

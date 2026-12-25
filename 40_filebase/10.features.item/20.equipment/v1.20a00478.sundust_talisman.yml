@@ -1,0 +1,93 @@
+# design:
+#   motif: "サバンナ / 砂塵と陽光を封じた護符"
+#   progression: 7
+schemaVersion: 1
+id: 20a00478
+category: equipment
+name: "&bサンダスト・タリスマン"
+icon: RAW_GOLD
+customModelData: 220481
+rarity: RARE
+maxStack: 1
+saleValue: 85
+lore:
+  - "&7乾いた砂塵と陽光を封じ、身のこなしと狙いを研ぎ澄ますタリスマン。"
+  - "&7ダスト・ジャッカル、ホーン・ガゼル、サンド・ハイエナ、スパイク・ウィード、ドライ・ボーンからまれに手に入る。"
+unTradeable: false
+unSellable: false
+equipment:
+  slot: ACCESSORY
+  tag: TALISMAN
+  requiredLevel: 7
+  stats:
+    - status: AGILITY
+      type: FLAT
+      value: 2
+      random: { offsetMin: -1, offsetMax: 1, step: 1 }
+    - status: ACCURACY
+      type: FLAT
+      value: 0.5
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.50 }
+  enhance:
+    maxLevel: 10
+    levels:
+      - level: 1
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 1.10 }
+        successRate: 1.00
+        failAction: NONE
+      - level: 2
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 1.00
+        failAction: NONE
+      - level: 3
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 1.00
+        failAction: NONE
+      - level: 4
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 1.00
+        failAction: NONE
+      - level: 5
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 1.00
+        failAction: NONE
+      - level: 6
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 7
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 8
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 9
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 10
+        statIncrease:
+          - { status: AGILITY, type: FLAT, value: 0.2 }
+          - { status: ACCURACY, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE

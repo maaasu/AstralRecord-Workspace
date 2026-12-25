@@ -4,7 +4,7 @@
 schemaVersion: 1
 id: arneria_orb_hunt
 type: QUEST
-name: "&aアルネリアの討伐依頼"
+name: "&aアルネリア平原の討伐依頼"
 description:
   - "&7アルネリア沿岸でアルネリア・モスシェルを倒す。"
   - "&7アルネリア草原でウォール・アーチャーと"
@@ -12,7 +12,8 @@ description:
   - "&7討伐を終えたら村長マルクスに報告する。"
 icon: IRON_SWORD
 repeat:
-  mode: ONCE
+  mode: COOLDOWN
+  cooldownSeconds: 600
 completion:
   mode: NPC
   turnInNpcId:

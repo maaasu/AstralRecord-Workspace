@@ -1,0 +1,17 @@
+# design:
+#   motif: "動物 / 砂漠ジャッカルの牙"
+#   progression: 6
+schemaVersion: 1
+id: 10a00426
+category: material
+name: "&fジャッカルの牙"
+icon: GHAST_TEAR
+customModelData: 230426
+rarity: COMMON
+maxStack: 64
+saleValue: 5
+lore:
+  - "&7ダスト・ジャッカルの細く鋭い牙。"
+  - "&7武器職人でサンドボーン武器の交換に使える。"
+unTradeable: false
+unSellable: false

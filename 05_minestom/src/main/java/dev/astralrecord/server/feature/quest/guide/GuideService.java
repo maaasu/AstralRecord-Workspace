@@ -22,7 +22,7 @@ public final class GuideService {
     private static final List<String> CHAPTER_IDS = List.of(
             "beginner_onboarding", "beginner_grassboar_hunt", "beginner_weapon_care",
             "beginner_skill_tree", "beginner_weapon_crafting", "beginner_class_change",
-            "beginner_moss_tomb_ruins");
+            "beginner_moss_tomb_ruins", "beginner_savanna_frontier");
     private static final Key GUIDE_OPENED = new Key(CHAPTER_IDS.getFirst(), "open_guide");
     private static final Key ASTRAL_EDGE_BOUND = new Key(CHAPTER_IDS.get(1), "bind_astral_edge");
     private static final List<TutorialRequirement> TUTORIAL_REQUIREMENTS = List.of(
@@ -208,9 +208,9 @@ public final class GuideService {
     }
 
     private static boolean hasIncompleteGuide(List<Chapter> chapters, Set<Key> completedKeys) {
-        // Paper の導線通知では、第7章は解放されてから未完了ガイドに数える。
+        // Paper の導線通知では、第7章以降は解放されてから未完了ガイドに数える。
         return chapters.stream().anyMatch(chapter -> !completed(chapter, completedKeys)
-                && (chapter.number() != 7 || unlocked(chapters, completedKeys, 7)));
+                && (chapter.number() < 7 || unlocked(chapters, completedKeys, chapter.number())));
     }
 
     private static boolean tutorialCompleted(List<Chapter> chapters, Set<Key> completedKeys) {
@@ -288,6 +288,7 @@ public final class GuideService {
             case 3 -> !signal.type().equals("ORB_USED");
             case 4 -> unlocked(chapters, progress.completed, 4) && !signal.type().equals("SKILL_BOUND");
             case 5 -> unlocked(chapters, progress.completed, 5);
+            case 8 -> unlocked(chapters, progress.completed, 8);
             default -> true;
         };
     }

@@ -1,0 +1,91 @@
+# design:
+#   motif: "動物 / 角のガゼル"
+#   progression: 6
+schemaVersion: 1
+id: arneria_horn_gazelle
+type: MOB
+category: ENEMY
+name: "&6ホーン・ガゼル"
+level: 8
+entityType: GOAT
+icon: GOAT_SPAWN_EGG
+iconModel: mob_head_goat
+lore:
+  - "&7硬く尖った角を持つサバンナのガゼル。"
+  - "&7距離を取って助走し、直線上に強く突進してくる。"
+tags:
+  - midgard
+  - savanna
+  - beast
+  - goat
+  - melee
+
+baseStats:
+  - status: MAX_HEALTH
+    value: 1070
+  - status: ATTACK
+    value: 69
+  - status: DEFENSE
+    value: 31.57
+  - status: ACCURACY
+    value: 95
+  - status: EVASION
+    value: 5.92
+  - status: SHIELD_BREAK
+    value: 4
+  - status: MOVEMENT_SPEED
+    value: 110
+  - status: NONE_RESISTANCE
+    value: 3.54
+  - status: FIRE_RESISTANCE
+    value: 3.54
+  - status: ICE_RESISTANCE
+    value: 3.54
+  - status: LIGHTNING_RESISTANCE
+    value: 3.54
+
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 5
+    speed: 1.0
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 13
+    deaggroRange: 18
+    leashRange: 18
+  combat:
+    style: MELEE
+    preferredRange: 2
+    skills:
+      - id: mob_horn_gazelle_charge
+        activationRange: 9
+        cooldownTicks: 96
+        castTimeTicks: 24
+        params:
+          damageRatio: 1.20
+          speed: 1.18
+
+drops:
+  exp: 105
+  items:
+    - itemId:
+        ref: item:10a00428
+      rate: 70.0
+      amount: 1~2
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:10a00429
+      rate: 20.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:20a00478
+      rate: 1.5
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

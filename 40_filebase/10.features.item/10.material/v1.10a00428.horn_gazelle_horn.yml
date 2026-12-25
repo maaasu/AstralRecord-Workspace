@@ -1,0 +1,17 @@
+# design:
+#   motif: "動物 / ガゼルの角"
+#   progression: 6
+schemaVersion: 1
+id: 10a00428
+category: material
+name: "&fガゼルホーン"
+icon: GOAT_HORN
+customModelData: 230428
+rarity: COMMON
+maxStack: 64
+saleValue: 6
+lore:
+  - "&7ホーン・ガゼルの硬くしなる角。"
+  - "&7武器職人でサンドボーン武器の交換に使える。"
+unTradeable: false
+unSellable: false

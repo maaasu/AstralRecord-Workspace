@@ -363,6 +363,71 @@ public class GuideRepositoryTests
         Assert.Null(repository.GetById("beginner_astral_edge"));
     }
 
+    [Theory]
+    [InlineData("valid", true)]
+    [InlineData("wrong-order", false)]
+    [InlineData("wrong-display-order", false)]
+    [InlineData("missing-weapon", false)]
+    [InlineData("has-reward", false)]
+    public async Task PublishesSavannaFrontierOnlyAsTheCurrentEighthChapter(string state, bool published)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+        await using var db = new MasterDataDbContext(options);
+        await MasterDataTestSeed.CreateSchemaAsync(db);
+
+        const string savannaId = "beginner_savanna_frontier";
+        var payload = JsonNode.Parse("""
+            {
+                "id": "beginner_savanna_frontier", "schemaVersion": 3, "category": "beginner",
+                "title": "アルネリア・サバンナで新たな武器を仕立てよう", "displayOrder": 80,
+                "steps": [
+                    {"id": "accept_savanna_hunt", "text": "受注", "condition": {"type": "QUEST_ACCEPTED", "targetId": "arneria_savanna_orb_hunt"}},
+                    {"id": "report_savanna_hunt", "text": "報告", "condition": {"type": "QUEST_COMPLETED", "targetId": "arneria_savanna_orb_hunt"}},
+                    {"id": "obtain_sandbone_weapon", "text": "交換", "condition": {"type": "SHOP_PURCHASED",
+                        "targetIds": ["20a00479", "20a00480", "20a00481", "20a00482",
+                                      "20a00483", "20a00484", "20a00485", "20a00486"]}}
+                ]
+            }
+            """)!;
+        switch (state)
+        {
+            case "wrong-order":
+                var first = payload["steps"]![0]!;
+                payload["steps"]!.AsArray().RemoveAt(0);
+                payload["steps"]!.AsArray().Add(first);
+                break;
+            case "wrong-display-order":
+                payload["displayOrder"] = 75;
+                break;
+            case "missing-weapon":
+                payload["steps"]![2]!["condition"]!["targetIds"]!.AsArray().RemoveAt(7);
+                break;
+            case "has-reward":
+                payload["rewards"] = JsonNode.Parse("""{"gold": 100, "items": []}""");
+                break;
+        }
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload.ToJsonString(), "guide", null);
+
+        var repository = new GuideRepository(db);
+        var chapter = repository.GetById(savannaId);
+        if (published)
+        {
+            Assert.NotNull(chapter);
+            Assert.Equal(80, chapter.DisplayOrder);
+            Assert.Null(chapter.Rewards);
+            Assert.Equal(["accept_savanna_hunt", "report_savanna_hunt", "obtain_sandbone_weapon"],
+                chapter.Steps.Select(step => step.Id));
+            Assert.Equal([savannaId], repository.GetAll().Select(guide => guide.Id));
+        }
+        else
+        {
+            Assert.Null(chapter);
+            Assert.Empty(repository.GetAll());
+        }
+    }
+
     private static string HuntPayload(string masterState)
     {
         const string id = "beginner_grassboar_hunt";

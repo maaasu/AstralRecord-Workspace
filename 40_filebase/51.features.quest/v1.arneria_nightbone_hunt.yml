@@ -10,7 +10,8 @@ description:
   - "&7討伐を終えたら村長マルクスに報告する。"
 icon: SKELETON_SKULL
 repeat:
-  mode: ONCE
+  mode: COOLDOWN
+  cooldownSeconds: 600
 completion:
   mode: NPC
   turnInNpcId:

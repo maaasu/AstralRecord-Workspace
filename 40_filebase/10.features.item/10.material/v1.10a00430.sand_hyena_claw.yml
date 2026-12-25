@@ -1,0 +1,17 @@
+# design:
+#   motif: "動物 / ハイエナの爪"
+#   progression: 6
+schemaVersion: 1
+id: 10a00430
+category: material
+name: "&fハイエナの爪"
+icon: POINTED_DRIPSTONE
+customModelData: 230430
+rarity: COMMON
+maxStack: 64
+saleValue: 6
+lore:
+  - "&7サンド・ハイエナの分厚く湾曲した爪。"
+  - "&7武器職人でサンドボーン武器の交換に使える。"
+unTradeable: false
+unSellable: false

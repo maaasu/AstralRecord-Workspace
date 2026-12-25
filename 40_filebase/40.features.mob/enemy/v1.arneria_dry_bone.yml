@@ -1,0 +1,97 @@
+# design:
+#   motif: "動物 / 日焼けして動き出した獣骨"
+#   progression: 6
+schemaVersion: 1
+id: arneria_dry_bone
+type: MOB
+category: ENEMY
+name: "&fドライ・ボーン"
+level: 8
+entityType: PARCHED
+icon: PARCHED_SPAWN_EGG
+iconModel: mob_head_parched
+lore:
+  - "&7サバンナの強い陽射しに焼かれて動き出した乾いた骨。"
+  - "&7厚い骨板を盾のように構えて守りを固め、重い一撃を振るう。"
+tags:
+  - midgard
+  - savanna
+  - undead
+  - skeleton
+  - melee
+  - shield
+
+baseStats:
+  - status: MAX_HEALTH
+    value: 1070
+  - status: ATTACK
+    value: 69
+  - status: DEFENSE
+    value: 31.57
+  - status: ACCURACY
+    value: 95
+  - status: EVASION
+    value: 5.92
+  - status: SHIELD_BREAK
+    value: 4
+  - status: MOVEMENT_SPEED
+    value: 86
+  - status: NONE_RESISTANCE
+    value: 3.54
+  - status: FIRE_RESISTANCE
+    value: 3.54
+  - status: ICE_RESISTANCE
+    value: 3.54
+  - status: LIGHTNING_RESISTANCE
+    value: 3.54
+
+equipment:
+  mainHand: BONE
+  offHand: SHIELD
+
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 4
+    speed: 0.78
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 12
+    deaggroRange: 17
+    leashRange: 17
+  combat:
+    style: MELEE
+    preferredRange: 2
+    skills:
+      - id: mob_dry_bone_guard_slam
+        activationRange: 4
+        cooldownTicks: 110
+        castTimeTicks: 24
+        params:
+          damageRatio: 1.15
+          guardDurationTicks: 50
+          radius: 2.6
+
+drops:
+  exp: 105
+  items:
+    - itemId:
+        ref: item:10a00434
+      rate: 70.0
+      amount: 1~2
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:10a00435
+      rate: 25.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:20a00478
+      rate: 1.5
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

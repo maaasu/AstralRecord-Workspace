@@ -1,0 +1,68 @@
+# design:
+#   motif: "アルネリア / サバンナの討伐依頼"
+#   progression: 6
+schemaVersion: 1
+id: arneria_savanna_orb_hunt
+type: QUEST
+name: "&aアルネリアサバンナの討伐依頼"
+description:
+  - "&7アルネリア・サバンナでダスト・ジャッカル、ホーン・ガゼル、"
+  - "&7サンド・ハイエナ、スパイク・ウィード、ドライ・ボーンを倒す。"
+  - "&7討伐を終えたら村長マルクスに報告する。"
+icon: GOLDEN_SWORD
+repeat:
+  mode: COOLDOWN
+  cooldownSeconds: 600
+completion:
+  mode: NPC
+  turnInNpcId:
+    ref: mob:village_elder
+objectives:
+  - id: defeat_dust_jackal
+    type: KILL_MOB
+    targetId:
+      ref: mob:arneria_dust_jackal
+    label: "ダスト・ジャッカル"
+    amount: 25
+  - id: defeat_spike_weed
+    type: KILL_MOB
+    targetId:
+      ref: mob:arneria_spike_weed
+    label: "スパイク・ウィード"
+    amount: 20
+  - id: defeat_horn_gazelle
+    type: KILL_MOB
+    targetId:
+      ref: mob:arneria_horn_gazelle
+    label: "ホーン・ガゼル"
+    amount: 20
+  - id: defeat_sand_hyena
+    type: KILL_MOB
+    targetId:
+      ref: mob:arneria_sand_hyena
+    label: "サンド・ハイエナ"
+    amount: 20
+  - id: defeat_dry_bone
+    type: KILL_MOB
+    targetId:
+      ref: mob:arneria_dry_bone
+    label: "ドライ・ボーン"
+    amount: 20
+rewards:
+  items:
+    - itemId:
+        ref: item:40a00003
+      category: orb
+      amount: 6
+    - itemId:
+        ref: item:40a00001
+      category: orb
+      amount: 6
+    - itemId:
+        ref: item:40a00002
+      category: orb
+      amount: 6
+    - itemId:
+        ref: item:40a00011
+      category: orb
+      amount: 6
