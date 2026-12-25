@@ -77,15 +77,21 @@ public final class EquippedSkillHud {
 
     static String formatWorldTime(long ticks) {
         long minutes = (Math.floorMod(ticks, 24_000L) * 60L / 1_000L + 360L) % 1_440L;
-        return String.format(Locale.ROOT, "%02d:%02d", minutes / 60L, minutes % 60L);
+        int hours = (int) (minutes / 60L);
+        int mins = (int) (minutes % 60L);
+        return new String(new char[]{
+                (char) ('0' + hours / 10),
+                (char) ('0' + hours % 10),
+                ':',
+                (char) ('0' + mins / 10),
+                (char) ('0' + mins % 10)
+        });
     }
 
     private static String plain(String input) {
         return input == null ? null : PlainTextComponentSerializer.plainText().serialize(
                 LegacyComponentSerializer.legacyAmpersand().deserialize(input.replace('§', '&'))).strip();
     }
-
-    private record Metric(String label, String value, int palette) {}
 
     private record LocationRow(String name, String value, int icon, int namePalette, int valuePalette) {}
 
@@ -172,7 +178,7 @@ public final class EquippedSkillHud {
     }
 
     private static List<LocationRow> locationRows(Location location, boolean icons) {
-        if (location == null) return List.of();
+        if (location == null || (location.world() == null && location.area() == null)) return List.of();
         var rows = new ArrayList<LocationRow>(4);
         if (location.world() != null) {
             String name = location.world();
@@ -332,31 +338,41 @@ public final class EquippedSkillHud {
         int left = RIGHT;
         int encoded = parity + row;
         if (performance.hasPing()) {
-            var ping = new Metric(messages.text(language, "P_5675"), performance.ping() + "ms",
-                    performance.ping() < 50 ? PERFORMANCE_GREEN
-                            : performance.ping() < 100 ? PERFORMANCE_YELLOW : PERFORMANCE_RED);
+            int pingValue = performance.ping();
+            int palette = pingValue < 50 ? PERFORMANCE_GREEN
+                    : pingValue < 100 ? PERFORMANCE_YELLOW : PERFORMANCE_RED;
             int minLeft = performance.hasMspt() ? (LEFT + RIGHT) / 2 : LEFT;
-            left = appendMetric(foreground, ping, minLeft, RIGHT, textMarker, encoded);
+            left = appendMetric(foreground, messages.text(language, "P_5675"), pingValue + "ms", palette,
+                    minLeft, RIGHT, textMarker, encoded);
         }
         if (performance.hasMspt()) {
-            var mspt = new Metric(messages.text(language, "P_5674"), String.format(Locale.ROOT, "%.1f", performance.mspt()),
-                    performance.mspt() <= 25 ? PERFORMANCE_GREEN
-                            : performance.mspt() <= 40 ? PERFORMANCE_YELLOW : PERFORMANCE_RED);
+            double msptValue = performance.mspt();
+            int palette = msptValue <= 25 ? PERFORMANCE_GREEN
+                    : msptValue <= 40 ? PERFORMANCE_YELLOW : PERFORMANCE_RED;
             int right = performance.hasPing() ? left - METRIC_COLUMN_GAP : RIGHT;
-            left = appendMetric(foreground, mspt, LEFT, right, textMarker, encoded);
+            left = appendMetric(foreground, messages.text(language, "P_5674"), formatOneDecimal(msptValue), palette,
+                    LEFT, right, textMarker, encoded);
         }
         appendBackground(background, rows, row, left, RIGHT - 1);
     }
 
-    private static int appendMetric(TextComponent.Builder result, Metric metric, int minLeft, int right,
-                                    int textMarker, int parity) {
-        int valueLeft = Math.max(minLeft, right - HudGlyphs.pixelWidth(metric.value()));
+    private static int appendMetric(TextComponent.Builder result, String label, String value, int palette,
+                                    int minLeft, int right, int textMarker, int parity) {
+        int valueLeft = Math.max(minLeft, right - HudGlyphs.pixelWidth(value));
         int labelRight = valueLeft - METRIC_LABEL_GAP;
-        int labelLeft = Math.max(minLeft, labelRight - HudGlyphs.pixelWidth(metric.label()));
-        HudGlyphs.appendPixelText(result, metric.label(), labelRight - labelLeft, labelLeft, textMarker + 1, parity, true);
-        HudGlyphs.appendPixelText(result, metric.value(), right - valueLeft, valueLeft,
-                textMarker + (metric.palette() & 7), parity | 64, true);
+        int labelLeft = Math.max(minLeft, labelRight - HudGlyphs.pixelWidth(label));
+        HudGlyphs.appendPixelText(result, label, labelRight - labelLeft, labelLeft, textMarker + 1, parity, true);
+        HudGlyphs.appendPixelText(result, value, right - valueLeft, valueLeft,
+                textMarker + (palette & 7), parity | 64, true);
         return labelLeft;
+    }
+
+    private static String formatOneDecimal(double value) {
+        if (Double.doubleToRawLongBits(value) >= 0L && value < 1_000_000d) {
+            long tenths = Math.round(value * 10d);
+            return (tenths / 10L) + "." + (tenths % 10L);
+        }
+        return String.format(Locale.ROOT, "%.1f", value);
     }
 
     private static void appendBuff(TextComponent.Builder background, TextComponent.Builder foreground,
@@ -381,7 +397,9 @@ public final class EquippedSkillHud {
     public static String formatRemaining(long ticks) {
         if (ticks < 1200L) return seconds(ticks);
         long totalSeconds = Math.max(0L, ticks / 20L);
-        return String.format(Locale.ROOT, "%d:%02d", totalSeconds / 60L, totalSeconds % 60L);
+        long minutes = totalSeconds / 60L;
+        int seconds = (int) (totalSeconds % 60L);
+        return minutes + (seconds < 10 ? ":0" : ":") + seconds;
     }
 
     static String seconds(long ticks) {
