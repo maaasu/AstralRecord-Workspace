@@ -16,7 +16,9 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
     private const string ChapterFiveId = "beginner_weapon_crafting";
     private const string ChapterSixId = "beginner_class_change";
     private const string ChapterSevenId = "beginner_moss_tomb_ruins";
+    private const string ChapterEightId = "beginner_savanna_frontier";
     private const string ArneriaHuntId = "arneria_orb_hunt";
+    private const string ArneriaSavannaHuntId = "arneria_savanna_orb_hunt";
     private const string AstralEdgeId = "adventurer_astral_edge";
 
     private static readonly string[] ChapterOneSteps =
@@ -68,16 +70,25 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
         ("clear_moss_tomb_ruins", "DUNGEON_CLEARED", ["middle_earth_ruins"]),
     ];
 
+    private static readonly (string Id, string ConditionType, string[] TargetIds)[] ChapterEightRequirements =
+    [
+        ("accept_savanna_hunt", "QUEST_ACCEPTED", [ArneriaSavannaHuntId]),
+        ("report_savanna_hunt", "QUEST_COMPLETED", [ArneriaSavannaHuntId]),
+        ("obtain_sandbone_weapon", "SHOP_PURCHASED",
+            ["20a00479", "20a00480", "20a00481", "20a00482",
+             "20a00483", "20a00484", "20a00485", "20a00486"]),
+    ];
+
     public IReadOnlyList<GuideResponse> GetAll() =>
         new[]
         {
             GetById(ChapterOneId), GetById(ChapterTwoId), GetById(ChapterThreeId), GetById(ChapterFourId),
-            GetById(ChapterFiveId), GetById(ChapterSixId), GetById(ChapterSevenId),
+            GetById(ChapterFiveId), GetById(ChapterSixId), GetById(ChapterSevenId), GetById(ChapterEightId),
         }.OfType<GuideResponse>().ToArray();
 
     public GuideResponse? GetById(string guideId)
     {
-        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId or ChapterFourId or ChapterFiveId or ChapterSixId or ChapterSevenId)) return null;
+        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId or ChapterFourId or ChapterFiveId or ChapterSixId or ChapterSevenId or ChapterEightId)) return null;
 
         var payload = dbContext.Entries
             .AsNoTracking()
@@ -111,6 +122,8 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
             ChapterSixId => MatchesRequirements(chapter, ChapterSixRequirements),
             ChapterSevenId => chapter is { DisplayOrder: 70, Rewards: null }
                 && MatchesRequirements(chapter, ChapterSevenRequirements),
+            ChapterEightId => chapter is { DisplayOrder: 80, Rewards: null }
+                && MatchesRequirements(chapter, ChapterEightRequirements),
             _ => false,
         };
         return valid ? chapter : null;

@@ -41,6 +41,7 @@ import net.minestom.server.item.Material;
 import dev.astralrecord.server.core.PlayerProfiles;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.economy.currency.EconomySettlement;
+import java.util.function.BiConsumer;
 
 /** 公開コマンドと NPC から同じショップの決済へ接続する。 */
 public final class ShopCommands {
@@ -51,6 +52,7 @@ public final class ShopCommands {
     private final EconomySettlement settlement;
     private final MasterData masters;
     private final PlayerProfiles profiles;
+    private final BiConsumer<Player, String> onPurchased;
 
     private record Page(View view, MasterData.Snapshot definitions, Shop shop) {}
 
@@ -84,11 +86,17 @@ public final class ShopCommands {
 
     public ShopCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement,
                         MasterData masters, PlayerProfiles profiles) {
+        this(api, sessions, settlement, masters, profiles, (player, entryId) -> {});
+    }
+
+    public ShopCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement,
+                        MasterData masters, PlayerProfiles profiles, BiConsumer<Player, String> onPurchased) {
         this.api = api;
         this.sessions = sessions;
         this.settlement = settlement;
         this.masters = masters;
         this.profiles = profiles;
+        this.onPurchased = onPurchased == null ? (player, entryId) -> {} : onPurchased;
     }
 
     public void register() {
@@ -432,6 +440,7 @@ public final class ShopCommands {
         String name = itemName(player, item, product.itemId());
         tell(player, "shop_complete", COLORS.deserialize(name.replace('§', '&')), Component.text(quote.amount()));
         GuiSound.PURCHASE.play(player);
+        onPurchased.accept(player, product.id());
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu) {
             confirm(player, new Page(updated, page.definitions(), page.shop()), product, quantity, previous, weapon);
         }

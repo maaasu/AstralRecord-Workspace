@@ -307,6 +307,22 @@ public final class AttackActions {
         return true;
     }
 
+    /** 敵モブへ付与中の SkillBuffs 差分を通常攻撃の防御参照へ反映する。 */
+    private static CombatDefense buffedMobDefense(CombatDefense base, Map<String, Double> raw,
+                                                  Map<String, Double> buffed) {
+        if (raw == buffed) return base;
+        double evasion = Math.max(0d, base.evasion() + statDelta(raw, buffed, "EVASION"));
+        double general = Math.max(0d, base.general() + statDelta(raw, buffed, "DEFENSE"));
+        double melee = Math.max(0d, base.melee() + statDelta(raw, buffed, "MELEE_DEFENSE"));
+        double ranged = Math.max(0d, base.ranged() + statDelta(raw, buffed, "RANGED_DEFENSE"));
+        double magic = Math.max(0d, base.magic() + statDelta(raw, buffed, "MAGIC_DEFENSE"));
+        return new CombatDefense(evasion, general, melee, ranged, magic);
+    }
+
+    private static double statDelta(Map<String, Double> raw, Map<String, Double> buffed, String key) {
+        return buffed.getOrDefault(key, 0d) - raw.getOrDefault(key, 0d);
+    }
+
     /** 1度の発射で放つ通常攻撃を処理する。 */
     private void launchNormalVolley(Player player, Weapon weapon, Pos eye, double strikeMultiplier,
                                             BooleanSupplier current, Predicate<LivingEntity> targetAllowed,
@@ -323,9 +339,13 @@ public final class AttackActions {
                     valid = true;
                     CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
                     CombatDefense dummyDefense = dummies == null ? null : dummies.defense(target);
-                    CombatDefense defense = dummyDefense != null ? dummyDefense : mob == null ? CombatDefense.NONE : mob.defense();
-                    double multiplier = strikeMultiplier * SkillConditions.damageMultiplier(player);
-                    var resistances = mob == null ? Map.<String, Double>of() : mob.skillStats();
+                    Map<String, Double> baseMobStats = mob == null ? Map.of() : mob.skillStats();
+                    Map<String, Double> resistances = mob == null ? Map.of() : SkillBuffs.values(mob, baseMobStats);
+                    CombatDefense defense = dummyDefense != null ? dummyDefense
+                            : mob == null ? CombatDefense.NONE : buffedMobDefense(mob.defense(), baseMobStats, resistances);
+                    double incomingMultiplier = mob == null ? 1d
+                            : 1d - Math.clamp(resistances.getOrDefault("DAMAGE_REDUCTION_RATE", 0d), 0d, 100d) / 100d;
+                    double multiplier = strikeMultiplier * SkillConditions.damageMultiplier(player) * incomingMultiplier;
                     var random = ThreadLocalRandom.current();
                     var roll = weapon.rollDamage(ratio, multiplier, defense, criticalBonus,
                             elements, resistances, skill.modifiers(), random::nextDouble);

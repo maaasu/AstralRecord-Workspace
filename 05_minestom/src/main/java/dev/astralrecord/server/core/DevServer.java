@@ -496,7 +496,8 @@ public final class DevServer {
         var currency = new CurrencyCommands(api, economy, sessions, inventories.menus);
         inventories.menus.currencyDetails(currency::summary);
         var sell = new SellCommands(api, sessions, economy, inventories.menus::storageSource, inventories.menus::visibleBagSlot);
-        var shops = new ShopCommands(api, sessions, economy, masters, profiles);
+        var shops = new ShopCommands(api, sessions, economy, masters, profiles,
+                (player, entryId) -> guide.record(player, "SHOP_PURCHASED", entryId));
         market = new MarketCommands(api, economy, sessions);
         navigation.itemMenus(trash::open, orbs::open, currency::open);
         var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
