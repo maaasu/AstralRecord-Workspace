@@ -62,6 +62,7 @@ try {
         '-Dfile.encoding=UTF-8',
         '-Xms256m',
         "-Xmx$MaxHeap",
+        '-XX:+UseZGC',
         '--enable-native-access=ALL-UNNAMED',
         '--sun-misc-unsafe-memory-access=allow',
         '-XX:+UnlockExperimentalVMOptions',
