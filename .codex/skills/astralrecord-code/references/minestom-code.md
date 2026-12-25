@@ -5,6 +5,7 @@
 ## 実装
 
 - `05_minestom/src/main/java/dev/astralrecord/server` の 12 ドメイン構成（`feature/<ドメイン名>`）に沿って機能を置き、`core` のイベント・コマンド・接続処理から接続します。追加するタスクや Entity は、接続終了・インスタンス破棄・サーバー停止時の解除と回収も確認します。
+- 新規実装では個別実装を避け、[設計目次](../../../../05_minestom/docs/ARCHITECTURE.md) の共通部品（`DisplayEntities`・`shared/portal`・`MessageCatalog.legacy`・`MasterData` 等）とビルド時規約テストを確認します。
 - コマンドを追加・変更するときは、[コマンドのタブ補完](../../../../05_minestom/docs/コマンドのタブ補完.md) に従いサブコマンド・引数のタブ補完を必ず実装します。
 - 各機能から `player.sendActionBar(...)` を直接呼ばず、[アクションバー直接送信の禁止と HUD 振り分け規約](../../../../05_minestom/docs/GUIの演出とサウンド規約.md#アクションバー直接送信の禁止と-hud-振り分け規約) に従って常設 HUD・BossBar・Title・チャット等へ統合します。
 - GUI・宝箱などの操作は、左クリックやスニークだけで完結させます。[統合版対応の GUI・操作規約](../../../../05_minestom/docs/GUIの演出とサウンド規約.md#統合版対応右クリックなしの-gui操作規約)

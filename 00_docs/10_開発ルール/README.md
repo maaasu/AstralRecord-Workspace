@@ -21,6 +21,7 @@
 | こんな作業をするとき | 読む資料・スキル |
 |:--|:--|
 | Minestom のコードを変更する | `$astralrecord-code` · [Minestom の実装](../../.codex/skills/astralrecord-code/references/minestom-code.md) |
+| 新規実装で共通部品・自動検査を確認する | [Minestom 設計目次](../../05_minestom/docs/ARCHITECTURE.md) |
 | コマンドを追加・変更する | [コマンドのタブ補完](../../05_minestom/docs/コマンドのタブ補完.md) |
 | GUI・宝箱など、統合版でも操作する画面を作る | [統合版対応の GUI・操作規約](../../05_minestom/docs/GUIの演出とサウンド規約.md#統合版対応右クリックなしの-gui操作規約) |
 | アクションバー・HUD・BossBar・Title に表示する | [HUD 振り分け規約](../../05_minestom/docs/GUIの演出とサウンド規約.md#アクションバー直接送信の禁止と-hud-振り分け規約) |
