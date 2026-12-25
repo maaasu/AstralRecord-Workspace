@@ -1278,6 +1278,8 @@
   "setting_world_name_display": "ワールド名表示",
   "setting_area_name_display": "エリア名表示",
   "setting_action_ring_cooldown_display": "アクションリングのクールタイム",
+  "setting_action_ring_cooldown_center_display": "アクションリングCTの中央表示",
+  "setting_action_ring_cooldown_center_opacity": "アクションリングCT中央表示の透明度",
   "setting_dodge_charge_display": "ドッジ回数表示",
   "setting_equipped_skill_cooldown_display": "装備スキルのクールタイム",
   "setting_guide_display": "ガイド表示",

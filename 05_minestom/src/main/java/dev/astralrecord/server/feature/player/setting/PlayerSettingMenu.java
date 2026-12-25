@@ -56,7 +56,9 @@ public final class PlayerSettingMenu {
             new Entry(30, MSPT_DISPLAY, Material.CLOCK, "setting_performance"),
             new Entry(31, PING_DISPLAY, Material.REDSTONE, "setting_ping"),
             new Entry(32, SKILL_CAST_TIME_OPACITY, Material.CLOCK, "processing"),
-            new Entry(33, SKILL_ACTIVATION_NAME_OPACITY, Material.NAME_TAG, "skill"));
+            new Entry(33, SKILL_ACTIVATION_NAME_OPACITY, Material.NAME_TAG, "skill"),
+            new Entry(34, ACTION_RING_COOLDOWN_CENTER_DISPLAY, Material.TRIDENT, "setting_action_ring_cooldown"),
+            new Entry(43, ACTION_RING_COOLDOWN_CENTER_OPACITY, Material.TRIDENT, "setting_action_ring_cooldown"));
     /** 表示言語のボタンの位置。 */
     public static final int LANGUAGE_SLOT = 33;
     private static final Tag<PlayerSettingMenu> PAGE = Tag.Transient("astralrecord.settings_page");

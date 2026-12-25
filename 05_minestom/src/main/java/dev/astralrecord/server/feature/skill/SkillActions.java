@@ -120,6 +120,7 @@ public final class SkillActions {
     private Predicate<Player> campfireSoundReady = player -> false;
     private Predicate<Player> castHudReady = player -> false;
     private Predicate<Player> hudOpacityReady = player -> false;
+    private Predicate<Player> ringCooldownCenterReady = player -> false;
     private Predicate<Player> skillSoundsReady = player -> false;
     private Predicate<Player> javaSkillTooltips = player -> false;
 
@@ -289,6 +290,7 @@ public final class SkillActions {
         campfireSoundReady = player -> ServerResourcePack.javaCampfireRecoveryReady(player, features);
         castHudReady = player -> ServerResourcePack.javaSkillCastHudReady(player, features);
         hudOpacityReady = player -> ServerResourcePack.javaHudOpacityReady(player, features);
+        ringCooldownCenterReady = player -> ServerResourcePack.javaActionRingCooldownCenterReady(player, features);
         skillSoundsReady = player -> ServerResourcePack.javaSkillSoundsReady(player, features);
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features));
         javaSkillTooltips = player -> ServerResourcePack.javaSkillTooltipsReady(player, features);
@@ -1119,6 +1121,14 @@ public final class SkillActions {
     public Component resourcePackRingCooldown(Player player, int dodgeLayout) {
         var state = current(player);
         if (state == null || state.connection.reloading) return Component.empty();
+        boolean center = ringCooldownCenterReady.test(player)
+                && PlayerSettings.enabled(player, PlayerSettingKey.ACTION_RING_COOLDOWN_CENTER_DISPLAY);
+        int centerOpacity = 0;
+        if (center) {
+            if (ring.isSelectingJava(player)) return Component.empty();
+            centerOpacity = PlayerSettings.percentage(player, PlayerSettingKey.ACTION_RING_COOLDOWN_CENTER_OPACITY);
+            if (centerOpacity <= 0) return Component.empty();
+        }
         var loadout = state.syncedLoadout();
         if (loadout == null || !loadout.selectedPreset().unlocked()) return Component.empty();
         var build = build(player, state);
@@ -1142,7 +1152,9 @@ public final class SkillActions {
                         progress == null ? 0 : progress.duration(), available));
             }
         }
-        return ActionRingCooldownGlyphs.render(entries, dodgeLayout);
+        return center
+                ? ActionRingCooldownGlyphs.renderCenter(entries, centerOpacity)
+                : ActionRingCooldownGlyphs.render(entries, dodgeLayout);
     }
 
     public List<EquippedSkillHud.Entry> resourcePackSkillEntries(Player player) {

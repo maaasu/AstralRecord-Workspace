@@ -1283,7 +1283,7 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($ringHudEntry.Open())
             try { $actionRingCooldownHud = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($actionRingCooldownHud -cnotin @('1', '2')) { throw 'Invalid action ring cooldown HUD version marker.' }
+            if ($actionRingCooldownHud -cnotin @('1', '2', '3')) { throw 'Invalid action ring cooldown HUD version marker.' }
             foreach ($asset in @(
                 'assets/astralrecord/font/action_ring_cooldown.json'
                 'assets/astralrecord/textures/font/action_ring_cooldown.png'
@@ -1304,6 +1304,9 @@ function Publish-ResourcePacks {
                 finally { $reader.Dispose() }
                 if (!$shader.Contains('// BEGIN ASTRALRECORD ACTION RING COOLDOWN HUD')) {
                     throw "Missing action ring cooldown HUD shader block: $asset"
+                }
+                if ($actionRingCooldownHud -eq '3' -and !$shader.Contains('// BEGIN ASTRALRECORD ACTION RING COOLDOWN CENTER HUD')) {
+                    throw "Missing action ring cooldown center HUD shader block: $asset"
                 }
             }
         }

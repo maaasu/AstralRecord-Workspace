@@ -94,6 +94,11 @@ public final class ServerResourcePack {
         return javaPackApplied(player, features.hudOpacitySha1());
     }
 
+    /** アクションリングCT中央表示シェーダー（actionRingCooldownHud v3）適用済み接続。 */
+    public static boolean javaActionRingCooldownCenterReady(Player player, Features features) {
+        return javaPackApplied(player, features.actionRingCooldownCenterSha1());
+    }
+
     public static boolean javaReceptionDisplayReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.receptionDisplaySha1().isEmpty()
                 && features.receptionDisplaySha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
@@ -189,10 +194,37 @@ public final class ServerResourcePack {
                     String hudOpacitySha1, String orbRemotePanelSha1, String statusSheetPanelSha1,
                     String stellaMapTableSha1, String gatheringPresentationSha1, String equipmentPanelSha1,
                     String skillAndBestiaryPanelsSha1, String menuLayoutPanelsSha1,
-                    String wornHelmetModelsSha1, Set<Integer> wornHelmetModels) {
+                    String wornHelmetModelsSha1, Set<Integer> wornHelmetModels,
+                    String actionRingCooldownCenterSha1) {
         public Features {
             wornHelmetModelsSha1 = wornHelmetModelsSha1 == null ? "" : wornHelmetModelsSha1;
             wornHelmetModels = wornHelmetModels == null ? Set.of() : Set.copyOf(wornHelmetModels);
+            actionRingCooldownCenterSha1 = actionRingCooldownCenterSha1 == null ? "" : actionRingCooldownCenterSha1;
+        }
+        public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
+                 int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
+                 boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation,
+                 boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1,
+                 String skillEffectsSha1, String dungeonClearSoundSha1, String campfireRecoverySha1,
+                 String levelUpSoundsSha1, String skillSoundsSha1, String adventurerSkillSoundsSha1,
+                 String skillVisualsSha1, String adventurerSkillVisualsSha1, String mobOverheadSha1,
+                 String receptionDisplaySha1, String challengePanelSha1, String combatRewardPlaqueSha1,
+                 String skillTooltipsSha1, String mobCombatCuesSha1, String mobCombatCuesV3Sha1,
+                 String hotbarEmptySlotSha1, String dungeonReturnPortalSha1, String stellaSeedPortalSha1,
+                 String skillCastHudSha1, String hudOpacitySha1, String orbRemotePanelSha1,
+                 String statusSheetPanelSha1, String stellaMapTableSha1, String gatheringPresentationSha1,
+                 String equipmentPanelSha1, String skillAndBestiaryPanelsSha1, String menuLayoutPanelsSha1,
+                 String wornHelmetModelsSha1, Set<Integer> wornHelmetModels) {
+            this(actionRing, actionRingLabel, actionRingVfx, questTracking, locationHudVersion, profile,
+                    wideCombatMeter, dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation,
+                    morgrasPresentation, seleneaPresentation, fishingRodTipSha1, skillEffectsSha1,
+                    dungeonClearSoundSha1, campfireRecoverySha1, levelUpSoundsSha1, skillSoundsSha1,
+                    adventurerSkillSoundsSha1, skillVisualsSha1, adventurerSkillVisualsSha1, mobOverheadSha1,
+                    receptionDisplaySha1, challengePanelSha1, combatRewardPlaqueSha1, skillTooltipsSha1,
+                    mobCombatCuesSha1, mobCombatCuesV3Sha1, hotbarEmptySlotSha1, dungeonReturnPortalSha1,
+                    stellaSeedPortalSha1, skillCastHudSha1, hudOpacitySha1, orbRemotePanelSha1,
+                    statusSheetPanelSha1, stellaMapTableSha1, gatheringPresentationSha1, equipmentPanelSha1,
+                    skillAndBestiaryPanelsSha1, menuLayoutPanelsSha1, wornHelmetModelsSha1, wornHelmetModels, "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
                  int locationHudVersion, boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud,
@@ -513,6 +545,8 @@ public final class ServerResourcePack {
         boolean actionRingLabel = actionRing
                 && ("1".equals(ringLabel) || "2".equals(ringLabel) || "3".equals(ringLabel) || "4".equals(ringLabel));
         boolean actionRingVfx = actionRing && ("3".equals(ringLabel) || "4".equals(ringLabel));
+        String ringCooldownVersion = property(published, "actionRingCooldownHud");
+        boolean actionRingCooldown = "2".equals(ringCooldownVersion) || "3".equals(ringCooldownVersion);
         String mobCombatCues = property(published, "mobCombatCues");
         var selenea=published.get("seleneaPresentation");
         var fishing=published.get("fishingRodTip");
@@ -527,7 +561,7 @@ public final class ServerResourcePack {
                 "6".equals(property(published, "profileHud")),
                 "1".equals(property(published, "wideCombatMeter")),
                 "2".equals(property(published, "dodgeChargesHud")),
-                "2".equals(property(published, "actionRingCooldownHud")),
+                actionRingCooldown,
                 "1".equals(property(published, "challengeCountdown")),
                 "2".equals(property(published, "sunbirdPresentation")),
                 "3".equals(property(published, "mossZombiePresentation")),
@@ -564,7 +598,8 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "skillAndBestiaryPanels", sha1),
                 versionOneSha1(published, "menuLayoutPanels", sha1),
                 wornHelmets.isEmpty() ? "" : sha1,
-                wornHelmets);
+                wornHelmets,
+                "3".equals(ringCooldownVersion) ? sha1 : "");
     }
 
     /** 配布マニフェストの wornHelmetModels（1〜16777215 の重複なし整数配列）を解析する。 */

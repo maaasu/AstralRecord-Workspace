@@ -1278,6 +1278,8 @@
   "setting_world_name_display": "World Name Display",
   "setting_area_name_display": "Area Name Display",
   "setting_action_ring_cooldown_display": "Action Ring Cooldown",
+  "setting_action_ring_cooldown_center_display": "Center Action Ring Cooldown",
+  "setting_action_ring_cooldown_center_opacity": "Center Cooldown Opacity",
   "setting_dodge_charge_display": "Dodge Charges Display",
   "setting_equipped_skill_cooldown_display": "Equipped Skill Cooldown",
   "setting_guide_display": "Guide Display",

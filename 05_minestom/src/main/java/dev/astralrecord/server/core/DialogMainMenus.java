@@ -54,6 +54,8 @@ public final class DialogMainMenus {
                 SKILL_CAST_TIME_OPACITY,
                 SKILL_ACTIVATION_NAME_OPACITY,
                 ACTION_RING_COOLDOWN_DISPLAY,
+                ACTION_RING_COOLDOWN_CENTER_DISPLAY,
+                ACTION_RING_COOLDOWN_CENTER_OPACITY,
                 EQUIPPED_SKILL_COOLDOWN_DISPLAY,
                 SKILL_TREE_COMPACT_DISPLAY)),
         VISUAL("visual", "描画・演出設定", "攻撃範囲・当たり判定表示、パーティクル密度、防具表示、暗視、装備詳細表示を設定します", "equipment", false, List.of(
