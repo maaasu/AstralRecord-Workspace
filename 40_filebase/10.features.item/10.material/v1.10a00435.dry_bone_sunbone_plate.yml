@@ -1,0 +1,17 @@
+# design:
+#   motif: "動物 / 太陽に焼かれた骨板"
+#   progression: 6
+schemaVersion: 1
+id: 10a00435
+category: material
+name: "&eサンボーンプレート"
+icon: ARMADILLO_SCUTE
+customModelData: 230435
+rarity: UNCOMMON
+maxStack: 64
+saleValue: 28
+lore:
+  - "&7ドライ・ボーンが盾として構えていた厚い骨板。"
+  - "&7武器職人でサンドボーン武器の交換に使える。"
+unTradeable: false
+unSellable: false

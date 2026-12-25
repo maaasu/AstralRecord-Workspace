@@ -1,0 +1,91 @@
+# design:
+#   motif: "動物 / 砂ぼこりのジャッカル"
+#   progression: 6
+schemaVersion: 1
+id: arneria_dust_jackal
+type: MOB
+category: ENEMY
+name: "&eダスト・ジャッカル"
+level: 7
+entityType: WOLF
+icon: WOLF_SPAWN_EGG
+iconModel: mob_head_wolf
+lore:
+  - "&7砂ぼこりを立てて駆け回るサバンナのジャッカル。"
+  - "&7素早く噛みついた直後に距離を取って回り込む。"
+tags:
+  - midgard
+  - savanna
+  - beast
+  - wolf
+  - melee
+
+baseStats:
+  - status: MAX_HEALTH
+    value: 928
+  - status: ATTACK
+    value: 62
+  - status: DEFENSE
+    value: 27.55
+  - status: ACCURACY
+    value: 95
+  - status: EVASION
+    value: 5.50
+  - status: SHIELD_BREAK
+    value: 4
+  - status: MOVEMENT_SPEED
+    value: 118
+  - status: NONE_RESISTANCE
+    value: 3.03
+  - status: FIRE_RESISTANCE
+    value: 3.03
+  - status: ICE_RESISTANCE
+    value: 3.03
+  - status: LIGHTNING_RESISTANCE
+    value: 3.03
+
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 5
+    speed: 1.05
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 13
+    deaggroRange: 18
+    leashRange: 18
+  combat:
+    style: MELEE
+    preferredRange: 2
+    skills:
+      - id: mob_dust_jackal_hit_and_run
+        activationRange: 2.3
+        cooldownTicks: 42
+        castTimeTicks: 7
+        params:
+          damageRatio: 1.05
+          retreatDistance: 4.5
+
+drops:
+  exp: 85
+  items:
+    - itemId:
+        ref: item:10a00426
+      rate: 70.0
+      amount: 1~2
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:10a00427
+      rate: 20.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:20a00478
+      rate: 1.2
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

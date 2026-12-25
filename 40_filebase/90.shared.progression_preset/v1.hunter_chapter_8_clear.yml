@@ -1,0 +1,203 @@
+# design:
+#   motif: "ハンター / アルネリア・サバンナの開拓"
+#   progression: 0
+# モス・トゥームの地下遺跡を周回してモス・メイル一式を整えたプレイヤーLv.7（ハンターLv.18）から、
+# アルネリアサバンナの討伐依頼（5種計105体）を達成しサンドボーン・ボウへ交換したプレイヤーLv.8（ハンターLv.20）。
+# 武器交換でサバンナ通常素材5種各6個とサンボーンプレート2個を消費済み。余剰ドロップと討伐依頼報酬（オーブ4種各6個）を合算する。
+# 序盤の雑魚素材および遺跡周回のルイン・コイン・シルバー・メダルは防具・武器の工賃捻出のため売却済み。
+schemaVersion: 1
+type: PROGRESSION_PRESET
+id: hunter_chapter_8_clear
+name: "ハンター チャプター8クリア"
+classId: hunter
+buildId: chapter_8_clear
+levels:
+  - level: 1
+    classLevel: 1
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1059, 1060, 1061, 1063, 1068, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00003"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills: []
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00415", amount: 6}
+      - {item: "item:10a00418", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 8}
+      - {item: "item:40a00001", amount: 10}
+      - {item: "item:40a00002", amount: 9}
+      - {item: "item:40a00011", amount: 19}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
+  - level: 5
+    classLevel: 12
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+      - beginner_moss_tomb_ruins
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1059, 1060, 1061, 1062, 1063, 1068, 1072, 1073, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964, 2965, 2966, 2970, 2971, 2972, 2973, 2974, 2976, 2977, 2978, 2990]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00469"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+      - {skill: "skill:adventurer_quick_shot"}
+      - {skill: "skill:hunter_fade_shot"}
+      - {skill: "skill:hunter_arrow_rain"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_quick_shot"}
+      - {slot: 2, skill: "skill:hunter_fade_shot"}
+      - {slot: 3, skill: "skill:hunter_arrow_rain"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00036", amount: 5}
+      - {item: "item:10a00031", amount: 1}
+      - {item: "item:10a00420", amount: 3}
+      - {item: "item:10a00421", amount: 3}
+      - {item: "item:10a00422", amount: 2}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 10}
+      - {item: "item:40a00001", amount: 12}
+      - {item: "item:40a00002", amount: 11}
+      - {item: "item:40a00011", amount: 21}
+      - {item: "item:10a00019", amount: 2}
+      - {item: "item:10a00025", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
+  - level: 7
+    classLevel: 18
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+      - beginner_moss_tomb_ruins
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1068, 1072, 1073, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964, 2965, 2966, 2967, 2968, 2969, 2970, 2971, 2972, 2973, 2974, 2975, 2976, 2977, 2978, 2979, 2981, 2990]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00469"}
+      - {slot: HEAD, item: "item:20a00462"}
+      - {slot: CHEST, item: "item:20a00463"}
+      - {slot: LEGS, item: "item:20a00464"}
+      - {slot: FEET, item: "item:20a00465"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+      - {skill: "skill:adventurer_quick_shot"}
+      - {skill: "skill:hunter_fade_shot"}
+      - {skill: "skill:hunter_arrow_rain"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_quick_shot"}
+      - {slot: 2, skill: "skill:hunter_fade_shot"}
+      - {slot: 3, skill: "skill:hunter_arrow_rain"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00036", amount: 18}
+      - {item: "item:10a00031", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 14}
+      - {item: "item:40a00001", amount: 18}
+      - {item: "item:40a00002", amount: 13}
+      - {item: "item:40a00011", amount: 26}
+      - {item: "item:10a00019", amount: 12}
+      - {item: "item:10a00025", amount: 4}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
+  - level: 8
+    classLevel: 20
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+      - beginner_moss_tomb_ruins
+      - beginner_savanna_frontier
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064, 1068, 1072, 1073, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964, 2965, 2966, 2967, 2968, 2969, 2970, 2971, 2972, 2973, 2974, 2975, 2976, 2977, 2978, 2979, 2981, 2982, 2983, 2990]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00482"}
+      - {slot: HEAD, item: "item:20a00462"}
+      - {slot: CHEST, item: "item:20a00463"}
+      - {slot: LEGS, item: "item:20a00464"}
+      - {slot: FEET, item: "item:20a00465"}
+      - {slot: TALISMAN_1, item: "item:20a00478"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+      - {skill: "skill:adventurer_quick_shot"}
+      - {skill: "skill:hunter_fade_shot"}
+      - {skill: "skill:hunter_arrow_rain"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_quick_shot"}
+      - {slot: 2, skill: "skill:hunter_fade_shot"}
+      - {slot: 3, skill: "skill:hunter_arrow_rain"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00426", amount: 20}
+      - {item: "item:10a00427", amount: 5}
+      - {item: "item:10a00428", amount: 15}
+      - {item: "item:10a00429", amount: 4}
+      - {item: "item:10a00430", amount: 14}
+      - {item: "item:10a00431", amount: 3}
+      - {item: "item:10a00432", amount: 15}
+      - {item: "item:10a00433", amount: 4}
+      - {item: "item:10a00434", amount: 15}
+      - {item: "item:10a00435", amount: 3}
+      - {item: "item:20a00469", amount: 1}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 24}
+      - {item: "item:40a00001", amount: 30}
+      - {item: "item:40a00002", amount: 21}
+      - {item: "item:40a00011", amount: 40}
+      - {item: "item:10a00019", amount: 26}
+      - {item: "item:10a00025", amount: 4}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}

@@ -1,0 +1,91 @@
+# design:
+#   motif: "動物 / 砂のハイエナ"
+#   progression: 6
+schemaVersion: 1
+id: arneria_sand_hyena
+type: MOB
+category: ENEMY
+name: "&cサンド・ハイエナ"
+level: 8
+entityType: FOX
+icon: FOX_SPAWN_EGG
+iconModel: mob_head_fox
+lore:
+  - "&7獲物を取り囲んで追い詰めるサバンナのハイエナ。"
+  - "&7体力が減ると鳴き声でダスト・ジャッカルを呼び寄せる。"
+tags:
+  - midgard
+  - savanna
+  - beast
+  - melee
+  - support
+
+baseStats:
+  - status: MAX_HEALTH
+    value: 1070
+  - status: ATTACK
+    value: 69
+  - status: DEFENSE
+    value: 31.57
+  - status: ACCURACY
+    value: 95
+  - status: EVASION
+    value: 5.92
+  - status: SHIELD_BREAK
+    value: 4
+  - status: MOVEMENT_SPEED
+    value: 108
+  - status: NONE_RESISTANCE
+    value: 3.54
+  - status: FIRE_RESISTANCE
+    value: 3.54
+  - status: ICE_RESISTANCE
+    value: 3.54
+  - status: LIGHTNING_RESISTANCE
+    value: 3.54
+
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 5
+    speed: 0.95
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 13
+    deaggroRange: 18
+    leashRange: 18
+  combat:
+    style: MELEE
+    preferredRange: 2
+    skills:
+      - id: mob_sand_hyena_howl_call
+        activationRange: 12
+        cooldownTicks: 160
+        castTimeTicks: 22
+        params:
+          maxCount: 2
+          hpThreshold: 0.70
+
+drops:
+  exp: 105
+  items:
+    - itemId:
+        ref: item:10a00430
+      rate: 65.0
+      amount: 1~2
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:10a00431
+      rate: 15.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:20a00478
+      rate: 1.5
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

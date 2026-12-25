@@ -1,0 +1,17 @@
+# design:
+#   motif: "動物 / 日焼けして白く乾いた骨"
+#   progression: 6
+schemaVersion: 1
+id: 10a00434
+category: material
+name: "&fブリーチボーン"
+icon: BONE_MEAL
+customModelData: 230434
+rarity: COMMON
+maxStack: 64
+saleValue: 6
+lore:
+  - "&7ドライ・ボーンから崩れ落ちた白く乾いた骨片。"
+  - "&7武器職人でサンドボーン武器の交換に使える。"
+unTradeable: false
+unSellable: false

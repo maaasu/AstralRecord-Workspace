@@ -1,0 +1,63 @@
+# design:
+#   motif: "アルネリア / サバンナの討伐と武器更新"
+#   progression: 6
+schemaVersion: 3
+id: beginner_savanna_frontier
+category: beginner
+displayOrder: 80
+title: "アルネリア・サバンナで新たな武器を仕立てよう"
+iconMaterial: ACACIA_SAPLING
+summary: "&7モス・メイルを整えたあと、アルネリアサバンナの討伐依頼とサンドボーン武器の交換に挑む。推奨プレイヤーLv.7。"
+steps:
+  - id: accept_savanna_hunt
+    text: "&fアルネリアサバンナの討伐依頼を受ける"
+    details:
+      - "&7モス・トゥームの地下遺跡を周回し、防具職人で&eモス・メイル&7の各部位を整えてから挑むのが目安。"
+      - "&7推奨は&eプレイヤーLv.7&7前後。準備ができたら星影の街ノクスで村長マルクスに話しかけ、&eアルネリアサバンナの討伐依頼&7を選ぶ。"
+      - "&7ダスト・ジャッカル、ホーン・ガゼル、サンド・ハイエナ、スパイク・ウィード、ドライ・ボーンを倒した数は、依頼を受けてから数える。"
+      - "&7村長マルクスの討伐依頼は完了から&e10分&7たつと繰り返し受け直せる。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: village_elder
+      description: "&dクリックで村長マルクスの場所を表示する。"
+    condition:
+      type: QUEST_ACCEPTED
+      targetId: arneria_savanna_orb_hunt
+  - id: report_savanna_hunt
+    text: "&fアルネリアサバンナの討伐依頼を報告する"
+    details:
+      - "&7星影の街ノクスの初期スポーン地点でしゃがみ、&eアルネリア始まりの島&7を選ぶ。"
+      - "&7島の到着地点から東へ進み、草原の北にある石塀の門（X:-324、Z:-618付近）を北へ抜けると&eアルネリア・サバンナ&7に出る。"
+      - "&7受注後、アルネリア・サバンナで&eダスト・ジャッカル&7を25体、&eホーン・ガゼル&7・&eサンド・ハイエナ&7・&eスパイク・ウィード&7・&eドライ・ボーン&7を各20体倒す。"
+      - "&75種からまれに落ちる&e{item:20a00478}&7は、プレイヤーLv.7から装備画面の「タリスマン 1」または「タリスマン 2」に装備できる。"
+      - "&7討伐を終えたらメインメニューの「帰還」で星影の街ノクスへ戻る。"
+      - "&7村長マルクスに報告し、&e{item:40a00003}&7・&e{item:40a00001}&7・&e{item:40a00002}&7・&e{item:40a00011}&7を各6個受け取る。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: village_elder
+      description: "&dクリックで村長マルクスの場所を表示する。"
+    condition:
+      type: QUEST_COMPLETED
+      targetId: arneria_savanna_orb_hunt
+  - id: obtain_sandbone_weapon
+    text: "&fサンドボーン武器を仕立てる"
+    details:
+      - "&7アルネリア・サバンナの5種から集めた&e{item:10a00426}&7・&e{item:10a00428}&7・&e{item:10a00430}&7・&e{item:10a00432}&7・&e{item:10a00434}&7を各6個、&e{item:10a00435}&7を2個用意する。"
+      - "&7工賃の&e1000ゴールド&7が足りないときは、余った&e{item:10a00427}&7・&e{item:10a00429}&7・&e{item:10a00431}&7・&e{item:10a00433}&7を星影の街ノクスの買取係で売却する。"
+      - "&7星影の街ノクスの武器職人を右クリックして武器種別を選び、自分の職業に合うサンドボーン武器（&e{item:20a00479}&7・&e{item:20a00480}&7・&e{item:20a00481}&7・&e{item:20a00482}&7・&e{item:20a00483}&7・&e{item:20a00484}&7・&e{item:20a00485}&7・&e{item:20a00486}&7のいずれか）を1本交換すると達成になる。"
+      - "&7サンドボーン武器は&eプレイヤーLv.8&7から装備できる。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: weapon_craftsman
+      description: "&dクリックで武器職人の場所を表示する。"
+    condition:
+      type: SHOP_PURCHASED
+      targetIds:
+        - 20a00479
+        - 20a00480
+        - 20a00481
+        - 20a00482
+        - 20a00483
+        - 20a00484
+        - 20a00485
+        - 20a00486

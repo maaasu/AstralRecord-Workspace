@@ -1,0 +1,17 @@
+# design:
+#   motif: "植物 / 硬質な棘"
+#   progression: 6
+schemaVersion: 1
+id: 10a00433
+category: material
+name: "&eニードルスパイン"
+icon: CACTUS
+customModelData: 230433
+rarity: UNCOMMON
+maxStack: 64
+saleValue: 24
+lore:
+  - "&7スパイク・ウィードが飛ばす針のように硬いトゲ。"
+  - "&7星影の街ノクスの買取係で高く売却できる。"
+unTradeable: false
+unSellable: false

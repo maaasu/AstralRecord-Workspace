@@ -1,0 +1,17 @@
+# design:
+#   motif: "動物 / しなやかな獣革"
+#   progression: 6
+schemaVersion: 1
+id: 10a00429
+category: material
+name: "&eスウィフトレザー"
+icon: PHANTOM_MEMBRANE
+customModelData: 230429
+rarity: UNCOMMON
+maxStack: 64
+saleValue: 25
+lore:
+  - "&7ホーン・ガゼルから採れる薄くて丈夫な革。"
+  - "&7星影の街ノクスの買取係で高く売却できる。"
+unTradeable: false
+unSellable: false

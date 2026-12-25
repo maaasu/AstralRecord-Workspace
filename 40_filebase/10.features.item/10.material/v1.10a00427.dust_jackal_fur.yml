@@ -1,0 +1,17 @@
+# design:
+#   motif: "動物 / 砂色の毛皮"
+#   progression: 6
+schemaVersion: 1
+id: 10a00427
+category: material
+name: "&eダストファー"
+icon: RABBIT_HIDE
+customModelData: 230427
+rarity: UNCOMMON
+maxStack: 64
+saleValue: 22
+lore:
+  - "&7ダスト・ジャッカルから採れる乾いた砂色の毛皮。"
+  - "&7星影の街ノクスの買取係で高く売却できる。"
+unTradeable: false
+unSellable: false
