@@ -53,6 +53,7 @@ import net.minestom.server.timer.TaskSchedule;
  */
 public final class ScriptSkillExecutor {
     private static final Duration SYNC_TIMEOUT = Duration.ofMillis(450);
+    private static final Duration SYNC_TIMER_TIMEOUT = Duration.ofMillis(25);
     private static final int MAX_COMMANDS_PER_INVOCATION = 128;
     private static final double NEARBY_SEARCH_RADIUS = 24.0;
     private static final int MAX_NEARBY_ENEMIES = 16;
@@ -1987,6 +1988,8 @@ public final class ScriptSkillExecutor {
         int delayTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "delayTicks", 10), 1, 20 * 120);
         int repeatTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "repeatTicks", 0), 0, 20 * 60);
         int maxRuns = Math.clamp(ScriptCommandCodec.integer(cmd, "maxRuns", repeatTicks > 0 ? 10 : 1), 1, 200);
+        boolean sync = ScriptCommandCodec.bool(cmd, "sync", false);
+        boolean includeNearby = ScriptCommandCodec.bool(cmd, "includeNearby", true);
         JsonObject timerState = ScriptCommandCodec.object(cmd, "state").deepCopy();
 
         Set<Task> tracked = tasksFor(cast.player());
@@ -2017,20 +2020,46 @@ public final class ScriptSkillExecutor {
                 releaseHandle.run();
                 return TaskSchedule.stop();
             }
-            if (!inFlight.compareAndSet(false, true)) {
+            if (!sync && !inFlight.compareAndSet(false, true)) {
                 return repeatTicks > 0 ? TaskSchedule.tick(repeatTicks) : TaskSchedule.tick(1);
             }
             int currentRun = runIndex[0];
             runIndex[0]++;
             boolean lastRun = repeatTicks <= 0 || runIndex[0] >= maxRuns;
+            if (sync) {
+                boolean timedOutOrEmpty;
+                try {
+                    JsonObject payload = perf.call(() -> buildTimerPayload(
+                            skillId, cast, timerId, currentRun, timerState, includeNearby));
+                    var resultOpt = runtime.invokeSync(
+                            ScriptRegistry.Kind.SKILL, skillId, "onTimer", payload, SYNC_TIMER_TIMEOUT);
+                    timedOutOrEmpty = resultOpt.isEmpty();
+                    if (!timedOutOrEmpty) {
+                        clearAsyncFailure(skillId, "onTimer");
+                        if (cancelled.get() || epoch.get() != expectedEpoch || !cast.present()) {
+                            releaseHandle.run();
+                            return TaskSchedule.stop();
+                        }
+                        // 単発・最終回はコマンド適用直前まで named に残し、同名再登録を消さない。
+                        if (lastRun) releaseHandle.run();
+                        JsonObject res = resultOpt.get();
+                        perf.run(() -> applyTimerResult(skillId, cast, timerState, res));
+                    }
+                } catch (RuntimeException failure) {
+                    releaseHandle.run();
+                    throw failure;
+                }
+                if (lastRun || cancelled.get() || epoch.get() != expectedEpoch || !cast.present()
+                        || (handleRef[0] != null && named.get(key) != handleRef[0])) {
+                    releaseHandle.run();
+                    return TaskSchedule.stop();
+                }
+                // タイムアウト・失敗時は単一 GraalJS ワーカーのキュー蓄積を抑えるため待機を少し広げる。
+                return TaskSchedule.tick(timedOutOrEmpty ? Math.max(repeatTicks, 4) : repeatTicks);
+            }
             try {
-                JsonObject payload = perf.call(() -> {
-                    var built = buildCastPayload(skillId, cast);
-                    built.addProperty("timerId", timerId);
-                    built.addProperty("runIndex", currentRun);
-                    built.add("state", timerState.deepCopy());
-                    return built;
-                });
+                JsonObject payload = perf.call(() -> buildTimerPayload(
+                        skillId, cast, timerId, currentRun, timerState, includeNearby));
                 runtime.invokeAsync(ScriptRegistry.Kind.SKILL, skillId, "onTimer", payload).whenComplete((resultOpt, error) -> {
                     if (error != null) {
                         reportAsyncFailure(skillId, "onTimer", error);
@@ -2050,13 +2079,7 @@ public final class ScriptSkillExecutor {
                             if (cancelled.get() || epoch.get() != expectedEpoch || !cast.present()) return;
                             // 単発・最終回はコマンド適用直前まで named に残し、発火直前の cancelTimer / 同名上書きを効かせる。
                             if (lastRun) releaseHandle.run();
-                            perf.run(() -> {
-                                if (res.has("state") && res.get("state").isJsonObject()) {
-                                    timerState.entrySet().clear();
-                                    res.getAsJsonObject("state").entrySet().forEach(e -> timerState.add(e.getKey(), e.getValue().deepCopy()));
-                                }
-                                applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
-                            });
+                            perf.run(() -> applyTimerResult(skillId, cast, timerState, res));
                         } finally {
                             if (lastRun) releaseHandle.run();
                             inFlight.set(false);
@@ -2080,6 +2103,27 @@ public final class ScriptSkillExecutor {
         handleRef[0] = new NamedTimer(task, cancelled);
         tracked.add(task);
         named.put(key, handleRef[0]);
+    }
+
+    private JsonObject buildTimerPayload(String skillId, SkillEffects.Cast cast, String timerId,
+                                         int runIndex, JsonObject timerState, boolean includeNearby) {
+        var built = buildCastPayload(skillId, cast, includeNearby, includeNearby);
+        if (!includeNearby) {
+            built.add("nearbyEnemies", new JsonArray());
+            built.add("nearbyAllies", new JsonArray());
+        }
+        built.addProperty("timerId", timerId);
+        built.addProperty("runIndex", runIndex);
+        built.add("state", timerState.deepCopy());
+        return built;
+    }
+
+    private void applyTimerResult(String skillId, SkillEffects.Cast cast, JsonObject timerState, JsonObject res) {
+        if (res.has("state") && res.get("state").isJsonObject()) {
+            timerState.entrySet().clear();
+            res.getAsJsonObject("state").entrySet().forEach(e -> timerState.add(e.getKey(), e.getValue().deepCopy()));
+        }
+        applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
     }
 
     private void handleCancelTimer(String skillId, SkillEffects.Cast cast, JsonObject cmd) {

@@ -536,6 +536,10 @@ export interface ScheduleTimerCommand {
     readonly delayTicks: number;
     readonly repeatTicks?: number;
     readonly maxRuns?: number;
+    /** true の場合、ティックスレッド上で同期評価して非同期往復の 1〜2 tick 遅延を避ける（Skill の軽量監視タイマー向け、既定 false） */
+    readonly sync?: boolean;
+    /** false の場合、nearbyEnemies / nearbyAllies の毎ティック探索と JSON 化を省略する（既定 true） */
+    readonly includeNearby?: boolean;
     readonly state?: Record<string, unknown>;
 }
 
