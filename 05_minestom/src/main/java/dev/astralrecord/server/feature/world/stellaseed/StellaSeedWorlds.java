@@ -1719,9 +1719,15 @@ public final class StellaSeedWorlds implements AutoCloseable, StellaSeedChalleng
                     obelisk.forgetViewer(player);
                 }
                 if (player.isOnline()) {
-                    MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                        if (player.isOnline()) player.refreshCommands();
-                    });
+                    // 拠点帰還直後のチャンク送信バーストと大型のコマンドツリー再送が同一 tick で重ならないよう遅らせる。
+                    MinecraftServer.getSchedulerManager()
+                            .buildTask(() -> {
+                                if (!closed && player.isOnline() && !isStellaSeed(player.getInstance())) {
+                                    player.refreshCommands();
+                                }
+                            })
+                            .delay(TaskSchedule.tick(20))
+                            .schedule();
                 }
             }
         });

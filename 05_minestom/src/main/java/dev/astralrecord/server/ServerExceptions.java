@@ -33,6 +33,8 @@ public final class ServerExceptions {
     static final String ENTITY_VIEW_DISTANCE_PROPERTY = "minestom.entity-view-distance";
     static final String DEFAULT_CHUNK_VIEW_DISTANCE = "10";
     static final String DEFAULT_ENTITY_VIEW_DISTANCE = "8";
+    static final String MAX_CHUNKS_PER_TICK_PROPERTY = "minestom.chunk-queue.max-per-tick";
+    static final String DEFAULT_MAX_CHUNKS_PER_TICK = "12.0";
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static volatile Function<Instance, String> worldNameResolver =
             instance -> instance == null ? "none" : instance.getUuid().toString();
@@ -41,7 +43,8 @@ public final class ServerExceptions {
 
     /**
      * {@link MinecraftServer#init} より前に呼び出し、Minestom 標準システムプロパティの未指定時既定値
-     * （ソケット I/O 例外の抑制解除、KeepAlive タイムアウト、ディスパッチャスレッド数、チャンク／エンティティ視野距離）を設定する。
+     * （ソケット I/O 例外の抑制解除、KeepAlive タイムアウト、ディスパッチャスレッド数、チャンク／エンティティ視野距離、
+     * 1 tick あたりチャンク送信上限）を設定する。
      * 既に明示指定がある場合はそちらを尊重する。
      */
     public static void configureSystemProperties() {
@@ -50,6 +53,7 @@ public final class ServerExceptions {
         setDefaultProperty(DISPATCHER_THREADS_PROPERTY, Integer.toString(defaultDispatcherThreads()));
         setDefaultProperty(CHUNK_VIEW_DISTANCE_PROPERTY, DEFAULT_CHUNK_VIEW_DISTANCE);
         setDefaultProperty(ENTITY_VIEW_DISTANCE_PROPERTY, DEFAULT_ENTITY_VIEW_DISTANCE);
+        setDefaultProperty(MAX_CHUNKS_PER_TICK_PROPERTY, DEFAULT_MAX_CHUNKS_PER_TICK);
     }
 
     static int defaultDispatcherThreads() {
