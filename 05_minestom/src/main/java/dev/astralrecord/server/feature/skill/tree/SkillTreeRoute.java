@@ -182,7 +182,7 @@ public final class SkillTreeRoute<C> {
         command.setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player player)) return;
             if (GameCommands.hasTokenCount(context, 1)) {
-                travel.accept(player, false);
+                travel.accept(player, TREE.equals(worlds.id(player.getInstance())));
             } else {
                 messages.sendSystem(player, sessions.language(player), "skilltree_route_usage");
             }
