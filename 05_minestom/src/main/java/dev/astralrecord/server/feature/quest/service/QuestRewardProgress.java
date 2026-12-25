@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.quest.service;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,9 @@ import java.util.UUID;
 public record QuestRewardProgress(JsonObject snapshot, int level, long experience, int classLevel,
                                   long classExperience, boolean rebirth, long expPoints, boolean rebirthCompleted) {
     private static final int[] XP_WAVE = {0, 90, 35, 140, 60, 185, 95, 230};
+    private static final int MAX_CACHED_CLASS_LEVEL = 10_000;
+    private static final MasterData.CacheKey<ClassExpTable> CLASS_EXP_TABLE_CACHE =
+            new MasterData.CacheKey<>(ClassExpTable.class);
 
     public static QuestRewardProgress plan(UUID account, JsonObject state, JsonObject characterClass, long amount)
             throws IOException {
@@ -130,9 +134,71 @@ public record QuestRewardProgress(JsonObject snapshot, int level, long experienc
         int limit = Math.max(1, integer(characterClass, "maxLevel", 100));
         if (level >= limit) return 100;
         int rate = Math.max(10, integer(characterClass, "expRate", 100));
+        return computeClassProgressPercent(rate, level, experience);
+    }
+
+    /** スナップショット世代ごとにキャッシュされた必要経験値テーブルを使い、O(1)・deepCopy ゼロで進捗率を返す。 */
+    public static Integer classProgressPercent(MasterData.Snapshot snapshot, String classId,
+                                               int classLevel, long classExperience) {
+        if (snapshot == null || classId == null || snapshot.characterClassReadOnly(classId) == null) return null;
+        ClassExpTable table = snapshot.computeCached(
+                CLASS_EXP_TABLE_CACHE, classId, QuestRewardProgress::loadClassExpTable);
+        return table == null ? null : table.progressPercent(classLevel, classExperience);
+    }
+
+    private static ClassExpTable loadClassExpTable(MasterData.Snapshot snapshot, String classId) {
+        var characterClass = snapshot.characterClassReadOnly(classId);
+        if (characterClass == null) return null;
+        int limit = Math.max(1, characterClass.getInt("maxLevel", 100));
+        int rate = Math.max(10, characterClass.getInt("expRate", 100));
+        return ClassExpTable.of(limit, rate);
+    }
+
+    private static int computeClassProgressPercent(int rate, int level, long experience) {
         long earned = experience;
         for (int previous = 1; previous < level; previous++) earned -= classLevelCost(previous, rate);
         return (int) Math.floor(Math.clamp((double) earned / classLevelCost(level, rate), 0d, 1d) * 100);
+    }
+
+    private static final class ClassExpTable {
+        private final int maxLevel;
+        private final int expRate;
+        private final long[] thresholds;
+        private final long[] costs;
+
+        private ClassExpTable(int maxLevel, int expRate, long[] thresholds, long[] costs) {
+            this.maxLevel = maxLevel;
+            this.expRate = expRate;
+            this.thresholds = thresholds;
+            this.costs = costs;
+        }
+
+        private static ClassExpTable of(int maxLevel, int expRate) {
+            if (maxLevel <= 1 || maxLevel > MAX_CACHED_CLASS_LEVEL) {
+                return new ClassExpTable(maxLevel, expRate, null, null);
+            }
+            int size = maxLevel - 1;
+            long[] thresholds = new long[size];
+            long[] costs = new long[size];
+            long total = 0L;
+            for (int level = 1; level <= size; level++) {
+                thresholds[level - 1] = total;
+                long cost = classLevelCost(level, expRate);
+                costs[level - 1] = cost;
+                total += cost;
+            }
+            return new ClassExpTable(maxLevel, expRate, thresholds, costs);
+        }
+
+        private int progressPercent(int level, long experience) {
+            if (level >= maxLevel) return 100;
+            if (thresholds == null || level < 1) {
+                return computeClassProgressPercent(expRate, level, experience);
+            }
+            long earned = experience - thresholds[level - 1];
+            long cost = costs[level - 1];
+            return (int) Math.floor(Math.clamp((double) earned / cost, 0d, 1d) * 100);
+        }
     }
 
     /** 職業レベル到達時点の累計経験値。報酬・HUDと同じ段階ごとの端数処理を使う。 */

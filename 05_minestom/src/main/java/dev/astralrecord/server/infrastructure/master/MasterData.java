@@ -20,10 +20,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -42,6 +45,171 @@ public final class MasterData {
         public AttachmentKey(Class<T> type) {
             this.type = Objects.requireNonNull(type);
         }
+    }
+
+    /** 起動時に作成し、スナップショット世代ごとの派生キャッシュの識別に使う。 */
+    public static final class CacheKey<T> {
+        private final Class<T> type;
+
+        public CacheKey(Class<T> type) {
+            this.type = Objects.requireNonNull(type);
+        }
+    }
+
+    /**
+     * 内部の {@link JsonObject} をコピーせずに参照するための読み取り専用ビュー。
+     * 生の {@link JsonObject}・{@link JsonArray}・{@link JsonElement} は外部へ公開しない。
+     */
+    public static final class ReadOnlyJsonObject {
+        private final JsonObject delegate;
+        private volatile Set<String> keys;
+
+        private ReadOnlyJsonObject(JsonObject delegate) {
+            this.delegate = Objects.requireNonNull(delegate);
+        }
+
+        private JsonElement get(String key) { return key == null ? null : delegate.get(key); }
+
+        public int size() { return delegate.size(); }
+        public boolean isEmpty() { return delegate.size() == 0; }
+        public boolean has(String key) { return key != null && delegate.has(key); }
+
+        public boolean isNull(String key) {
+            JsonElement element = get(key);
+            return element == null || element.isJsonNull();
+        }
+
+        public boolean isObject(String key) { return get(key) instanceof JsonObject; }
+        public boolean isArray(String key) { return get(key) instanceof JsonArray; }
+        public boolean isPrimitive(String key) { return get(key) instanceof JsonPrimitive; }
+
+        public boolean isString(String key) {
+            return get(key) instanceof JsonPrimitive primitive && primitive.isString();
+        }
+
+        public Set<String> keys() {
+            Set<String> view = keys;
+            if (view == null) {
+                view = Collections.unmodifiableSet(delegate.keySet());
+                keys = view;
+            }
+            return view;
+        }
+
+        public String string(String key, String fallback) {
+            return get(key) instanceof JsonPrimitive primitive ? primitive.getAsString() : fallback;
+        }
+
+        public String optionalString(String key) {
+            return get(key) instanceof JsonPrimitive primitive ? primitive.getAsString() : null;
+        }
+
+        public int getInt(String key, int fallback) {
+            JsonElement element = get(key);
+            return element == null || element.isJsonNull() ? fallback : element.getAsInt();
+        }
+
+        public Integer optionalInt(String key) {
+            JsonElement element = get(key);
+            return element == null || element.isJsonNull() ? null : element.getAsInt();
+        }
+
+        public long getLong(String key, long fallback) {
+            JsonElement element = get(key);
+            return element == null || element.isJsonNull() ? fallback : element.getAsLong();
+        }
+
+        public double getDouble(String key, double fallback) {
+            JsonElement element = get(key);
+            return element == null || element.isJsonNull() ? fallback : element.getAsDouble();
+        }
+
+        public boolean getBoolean(String key, boolean fallback) {
+            JsonElement element = get(key);
+            return element == null || element.isJsonNull() ? fallback : element.getAsBoolean();
+        }
+
+        public ReadOnlyJsonObject object(String key) {
+            return get(key) instanceof JsonObject child ? new ReadOnlyJsonObject(child) : null;
+        }
+
+        public ReadOnlyJsonArray array(String key) {
+            return get(key) instanceof JsonArray child ? new ReadOnlyJsonArray(child) : null;
+        }
+
+        public ReadOnlyJsonArray arrayOrEmpty(String key) {
+            return get(key) instanceof JsonArray child ? new ReadOnlyJsonArray(child) : ReadOnlyJsonArray.EMPTY;
+        }
+
+        public JsonObject copy() { return delegate.deepCopy(); }
+
+        @Override
+        public String toString() { return delegate.toString(); }
+    }
+
+    /**
+     * 内部の {@link JsonArray} をコピーせずに参照するための読み取り専用ビュー。
+     * 生の {@link JsonObject}・{@link JsonArray}・{@link JsonElement} は外部へ公開しない。
+     */
+    public static final class ReadOnlyJsonArray {
+        public static final ReadOnlyJsonArray EMPTY = new ReadOnlyJsonArray(new JsonArray());
+        private final JsonArray delegate;
+
+        private ReadOnlyJsonArray(JsonArray delegate) {
+            this.delegate = Objects.requireNonNull(delegate);
+        }
+
+        public int size() { return delegate.size(); }
+        public boolean isEmpty() { return delegate.isEmpty(); }
+        public boolean isNull(int index) { return delegate.get(index).isJsonNull(); }
+        public boolean isObject(int index) { return delegate.get(index) instanceof JsonObject; }
+        public boolean isArray(int index) { return delegate.get(index) instanceof JsonArray; }
+        public boolean isPrimitive(int index) { return delegate.get(index) instanceof JsonPrimitive; }
+
+        public boolean isString(int index) {
+            return delegate.get(index) instanceof JsonPrimitive primitive && primitive.isString();
+        }
+
+        public String string(int index, String fallback) {
+            return delegate.get(index) instanceof JsonPrimitive primitive ? primitive.getAsString() : fallback;
+        }
+
+        public String optionalString(int index) {
+            return delegate.get(index) instanceof JsonPrimitive primitive ? primitive.getAsString() : null;
+        }
+
+        public int getInt(int index, int fallback) {
+            JsonElement element = delegate.get(index);
+            return element.isJsonNull() ? fallback : element.getAsInt();
+        }
+
+        public long getLong(int index, long fallback) {
+            JsonElement element = delegate.get(index);
+            return element.isJsonNull() ? fallback : element.getAsLong();
+        }
+
+        public double getDouble(int index, double fallback) {
+            JsonElement element = delegate.get(index);
+            return element.isJsonNull() ? fallback : element.getAsDouble();
+        }
+
+        public boolean getBoolean(int index, boolean fallback) {
+            JsonElement element = delegate.get(index);
+            return element.isJsonNull() ? fallback : element.getAsBoolean();
+        }
+
+        public ReadOnlyJsonObject object(int index) {
+            return delegate.get(index) instanceof JsonObject child ? new ReadOnlyJsonObject(child) : null;
+        }
+
+        public ReadOnlyJsonArray array(int index) {
+            return delegate.get(index) instanceof JsonArray child ? new ReadOnlyJsonArray(child) : null;
+        }
+
+        public JsonArray copy() { return delegate.deepCopy(); }
+
+        @Override
+        public String toString() { return delegate.toString(); }
     }
 
     /** 検証済みの候補から不変値を準備する。準備中の候補を公開・登録せず、その場で外部の状態を変更しない。 */
@@ -588,13 +756,21 @@ public final class MasterData {
         if (target.putIfAbsent(id, row) != null) throw new IOException(type + " の ID が重複しています: " + id);
     }
 
-    /** JSON には防御的コピーを返す。1回のゲーム処理では同じ Snapshot を使い続けられる。 */
+    /**
+     * 従来の JSON 取得は防御的コピーを返す。読み取り専用参照には `*ReadOnly` 系 API と世代キャッシュを使う。
+     * 1回のゲーム処理では同じ Snapshot を使い続けられる。
+     */
     public static final class Snapshot {
+        private static final Object NULL_SENTINEL = new Object();
         private final String revision, generation;
         private final Map<String,JsonObject> classes, items, skills, quests, boards, enchants, shops, recipes, sets;
+        private final Map<String,ReadOnlyJsonObject> classViews, itemViews, skillViews, questViews, boardViews,
+                enchantViews, shopViews, recipeViews, setViews, gatheringViews, gatheringSpawnerViews, npcViews;
         private final Map<String, ProgressionPreset> progressionPresets;
         private final NpcMenus menus;
         private final Map<String, JsonObject> gathering, gatheringSpawners;
+        private final ConcurrentHashMap<CacheKey<?>, Object> cache = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<CacheKey<?>, ConcurrentHashMap<String, Object>> idCache = new ConcurrentHashMap<>();
         // 候補の準備中は未設定。公開前にだけ書込でき、利用側は MasterData.snapshot() から取得する。
         private Attachment<?> attachment;
 
@@ -619,6 +795,18 @@ public final class MasterData {
             this.gathering = gathering;
             this.gatheringSpawners = gatheringSpawners;
             this.sets = sets;
+            this.classViews = wrap(classes);
+            this.itemViews = wrap(items);
+            this.skillViews = wrap(skills);
+            this.questViews = wrap(quests);
+            this.boardViews = wrap(boards);
+            this.enchantViews = wrap(enchants);
+            this.shopViews = wrap(shops);
+            this.recipeViews = wrap(recipes);
+            this.setViews = wrap(sets);
+            this.gatheringViews = wrap(gathering);
+            this.gatheringSpawnerViews = wrap(gatheringSpawners);
+            this.npcViews = menus == null ? Map.of() : wrap(menus.npcs());
         }
 
         private void install(Attachment<?> prepared) {
@@ -631,6 +819,47 @@ public final class MasterData {
             var prepared = attachment;
             return prepared != null && prepared.key() == key
                     ? Optional.of(key.type.cast(prepared.value())) : Optional.empty();
+        }
+
+        /**
+         * このスナップショット世代に紐付いた派生データをキャッシュする。
+         * 計算関数は純粋関数（副作用なし・再入安全）で、戻り値は不変またはスレッドセーフであること。
+         * {@code null} 結果もキャッシュされる。
+         */
+        public <T> T computeCached(CacheKey<T> key, Function<? super Snapshot, ? extends T> loader) {
+            Objects.requireNonNull(key);
+            Objects.requireNonNull(loader);
+            Object cached = cache.get(key);
+            if (cached != null) return cached == NULL_SENTINEL ? null : key.type.cast(cached);
+            T computed = loader.apply(this);
+            Object value = computed == null ? NULL_SENTINEL : key.type.cast(computed);
+            Object previous = cache.putIfAbsent(key, value);
+            if (previous != null) return previous == NULL_SENTINEL ? null : key.type.cast(previous);
+            return computed;
+        }
+
+        /**
+         * このスナップショット世代に紐付いた ID 単位の派生データをキャッシュする。
+         * 計算関数は純粋関数（副作用なし・再入安全）で、戻り値は不変またはスレッドセーフであること。
+         * {@code null} 結果もキャッシュされるため、未検証の任意 ID を渡す呼び出し元では先に存在確認を行うこと。
+         */
+        public <T> T computeCached(CacheKey<T> key, String id, BiFunction<? super Snapshot, String, ? extends T> loader) {
+            Objects.requireNonNull(key);
+            Objects.requireNonNull(id);
+            Objects.requireNonNull(loader);
+            ConcurrentHashMap<String, Object> byId = idCache.get(key);
+            if (byId == null) {
+                var created = new ConcurrentHashMap<String, Object>();
+                var previous = idCache.putIfAbsent(key, created);
+                byId = previous != null ? previous : created;
+            }
+            Object cached = byId.get(id);
+            if (cached != null) return cached == NULL_SENTINEL ? null : key.type.cast(cached);
+            T computed = loader.apply(this, id);
+            Object value = computed == null ? NULL_SENTINEL : key.type.cast(computed);
+            Object previous = byId.putIfAbsent(id, value);
+            if (previous != null) return previous == NULL_SENTINEL ? null : key.type.cast(previous);
+            return computed;
         }
 
         public String revision() { return revision; }
@@ -650,6 +879,16 @@ public final class MasterData {
         public Map<String,JsonObject> shopRecipes() { return copies(recipes); }
         public Map<String, JsonObject> gathering() { return copies(gathering); }
         public Map<String, JsonObject> gatheringSpawners() { return copies(gatheringSpawners); }
+        public Map<String,ReadOnlyJsonObject> classesReadOnly() { return classViews; }
+        public Map<String,ReadOnlyJsonObject> itemsReadOnly() { return itemViews; }
+        public Map<String,ReadOnlyJsonObject> skillsReadOnly() { return skillViews; }
+        public Map<String,ReadOnlyJsonObject> questsReadOnly() { return questViews; }
+        public Map<String,ReadOnlyJsonObject> questBoardsReadOnly() { return boardViews; }
+        public Map<String,ReadOnlyJsonObject> shopsReadOnly() { return shopViews; }
+        public Map<String,ReadOnlyJsonObject> shopRecipesReadOnly() { return recipeViews; }
+        public Map<String,ReadOnlyJsonObject> gatheringReadOnly() { return gatheringViews; }
+        public Map<String,ReadOnlyJsonObject> gatheringSpawnersReadOnly() { return gatheringSpawnerViews; }
+        public Map<String,ReadOnlyJsonObject> equipmentSetsReadOnly() { return setViews; }
         public JsonObject characterClass(String id) { return copy(classes.get(id)); }
         public JsonObject item(String id) { return copy(items.get(id)); }
         public JsonObject equipmentSet(String id) { return copy(sets.get(id)); }
@@ -658,6 +897,16 @@ public final class MasterData {
         public JsonObject questBoard(String id) { return copy(boards.get(id)); }
         public JsonObject npc(String id) { return id == null ? null : copy(menus.npcs().get(id)); }
         public JsonObject enchant(String id) { return id == null ? null : copy(enchants.get(id.toLowerCase(Locale.ROOT))); }
+        public ReadOnlyJsonObject characterClassReadOnly(String id) { return id == null ? null : classViews.get(id); }
+        public ReadOnlyJsonObject itemReadOnly(String id) { return id == null ? null : itemViews.get(id); }
+        public ReadOnlyJsonObject equipmentSetReadOnly(String id) { return id == null ? null : setViews.get(id); }
+        public ReadOnlyJsonObject skillReadOnly(String id) { return id == null ? null : skillViews.get(id); }
+        public ReadOnlyJsonObject questReadOnly(String id) { return id == null ? null : questViews.get(id); }
+        public ReadOnlyJsonObject questBoardReadOnly(String id) { return id == null ? null : boardViews.get(id); }
+        public ReadOnlyJsonObject npcReadOnly(String id) { return id == null ? null : npcViews.get(id); }
+        public ReadOnlyJsonObject enchantReadOnly(String id) {
+            return id == null ? null : enchantViews.get(id.toLowerCase(Locale.ROOT));
+        }
 
         public String boardForNpc(String template, String click) {
             return menus.receptions().get(new NpcClick(template, click));
@@ -687,6 +936,15 @@ public final class MasterData {
         private static Map<String,JsonObject> copies(Map<String,JsonObject> source) {
             Map<String,JsonObject> result = new LinkedHashMap<>();
             source.forEach((key, value) -> result.put(key, value.deepCopy()));
+            return Collections.unmodifiableMap(result);
+        }
+
+        private static Map<String, ReadOnlyJsonObject> wrap(Map<String, JsonObject> source) {
+            if (source == null || source.isEmpty()) return Map.of();
+            Map<String, ReadOnlyJsonObject> result = new LinkedHashMap<>(Math.max(16, (int) (source.size() / 0.75f) + 1));
+            source.forEach((key, value) -> {
+                if (value != null) result.put(key, new ReadOnlyJsonObject(value));
+            });
             return Collections.unmodifiableMap(result);
         }
     }
