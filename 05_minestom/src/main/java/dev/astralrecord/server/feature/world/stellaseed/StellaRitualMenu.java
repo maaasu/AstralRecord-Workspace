@@ -6,13 +6,13 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
-import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.server.feature.world.stellaseed.StellaItemData.Instance;
 import dev.astralrecord.server.feature.world.stellaseed.StellaItemData.RunLoadout;
 import dev.astralrecord.server.feature.world.stellaseed.StellaSeedObelisks.SectorNode;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -35,7 +35,7 @@ import net.minestom.server.item.Material;
 
 /**
  * 星標から開く三角形スロット GUI（中央に観測盤、周囲 3 頂点にステラの種）。
- * 売却画面（SellCommands）と同じく SkillInventoryOverlay を用い、
+ * 売却画面（SellCommands）と同じく PlayerInventoryOverlay.projectBag を用い、
  * 下の手持ち（バッグ・ホットバー）の観測盤・種をクリックするとそのまま枠へ移り、
  * セット済みの枠をクリックすると手持ちへ戻る自然な操作を提供する。
  * 統合版を含めすべて左クリック／タップのみで操作完結する。
@@ -130,12 +130,6 @@ final class StellaRitualMenu {
         // 下段のバッグ・ホットバーから直接クリックして枠へセットする。
         menu.onPlayerInventoryClick((slot, click) -> {
             if (draft.consumed || !player.getInventory().getCursorItem().isAir() || !isSelectClick(click)) return;
-            if (settlement.scrollBag(player, slot)) {
-                if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu open) {
-                    projectOverlay(player, settlement, draft, open);
-                }
-                return;
-            }
             Entry clicked = settlement.bagSource(player, slot);
             if (clicked == null || draft.isStaged(clicked.id())) return;
 
@@ -334,17 +328,18 @@ final class StellaRitualMenu {
     /** セット済みの観測盤・種を下段インベントリ表示から隠し、枠へ移った見た目を表現する。 */
     private static void projectOverlay(
             Player player, EconomySettlement settlement, Draft draft, ActionMenu logical) {
-        if (BedrockInventoryBridge.page(player.getOpenInventory()) != logical) return;
-        List<ItemStack> items = new ArrayList<>(36);
-        for (int slot = 0; slot < 36; slot++) {
-            Entry entry = settlement.bagSource(player, slot);
-            if (entry != null && draft.isStaged(entry.id())) {
-                items.add(ItemStack.AIR);
-            } else {
-                items.add(player.getInventory().getItemStack(slot));
+        PlayerInventoryOverlay.projectBag(player, logical, () -> {
+            List<ItemStack> items = new ArrayList<>(36);
+            for (int slot = 0; slot < 36; slot++) {
+                Entry entry = settlement.bagSource(player, slot);
+                if (entry != null && draft.isStaged(entry.id())) {
+                    items.add(ItemStack.AIR);
+                } else {
+                    items.add(player.getInventory().getItemStack(slot));
+                }
             }
-        }
-        SkillInventoryOverlay.show(player, logical, items);
+            return items;
+        });
     }
 
     private static void consumeAndOpenGate(

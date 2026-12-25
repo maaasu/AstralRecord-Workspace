@@ -5,7 +5,6 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
-import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
@@ -13,6 +12,7 @@ import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
+import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -207,7 +207,10 @@ public final class SellCommands {
     }
 
     private void projectSelection(Player player, Draft draft, ActionMenu onScreen) {
-        if (BedrockInventoryBridge.page(player.getOpenInventory()) != onScreen) return;
+        PlayerInventoryOverlay.projectBag(player, onScreen, () -> buildProjectedSelection(player, draft));
+    }
+
+    private List<ItemStack> buildProjectedSelection(Player player, Draft draft) {
         var items = new java.util.ArrayList<ItemStack>(36);
         var projected = new java.util.HashMap<Integer, UUID>();
         var projectedSlots = new java.util.HashMap<Integer, Entry>();
@@ -234,7 +237,7 @@ public final class SellCommands {
             items.add(stack);
         }
         draft.projectedBag = Map.copyOf(projected);
-        SkillInventoryOverlay.show(player, onScreen, items);
+        return items;
     }
 
     /** バッグの確定時と同じ前詰めを、所持品を書き換えずに適用する。 */
