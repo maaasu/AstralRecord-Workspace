@@ -5,6 +5,10 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.shared.portal.PortalEntity;
+import dev.astralrecord.server.shared.portal.PortalStepConfig;
+import dev.astralrecord.server.shared.portal.PortalVisualSpec;
+import dev.astralrecord.server.shared.portal.PortalVisualSpec.JavaFallback;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -20,7 +24,6 @@ import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.minestom.server.MinecraftServer;
 import net.minestom.server.color.Color;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
@@ -28,7 +31,6 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
-import net.minestom.server.entity.ItemEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
@@ -62,6 +64,47 @@ final class StellaSeedObelisks {
     private static final int MIN_Y = -64;
     private static final int MAX_Y = 320;
     private static final int SEA_LEVEL = 63;
+
+    private static final PortalVisualSpec CHALLENGE_GATE_VISUAL_SPEC = new PortalVisualSpec(
+            Material.LIGHT_BLUE_STAINED_GLASS,
+            StellaSeedWorlds.PORTAL_ITEM_MODEL,
+            true,
+            true,
+            GATE_OPEN_ANIM_TICKS,
+            new Vec(0.12, 0.12, 0.12),
+            0,
+            null,
+            JavaFallback.fixedFrame(Material.LIGHT_BLUE_STAINED_GLASS, true, true),
+            StellaSeedWorlds.BEDROCK_PORTAL_MARKER,
+            0L,
+            true,
+            0,
+            Material.NETHER_STAR,
+            1.25,
+            3.45,
+            false,
+            0x5504101C,
+            false,
+            220,
+            2.0f,
+            2.2f,
+            3.2f,
+            true,
+            false);
+
+    private static final PortalStepConfig CHALLENGE_GATE_STEP_CONFIG = new PortalStepConfig(
+            GATE_STEP_RADIUS_SQUARED,
+            GATE_STEP_RADIUS_SQUARED,
+            -0.5,
+            2.6,
+            -0.5,
+            2.6,
+            false,
+            true,
+            0.0,
+            0.0,
+            0.0,
+            0L);
 
     private StellaSeedObelisks() {}
 
@@ -214,7 +257,7 @@ final class StellaSeedObelisks {
             ChallengeGate current = activeGate;
             if (current != null) {
                 activeGate = null;
-                current.destroyAll(gateInteractionRegistry);
+                current.destroyAll();
             }
         }
 
@@ -376,37 +419,40 @@ final class StellaSeedObelisks {
         final UUID runToken;
         private final BiConsumer<ChallengeGate, Player> onEnter;
         private final Set<UUID> used = new HashSet<>();
-        private final Set<UUID> inside = new HashSet<>();
         private final long openedAt = System.nanoTime();
-        // 離脱イベントより先に期限が来た場合も、実際の表示先へ削除を送れるように保持する。
-        private final Map<Player, List<Entity>> viewers = new HashMap<>();
-        final int yawTenths;
-        volatile Entity interaction;
-        int displayedSeconds;
+        private final PortalEntity portal;
+        private volatile int displayedSeconds;
 
-        ChallengeGate(SectorNode node, Pos origin, int tier, StellaItemData.RunLoadout loadout, UUID runToken,
-                      BiConsumer<ChallengeGate, Player> onEnter) {
+        ChallengeGate(
+                SectorNode node,
+                Pos origin,
+                int tier,
+                StellaItemData.RunLoadout loadout,
+                UUID runToken,
+                BiConsumer<ChallengeGate, Player> onEnter) {
             this.node = node;
             this.origin = origin;
             this.tier = tier;
             this.loadout = loadout;
             this.runToken = runToken;
             this.onEnter = onEnter;
-            this.yawTenths = Math.floorMod(Math.round((origin.yaw() % 360f) * 10f), 3600);
+            this.displayedSeconds = remainingSeconds(openedAt, openedAt);
+            this.portal = new PortalEntity(
+                    node.instance,
+                    origin,
+                    CHALLENGE_GATE_VISUAL_SPEC,
+                    CHALLENGE_GATE_STEP_CONFIG,
+                    node.javaPackReady,
+                    viewer -> gateLabelText(this.displayedSeconds),
+                    "StellaSeedObelisks#ChallengeGate:" + runToken);
         }
 
-        synchronized void mountInteraction(Set<Entity> registry) {
-            if (interaction != null) return;
-            Entity hitbox = new Entity(EntityType.INTERACTION);
-            hitbox.setNoGravity(true);
-            hitbox.editEntityMeta(InteractionMeta.class, meta -> {
-                meta.setWidth(2.2f);
-                meta.setHeight(3.2f);
-                meta.setResponse(true);
-            });
-            ServerExceptions.observe("StellaSeedObelisks#mountGate", hitbox.setInstance(node.instance, origin));
-            interaction = hitbox;
-            registry.add(hitbox);
+        void mountInteraction(Set<Entity> registry) {
+            portal.mountInteraction(registry::add, registry::remove);
+        }
+
+        boolean matchesInteraction(Entity target) {
+            return portal.matchesInteraction(target);
         }
 
         boolean expired(long now) {
@@ -431,128 +477,35 @@ final class StellaSeedObelisks {
             long now = System.nanoTime();
             int remainingSec = remainingSeconds(openedAt, now);
             if (remainingSec == 0 || (!used.isEmpty() && players.stream().noneMatch(this::canUse))) return true;
+            displayedSeconds = remainingSec;
+
+            long openWindowNanos = TimeUnit.MILLISECONDS.toNanos(GATE_OPEN_ANIM_TICKS * 50L);
+            boolean withinOpenAnim = (now - openedAt) < openWindowNanos;
+            boolean graceElapsed = !withinOpenAnim;
+
             Set<Player> nearby = new HashSet<>();
             for (Player player : players) {
                 if (!canUse(player)) continue;
-                Pos pos = player.getPosition();
-                if (horizontalDistSq(pos, origin) <= VIEW_RADIUS_SQUARED) {
+                if (horizontalDistSq(player.getPosition(), origin) <= VIEW_RADIUS_SQUARED) {
                     nearby.add(player);
-                    if (!viewers.containsKey(player)) {
-                        spawnFor(player, remainingSec);
-                    } else if (displayedSeconds != remainingSec) {
-                        updateCountdownLabel(player, remainingSec);
-                    }
-                    double dy = pos.y() - origin.y();
-                    if (dy < -0.5 || dy > 2.6 || horizontalDistSq(pos, origin) > GATE_STEP_RADIUS_SQUARED) {
-                        inside.remove(player.getUuid());
-                    } else if (now - openedAt >= TimeUnit.MILLISECONDS.toNanos(GATE_OPEN_ANIM_TICKS * 50L)
-                            && !player.isDead() && player.getOpenInventory() == null
-                            && !StellaSeedTransfer.isLoading(player) && inside.add(player.getUuid())) {
-                        enter(player);
-                    }
                 }
             }
-            for (Player stale : List.copyOf(viewers.keySet())) {
-                if (!nearby.contains(stale)) forgetViewer(stale);
+            portal.syncViewers(nearby, withinOpenAnim, false);
+            for (Player player : nearby) {
+                if (!StellaSeedTransfer.isLoading(player) && portal.shouldStepIn(player, graceElapsed)) {
+                    enter(player);
+                }
             }
-            displayedSeconds = remainingSec;
-            emitParticles(players, worldTick);
+            emitParticles(nearby, worldTick);
             return false;
         }
 
         synchronized void forgetViewer(Player player) {
-            inside.remove(player.getUuid());
-            hide(player, viewers.remove(player));
+            portal.forgetPlayer(player, true);
         }
 
-        synchronized void destroyAll(Set<Entity> registry) {
-            if (interaction != null) {
-                registry.remove(interaction);
-                interaction.remove();
-                interaction = null;
-            }
-            for (Player player : List.copyOf(viewers.keySet())) forgetViewer(player);
-        }
-
-        private void spawnFor(Player player, int remainingSec) {
-            List<Entity> list = new ArrayList<>(3);
-            Pos flatOrigin = origin.withView(0f, 0f);
-            if (BedrockInventoryBridge.isBedrock(player)) {
-                Entity marker = new Entity(EntityType.TEXT_DISPLAY);
-                ItemEntity fallbackItem = new ItemEntity(ItemStack.of(Material.NETHER_STAR));
-                marker.setNoGravity(true);
-                fallbackItem.setNoGravity(true);
-                long yawBits = (long) yawTenths << 40;
-                // Geyser 拡張の契約に従い、各エンティティの下位 32bit へ固有の entityId を埋め込む。
-                UUID markerUuid = bedrockPortalUuid(yawBits, marker);
-                UUID fallbackUuid = bedrockPortalUuid(yawBits, fallbackItem);
-                player.sendPacket(new SpawnEntityPacket(
-                        marker.getEntityId(), markerUuid, EntityType.TEXT_DISPLAY, flatOrigin, 0f, 0, Vec.ZERO));
-                player.sendPacket(marker.getMetadataPacket());
-                player.sendPacket(new SpawnEntityPacket(
-                        fallbackItem.getEntityId(), fallbackUuid, EntityType.ITEM, flatOrigin.add(0, 1.25, 0), 0f, 0, Vec.ZERO));
-                player.sendPacket(fallbackItem.getMetadataPacket());
-                list.add(marker);
-                list.add(fallbackItem);
-            } else {
-                double halfAngle = Math.toRadians(-yawTenths / 10.0) / 2.0;
-                float[] rotation = {0f, (float) Math.sin(halfAngle), 0f, (float) Math.cos(halfAngle)};
-                Entity display = new Entity(EntityType.ITEM_DISPLAY);
-                display.setNoGravity(true);
-                boolean animateOpen = System.nanoTime() - openedAt < TimeUnit.MILLISECONDS.toNanos(GATE_OPEN_ANIM_TICKS * 50L);
-                display.editEntityMeta(ItemDisplayMeta.class, meta -> {
-                    meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
-                    ItemStack stack = node.javaPackReady.test(player)
-                            ? ItemStack.of(Material.LIGHT_BLUE_STAINED_GLASS)
-                                    .with(DataComponents.ITEM_MODEL, StellaSeedWorlds.PORTAL_ITEM_MODEL)
-                            : ItemStack.of(Material.LIGHT_BLUE_STAINED_GLASS);
-                    meta.setItemStack(stack);
-                    meta.setBrightness(15, 15);
-                    meta.setLeftRotation(rotation);
-                    meta.setScale(animateOpen ? new Vec(0.12, 0.12, 0.12) : Vec.ONE);
-                });
-                sendFakeEntity(player, display, flatOrigin);
-                if (animateOpen) {
-                    display.editEntityMeta(ItemDisplayMeta.class, meta -> {
-                        meta.setTransformationInterpolationStartDelta(0);
-                        meta.setTransformationInterpolationDuration(GATE_OPEN_ANIM_TICKS);
-                        meta.setScale(Vec.ONE);
-                    });
-                    ServerPacket animMeta = display.getMetadataPacket();
-                    // スポーン次 tick で補間メタデータを送り、Java 版の展開アニメーションを確実に発火させる。
-                    MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                        synchronized (ChallengeGate.this) {
-                            if (canUse(player) && viewers.get(player) == list) {
-                                player.sendPacket(animMeta);
-                            }
-                        }
-                    });
-                }
-                list.add(display);
-            }
-
-            Entity label = new Entity(EntityType.TEXT_DISPLAY);
-            label.setNoGravity(true);
-            label.editEntityMeta(TextDisplayMeta.class, meta -> {
-                meta.setText(gateLabelText(remainingSec));
-                meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-                meta.setSeeThrough(false);
-                meta.setBackgroundColor(0x5504101C);
-                meta.setLineWidth(220);
-                meta.setViewRange(2.0f);
-            });
-            sendFakeEntity(player, label, origin.add(0.0, 3.45, 0.0));
-            list.add(label);
-            viewers.put(player, list);
-        }
-
-        private void updateCountdownLabel(Player player, int remainingSec) {
-            List<Entity> list = viewers.get(player);
-            if (list == null || list.isEmpty()) return;
-            Entity label = list.getLast();
-            if (label.getEntityType() != EntityType.TEXT_DISPLAY) return;
-            label.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(gateLabelText(remainingSec)));
-            player.sendPacket(label.getMetadataPacket());
+        synchronized void destroyAll() {
+            portal.destroy();
         }
 
         private Component gateLabelText(int remainingSec) {
@@ -562,8 +515,8 @@ final class StellaSeedObelisks {
                     .append(Component.text("触れて入場 / 残り " + remainingSec + " 秒", NamedTextColor.GRAY));
         }
 
-        private void emitParticles(Collection<Player> players, int worldTick) {
-            if (players.isEmpty()) return;
+        private void emitParticles(Collection<Player> viewers, int worldTick) {
+            if (viewers.isEmpty()) return;
             double angle = (worldTick * 0.3) % (Math.PI * 2.0);
             double x = origin.x() + Math.cos(angle) * 1.1;
             double z = origin.z() + Math.sin(angle) * 1.1;
@@ -572,8 +525,8 @@ final class StellaSeedObelisks {
             ServerPacket p1 = new ParticlePacket(dust, false, false, x, y, z, 0.1f, 0.15f, 0.1f, 0.0f, 3);
             ServerPacket p2 = new ParticlePacket(Particle.END_ROD, false, false,
                     origin.x(), origin.y() + 1.5, origin.z(), 0.45f, 0.85f, 0.45f, 0.01f, 2);
-            for (Player player : players) {
-                if (canUse(player) && horizontalDistSq(player.getPosition(), origin) <= VIEW_RADIUS_SQUARED) {
+            for (Player player : viewers) {
+                if (player.isOnline()) {
                     player.sendPacket(p1);
                     player.sendPacket(p2);
                 }
@@ -809,12 +762,6 @@ final class StellaSeedObelisks {
             if (id.equals(player.getUuid())) return player;
         }
         return null;
-    }
-
-    /** Geyser 拡張の StellaSeedPortalEntity.decode 契約に合わせたエンティティ固有 UUID を生成する。 */
-    static UUID bedrockPortalUuid(long payloadHighBits, Entity entity) {
-        return new UUID(StellaSeedWorlds.BEDROCK_PORTAL_MARKER,
-                payloadHighBits | Integer.toUnsignedLong(entity.getEntityId()));
     }
 
     private static void sendFakeEntity(Player viewer, Entity entity, Pos pos) {
