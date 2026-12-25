@@ -1,0 +1,41 @@
+name: Sync Repository to Google Drive
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+jobs:
+  sync-to-drive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Pack repository for AI Studio
+        run: npx -y repomix --style plain --output _ai_studio_context.txt
+
+      - name: Setup rclone
+        uses: AnimMouse/setup-rclone@v1
+        with:
+          rclone_config: ${{ secrets.RCLONE_CONF }}
+
+      - name: Sync files to Google Drive
+        run: |
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          rclone sync ./ "gdrive:GitHubSync/${REPO_NAME}" \
+            --exclude ".git/**" \
+            --exclude "node_modules/**" \
+            --exclude "build/**" \
+            --exclude "target/**" \
+            --exclude "bin/**" \
+            --exclude "obj/**" \
+            --delete-excluded \
+            -v
