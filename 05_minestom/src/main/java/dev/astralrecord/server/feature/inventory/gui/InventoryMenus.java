@@ -12,6 +12,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import dev.astralrecord.server.shared.gui.StatusSheetKit;
@@ -905,17 +906,10 @@ public final class InventoryMenus {
                                     item(part.material(), "&8" + msg(s, part.key()))
                                             .withLore(text(msg(s, "future_help"))))
                             .with(DataComponents.TOOLTIP_STYLE, StatusSheetKit.TOOLTIP_STYLE));
-        menu.button(
-                NAVIGATION,
-                InventoryMenusPaperArt.navigation(
-                        "back",
-                        item(Material.PLAYER_HEAD, msg(s, "back_to_main"))
-                                .withLore(text(msg(s, "back_to_main_help")))),
-                () -> {
-                    GuiSound.SELECT.play(p);
-                    draw(p, s, Screen.MAIN);
-                    if (displaying(p, s)) mainOpened.accept(p);
-                });
+        GuiChrome.backButton(menu, NAVIGATION, p, () -> {
+            draw(p, s, Screen.MAIN);
+            if (displaying(p, s)) mainOpened.accept(p);
+        }, text(msg(s, "back_to_main")), text(msg(s, "back_to_main_help")));
         show(p, s, menu);
     }
 
@@ -1118,9 +1112,8 @@ public final class InventoryMenus {
         int pages = Math.max(1, Math.ceilDiv(presets.size(), PRESETS_PER_PAGE));
         s.presetPage = Math.clamp(s.presetPage, 0, pages - 1);
         ActionMenu menu = makeMenu(s, InventoryType.CHEST_6_ROW, "presets");
-        ItemStack panel =
-                InventoryMenusPaperArt.icon("panel", item(Material.GRAY_STAINED_GLASS_PANE, " "));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        menu.useListPagedPanel();
+        GuiChrome.fillPanel(menu);
         for (int i = 0;
                 i < PRESETS_PER_PAGE && i + s.presetPage * PRESETS_PER_PAGE < presets.size();
                 i++) {
@@ -1145,57 +1138,34 @@ public final class InventoryMenus {
                         });
         }
         if (presets.isEmpty()) menu.setItemStack(22, control(s, Material.PAPER, "no_presets"));
-        if (s.presetPage > 0)
-            menu.button(
-                    45,
-                    InventoryMenusPaperArt.navigation(
-                            "previous", control(s, Material.PLAYER_HEAD, "prev")),
-                    () -> {
-                        GuiSound.PAGE.play(p);
-                        s.presetPage--;
-                        drawPresets(p, s);
-                    });
-        if (s.presetPage + 1 < pages)
-            menu.button(
-                    53,
-                    InventoryMenusPaperArt.navigation(
-                            "next", control(s, Material.PLAYER_HEAD, "next")),
-                    () -> {
-                        GuiSound.PAGE.play(p);
-                        s.presetPage++;
-                        drawPresets(p, s);
-                    });
-        menu.button(
-                49,
-                InventoryMenusPaperArt.navigation("back", control(s, Material.CHEST, "back")),
-                () -> {
-                    GuiSound.SELECT.play(p);
-                    draw(p, s, Screen.EQUIPMENT);
+        boolean hasPrev = s.presetPage > 0;
+        boolean hasNext = s.presetPage + 1 < pages;
+        GuiChrome.pageButton(menu, 45, p, false, hasPrev,
+                text(msg(s, hasPrev ? "prev" : "gui_page_disabled")),
+                hasPrev ? List.of() : List.of(text(msg(s, "gui_page_disabled_help"))), () -> {
+                    s.presetPage--;
+                    drawPresets(p, s);
                 });
+        GuiChrome.pageButton(menu, 53, p, true, hasNext,
+                text(msg(s, hasNext ? "next" : "gui_page_disabled")),
+                hasNext ? List.of() : List.of(text(msg(s, "gui_page_disabled_help"))), () -> {
+                    s.presetPage++;
+                    drawPresets(p, s);
+                });
+        GuiChrome.backButton(menu, 49, p, () -> draw(p, s, Screen.EQUIPMENT),
+                text(msg(s, "back")), text(msg(s, "back_to_main_help")));
         show(p, s, menu);
     }
 
     private void confirmPreset(Player p, State s, UUID id, String name) {
         s.screen = Screen.CONFIRM;
         ActionMenu menu = makeMenu(s, InventoryType.CHEST_3_ROW, "confirm_preset");
-        ItemStack panel =
-                InventoryMenusPaperArt.icon("panel", item(Material.GRAY_STAINED_GLASS_PANE, " "));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu);
         menu.setItemStack(13, item(Material.BOOK, name).withLore(text(msg(s, "wear_help"))));
-        menu.button(
-                11,
-                InventoryMenusPaperArt.icon("confirm", control(s, Material.LIME_CONCRETE, "wear")),
-                () -> {
-                    GuiSound.CONFIRM.play(p);
-                    change(p, s, new ApplyPreset(id));
-                });
-        menu.button(
-                15,
-                InventoryMenusPaperArt.navigation("back", control(s, Material.ARROW, "back")),
-                () -> {
-                    GuiSound.CANCEL.play(p);
-                    draw(p, s, Screen.PRESETS);
-                });
+        GuiChrome.confirmButton(menu, 11, p, text(msg(s, "wear")), List.of(),
+                () -> change(p, s, new ApplyPreset(id)));
+        GuiChrome.cancelButton(menu, 15, p, text(msg(s, "back")), List.of(),
+                () -> draw(p, s, Screen.PRESETS));
         show(p, s, menu);
     }
 

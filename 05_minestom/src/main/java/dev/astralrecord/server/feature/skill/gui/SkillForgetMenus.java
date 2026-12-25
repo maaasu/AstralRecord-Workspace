@@ -10,6 +10,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.item.ItemLoreReference;
@@ -100,7 +101,8 @@ public final class SkillForgetMenus {
                 ? "スキル忘却 " + (page + 1) + "/" + totalPages
                 : "スキル忘却";
         var menu = menu(InventoryType.CHEST_6_ROW, titleText);
-        fill(menu);
+        menu.useListPagedPanel();
+        GuiChrome.fillPanel(menu);
 
         int start = page * PAGE_SIZE;
         int end = Math.min(skills.size(), start + PAGE_SIZE);
@@ -123,7 +125,7 @@ public final class SkillForgetMenus {
 
     private void openConfirm(CharacterState.Skill skill, int returnPage) {
         var menu = menu(InventoryType.CHEST_3_ROW, "スキル忘却の確認");
-        fill(menu);
+        GuiChrome.fillPanel(menu);
 
         var detailIcon = skillIcon(skill);
         var detailLore = new ArrayList<>(detailIcon.get(DataComponents.LORE, List.of()));
@@ -171,13 +173,10 @@ public final class SkillForgetMenus {
             onForget.accept(skill, true);
         });
 
-        var cancelButton = styled("cancel", Material.RED_CONCRETE, "一覧へ戻る")
-                .withCustomName(Component.text("一覧へ戻る", NamedTextColor.GREEN, TextDecoration.BOLD))
-                .withLore(Component.text("忘却をキャンセルして一覧へ戻ります", NamedTextColor.GRAY));
-        menu.button(15, ActionMenu.control(cancelButton), () -> {
-            GuiSound.SELECT.play(player);
-            openList(returnPage);
-        });
+        GuiChrome.cancelButton(menu, 15, player,
+                Component.text("一覧へ戻る", NamedTextColor.GREEN, TextDecoration.BOLD),
+                List.of(Component.text("忘却をキャンセルして一覧へ戻ります", NamedTextColor.GRAY)),
+                () -> openList(returnPage));
 
         show(menu);
     }
@@ -341,47 +340,10 @@ public final class SkillForgetMenus {
 
     private void pages(ActionMenu menu, int page, int count, IntConsumer move) {
         int total = Math.max(1, Math.ceilDiv(count, PAGE_SIZE));
-        page(menu, 45, page - 1, total, false, move);
-        var closeButton = styled("close", Material.BARRIER, "閉じる")
-                .withCustomName(Component.text("閉じる", NamedTextColor.RED, TextDecoration.BOLD))
-                .withLore(Component.text("クリックして画面を閉じます", NamedTextColor.GRAY));
-        menu.button(49, ActionMenu.control(closeButton), () -> {
-            GuiSound.CLOSE.play(player);
-            player.closeInventory();
-        });
-        page(menu, 53, page + 1, total, true, move);
-    }
-
-    private void page(ActionMenu menu, int slot, int index, int total, boolean next, IntConsumer move) {
-        String label = next ? "次のページ" : "前のページ";
-        boolean enabled = index >= 0 && index < total;
-        var icon = paging(label + " " + (index + 1) + " / " + total, "クリック: " + label, next, enabled);
-        if (enabled) menu.button(slot, icon, () -> { GuiSound.PAGE.play(player); move.accept(index); });
-        else menu.button(slot, icon, () -> GuiSound.DENY.play(player));
-    }
-
-    private static ItemStack paging(String label, String hint, boolean next, boolean enabled) {
-        var name = enabled ? Component.text(label, NamedTextColor.AQUA)
-                : Component.text("これ以上操作できません", NamedTextColor.DARK_GRAY, TextDecoration.BOLD);
-        var lore = enabled ? Component.text(hint, NamedTextColor.YELLOW)
-                : Component.text("移動できるページがありません", NamedTextColor.DARK_GRAY);
-        return ActionMenu.control(InventoryMenusPaperArt.navigation(enabled ? next ? "next" : "previous" : "disabled",
-                ItemStack.of(Material.PLAYER_HEAD).withCustomName(name).withLore(lore)));
-    }
-
-    private static ItemStack styled(String role, Material material, String label) {
-        return InventoryMenusPaperArt.icon(role, button(material, label));
-    }
-
-    private static ItemStack fillerPane() {
-        return ActionMenu.control(styled("frame", Material.BLACK_STAINED_GLASS_PANE, " "));
-    }
-
-    private static void fill(ActionMenu menu) {
-        ItemStack pane = fillerPane();
-        for (int slot = 0; slot < menu.getSize(); slot++) {
-            menu.setItemStack(slot, pane);
-        }
+        GuiChrome.pageButtons(menu, player, page, total, move);
+        GuiChrome.closeButton(menu, 49, player,
+                Component.text("閉じる", NamedTextColor.RED, TextDecoration.BOLD),
+                Component.text("クリックして画面を閉じます", NamedTextColor.GRAY));
     }
 
     private ActionMenu menu(InventoryType type, String title) {

@@ -54,11 +54,15 @@ public final class GuideActions {
     }
 
     public void open(Player player) {
+        open(player, null);
+    }
+
+    public void open(Player player, Runnable back) {
         if (sessions.gameplay(player) == null) {
             api.messages().sendSystem(player, sessions.language(player), "guide_character_required");
             return;
         }
-        menus.open(player);
+        menus.open(player, back);
     }
 
     public dev.astralrecord.server.feature.quest.hud.QuestTrackingHud.Guide hud(Player player) {

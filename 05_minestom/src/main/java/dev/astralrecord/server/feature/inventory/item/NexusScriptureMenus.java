@@ -17,6 +17,7 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
@@ -281,6 +282,7 @@ public final class NexusScriptureMenus {
                                 boolean fromOrb, String title, Runnable backAction,
                                 java.util.function.Consumer<Choice> onSelect) {
         var menu = menu(InventoryType.CHEST_6_ROW, title);
+        menu.useQuestBoardPanel();
         frame(menu);
         var page = page(choices, requestedPage, PAGE_SIZE);
         if (choices.isEmpty()) {
@@ -541,50 +543,36 @@ public final class NexusScriptureMenus {
     }
 
     private void navigation(Player player, ActionMenu menu, Session session, Page<?> page, IntConsumer select) {
-        pageButton(player, menu, session, PREVIOUS, "previous", page.index() > 0, () -> select.accept(page.index() - 1));
-        pageButton(player, menu, session, NEXT, "next", page.index() + 1 < page.total(), () -> select.accept(page.index() + 1));
+        pageButton(player, menu, session, PREVIOUS, false, page.index() > 0, () -> select.accept(page.index() - 1));
+        pageButton(player, menu, session, NEXT, true, page.index() + 1 < page.total(), () -> select.accept(page.index() + 1));
     }
 
-    private void pageButton(Player player, ActionMenu menu, Session session, int slot, String role,
+    private void pageButton(Player player, ActionMenu menu, Session session, int slot, boolean next,
                             boolean enabled, Runnable select) {
+        String role = next ? "next" : "previous";
         var name = message(session, enabled ? "trash_" + role : "gui_page_disabled");
-        var base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(enabled ? name.color(NamedTextColor.YELLOW) : name);
-        if (!enabled) base = base.withLore(message(session, "gui_page_disabled_help"));
-        var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", ActionMenu.control(base));
-        if (enabled) menu.button(slot, icon, () -> {
-            GuiSound.PAGE.play(player);
-            select.run();
-        });
-        else menu.button(slot, icon, () -> GuiSound.DENY.play(player));
+        Component label = enabled ? name.color(NamedTextColor.YELLOW) : name;
+        List<Component> lore = enabled ? List.of() : List.of(message(session, "gui_page_disabled_help"));
+        GuiChrome.pageButton(menu, slot, player, next, enabled, label, lore, select);
     }
 
     private ItemStack backButton(Session session) {
-        var base = ItemStack.of(Material.ARROW).withCustomName(styled("&e戻る"))
-                .withLore(message(session, "gui_back_help"));
-        return InventoryMenusPaperArt.navigation("back", ActionMenu.control(base));
+        return GuiChrome.backItem(styled("&e戻る"), message(session, "gui_back_help"));
     }
 
     private ItemStack closeButton(Session session) {
-        return InventoryMenusPaperArt.navigation("close",
-                control(Material.BARRIER, "&c閉じる"));
+        return GuiChrome.closeItem(styled("&c閉じる"), message(session, "gui_close_help"));
     }
 
     private static ActionMenu menu(InventoryType type, String title) {
         var menu = new ActionMenu(type, Component.text(title, NamedTextColor.DARK_PURPLE));
         menu.setTag(NEXUS_SCREEN, Boolean.TRUE);
-        var slots = new ItemStack[menu.getSize()];
-        Arrays.fill(slots, InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, " ")));
-        menu.copyContents(slots);
+        GuiChrome.fillPanel(menu);
         return menu;
     }
 
     private static void frame(ActionMenu menu) {
-        var border = InventoryMenusPaperArt.icon("frame", control(Material.BLACK_STAINED_GLASS_PANE, " "));
-        for (int slot = 0; slot < menu.getSize(); slot++) {
-            int row = slot / 9;
-            int column = slot % 9;
-            if (row == 0 || row == 5 || column == 0 || column == 8) menu.setItemStack(slot, border);
-        }
+        GuiChrome.fillFrame(menu, false);
     }
 
     private static void show(Player player, ActionMenu menu) {

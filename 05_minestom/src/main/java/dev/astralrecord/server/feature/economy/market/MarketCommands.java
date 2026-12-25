@@ -11,6 +11,7 @@ import dev.astralrecord.server.feature.economy.market.MarketService.Listing;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.io.IOException;
 import java.time.Instant;
@@ -21,6 +22,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.command.builder.Command;
@@ -169,6 +172,9 @@ public final class MarketCommands {
         if (page > 1) pageButton(context, menu, 45, true, page - 1, () -> browse(context, own, page - 1));
         control(context, menu, 46, Material.COMPASS, "market_browse", () -> browse(context, false, 1));
         control(context, menu, 47, Material.WRITABLE_BOOK, "market_own", () -> browse(context, true, 1));
+        GuiChrome.closeButton(menu, 49, context.player(),
+                api.messages().component(lang, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                api.messages().component(lang, "gui_close_help").color(NamedTextColor.GRAY));
         menu.setItemStack(50, menus.summary(lang, GoldCurrency.balance(view), result));
         if (result.hasNext()) pageButton(context, menu, 53, false, page + 1, () -> browse(context, own, page + 1));
         open(context, menu);

@@ -8,6 +8,7 @@ import dev.astralrecord.server.feature.world.BlockReach;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.List;
@@ -241,9 +242,7 @@ public final class StellaCartography {
 
     private void showRunMenu(Player player, StellaSeedChallenges.MapInfo info, StellaMapRaster.Survey survey) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("ステラマップ　" + info.area().displayName()));
-        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(ItemStack.of(Material.GRAY_STAINED_GLASS_PANE)
-                .withCustomName(Component.empty())));
-        for (int i = 0; i < menu.getSize(); i++) menu.setItemStack(i, panel);
+        GuiChrome.fillPanel(menu);
         Pos here = player.getPosition();
         menu.setItemStack(10, ActionMenu.control(InventoryMenusPaperArt.icon("stella_" + info.area().id(),
                 item(info.area().icon(), info.area().displayName() + "　Tier " + info.tier(),
@@ -251,7 +250,10 @@ public final class StellaCartography {
                                 info.boss() == null ? "探索中" : "ボス　" + StellaSeedAtlas.description(here, info.boss())))));
         menu.button(13, item(Material.FILLED_MAP, "手持ち地図に戻る",
                 "北が上。白い矢印が現在地、水色の点が仲間です。",
-                "通った道が描かれ、別の高さの通路は暗くなります。"), player::closeInventory);
+                "通った道が描かれ、別の高さの通路は暗くなります。"), () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
         var gate = info.exit() != null ? info.exit() : info.entry();
         if (gate != null) menu.button(16, item(Material.COMPASS,
                 info.exit() != null ? "クリア後の帰還口" : survey.returning ? "通常の案内に戻す" : "帰り道を表示する",

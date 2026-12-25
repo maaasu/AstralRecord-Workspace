@@ -544,6 +544,11 @@ public final class PetFeature implements AutoCloseable {
         return api.messages().format(active == null ? "ja" : active.language(), key, pairs);
     }
 
+    Component uiComponent(Player player, String key, Object... pairs) {
+        Access active = access.apply(player);
+        return api.messages().coloredComponent(active == null ? "ja" : active.language(), key, pairs);
+    }
+
     String uiOr(Player player, String key, String fallback) {
         try {
             return ui(player, key);

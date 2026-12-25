@@ -257,7 +257,10 @@ final class StellaRitualMenu {
         menu.buttonClick(45, InventoryMenusPaperArt.icon("guide", ItemStack.of(Material.KNOWLEDGE_BOOK)
                 .withCustomName(Component.text("ステラマップ", NamedTextColor.AQUA))
                 .withLore(List.of(Component.text("星標の位置を確認・クリア済みの星標へ移動", NamedTextColor.GRAY)))),
-                click -> onMap.run());
+                click -> {
+                    GuiSound.SELECT.play(player);
+                    onMap.run();
+                });
 
         // 挑戦プレビュー＆開始ボタン
         if (draft.disc != null) {

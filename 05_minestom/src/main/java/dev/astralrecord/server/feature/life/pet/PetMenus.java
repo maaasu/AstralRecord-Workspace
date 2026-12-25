@@ -12,6 +12,7 @@ import dev.astralrecord.server.feature.life.pet.PetData.Species;
 import dev.astralrecord.server.feature.life.pet.PetFeature.State;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -125,19 +126,15 @@ final class PetMenus {
             menu.setItemStack(22, InventoryMenusPaperArt.icon("unset", item(Material.GRAY_DYE,
                     label(player, screen.mode == Mode.BAG ? "pet_bag_empty" : "pet_facility_empty"), List.of())));
         }
-        var panel = InventoryMenusPaperArt.icon("panel",
-                item(Material.GRAY_STAINED_GLASS_PANE, Component.space(), List.of()));
-        for (int slot = 45; slot < 54; slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu, 45);
         if (screen.mode != Mode.BAG) renderFacility(player, state, screen, data, inventory, menu);
-        pageButton(player, state, screen, menu, 45, "previous", screen.page > 0, -1);
-        pageButton(player, state, screen, menu, 53, "next", screen.page + 1 < pages, 1);
+        pageButton(player, state, screen, menu, 45, false, screen.page > 0, -1);
+        pageButton(player, state, screen, menu, 53, true, screen.page + 1 < pages, 1);
         var exit = screen.mode == Mode.BAG
-                ? InventoryMenusPaperArt.navigation("back", item(Material.NETHERITE_CHESTPLATE,
-                        label(player, "pet_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                        List.of(label(player, "gui_back_help"))))
-                : InventoryMenusPaperArt.icon("close", item(Material.BARRIER,
-                        label(player, "pet_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
-                        List.of(label(player, "gui_close_help"))));
+                ? GuiChrome.backItem(label(player, "pet_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                        label(player, "gui_back_help"))
+                : GuiChrome.closeItem(label(player, "pet_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                        label(player, "gui_close_help"));
         button(player, state, screen, menu, 49, exit,
                 () -> {
                     if (!current(player, state, screen)) return;
@@ -159,15 +156,15 @@ final class PetMenus {
     }
 
     private void pageButton(Player player, State state, Screen screen, ActionMenu menu,
-                            int slot, String role, boolean enabled, int direction) {
-        var base = enabled
-                ? item(Material.PLAYER_HEAD, label(player, "pet_" + role)
-                        .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD), List.of())
-                : item(Material.PLAYER_HEAD, label(player, "gui_page_disabled"),
-                        List.of(label(player, "gui_page_disabled_help")));
-        var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", base);
+                            int slot, boolean next, boolean enabled, int direction) {
+        String role = next ? "next" : "previous";
+        Component name = enabled
+                ? label(player, "pet_" + role).color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD)
+                : label(player, "gui_page_disabled");
+        List<Component> lore = enabled ? List.of() : List.of(label(player, "gui_page_disabled_help"));
+        var icon = GuiChrome.pageItem(next, enabled, name, lore);
         if (enabled) button(player, state, screen, menu, slot, icon, () -> page(player, state, screen, direction));
-        else menu.setItemStack(slot, icon);
+        else menu.button(slot, icon, () -> GuiSound.DENY.play(player));
     }
 
     private void button(Player player, State state, Screen screen, ActionMenu menu,
@@ -421,7 +418,7 @@ final class PetMenus {
     }
 
     private Component label(Player player, String key, Object... pairs) {
-        return Component.text(feature.ui(player, key, pairs));
+        return feature.uiComponent(player, key, pairs).decoration(TextDecoration.ITALIC, false);
     }
 
     private static Pet lookup(Account data, UUID id) { return id == null ? null : data.pets().get(id); }

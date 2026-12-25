@@ -631,9 +631,11 @@ final class StellaSeedObelisks {
                         .with(DataComponents.LORE, List.of(
                                 Component.text("現在: Tier." + tier + "（最小 Tier." + MIN_TIER + "）", NamedTextColor.GRAY))),
                 () -> {
-                    GuiSound.SELECT.play(player);
                     if (tier > MIN_TIER) {
+                        GuiSound.SELECT.play(player);
                         openObeliskMenu(player, node, tier - 1, templatePreview, onMap, onOpenGate);
+                    } else {
+                        GuiSound.DENY.play(player);
                     }
                 });
 
@@ -650,9 +652,11 @@ final class StellaSeedObelisks {
                         .with(DataComponents.LORE, List.of(
                                 Component.text("現在: Tier." + tier + "（最大 Tier." + MAX_TIER + "）", NamedTextColor.GRAY))),
                 () -> {
-                    GuiSound.SELECT.play(player);
                     if (tier < MAX_TIER) {
+                        GuiSound.SELECT.play(player);
                         openObeliskMenu(player, node, tier + 1, templatePreview, onMap, onOpenGate);
+                    } else {
+                        GuiSound.DENY.play(player);
                     }
                 });
 

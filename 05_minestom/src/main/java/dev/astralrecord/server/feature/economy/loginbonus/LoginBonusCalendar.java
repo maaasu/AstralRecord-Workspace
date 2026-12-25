@@ -1,8 +1,8 @@
 package dev.astralrecord.server.feature.economy.loginbonus;
 
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -35,11 +35,16 @@ public final class LoginBonusCalendar {
                                     Function<String, Component> itemName, Consumer<YearMonth> page,
                                     Consumer<LocalDate> claim, Consumer<LocalDate> unavailable,
                                     Supplier<LocalDate> currentDate) {
+        return render(month, today, dates, level, itemName, page, claim, unavailable, currentDate, null);
+    }
+
+    public static ActionMenu render(YearMonth month, LocalDate today, Set<LocalDate> dates, int level,
+                                    Function<String, Component> itemName, Consumer<YearMonth> page,
+                                    Consumer<LocalDate> claim, Consumer<LocalDate> unavailable,
+                                    Supplier<LocalDate> currentDate, Runnable close) {
         Component title = Component.text(month.getYear() + "年" + month.getMonthValue() + "月 ログイン報酬");
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, ChestGuiTitle.plain(title));
-        var filler = InventoryMenusPaperArt.icon("panel",
-                icon(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "), List.of(), 1, false));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, filler);
+        GuiChrome.fillPanel(menu);
         for (int day = 1; day <= month.lengthOfMonth(); day++) {
             var date = month.atDay(day);
             boolean received = dates.contains(date);
@@ -71,13 +76,18 @@ public final class LoginBonusCalendar {
                 (claimable ? claim : unavailable).accept(date);
             });
         }
-        menu.button(45, InventoryMenusPaperArt.navigation("previous", icon(Material.PLAYER_HEAD,
+        menu.button(45, GuiChrome.pageItem(false, true,
                 Component.text("前の月", NamedTextColor.YELLOW),
-                List.of(Component.text("クリックで前月へ移動", NamedTextColor.GRAY)), 1, false)),
+                List.of(Component.text("クリックで前月へ移動", NamedTextColor.GRAY))),
                 () -> page.accept(month.minusMonths(1)));
-        menu.button(53, InventoryMenusPaperArt.navigation("next", icon(Material.PLAYER_HEAD,
+        if (close != null) {
+            menu.button(49, GuiChrome.closeItem(
+                    Component.text("閉じる", NamedTextColor.RED, TextDecoration.BOLD),
+                    Component.text("この画面を閉じます", NamedTextColor.GRAY)), close);
+        }
+        menu.button(53, GuiChrome.pageItem(true, true,
                 Component.text("次の月", NamedTextColor.YELLOW),
-                List.of(Component.text("クリックで次月へ移動", NamedTextColor.GRAY)), 1, false)),
+                List.of(Component.text("クリックで次月へ移動", NamedTextColor.GRAY))),
                 () -> page.accept(month.plusMonths(1)));
         return menu;
     }

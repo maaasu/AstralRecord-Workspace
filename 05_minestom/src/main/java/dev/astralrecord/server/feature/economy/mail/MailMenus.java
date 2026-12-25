@@ -4,13 +4,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.economy.mail.MailService.Entry;
 import dev.astralrecord.server.feature.economy.mail.MailService.Filter;
 import dev.astralrecord.server.feature.economy.mail.MailService.Inbox;
 import dev.astralrecord.server.feature.economy.mail.MailService.Visible;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -214,7 +214,8 @@ public final class MailMenus {
         void list(Inbox inbox, int index, GuiSound sound) {
             int pages = pages(inbox.entries().size(), MAILS_PER_PAGE);
             int shown = Math.clamp(index, 0, pages - 1);
-            ActionMenu menu = menu("mail_list", shown, pages);
+            ActionMenu menu = menu("mail_list", shown, pages, false);
+            menu.useListActionPanel();
             int start = shown * MAILS_PER_PAGE;
             List<Entry> visible = inbox.entries().subList(start, Math.min(start + MAILS_PER_PAGE, inbox.entries().size()));
             LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
@@ -238,7 +239,7 @@ public final class MailMenus {
                 GuiSound.TOGGLE.play(player);
                 load(menu, filter.next(), 0);
             });
-            ItemStack returnIcon = back == null ? closeButton() : backButton(Material.PLAYER_HEAD, "back_main");
+            ItemStack returnIcon = back == null ? closeButton() : backButton("back_main");
             menu.button(BACK, returnIcon, () -> {
                 if (!showing(menu)) return;
                 if (back == null) {
@@ -292,10 +293,11 @@ public final class MailMenus {
 
             boolean show(int page) {
                 int pages = pages(lines.size(), LINES_PER_BODY);
-                ActionMenu menu = menu("mail_detail", page, pages);
+                ActionMenu menu = menu("mail_detail", page, pages, true);
+                menu.useMailDetailPanel();
                 menu.setItemStack(BODY, bodyCard(page));
                 menu.setItemStack(4, ActionMenu.control(item(Material.BOOK, label("body_here"))));
-                menu.button(BACK, backButton(Material.CHEST, "back_to_list"), () -> {
+                menu.button(BACK, backButton("back_to_list"), () -> {
                     if (!showing(menu) || pending) return;
                     GuiSound.SELECT.play(player);
                     load(menu, filter, listIndex);
@@ -371,48 +373,40 @@ public final class MailMenus {
             }
         }
 
-        ActionMenu menu(String title, int index, int pages) {
+        ActionMenu menu(String title, int index, int pages, boolean fillAll) {
             Component caption = label(title);
             caption = caption.color(NamedTextColor.DARK_AQUA).decorate(TextDecoration.BOLD);
             if (pages > 1) caption = caption.append(Component.space()).append(pageLabel(index, pages).color(NamedTextColor.GRAY));
             var menu = new ActionMenu(InventoryType.CHEST_6_ROW, caption);
-            var spacer = InventoryMenusPaperArt.icon("panel",
-                    ActionMenu.control(item(Material.GRAY_STAINED_GLASS_PANE, Component.space())));
-            for (int slot = MAILS_PER_PAGE; slot < menu.getSize(); slot++) menu.setItemStack(slot, spacer);
+            GuiChrome.fillPanel(menu, fillAll ? 0 : MAILS_PER_PAGE);
             return menu;
         }
 
         void pageButtons(ActionMenu menu, int index, int pages, Runnable previous, Runnable next) {
-            pageButton(menu, PREVIOUS, "previous", index > 0, index - 1, pages, previous);
-            pageButton(menu, NEXT, "next", index + 1 < pages, index + 1, pages, next);
+            pageButton(menu, PREVIOUS, false, index > 0, index - 1, pages, previous);
+            pageButton(menu, NEXT, true, index + 1 < pages, index + 1, pages, next);
         }
 
-        void pageButton(ActionMenu menu, int slot, String role, boolean enabled, int target, int pages, Runnable action) {
-            var button = InventoryMenusPaperArt.navigation(enabled ? role : "disabled",
-                    item(Material.PLAYER_HEAD, label(role)))
-                    .withLore(List.of(pageLabel(Math.clamp(target, 0, pages - 1), pages)));
-            if (enabled) {
-                menu.button(slot, button, () -> {
-                    if (showing(menu) && !pending) {
-                        GuiSound.PAGE.play(player);
-                        action.run();
-                    }
-                });
-            } else {
-                menu.setItemStack(slot, ActionMenu.control(button));
-            }
+        void pageButton(ActionMenu menu, int slot, boolean next, boolean enabled, int target, int pages, Runnable action) {
+            String key = next ? "next" : "previous";
+            var button = GuiChrome.pageItem(next, enabled, label(key),
+                    List.of(pageLabel(Math.clamp(target, 0, pages - 1), pages)));
+            menu.button(slot, button, enabled ? () -> {
+                if (showing(menu) && !pending) {
+                    GuiSound.PAGE.play(player);
+                    action.run();
+                }
+            } : () -> GuiSound.DENY.play(player));
         }
 
         ItemStack closeButton() {
-            return InventoryMenusPaperArt.icon("close",
-                    item(Material.BARRIER, label("close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD))
-                            .withLore(List.of(label("close_hint").color(NamedTextColor.GRAY))));
+            return GuiChrome.closeItem(label("close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                    label("close_hint").color(NamedTextColor.GRAY));
         }
 
-        ItemStack backButton(Material material, String key) {
-            return InventoryMenusPaperArt.navigation("back",
-                    item(material, label(key).color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD))
-                            .withLore(List.of(label("back_hint").color(NamedTextColor.GRAY))));
+        ItemStack backButton(String key) {
+            return GuiChrome.backItem(label(key).color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                    label("back_hint").color(NamedTextColor.GRAY));
         }
 
         ItemStack card(Entry entry, List<Component> body, LocalDateTime now, boolean preview, boolean truncated) {

@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.skill.tree.view;
 
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -24,6 +25,7 @@ public final class SkillTreeRelockInteraction {
         if (!current.getAsBoolean()) return null;
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
                 Component.text("スキルノード解除の確認", NamedTextColor.DARK_RED));
+        GuiChrome.fillPanel(menu);
         BooleanSupplier showing = () -> BedrockInventoryBridge.page(player.getOpenInventory()) == menu;
         var noAsk = new java.util.concurrent.atomic.AtomicBoolean();
         var selected = new java.util.concurrent.atomic.AtomicBoolean();
@@ -34,21 +36,22 @@ public final class SkillTreeRelockInteraction {
             BedrockInventoryBridge.refresh(player, menu);
             GuiSound.TOGGLE.play(player);
         });
-        menu.button(11, item(Material.GREEN_CONCRETE, "解除する", NamedTextColor.GREEN,
-                        Component.text(draft.goldCost() + "ゴールドを消費して", NamedTextColor.YELLOW),
-                        Component.text("このノードを解除します", NamedTextColor.YELLOW),
-                        node.colorIfAbsent(NamedTextColor.GRAY)),
+        menu.button(11, GuiChrome.confirmItem(Component.text("解除する", NamedTextColor.GREEN),
+                        List.of(Component.text(draft.goldCost() + "ゴールドを消費して", NamedTextColor.YELLOW),
+                                Component.text("このノードを解除します", NamedTextColor.YELLOW),
+                                node.colorIfAbsent(NamedTextColor.GRAY))),
                 () -> {
                     if (!showing.getAsBoolean() || !current.getAsBoolean() || !selected.compareAndSet(false, true)) return;
+                    GuiSound.CONFIRM.play(player);
                     player.closeInventory();
                     if (current.getAsBoolean()) confirmed.accept(new Confirmed(draft, noAsk.get()));
                 });
-        menu.button(15, item(Material.RED_CONCRETE, "キャンセル", NamedTextColor.RED,
-                        Component.text("解除せずに戻る", NamedTextColor.GRAY)),
+        menu.button(15, GuiChrome.cancelItem(Component.text("キャンセル", NamedTextColor.RED),
+                        List.of(Component.text("解除せずに戻る", NamedTextColor.GRAY))),
                 () -> {
                     if (!showing.getAsBoolean() || !selected.compareAndSet(false, true)) return;
+                    GuiSound.CANCEL.play(player);
                     player.closeInventory();
-                    GuiSound.CLOSE.play(player);
                 });
         if (BedrockInventoryBridge.open(player, menu) == null) return null;
         GuiSound.OPEN.play(player);

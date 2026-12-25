@@ -15,6 +15,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
@@ -408,7 +409,7 @@ public final class OrbActions {
             if (denial == null) GuiSound.CONFIRM.play(player);
             execute(player, session, selection, target, null);
         });
-        left(menu, 22, back(session, Material.CHEST, "オーブ対象一覧"), () -> {
+        left(menu, 22, back(session, "オーブ対象一覧"), () -> {
             GuiSound.SELECT.play(player);
             showTargets(player, session, selection);
         });
@@ -439,7 +440,7 @@ public final class OrbActions {
                 confirmRune(player, session, selection, plan, chosen, page.index());
             });
         }
-        left(menu, INFO, back(session, Material.CHEST, "オーブ対象一覧"), () -> {
+        left(menu, INFO, back(session, "オーブ対象一覧"), () -> {
             GuiSound.SELECT.play(player);
             showTargets(player, session, selection);
         });
@@ -459,7 +460,7 @@ public final class OrbActions {
                     GuiSound.CONFIRM.play(player);
                     execute(player, session, selection, target, rune);
                 });
-        left(menu, 25, back(session, Material.AMETHYST_SHARD, "ルーン一覧"), () -> {
+        left(menu, 22, back(session, "ルーン一覧"), () -> {
             GuiSound.SELECT.play(player);
             showRunes(player, session, selection, plan, page);
         });
@@ -620,10 +621,11 @@ public final class OrbActions {
     }
 
     private void pageButton(Player player, ActionMenu menu, Session session, int slot, String role, boolean enabled, Runnable select) {
+        boolean next = "next".equals(role);
         var name = message(session, enabled ? "trash_" + role : "gui_page_disabled");
-        var base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(enabled ? name.color(NamedTextColor.YELLOW) : name);
-        if (!enabled) base = base.withLore(message(session, "gui_page_disabled_help"));
-        var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", ActionMenu.control(base));
+        var label = enabled ? name.color(NamedTextColor.YELLOW) : name;
+        List<Component> lore = enabled ? List.of() : List.of(message(session, "gui_page_disabled_help"));
+        var icon = GuiChrome.pageItem(next, enabled, label, lore);
         if (enabled) left(menu, slot, icon, () -> {
             GuiSound.PAGE.play(player);
             select.run();
@@ -631,18 +633,14 @@ public final class OrbActions {
         else left(menu, slot, icon, () -> GuiSound.DENY.play(player));
     }
 
-    private ItemStack back(Session session, Material destination, String screen) {
-        var base = ItemStack.of(destination).withCustomName(message(session, "gui_back_to", screen))
-                .withLore(message(session, "gui_back_help"));
-        return InventoryMenusPaperArt.navigation("back", ActionMenu.control(base));
+    private ItemStack back(Session session, String screen) {
+        return GuiChrome.backItem(message(session, "gui_back_to", screen), message(session, "gui_back_help"));
     }
 
     private static ActionMenu menu(Player player, InventoryType type, String title) {
         var menu = new ActionMenu(type, Component.text(title, NamedTextColor.DARK_PURPLE));
         menu.setTag(CONTROLS, new Controls(player, new HashMap<>()));
-        var slots = new ItemStack[menu.getSize()];
-        Arrays.fill(slots, InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, " ")));
-        menu.copyContents(slots);
+        GuiChrome.fillPanel(menu);
         return menu;
     }
 

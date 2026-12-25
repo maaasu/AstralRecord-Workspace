@@ -3,9 +3,9 @@ package dev.astralrecord.server.feature.challenge;
 import dev.astralrecord.server.feature.challenge.ChallengeCommands.Actions;
 import dev.astralrecord.server.feature.challenge.ChallengeCommands.Entry;
 import dev.astralrecord.server.feature.challenge.ChallengeCommands.Kind;
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -45,7 +45,7 @@ public final class ChallengeCommandMenus {
         int page = Math.clamp(requestedPage, 0, pageCount - 1);
         int start = page * PAGE_SIZE;
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, heading(player, "challenge_entry_title"));
-        fillPanels(menu, PAGE_SIZE);
+        GuiChrome.fillPanel(menu, PAGE_SIZE);
         for (int index = start; index < Math.min(start + PAGE_SIZE, entries.size()); index++) {
             Entry entry = entries.get(index);
             ItemStack display = entryItem(player, entry);
@@ -60,34 +60,31 @@ public final class ChallengeCommandMenus {
         }
         if (entries.isEmpty()) menu.setItemStack(22, ActionMenu.control(
                 item(Material.PAPER, text(player, "challenge_entry_empty").color(NamedTextColor.GRAY))));
-        pageButton(menu, player, 45, "previous", page > 0, () -> openList(player, filter, page - 1, GuiSound.PAGE));
+        pageButton(menu, player, 45, false, page > 0, () -> openList(player, filter, page - 1, GuiSound.PAGE));
         adminButton(menu, player, 46, item(Material.HOPPER,
                 text(player, "challenge_entry_filter", label(player, filter)).color(NamedTextColor.AQUA)),
                 () -> openFilters(player, filter, page));
         adminButton(menu, player, 48, item(Material.BARRIER,
                 text(player, "challenge_entry_reset").color(NamedTextColor.YELLOW)),
                 () -> openList(player, null, 0, GuiSound.TOGGLE));
-        var close = item(Material.BARRIER, text(player, "challenge_entry_close").color(NamedTextColor.RED)
-                .decorate(TextDecoration.BOLD)).withLore(text(player, "gui_close_help"));
-        menu.button(49, InventoryMenusPaperArt.icon("close", close), () -> {
-            GuiSound.CLOSE.play(player);
-            player.closeInventory();
-        });
+        GuiChrome.closeButton(menu, 49, player,
+                text(player, "challenge_entry_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                text(player, "gui_close_help"));
         menu.setItemStack(51, ActionMenu.control(item(Material.PAPER,
                 text(player, "challenge_entry_guide", page + 1, pageCount, entries.size()).color(NamedTextColor.YELLOW))));
-        pageButton(menu, player, 53, "next", page + 1 < pageCount, () -> openList(player, filter, page + 1, GuiSound.PAGE));
+        pageButton(menu, player, 53, true, page + 1 < pageCount, () -> openList(player, filter, page + 1, GuiSound.PAGE));
         if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
     private void openFilters(Player player, Kind previousFilter, int page) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, heading(player, "challenge_entry_filter_title"));
-        fillPanels(menu, 0);
+        GuiChrome.fillPanel(menu);
         filterButton(menu, player, 0, null, previousFilter);
         filterButton(menu, player, 1, Kind.BOSS, previousFilter);
         filterButton(menu, player, 2, Kind.DUNGEON, previousFilter);
-        var back = item(Material.COMPASS, text(player, "challenge_entry_back").color(NamedTextColor.WHITE)
-                .decorate(TextDecoration.BOLD)).withLore(text(player, "gui_back_help"));
-        adminButton(menu, player, 22, InventoryMenusPaperArt.icon("back", back),
+        adminButton(menu, player, 22, GuiChrome.backItem(
+                text(player, "challenge_entry_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                text(player, "gui_back_help")),
                 () -> openList(player, previousFilter, page, GuiSound.SELECT));
         if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.SELECT.play(player);
     }
@@ -99,20 +96,13 @@ public final class ChallengeCommandMenus {
                         .withLore(status), () -> openList(player, filter, 0, GuiSound.TOGGLE));
     }
 
-    private void pageButton(ActionMenu menu, Player player, int slot, String role, boolean enabled, Runnable action) {
+    private void pageButton(ActionMenu menu, Player player, int slot, boolean next, boolean enabled, Runnable action) {
+        String role = next ? "next" : "previous";
         var name = text(player, enabled ? "challenge_" + role + "_page" : "gui_page_disabled");
-        var button = item(Material.PLAYER_HEAD, name);
-        if (enabled) {
-            adminButton(menu, player, slot, InventoryMenusPaperArt.navigation(role, button), action);
-        } else {
-            menu.setItemStack(slot, ActionMenu.control(InventoryMenusPaperArt.navigation("disabled",
-                    button.withLore(text(player, "gui_page_disabled_help")))));
-        }
-    }
-
-    private static void fillPanels(ActionMenu menu, int start) {
-        var pane = ActionMenu.control(item(Material.GRAY_STAINED_GLASS_PANE, Component.empty()));
-        for (int slot = start; slot < menu.getSize(); slot++) menu.setItemStack(slot, pane);
+        List<Component> lore = enabled ? List.of() : List.of(text(player, "gui_page_disabled_help"));
+        var icon = GuiChrome.pageItem(next, enabled, name, lore);
+        if (enabled) adminButton(menu, player, slot, icon, action);
+        else menu.button(slot, icon, () -> GuiSound.DENY.play(player));
     }
 
     private void adminButton(ActionMenu menu, Player player, int slot, ItemStack icon, Runnable action) {

@@ -12,6 +12,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData.Snapshot;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.StatusSheetKit;
 import dev.astralrecord.server.shared.gui.StatusSheetKit.StatusCategory;
@@ -78,7 +79,7 @@ public final class PlayerInfoMenus {
                 .append(profile.categoryName(activeTab)));
         ActionMenu menu = profile.menu(InventoryType.CHEST_5_ROW, title);
         menu.useStatusSheetPanel(false, activeTab.tabIndex());
-        fill(menu, 0);
+        GuiChrome.fillFrame(menu, true);
 
         // 左上（スロット 0）: プレイヤープロフィール頭
         var headLore = new ArrayList<Component>();
@@ -149,7 +150,7 @@ public final class PlayerInfoMenus {
             });
         }
         menu.setItemStack(FOOTER_CLASS, profile.classItem(character, masters));
-        profile.back(menu, StatusSheetKit.FOOTER_BACK_SLOT, backIcon, profile.destination(backIcon), back);
+        profile.back(menu, StatusSheetKit.FOOTER_BACK_SLOT, profile.destination(backIcon), back);
         menu.button(FOOTER_SKILL, InventoryMenusPaperArt.icon("skill",
                 icon(Material.ENCHANTING_TABLE,
                         profile.text("skill").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD),
@@ -172,6 +173,7 @@ public final class PlayerInfoMenus {
         Page range = Page.of(page, sorted.size(), LIST_PAGE_SIZE);
         Component title = profile.text("list").append(Component.text(" " + (range.index() + 1) + "/" + range.count()));
         ActionMenu menu = profile.menu(InventoryType.CHEST_6_ROW, ChestGuiTitle.plain(title.color(NamedTextColor.AQUA)));
+        menu.useListPagedPanel();
         for (int index = range.start(); index < range.end(); index++) {
             var entry = sorted.get(index);
             UUID targetId = entry.player().getUuid();
@@ -190,7 +192,7 @@ public final class PlayerInfoMenus {
                 select.accept(targetId, range.index());
             });
         }
-        profile.paging(menu, range, Material.PLAYER_HEAD, profile.destination(Material.PLAYER_HEAD), back,
+        profile.paging(menu, range, profile.destination(Material.PLAYER_HEAD), back,
                 requested -> openList(viewer, players, language, requested, back, select));
         profile.show(menu);
     }
@@ -203,14 +205,14 @@ public final class PlayerInfoMenus {
         Component name = characterName(character);
         ActionMenu menu = profile.menu(InventoryType.CHEST_6_ROW,
                 ChestGuiTitle.plain(profile.text("title", name).color(NamedTextColor.GOLD)));
-        fill(menu, 0);
+        GuiChrome.fillFrame(menu, true);
         menu.setItemStack(PUBLIC_HEAD, InventoryMenusPaperArt.head(target.player(), icon(Material.PLAYER_HEAD, name,
                 List.of(StatusSheetKit.DIVIDER,
                         profile.level(character),
                         profile.text("class", className(character)).color(StatusSheetKit.LABEL_COLOR),
                         profile.text("class_level", whole(character.classLevel())).color(NamedTextColor.AQUA))))
                 .with(DataComponents.TOOLTIP_STYLE, StatusSheetKit.TOOLTIP_STYLE));
-        profile.back(menu, LIST_BACK, backIcon, profile.destination(backIcon), back);
+        profile.back(menu, LIST_BACK, profile.destination(backIcon), back);
         profile.show(menu);
     }
 
@@ -242,16 +244,6 @@ public final class PlayerInfoMenus {
         values.put("RANGED_DEFENSE", defense.ranged());
         values.put("MAGIC_DEFENSE", defense.magic());
         values.put("EVASION", defense.evasion());
-    }
-
-    private static void fill(ActionMenu menu, int start) {
-        ItemStack frame = InventoryMenusPaperArt.icon("frame", icon(Material.BLACK_STAINED_GLASS_PANE, Component.space(), List.of()));
-        ItemStack panel = InventoryMenusPaperArt.icon("panel", icon(Material.GRAY_STAINED_GLASS_PANE, Component.space(), List.of()));
-        int lastRowStart = menu.getSize() - 9;
-        for (int slot = start; slot < menu.getSize(); slot++) {
-            boolean edge = slot < 9 || slot >= lastRowStart || slot % 9 == 0 || slot % 9 == 8;
-            menu.setItemStack(slot, start == 0 && edge ? frame : panel);
-        }
     }
 
     private static ItemStack icon(Material material, Component name, List<Component> lore) {
@@ -322,41 +314,26 @@ public final class PlayerInfoMenus {
             return messages.component(language, "gui_main_menu");
         }
 
-        void back(ActionMenu menu, int slot, Material material, Component destination, Runnable action) {
-            if (action == null) {
-                ItemStack close = icon(Material.BARRIER,
-                        messages.component(language, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
-                        List.of(messages.component(language, "gui_close_help")));
-                menu.button(slot, InventoryMenusPaperArt.icon("close", close), () -> {
-                    GuiSound.CLOSE.play(viewer);
-                    viewer.closeInventory();
-                });
-                return;
-            }
-            ItemStack back = icon(material, messages.component(language, "gui_back_to", destination),
-                    List.of(messages.component(language, "gui_back_help")));
-            menu.button(slot, InventoryMenusPaperArt.navigation("back", back), () -> {
-                GuiSound.SELECT.play(viewer);
-                action.run();
-            });
+        void back(ActionMenu menu, int slot, Component destination, Runnable action) {
+            GuiChrome.exitButton(menu, slot, viewer, action,
+                    messages.component(language, "gui_back_to", destination),
+                    messages.component(language, "gui_back_help"),
+                    messages.component(language, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                    messages.component(language, "gui_close_help"));
         }
 
-        void paging(ActionMenu menu, Page page, Material backIcon, Component destination, Runnable back, IntConsumer go) {
-            fill(menu, LIST_PAGE_SIZE);
-            back(menu, LIST_BACK, backIcon, destination, back);
-            arrow(menu, LIST_PREVIOUS, "previous", page.index() > 0, () -> go.accept(page.index() - 1));
-            arrow(menu, LIST_NEXT, "next", page.index() + 1 < page.count(), () -> go.accept(page.index() + 1));
+        void paging(ActionMenu menu, Page page, Component destination, Runnable back, IntConsumer go) {
+            GuiChrome.fillPanel(menu, LIST_PAGE_SIZE);
+            back(menu, LIST_BACK, destination, back);
+            arrow(menu, LIST_PREVIOUS, false, page.index() > 0, () -> go.accept(page.index() - 1));
+            arrow(menu, LIST_NEXT, true, page.index() + 1 < page.count(), () -> go.accept(page.index() + 1));
         }
 
-        void arrow(ActionMenu menu, int slot, String direction, boolean enabled, Runnable action) {
-            ItemStack item = InventoryMenusPaperArt.navigation(enabled ? direction : "disabled",
-                    icon(Material.PLAYER_HEAD, text(direction)
-                            .color(enabled ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY), List.of()));
-            if (enabled) menu.button(slot, item, () -> {
-                GuiSound.PAGE.play(viewer);
-                action.run();
-            });
-            else menu.setItemStack(slot, item);
+        void arrow(ActionMenu menu, int slot, boolean next, boolean enabled, Runnable action) {
+            String direction = next ? "next" : "previous";
+            GuiChrome.pageButton(menu, slot, viewer, next, enabled,
+                    text(direction).color(enabled ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY),
+                    List.of(), action);
         }
 
         void wellArrow(ActionMenu menu, int slot, String direction, boolean enabled, int targetPage, int totalPages,
@@ -365,17 +342,9 @@ public final class PlayerInfoMenus {
                     ? List.of(text("stat_page", Component.text(enabled ? targetPage : Math.clamp(targetPage, 1, totalPages)),
                             Component.text(totalPages)).color(NamedTextColor.GRAY))
                     : List.of();
-            ItemStack item = InventoryMenusPaperArt.navigation(enabled ? direction : "disabled",
-                    icon(Material.PLAYER_HEAD, text(direction)
-                            .color(enabled ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY), lore));
-            if (enabled) {
-                menu.button(slot, item, () -> {
-                    GuiSound.PAGE.play(viewer);
-                    action.run();
-                });
-            } else {
-                menu.button(slot, item, () -> GuiSound.DENY.play(viewer));
-            }
+            GuiChrome.pageButton(menu, slot, viewer, "next".equals(direction), enabled,
+                    text(direction).color(enabled ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY),
+                    lore, action);
         }
 
         Component categoryName(StatusCategory category) {
@@ -487,6 +456,7 @@ public final class PlayerInfoMenus {
             List<CharacterState.Skill> skills = character.skills();
             Page range = Page.of(page, skills.size(), LIST_PAGE_SIZE);
             ActionMenu menu = menu(InventoryType.CHEST_6_ROW, ChestGuiTitle.plain(text("skill").color(NamedTextColor.AQUA)));
+            menu.useListPagedPanel();
             for (int index = range.start(); index < range.end(); index++) {
                 var skill = skills.get(index);
                 var master = masters == null ? null : masters.skill(skill.id());
@@ -506,7 +476,7 @@ public final class PlayerInfoMenus {
                         SkillGuiIcons.skill(skill.id(), base, true, null, !BedrockInventoryBridge.isBedrock(viewer)));
             }
             if (skills.isEmpty()) empty(menu);
-            paging(menu, range, Material.PLAYER_HEAD, text("profile"), back,
+            paging(menu, range, text("profile"), back,
                     requested -> openSkills(viewer, character, masters, requested, back));
             show(menu);
         }

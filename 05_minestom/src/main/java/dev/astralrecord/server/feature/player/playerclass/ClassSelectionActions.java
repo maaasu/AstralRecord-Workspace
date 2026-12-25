@@ -4,11 +4,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -84,14 +84,7 @@ public final class ClassSelectionActions {
         var classes = snapshot.classes();
         var slots = new HashSet<Integer>();
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, api.messages().component(owner.session().language, "class_selection_title"));
-        var frame = InventoryMenusPaperArt.icon("frame", ActionMenu.control(
-                ItemStack.of(Material.BLACK_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        for (int slot = 0; slot < menu.getSize(); slot++) {
-            boolean border = slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8;
-            menu.setItemStack(slot, border ? frame : panel);
-        }
+        GuiChrome.fillFrame(menu, true);
         boolean adminNow = admin.test(player);
         for (var model : classes.values()) {
             var target = ClassSelection.choice(model);
@@ -135,12 +128,16 @@ public final class ClassSelectionActions {
                     return;
                 }
                 if (!target.allowed(state, admin.test(player))) {
+                    GuiSound.DENY.play(player);
                     message(owner, "class_selection_locked");
                     return;
                 }
                 change(owner, snapshot, target.id(), menu, null);
             });
         }
+        GuiChrome.closeButton(menu, 49, player,
+                api.messages().component(owner.session().language, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                api.messages().component(owner.session().language, "gui_close_help").color(NamedTextColor.GRAY));
         if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 

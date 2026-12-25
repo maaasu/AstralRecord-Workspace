@@ -7,6 +7,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View
 import dev.astralrecord.server.feature.economy.trade.TradeService.Item;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -26,7 +27,7 @@ import net.minestom.server.item.Material;
 
 /** 上段に送る内容、下段のバッグ・ホットバーに送信元を表示する。 */
 public final class TradeMenus {
-    public static final int OFFER_SLOTS = 45, BACK = 45, MODE = 47, GOLD = 48, SEND = 50, CLOSE = 53;
+    public static final int OFFER_SLOTS = 45, MODE = 47, GOLD = 48, CLOSE = 49, SEND = 50;
     public static final int BACK_GOLD = 21, MULT_GOLD = 22, CONFIRM_GOLD = 23;
     private static final int GUIDE = 46;
     static final int CLEAR = 9, LOWER_STEP = 10, MINUS = 11, HALF = 12, AMOUNT = 13;
@@ -86,7 +87,7 @@ public final class TradeMenus {
                             Collection<Item> items, long gold, boolean sending, boolean javaPack, boolean bedrock,
                             GuiQuantityMode quantityMode) {
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, text(language, "trade_title", Component.text(target)));
-        fill(menu);
+        GuiChrome.fillPanel(menu);
         int slot = 0;
         for (Item item : items) menu.setItemStack(slot++, offered(inventory, definitions, language, item, javaPack, bedrock));
         menu.setItemStack(GUIDE, withArt("guide", icon(Material.KNOWLEDGE_BOOK, text(language, "trade_guide"),
@@ -95,15 +96,13 @@ public final class TradeMenus {
         menu.setItemStack(MODE, quantityMode.button(messages, language, true));
         menu.setItemStack(GOLD, InventoryMenusPaperArt.navigation("currency", icon(Material.PLAYER_HEAD, text(language, "trade_gold"),
                 text(language, "trade_gold_amount", number(gold)))));
+        menu.setItemStack(CLOSE, GuiChrome.closeItem(text(language, "trade_close")
+                .color(NamedTextColor.RED).decorate(TextDecoration.BOLD), text(language, "gui_close_help")));
         menu.setItemStack(SEND, sending
                 ? withArt("processing", icon(Material.CLOCK, text(language, "trade_saving")))
                 : withArt("confirm", icon(Material.LIME_CONCRETE, text(language, "trade_send"),
                     text(language, "trade_recipient", Component.text(target)),
                     text(language, "trade_send_no_approval"))));
-        var close = withArt("close", icon(Material.BARRIER, text(language, "trade_close")
-                .color(NamedTextColor.RED).decorate(TextDecoration.BOLD), text(language, "gui_close_help")));
-        menu.setItemStack(BACK, close);
-        menu.setItemStack(CLOSE, close);
         return menu;
     }
 
@@ -113,7 +112,7 @@ public final class TradeMenus {
 
     public ActionMenu gold(String language, GoldInput input, int multiplier) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, text(language, "trade_gold_title"));
-        fill(menu);
+        GuiChrome.fillPanel(menu);
         Component step = text(language, "trade_gold_step", number(input.step()));
         Component stepHelp = text(language, "trade_gold_step_help");
         Component amountHelp = text(language, "trade_gold_multiply_help");
@@ -133,9 +132,8 @@ public final class TradeMenus {
         menu.setItemStack(RAISE_STEP, icon(Material.GLOWSTONE_DUST, text(language, "trade_gold_raise_step"), step, stepHelp));
         menu.setItemStack(MAX, icon(Material.EMERALD_BLOCK, text(language, "trade_gold_use_max"),
                 text(language, "trade_gold_max", number(input.maximum()))));
-        menu.setItemStack(BACK_GOLD, InventoryMenusPaperArt.navigation("back",
-                icon(Material.CHEST, text(language, "trade_back")
-                        .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD), text(language, "gui_back_help"))));
+        menu.setItemStack(BACK_GOLD, GuiChrome.backItem(text(language, "trade_back")
+                .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD), text(language, "gui_back_help")));
         ItemStack multButton = withArt("settings", icon(Material.COMPARATOR,
                 text(language, "gui_mult_title", Component.text(multiplier).color(NamedTextColor.YELLOW))
                         .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
@@ -171,12 +169,6 @@ public final class TradeMenus {
 
     private Component text(String language, String key, Component... parameters) {
         return messages.component(language, key, parameters);
-    }
-
-    private static void fill(ActionMenu menu) {
-        ItemStack panel = withArt("panel", ItemStack.of(Material.GRAY_STAINED_GLASS_PANE)
-                .withCustomName(Component.space()));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
     }
 
     private static ItemStack withArt(String role, ItemStack item) {

@@ -25,6 +25,7 @@ import dev.astralrecord.server.feature.inventory.storage.service.StorageService.
 import dev.astralrecord.server.feature.inventory.storage.service.StorageService.View;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiQuantityMode;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -377,6 +378,13 @@ public final class StorageMenus {
             GuiSound.TOGGLE.play(player);
             showList(player, packReady, visit, listing, rows.index());
         });
+        menu.setItemStack(BACK, GuiChrome.closeItem(
+                Component.text("閉じる", NamedTextColor.RED),
+                Component.text("ストレージを閉じます", NamedTextColor.GRAY)));
+        screen.controls.put(BACK, () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
         show(player, menu);
     }
 
@@ -387,6 +395,7 @@ public final class StorageMenus {
         Options options = listing.options();
         var screen = new Screen(player, packReady, origin.visit, null);
         var menu = menu(screen, filter.label + "を選択", filter.color);
+        menu.useListPagedPanel();
         var page = StorageMenuLayout.page(choices, requested);
         for (int slot = 0; slot < page.items().size(); slot++) {
             Choice choice = page.items().get(slot);
@@ -404,7 +413,9 @@ public final class StorageMenus {
             });
         }
         navigation(screen, menu, page, next -> showChoices(origin, filter, choices, next));
-        menu.setItemStack(BACK, themed("back", control(Material.CHEST, "ストレージに戻る", NamedTextColor.GREEN)));
+        menu.setItemStack(BACK, GuiChrome.backItem(
+                Component.text("ストレージに戻る", NamedTextColor.WHITE),
+                Component.text("クリックして戻ります", NamedTextColor.GRAY)));
         screen.controls.put(BACK, () -> {
             GuiSound.SELECT.play(player);
             showList(player, packReady, origin.visit, listing, origin.contents.rows().index());
@@ -510,7 +521,7 @@ public final class StorageMenus {
     }
 
     private static ItemStack panel() {
-        return themed("panel", control(Material.GRAY_STAINED_GLASS_PANE, " ", NamedTextColor.GRAY));
+        return GuiChrome.panelPane();
     }
 
     private static ItemStack processing(String label) {

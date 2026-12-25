@@ -17,8 +17,10 @@
 
 ## リソースパック GUI 規約
 
-- すべてのチェスト画面は `ActionMenu` を使い、操作域以外の余白は `frame`（`BLACK_STAINED_GLASS_PANE`）または `panel`（`GRAY_STAINED_GLASS_PANE`）で埋めます。
-- 共通操作ボタンは生のバニラ素材をそのまま使わず、必ず `GuiResourcePackIcons` / `InventoryMenusPaperArt` で役割を適用します。`(role, material)` は `50_resourcepack/gui-icons.json` の完全一致でのみ適用されるため、未登録の組み合わせを使いません。
+- すべてのチェスト画面は `ActionMenu` を使い、操作域以外の余白は `GuiChrome.fillPanel` / `GuiChrome.fillFrame`（`panel` / `frame`）で埋めます。
+- **戻る／閉じるボタンの排他・配置規約**: 画面の終了・戻り導線は原則として最下段中央（`size - 5`、6 行チェストなら 49、5 行なら 40、3 行なら 22、1 行なら 4）の 1 箇所に統一します。`GuiChrome.exitButton` を使い、戻り先がある画面では「戻る」（`PLAYER_HEAD` / `back` / `GuiSound.SELECT`）、コマンド・NPC から直接開いた画面など戻り先がない画面では「閉じる」（`BARRIER` / `close` / `GuiSound.CLOSE`）のどちらか一方だけを置き、同じ画面に「戻る」と「閉じる」を並存させません。確認画面のキャンセル（`RED_CONCRETE` / `cancel` / `GuiSound.CANCEL`）とも重複配置しません。
+- **ページ送りの共通化**: ページ付き一覧では `GuiChrome.pageButton` / `GuiChrome.pageButtons` を使い、先頭・末尾ページでも無効アイコン（`disabled`）を表示したうえでクリック時に `GuiSound.DENY` を鳴らします。
+- 共通操作ボタンは生のバニラ素材をそのまま使わず、必ず `GuiChrome` / `GuiResourcePackIcons` / `InventoryMenusPaperArt` で役割を適用します。`(role, material)` は `50_resourcepack/gui-icons.json` の完全一致でのみ適用されるため、未登録の組み合わせを使いません。
 
 | 役割 | 指定する role | 既定素材 | 用途 |
 |:--|:--|:--|:--|

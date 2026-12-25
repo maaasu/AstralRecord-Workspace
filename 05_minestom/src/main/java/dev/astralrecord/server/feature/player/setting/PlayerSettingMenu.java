@@ -7,6 +7,7 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.DialogMenus;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -225,6 +226,7 @@ public final class PlayerSettingMenu {
     }
 
     private void draw() {
+        GuiChrome.fillPanel(menu);
         heading(10, Material.ORANGE_BANNER, NamedTextColor.GOLD, hud ? "P_6820" : "P_6816");
         heading(19, Material.CYAN_BANNER, NamedTextColor.AQUA, hud ? "P_6821" : "P_6817");
         heading(28, Material.YELLOW_BANNER, NamedTextColor.YELLOW, hud ? "P_6822" : "P_6818");
@@ -254,13 +256,13 @@ public final class PlayerSettingMenu {
             BedrockInventoryBridge.refresh(player, menu);
         });
         boolean back = hud || returnAction != null;
-        button(49, InventoryMenusPaperArt.navigation(back ? "back" : "close",
-                ItemStack.of(hud ? Material.COMPARATOR : back ? Material.PLAYER_HEAD : Material.BARRIER)
-                        .withCustomName(msg(hud ? "setting_back_general" : back ? "setting_back_menu" : "setting_close"))
-                        .withLore(msg(back ? "setting_back_hint" : "setting_close_hint"))), () -> {
-            Runnable proceed = () -> {
-                if (hud) GuiSound.SELECT.play(player);
-                else if (returnAction == null) GuiSound.CLOSE.play(player);
+        ItemStack exitIcon = back
+                ? GuiChrome.backItem(msg(hud ? "setting_back_general" : "setting_back_menu")
+                        .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD), msg("setting_back_hint"))
+                : GuiChrome.closeItem(msg("setting_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                        msg("setting_close_hint"));
+        button(49, exitIcon, () -> {
+            Runnable saveAndExit = () -> {
                 save();
                 if (hud) navigation.openSettingsPage(player, session, false, returnAction);
                 else if (returnAction != null) returnAction.run();
@@ -268,10 +270,12 @@ public final class PlayerSettingMenu {
             };
             if (needsActionRingZeroConfirm()) {
                 GuiSound.SELECT.play(player);
-                openActionRingZeroConfirm(proceed);
+                openActionRingZeroConfirm(saveAndExit);
                 return;
             }
-            proceed.run();
+            if (back) GuiSound.SELECT.play(player);
+            else GuiSound.CLOSE.play(player);
+            saveAndExit.run();
         });
         if (!hud) {
             button(51, icon(Material.COMPARATOR, "setting_screen_hud", msg("P_6810"),
@@ -306,16 +310,14 @@ public final class PlayerSettingMenu {
     private void openActionRingZeroConfirm(Runnable onConfirm) {
         var confirmMenu = new ActionMenu(InventoryType.CHEST_3_ROW,
                 Component.text("アクションリング非表示の確認", NamedTextColor.RED, TextDecoration.BOLD));
-        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        for (int slot = 0; slot < confirmMenu.getSize(); slot++) confirmMenu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(confirmMenu);
         confirmMenu.setItemStack(4, ActionMenu.control(ItemStack.of(Material.TRIDENT)
                 .withCustomName(Component.text("アクションリングの透明度が 0% です", NamedTextColor.YELLOW))
                 .withLore(List.of(
                         Component.text("このまま保存するとアクションリングが", NamedTextColor.WHITE),
                         Component.text("表示されなくなりますがよろしいですか？", NamedTextColor.WHITE)))));
-        confirmMenu.button(12, InventoryMenusPaperArt.icon("confirm",
-                ItemStack.of(Material.LIME_CONCRETE).withCustomName(Component.text("このまま保存する", NamedTextColor.RED))), () -> {
+        confirmMenu.button(12, GuiChrome.confirmItem(
+                Component.text("このまま保存する", NamedTextColor.RED), List.of()), () -> {
             synchronized (session) {
                 confirmingZero = false;
                 if (!currentGeneration()) {
@@ -327,8 +329,8 @@ public final class PlayerSettingMenu {
                 onConfirm.run();
             }
         });
-        confirmMenu.button(14, InventoryMenusPaperArt.icon("cancel",
-                ItemStack.of(Material.RED_CONCRETE).withCustomName(Component.text("戻って調整する", NamedTextColor.WHITE))), () -> {
+        confirmMenu.button(14, GuiChrome.cancelItem(
+                Component.text("戻って調整する", NamedTextColor.WHITE), List.of()), () -> {
             synchronized (session) {
                 confirmingZero = false;
                 if (!currentGeneration()) {

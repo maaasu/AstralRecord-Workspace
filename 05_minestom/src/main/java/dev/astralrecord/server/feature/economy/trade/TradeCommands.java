@@ -192,7 +192,7 @@ public final class TradeCommands {
             show(draft, view);
         } else if (slot == TradeMenus.SEND) {
             send(draft, view);
-        } else if (slot == TradeMenus.BACK || slot == TradeMenus.CLOSE) {
+        } else if (slot == TradeMenus.CLOSE) {
             GuiSound.CLOSE.play(player);
             close(draft);
         }

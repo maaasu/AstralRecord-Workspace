@@ -38,6 +38,7 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.quest.record.AdventureRecordMobIcon;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.InputSeat;
 import dev.astralrecord.server.shared.item.ItemAppearance;
@@ -1641,12 +1642,12 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
                 api.messages().component(language, "challenge_dungeon_rest_dialog_title"));
         fillChallengePanel(menu);
-        var yes = ItemStack.of(Material.LIME_CONCRETE)
-                .withCustomName(api.messages().component(language, "challenge_dungeon_rest_respawn_yes"))
-                .withLore(List.of(api.messages().component(language, "challenge_dungeon_rest_respawn_yes_lore")));
-        var no = ItemStack.of(Material.RED_CONCRETE)
-                .withCustomName(api.messages().component(language, "challenge_dungeon_rest_respawn_no"))
-                .withLore(List.of(api.messages().component(language, "challenge_dungeon_rest_respawn_no_lore")));
+        var yes = GuiChrome.confirmItem(
+                api.messages().component(language, "challenge_dungeon_rest_respawn_yes"),
+                List.of(api.messages().component(language, "challenge_dungeon_rest_respawn_yes_lore")));
+        var no = GuiChrome.cancelItem(
+                api.messages().component(language, "challenge_dungeon_rest_respawn_no"),
+                List.of(api.messages().component(language, "challenge_dungeon_rest_respawn_no_lore")));
         menu.button(11, yes, () -> {
             if (runs.setRespawnRoom(player, roomId)) {
                 GuiSound.SUCCESS.play(player);

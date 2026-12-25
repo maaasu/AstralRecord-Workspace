@@ -12,11 +12,11 @@ import dev.astralrecord.server.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.server.feature.challenge.ChallengeLoot;
 import dev.astralrecord.server.feature.challenge.ChallengeMasterValues;
 import dev.astralrecord.server.feature.challenge.ChallengeType;
-import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -237,7 +237,8 @@ public final class DungeonArchiveMenu {
 
         Component title = messages.component(lang, "P_7068");
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        fillPanels(menu);
+        menu.useListPagedPanel();
+        GuiChrome.fillPanel(menu);
         if (entries.isEmpty()) {
             menu.setItemStack(22, ActionMenu.control(ItemStack.of(Material.MAP)
                     .withCustomName(messages.component(lang, "P_7067")
@@ -292,7 +293,8 @@ public final class DungeonArchiveMenu {
         Component dungeonTitle = legacyName(dungeon.displayName()).colorIfAbsent(NamedTextColor.GOLD);
         Component title = messages.component(lang, "P_7072", dungeonTitle);
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        fillPanels(menu);
+        menu.useListPagedPanel();
+        GuiChrome.fillPanel(menu);
         if (rewards.isEmpty()) {
             menu.setItemStack(22, ActionMenu.control(ItemStack.of(Material.CHEST)
                     .withCustomName(messages.component(lang, "P_7073")
@@ -367,45 +369,31 @@ public final class DungeonArchiveMenu {
     ) {
         boolean hasPrevious = page > 0;
         boolean hasNext = page + 1 < totalPages;
-        pageButton(menu, player, PREVIOUS_SLOT, "previous", "P_7041", lang, hasPrevious, previous);
+        pageButton(menu, player, PREVIOUS_SLOT, false, "P_7041", lang, hasPrevious, previous);
         if (details) {
             Component backLabel = messages.component(lang, "gui_back_to",
                     Component.text(PlainTextComponentSerializer.plainText()
                             .serialize(messages.component(lang, "P_7068")).strip()));
-            ItemStack back = ItemStack.of(Material.FILLED_MAP)
-                    .withCustomName(backLabel.decoration(TextDecoration.ITALIC, false))
-                    .withLore(List.of(messages.component(lang, "gui_back_help")
-                            .decoration(TextDecoration.ITALIC, false)));
-            menu.button(BACK_SLOT, InventoryMenusPaperArt.icon("back", back), centerAction);
+            menu.button(BACK_SLOT, GuiChrome.backItem(
+                    backLabel.decoration(TextDecoration.ITALIC, false),
+                    messages.component(lang, "gui_back_help").decoration(TextDecoration.ITALIC, false)), centerAction);
         } else {
-            ItemStack close = ItemStack.of(Material.BARRIER)
-                    .withCustomName(messages.component(lang, "gui_close").colorIfAbsent(NamedTextColor.RED)
-                            .decoration(TextDecoration.ITALIC, false))
-                    .withLore(List.of(messages.component(lang, "gui_close_help")
-                            .decoration(TextDecoration.ITALIC, false)));
-            menu.button(BACK_SLOT, InventoryMenusPaperArt.icon("close", close), centerAction);
+            menu.button(BACK_SLOT, GuiChrome.closeItem(
+                    messages.component(lang, "gui_close").colorIfAbsent(NamedTextColor.RED)
+                            .decoration(TextDecoration.ITALIC, false),
+                    messages.component(lang, "gui_close_help").decoration(TextDecoration.ITALIC, false)), centerAction);
         }
-        pageButton(menu, player, NEXT_SLOT, "next", "P_7042", lang, hasNext, next);
+        pageButton(menu, player, NEXT_SLOT, true, "P_7042", lang, hasNext, next);
     }
 
-    private void pageButton(ActionMenu menu, Player player, int slot, String role, String labelKey,
+    private void pageButton(ActionMenu menu, Player player, int slot, boolean next, String labelKey,
                             String lang, boolean enabled, Runnable action) {
         Component name = messages.component(lang, enabled ? labelKey : "gui_page_disabled")
                 .decoration(TextDecoration.ITALIC, false);
-        ItemStack base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(name);
-        if (!enabled) {
-            base = base.withLore(List.of(messages.component(lang, "gui_page_disabled_help")
-                    .decoration(TextDecoration.ITALIC, false)));
-        }
-        ItemStack icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", base);
-        if (enabled) menu.button(slot, icon, action);
-        else menu.button(slot, ActionMenu.control(icon), () -> GuiSound.DENY.play(player));
-    }
-
-    private static void fillPanels(ActionMenu menu) {
-        ItemStack panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
-                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        List<Component> lore = enabled ? List.of() : List.of(messages.component(lang, "gui_page_disabled_help")
+                .decoration(TextDecoration.ITALIC, false));
+        menu.button(slot, GuiChrome.pageItem(next, enabled, name, lore),
+                enabled ? action : () -> GuiSound.DENY.play(player));
     }
 
     private boolean isCurrentAccount(Player player, UUID accountId, long generation) {

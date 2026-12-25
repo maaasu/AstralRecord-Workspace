@@ -16,6 +16,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
+import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.StatusSheetKit;
 import dev.astralrecord.server.shared.gui.StatusSheetKit.StatusCategory;
@@ -377,8 +378,7 @@ public final class AdventureRecordMenus {
                 .append(Component.text(" " + (page + 1) + "/" + totalPages)));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
         menu.useBestiaryPanel();
-        ItemStack panel = blankPanel();
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu);
 
         for (Source source : Source.values()) {
             boolean selected = source == current.source();
@@ -451,21 +451,11 @@ public final class AdventureRecordMenus {
             showItemSearch(player, current, 0);
         });
 
-        if (current.back() != null) {
-            menu.button(49, InventoryMenusPaperArt.navigation("back",
-                    control(Material.PLAYER_HEAD, msg(lang, "back_main").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                            msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-                GuiSound.SELECT.play(player);
-                current.back().run();
-            });
-        } else {
-            menu.button(49, InventoryMenusPaperArt.icon("close",
-                    control(Material.BARRIER, msg(lang, "close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
-                            msg(lang, "close_hint").color(NamedTextColor.GRAY))), () -> {
-                GuiSound.CLOSE.play(player);
-                player.closeInventory();
-            });
-        }
+        GuiChrome.exitButton(menu, 49, player, current.back(),
+                msg(lang, "back_main").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                msg(lang, "back_hint").color(NamedTextColor.GRAY),
+                msg(lang, "close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                msg(lang, "close_hint").color(NamedTextColor.GRAY));
 
         long discovered = current.catalog().mobs().stream().filter(m -> current.defeats(m) > 0).count();
         long totalDefeats = current.records().values().stream().mapToLong(DefeatRecord::defeatCount).sum();
@@ -489,8 +479,7 @@ public final class AdventureRecordMenus {
         Component title = ChestGuiTitle.plain(msg(lang, "adventure_filter_title")
                 .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_3_ROW, title);
-        ItemStack panel = blankPanel();
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu);
 
         Filter[] options = { Filter.ALL, Filter.ENEMY, Filter.BOSS, Filter.DEFEATED, Filter.UNDEFEATED };
         int[] slots = { 10, 11, 13, 15, 16 };
@@ -516,11 +505,9 @@ public final class AdventureRecordMenus {
             });
         }
 
-        menu.button(22, InventoryMenusPaperArt.navigation("back",
-                control(Material.PLAYER_HEAD, msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                        msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-            showMobList(player, state, GuiSound.SELECT);
-        });
+        GuiChrome.backButton(menu, 22, player, () -> showMobList(player, state, null),
+                msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                msg(lang, "back_hint").color(NamedTextColor.GRAY));
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -533,8 +520,9 @@ public final class AdventureRecordMenus {
         Component title = ChestGuiTitle.plain(msg(lang, "adventure_search_title")
                 .color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        ItemStack panel = blankPanel();
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        if (state.searchItemId() != null) menu.useListActionPanel();
+        else menu.useListPagedPanel();
+        GuiChrome.fillPanel(menu);
 
         int start = page * PAGE_SIZE;
         int end = Math.min(start + PAGE_SIZE, items.size());
@@ -552,17 +540,14 @@ public final class AdventureRecordMenus {
                 page + 1 < totalPages ? () -> { GuiSound.PAGE.play(player); showItemSearch(player, state, page + 1); }
                         : () -> GuiSound.DENY.play(player));
         if (state.searchItemId() != null) {
-            menu.button(48, InventoryMenusPaperArt.icon("cancel",
-                    control(Material.RED_CONCRETE, msg(lang, "adventure_search_clear").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
-                            DIVIDER, msg(lang, "adventure_search_clear_hint").color(NamedTextColor.GRAY))), () -> {
-                showMobList(player, state.withSearch(null), GuiSound.CANCEL);
-            });
+            GuiChrome.cancelButton(menu, 47, player,
+                    msg(lang, "adventure_search_clear").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                    List.of(DIVIDER, msg(lang, "adventure_search_clear_hint").color(NamedTextColor.GRAY)),
+                    () -> showMobList(player, state.withSearch(null), null));
         }
-        menu.button(49, InventoryMenusPaperArt.navigation("back",
-                control(Material.PLAYER_HEAD, msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                        msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-            showMobList(player, state, GuiSound.SELECT);
-        });
+        GuiChrome.backButton(menu, 49, player, () -> showMobList(player, state, null),
+                msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                msg(lang, "back_hint").color(NamedTextColor.GRAY));
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -651,11 +636,9 @@ public final class AdventureRecordMenus {
             menu.setItemStack(DETAIL_DROPS_SLOT, dropSummary);
         }
 
-        menu.button(DETAIL_BACK_SLOT, InventoryMenusPaperArt.navigation("back",
-                control(Material.PLAYER_HEAD, msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                        msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-            showMobList(player, state, GuiSound.SELECT);
-        });
+        GuiChrome.backButton(menu, DETAIL_BACK_SLOT, player, () -> showMobList(player, state, null),
+                msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                msg(lang, "back_hint").color(NamedTextColor.GRAY));
 
         if (mob.levels().size() > 1 && profile != null) {
             menu.button(DETAIL_LEVEL_SLOT, InventoryMenusPaperArt.icon("settings",
@@ -701,8 +684,7 @@ public final class AdventureRecordMenus {
         Component title = ChestGuiTitle.plain(msg(lang, "adventure_drop_list_title")
                 .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        ItemStack panel = blankPanel();
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        GuiChrome.fillPanel(menu);
 
         int start = page * PAGE_SIZE;
         int end = Math.min(start + PAGE_SIZE, drops.size());
@@ -726,12 +708,9 @@ public final class AdventureRecordMenus {
                 page > 0 ? () -> { GuiSound.PAGE.play(player); showDropList(player, state, mob, safeIdx, page - 1, returnTab, returnPage); }
                         : () -> GuiSound.DENY.play(player));
         menu.setItemStack(47, mobProfileHead(mob, profile, defeats, lang));
-        menu.button(49, InventoryMenusPaperArt.navigation("back",
-                control(Material.PLAYER_HEAD, msg(lang, "adventure_back_detail").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                        msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-            GuiSound.SELECT.play(player);
-            showMobDetail(player, state, mob, safeIdx, returnTab, returnPage);
-        });
+        GuiChrome.backButton(menu, 49, player, () -> showMobDetail(player, state, mob, safeIdx, returnTab, returnPage),
+                msg(lang, "adventure_back_detail").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                msg(lang, "back_hint").color(NamedTextColor.GRAY));
         menu.setItemStack(51, InventoryMenusPaperArt.icon("inventory",
                 control(Material.CHEST, msg(lang, "adventure_drop_button").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
                         DIVIDER,
@@ -754,8 +733,8 @@ public final class AdventureRecordMenus {
         Component title = ChestGuiTitle.plain(msg(lang, "adventure_level_select_title")
                 .color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        ItemStack panel = blankPanel();
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        menu.useListPagedPanel();
+        GuiChrome.fillPanel(menu);
 
         int start = page * PAGE_SIZE;
         int end = Math.min(start + PAGE_SIZE, levels.size());
@@ -783,12 +762,9 @@ public final class AdventureRecordMenus {
         menu.button(53, pageButton(lang, "next", page + 1 < totalPages, page + 2, totalPages),
                 page + 1 < totalPages ? () -> { GuiSound.PAGE.play(player); showLevelSelect(player, state, mob, currentLevelIdx, page + 1, returnTab); }
                         : () -> GuiSound.DENY.play(player));
-        menu.button(49, InventoryMenusPaperArt.navigation("back",
-                control(Material.PLAYER_HEAD, msg(lang, "adventure_back_detail").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-                        msg(lang, "back_hint").color(NamedTextColor.GRAY))), () -> {
-            GuiSound.SELECT.play(player);
-            showMobDetail(player, state, mob, currentLevelIdx, returnTab, 0);
-        });
+        GuiChrome.backButton(menu, 49, player, () -> showMobDetail(player, state, mob, currentLevelIdx, returnTab, 0),
+                msg(lang, "adventure_back_detail").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                msg(lang, "back_hint").color(NamedTextColor.GRAY));
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -1231,16 +1207,9 @@ public final class AdventureRecordMenus {
         return target;
     }
 
-    private ActionMenu framed(InventoryType type, Component title) {
+    private static ActionMenu framed(InventoryType type, Component title) {
         ActionMenu menu = new ActionMenu(type, title);
-        ItemStack frame = InventoryMenusPaperArt.icon("frame", control(Material.BLACK_STAINED_GLASS_PANE, Component.space()));
-        ItemStack panel = blankPanel();
-        int size = menu.getSize();
-        int lastRowStart = size - 9;
-        for (int slot = 0; slot < size; slot++) {
-            int col = slot % 9;
-            menu.setItemStack(slot, (slot < 9 || slot >= lastRowStart || col == 0 || col == 8) ? frame : panel);
-        }
+        GuiChrome.fillFrame(menu, true);
         return menu;
     }
 
@@ -1306,10 +1275,6 @@ public final class AdventureRecordMenus {
     private static String formatRate(double value) {
         if (!Double.isFinite(value)) return "0";
         return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
-    }
-
-    private static ItemStack blankPanel() {
-        return InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, Component.space()));
     }
 
     private static ItemStack control(Material material, Component label, Component... lore) {

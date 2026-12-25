@@ -28,6 +28,7 @@ public final class ActionMenu extends Inventory {
     private static final Tag<Boolean> STELLA_RITUAL_PANEL = Tag.Transient("astralrecord.gui_stella_ritual_panel");
     private static final Tag<String> STATUS_SHEET_PANEL = Tag.Transient("astralrecord.gui_status_sheet_panel");
     private static final Tag<String> SKILL_OR_BESTIARY_GLYPH = Tag.Transient("astralrecord.gui_skill_or_bestiary_glyph");
+    private static final Tag<String> MENU_LAYOUT_GLYPH = Tag.Transient("astralrecord.gui_menu_layout_glyph");
     private static final Tag<Boolean> EQUIPMENT_PANEL = Tag.Transient("astralrecord.gui_equipment_panel");
     private final Map<Integer, Runnable> buttons = new HashMap<>();
     private final Map<Integer, Runnable> dropButtons = new HashMap<>();
@@ -96,6 +97,38 @@ public final class ActionMenu extends Inventory {
         setTag(SKILL_OR_BESTIARY_GLYPH, ChestGuiTitle.BESTIARY_GLYPH);
     }
 
+    public void useListActionPanel() {
+        setTag(MENU_LAYOUT_GLYPH, ChestGuiTitle.LIST_ACTION_GLYPH);
+    }
+
+    public void useTrashPanel() {
+        setTag(MENU_LAYOUT_GLYPH, ChestGuiTitle.TRASH_GLYPH);
+    }
+
+    public void useQuestBoardPanel() {
+        setTag(MENU_LAYOUT_GLYPH, ChestGuiTitle.QUEST_BOARD_GLYPH);
+    }
+
+    public void useQuestDetailPanel() {
+        setTag(MENU_LAYOUT_GLYPH, ChestGuiTitle.QUEST_DETAIL_GLYPH);
+    }
+
+    public void useGuideListPanel() {
+        setTag(MENU_LAYOUT_GLYPH, ChestGuiTitle.GUIDE_LIST_GLYPH);
+    }
+
+    public void useGuideChapterPanel() {
+        setTag(MENU_LAYOUT_GLYPH, ChestGuiTitle.GUIDE_CHAPTER_GLYPH);
+    }
+
+    public void useMailDetailPanel() {
+        setTag(MENU_LAYOUT_GLYPH, ChestGuiTitle.MAIL_DETAIL_GLYPH);
+    }
+
+    public void useListPagedPanel() {
+        setTag(MENU_LAYOUT_GLYPH, ChestGuiTitle.LIST_PAGED_GLYPH);
+    }
+
     private void sendWindow(Player player, boolean themed) {
         InventoryType type = getInventoryType();
         String customGlyph = null;
@@ -112,8 +145,13 @@ public final class ActionMenu extends Inventory {
                     && ChestGuiTitle.isEquipmentPanelApplied(player)) {
                 customGlyph = ChestGuiTitle.EQUIPMENT_GLYPH;
             } else if (type == InventoryType.CHEST_6_ROW
+                    && getTag(SKILL_OR_BESTIARY_GLYPH) != null
                     && ChestGuiTitle.isSkillAndBestiaryPanelsApplied(player)) {
                 customGlyph = getTag(SKILL_OR_BESTIARY_GLYPH);
+            } else if (type == InventoryType.CHEST_6_ROW
+                    && getTag(MENU_LAYOUT_GLYPH) != null
+                    && ChestGuiTitle.isMenuLayoutPanelsApplied(player)) {
+                customGlyph = getTag(MENU_LAYOUT_GLYPH);
             }
         }
         Component title = themed ? ChestGuiTitle.decorate(type, getTitle(), customGlyph) : getTitle();
@@ -186,7 +224,8 @@ public final class ActionMenu extends Inventory {
                 || usesStellaRitualPanel() != content.usesStellaRitualPanel()
                 || !Objects.equals(statusSheetPanelGlyph(), content.statusSheetPanelGlyph())
                 || usesEquipmentPanel() != content.usesEquipmentPanel()
-                || !Objects.equals(getTag(SKILL_OR_BESTIARY_GLYPH), content.getTag(SKILL_OR_BESTIARY_GLYPH))) return false;
+                || !Objects.equals(getTag(SKILL_OR_BESTIARY_GLYPH), content.getTag(SKILL_OR_BESTIARY_GLYPH))
+                || !Objects.equals(getTag(MENU_LAYOUT_GLYPH), content.getTag(MENU_LAYOUT_GLYPH))) return false;
         if (this == content) return true;
         buttons.clear();
         buttons.putAll(content.buttons);
