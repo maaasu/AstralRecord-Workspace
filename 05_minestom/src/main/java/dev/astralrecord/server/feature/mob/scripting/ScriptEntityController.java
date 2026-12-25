@@ -6,13 +6,14 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.combat.NormalAttack;
 import dev.astralrecord.server.feature.mob.CombatMob;
-import dev.astralrecord.server.feature.skill.effect.ScriptEntityTags;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
 import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
 import dev.astralrecord.server.feature.skill.scripting.engine.ScriptCommandCodec;
+import dev.astralrecord.server.feature.skill.scripting.engine.ScriptCommandPrimitives;
 import dev.astralrecord.server.feature.skill.scripting.engine.ScriptDisplayVisuals;
+import dev.astralrecord.server.feature.skill.scripting.engine.ScriptWorldPhysics;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime;
@@ -65,7 +66,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     }
 
     private static final int THINK_INTERVAL_TICKS = 4;
+    private static final int RECENT_DAMAGE_ACTIVE_TICKS = 100;
     private static final double PLAYER_SEARCH_RADIUS = 32.0;
+    private static final double PLAYER_SEARCH_RADIUS_SQ = PLAYER_SEARCH_RADIUS * PLAYER_SEARCH_RADIUS;
+    private static final double IDLE_HOME_RADIUS = 2.0;
+    private static final double IDLE_HOME_RADIUS_SQ = IDLE_HOME_RADIUS * IDLE_HOME_RADIUS;
     private static final int MAX_COMMANDS = 128;
     private static final int MAX_SPAWNED_MINIONS = 16;
     private static final int MAX_ARENA_BLOCKS = 256;
@@ -78,6 +83,9 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private final DynamicContentRuntime runtime;
     private final ScriptRegistry.Kind kind;
     private final String scriptId;
+    private final String entityIdText;
+    private final JsonObject cachedParams;
+    private final JsonObject cachedStats;
     /** ティック側（文脈の組み立て・コマンド適用）とワーカー側（JS 実行）を同名の区間で計測する。 */
     private final PerfSection perfSection;
     private final MinionSpawner minionSpawner;
@@ -104,6 +112,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private ScriptLeap leap;
     private long nextThinkTick;
     private long nextBossBarPruneTick;
+    private volatile long activeUntilDamagedTick = Long.MIN_VALUE;
     private double bossBarRadius = 48.0;
     private int phase = 1;
     private double lastHealthRatio = 1.0;
@@ -122,6 +131,15 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         this.runtime = Objects.requireNonNull(runtime);
         this.kind = Objects.requireNonNull(kind);
         this.scriptId = Objects.requireNonNull(scriptId);
+        this.entityIdText = mob.getUuid().toString();
+        JsonObject rawParams = mob.scriptParams();
+        this.cachedParams = rawParams != null ? rawParams : new JsonObject();
+        var statsObj = new JsonObject();
+        mob.skillStats().forEach((k, v) -> {
+            if (v != null && Double.isFinite(v)) statsObj.addProperty(k, v);
+        });
+        statsObj.addProperty("ATTACK", mob.attackPower());
+        this.cachedStats = statsObj;
         this.perfSection = Perf.scriptSection(kind.name().toLowerCase(java.util.Locale.ROOT), scriptId);
         this.minionSpawner = minionSpawner;
         this.lastHealthRatio = healthRatio();
@@ -158,9 +176,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     @Override
     public void onDamaged(double amount, UUID attackerId) {
         if (closed.get() || mob.isDead() || mob.isRemoved()) return;
+        long now = mob.getAliveTicks();
+        activeUntilDamagedTick = now + RECENT_DAMAGE_ACTIVE_TICKS;
         AnimatedEntityModels.Handle anim = animatedModel.get();
         if (anim != null) {
-            anim.triggerHurt(mob.getAliveTicks());
+            anim.triggerHurt(now);
         }
         mob.scheduler().scheduleNextTick(() -> notifyDamaged(amount, attackerId));
     }
@@ -204,10 +224,46 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 dispatchHook("onHealthChanged", () -> buildContext(tick, null, null, null, previous, null));
             }
         }
-        if (tick >= nextThinkTick && !attackBlocked() && inFlight.compareAndSet(false, true)) {
-            nextThinkTick = tick + THINK_INTERVAL_TICKS;
-            dispatchHook("onThink", () -> buildContext(tick, null, null, null, null, null), true);
+        if (tick >= nextThinkTick && !attackBlocked()) {
+            if (canSkipIdleThink(tick)) {
+                return;
+            }
+            if (inFlight.compareAndSet(false, true)) {
+                nextThinkTick = tick + THINK_INTERVAL_TICKS;
+                dispatchHook("onThink", () -> buildContext(tick, null, null, null, null, null), true);
+            }
         }
+    }
+
+    /**
+     * 通常モブ（MOB）が非交戦の完全待機状態であれば 4 ティックごとの onThink 往復を省略する。
+     * nextThinkTick を進めないため、プレイヤーが範囲内に入ったティックで遅れなく再開される。
+     * BOSS 種別は演出・フェーズ進行のため常時動作させる。
+     */
+    private boolean canSkipIdleThink(long tick) {
+        if (kind != ScriptRegistry.Kind.MOB) return false;
+        if (leap != null || !namedTimers.isEmpty()) return false;
+        if (mob.getTarget() != null || tick < activeUntilDamagedTick) return false;
+        JsonObject currentState = this.state;
+        if (currentState != null && !currentState.isEmpty()) {
+            if (ScriptCommandCodec.bool(currentState, "engaged", false)
+                    || ScriptCommandCodec.bool(currentState, "returning", false)
+                    || tick < ScriptCommandCodec.number(currentState, "busyUntilTick", 0.0)) {
+                return false;
+            }
+            // engaged: false のまま homePos へ帰還するモブを途中停止させない。
+            Vec homePos = ScriptCommandCodec.jsonToVec(currentState.get("homePos"), null);
+            if (homePos != null) {
+                Vec pos = mob.getPosition().asVec();
+                double dx = pos.x() - homePos.x();
+                double dz = pos.z() - homePos.z();
+                if (dx * dx + dz * dz > IDLE_HOME_RADIUS_SQ) {
+                    return false;
+                }
+            }
+        }
+        Instance world = mob.getInstance();
+        return world != null && !hasEligiblePlayer(world);
     }
 
     /** Mob は移動阻害全般、Boss は STUN 中のみ行動・攻撃予告を停止し、onThink とキャンセル条件を一致させる。 */
@@ -468,10 +524,8 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 case "spawnMob" -> handleSpawnMob(world, cmd);
                 case "setArenaBlock" -> handleSetArenaBlock(world, cmd);
                 case "crowdControl" -> handleCrowdControl(world, cmd);
-                case "setTag" -> handleTagCommand(world, cmd, "set");
-                case "addStack" -> handleTagCommand(world, cmd, "add");
-                case "consumeStack" -> handleTagCommand(world, cmd, "consume");
-                case "clearTag" -> handleTagCommand(world, cmd, "clear");
+                case "setTag", "addStack", "consumeStack", "clearTag" ->
+                        ScriptCommandPrimitives.applyTagCommand(type, cmd, () -> tagTargets(world, cmd));
                 default -> { }
             }
         }
@@ -497,11 +551,9 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         }
     }
 
-    private void handleTagCommand(Instance world, JsonObject cmd, String op) {
-        String key = ScriptCommandCodec.string(cmd, "key", "");
-        if (key.isBlank()) return;
+    private List<LivingEntity> tagTargets(Instance world, JsonObject cmd) {
         String targetMode = ScriptCommandCodec.string(cmd, "target", "self").toLowerCase(Locale.ROOT);
-        List<LivingEntity> targets = switch (targetMode) {
+        return switch (targetMode) {
             case "entity" -> {
                 Player target = findPlayer(world, ScriptCommandCodec.string(cmd, "targetId", ""));
                 yield target == null ? List.of() : List.of(target);
@@ -517,21 +569,6 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             }
             default -> List.of(mob);
         };
-        for (LivingEntity target : targets) {
-            switch (op) {
-                case "set" -> ScriptEntityTags.set(target, key,
-                        ScriptCommandCodec.number(cmd, "value", 1.0),
-                        Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 0), 0, 20 * 3600));
-                case "add" -> ScriptEntityTags.add(target, key,
-                        ScriptCommandCodec.number(cmd, "delta", 1.0),
-                        ScriptCommandCodec.number(cmd, "max", 0.0),
-                        Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 0), 0, 20 * 3600));
-                case "consume" -> ScriptEntityTags.consume(target, key,
-                        ScriptCommandCodec.number(cmd, "amount", 0.0));
-                case "clear" -> ScriptEntityTags.clear(target, key);
-                default -> { }
-            }
-        }
     }
 
     private Collection<Player> nearbyPlayersForUi(Instance world, JsonObject cmd) {
@@ -631,18 +668,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
 
     private void handleVelocity(JsonObject cmd) {
         if (SkillConditions.movementBlocked(mob)) return;
-        Vec velocity;
-        if (cmd.has("x") || cmd.has("y") || cmd.has("z")) {
-            velocity = new Vec(
-                    Math.clamp(ScriptCommandCodec.number(cmd, "x", 0.0), -4.0, 4.0),
-                    Math.clamp(ScriptCommandCodec.number(cmd, "y", 0.0), -4.0, 4.0),
-                    Math.clamp(ScriptCommandCodec.number(cmd, "z", 0.0), -4.0, 4.0));
-        } else {
-            double forward = Math.clamp(ScriptCommandCodec.number(cmd, "forward", 0.0), -4.0, 4.0);
-            double up = Math.clamp(ScriptCommandCodec.number(cmd, "up", 0.0), -4.0, 4.0);
-            velocity = mob.getPosition().withPitch(0).direction().mul(forward).withY(up);
-        }
-        mob.setVelocity(velocity.mul(20.0));
+        mob.setVelocity(ScriptCommandPrimitives.computeVelocityBlocksPerSecond(mob.getPosition(), cmd));
     }
 
     private void handleTeleport(Instance world, JsonObject cmd) {
@@ -652,11 +678,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             Player target = findPlayer(world, targetId);
             if (target != null) {
                 double behind = Math.clamp(ScriptCommandCodec.number(cmd, "behindDistance", 1.8), 0.5, 16.0);
-                Vec tPos = target.getPosition().asVec();
-                Vec tDir = ScriptCommandCodec.normalizeOrDefault(target.getPosition().direction().withY(0), new Vec(0, 0, 1));
-                Vec dest = tPos.sub(tDir.mul(behind));
-                if (isSafeTeleport(world, dest)) {
-                    mob.teleport(new Pos(dest.x(), dest.y(), dest.z()).withLookAt(tPos.add(0, target.getEyeHeight(), 0)));
+                Pos targetPos = target.getPosition();
+                Vec dest = ScriptCommandPrimitives.behindDestination(targetPos, new Vec(0, 0, 1), behind);
+                if (ScriptWorldPhysics.isSafeTeleportDestination(world, dest)) {
+                    mob.teleport(new Pos(dest.x(), dest.y(), dest.z())
+                            .withLookAt(targetPos.asVec().add(0, target.getEyeHeight(), 0)));
                 }
             }
             return;
@@ -665,22 +691,17 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             double dist = Math.clamp(ScriptCommandCodec.number(cmd, "forwardDistance", 4.0), -24.0, 24.0);
             Vec dir = ScriptCommandCodec.normalizeOrDefault(mob.getPosition().direction().withY(0), new Vec(0, 0, 1));
             Vec dest = mob.getPosition().asVec().add(dir.mul(dist));
-            if (isSafeTeleport(world, dest)) {
+            if (ScriptWorldPhysics.isSafeTeleportDestination(world, dest)) {
                 Pos cur = mob.getPosition();
                 mob.teleport(new Pos(dest.x(), dest.y(), dest.z(), cur.yaw(), cur.pitch()));
             }
             return;
         }
         Vec targetPos = ScriptCommandCodec.jsonToVec(cmd.get("position"), null);
-        if (targetPos != null && isSafeTeleport(world, targetPos)) {
+        if (targetPos != null && ScriptWorldPhysics.isSafeTeleportDestination(world, targetPos)) {
             Pos cur = mob.getPosition();
             mob.teleport(new Pos(targetPos.x(), targetPos.y(), targetPos.z(), cur.yaw(), cur.pitch()));
         }
-    }
-
-    private static boolean isSafeTeleport(Instance world, Vec pos) {
-        return world != null && pos != null && world.isChunkLoaded(pos)
-                && !isSolidBlock(world, pos) && !isSolidBlock(world, pos.add(0, 1.0, 0));
     }
 
     private void handlePull(Instance world, JsonObject cmd) {
@@ -719,9 +740,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         double endAngle = ScriptCommandCodec.number(cmd, "endAngle", angle / 2.0);
         boolean clipBlocks = ScriptCommandCodec.bool(cmd, "clipBlocks", beamLike);
         if (clipBlocks && beamLike) {
-            var hit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
-                    world, origin, direction.mul(length));
-            if (hit != null) length = Math.max(0.4, origin.distance(hit.position()));
+            length = ScriptWorldPhysics.clipBeamLength(world, origin, direction, length);
         }
         int maxTargets = Math.clamp(ScriptCommandCodec.integer(cmd, "maxTargets", 32), 1, 64);
 
@@ -735,7 +754,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         int hitCount = 0;
         for (Player player : eligiblePlayers(world)) {
             if (hitCount >= maxTargets) break;
-            if (!matchesAreaShape(shape, origin, direction, player.getPosition().asVec(),
+            if (!ScriptWorldPhysics.matchesAreaShape(shape, origin, direction, player.getPosition().asVec(),
                     radius, innerRadius, height, range, length, width, angle, startAngle, endAngle, padding)) {
                 continue;
             }
@@ -755,102 +774,6 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 }
             }
         }
-    }
-
-    private static boolean matchesAreaShape(
-            String shape, Vec origin, Vec direction, Vec target,
-            double radius, double innerRadius, double height, double range,
-            double length, double width, double angle,
-            double startAngle, double endAngle, double padding) {
-        Vec delta = target.sub(origin);
-        return switch (shape) {
-            case "radius" -> Math.abs(delta.y()) <= height
-                    && (delta.x() * delta.x() + delta.z() * delta.z()) <= radius * radius;
-            case "ring" -> {
-                double hSq = delta.x() * delta.x() + delta.z() * delta.z();
-                yield Math.abs(delta.y()) <= height && hSq >= innerRadius * innerRadius && hSq <= radius * radius;
-            }
-            case "box" -> {
-                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
-                Vec right = ScriptCommandCodec.rightVector(flatDir);
-                Vec flatDelta = delta.withY(0);
-                double along = flatDelta.dot(flatDir);
-                double lateral = Math.abs(flatDelta.dot(right));
-                yield along >= -0.25 && along <= length && lateral <= width * 0.5 && Math.abs(delta.y()) <= height;
-            }
-            case "rect" -> {
-                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
-                Vec right = ScriptCommandCodec.rightVector(flatDir);
-                Vec flatDelta = delta.withY(0);
-                double along = Math.abs(flatDelta.dot(flatDir));
-                double lateral = Math.abs(flatDelta.dot(right));
-                yield along <= length * 0.5 && lateral <= width * 0.5 && Math.abs(delta.y()) <= height;
-            }
-            case "cross" -> {
-                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
-                Vec right = ScriptCommandCodec.rightVector(flatDir);
-                Vec flatDelta = delta.withY(0);
-                double along = Math.abs(flatDelta.dot(flatDir));
-                double lateral = Math.abs(flatDelta.dot(right));
-                yield Math.abs(delta.y()) <= height
-                        && ((along <= length * 0.5 && lateral <= width * 0.5)
-                                || (lateral <= length * 0.5 && along <= width * 0.5));
-            }
-            case "cylinder" -> {
-                double hSq = delta.x() * delta.x() + delta.z() * delta.z();
-                yield hSq <= radius * radius && target.y() + 1.8 >= origin.y() && target.y() <= origin.y() + height;
-            }
-            case "beam", "ray" -> {
-                Vec body = target.add(0, 0.9, 0);
-                Vec end = origin.add(direction.mul(length));
-                double beamRadius = radius > 0.0 ? radius : Math.max(0.25, padding);
-                yield ScriptCommandCodec.distanceSqPointToSegment(origin, end, body) <= beamRadius * beamRadius;
-            }
-            case "cuboid", "box3d" -> {
-                Vec body = target.add(0, 0.9, 0);
-                Vec delta3 = body.sub(origin);
-                Vec ref = Math.abs(direction.y()) > 0.95 ? new Vec(0, 0, 1) : new Vec(0, 1, 0);
-                Vec right = ScriptCommandCodec.normalizeOrDefault(direction.cross(ref), new Vec(1, 0, 0));
-                Vec up = right.cross(direction).normalize();
-                double along = delta3.dot(direction);
-                double lateral = Math.abs(delta3.dot(right));
-                double vertical = Math.abs(delta3.dot(up));
-                yield along >= 0 && along <= length && lateral <= width * 0.5 && vertical <= height * 0.5;
-            }
-            case "cone" -> {
-                Vec flatDelta = delta.withY(0);
-                double distSq = flatDelta.lengthSquared();
-                if (distSq > range * range || Math.abs(delta.y()) > height) yield false;
-                if (distSq < 1.0e-4) yield true;
-                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
-                double cos = flatDelta.normalize().dot(flatDir);
-                yield cos >= Math.cos(Math.toRadians(angle / 2.0));
-            }
-            case "arc" -> {
-                Vec flatDelta = delta.withY(0);
-                double distSq = flatDelta.lengthSquared();
-                if (distSq > range * range || Math.abs(delta.y()) > height) yield false;
-                if (distSq < 1.0e-4) yield true;
-                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
-                Vec right = ScriptCommandCodec.rightVector(flatDir);
-                double deg = Math.toDegrees(Math.atan2(flatDelta.dot(right), flatDelta.dot(flatDir)));
-                double lo = Math.min(startAngle, endAngle);
-                double hi = Math.max(startAngle, endAngle);
-                yield deg >= lo && deg <= hi;
-            }
-            case "line" -> {
-                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
-                Vec flatDelta = delta.withY(0);
-                double along = flatDelta.dot(flatDir);
-                if (along < 0 || along > range || Math.abs(delta.y()) > Math.max(2.5, padding * 2.0)) yield false;
-                Vec proj = flatDir.mul(along);
-                yield flatDelta.sub(proj).lengthSquared() <= padding * padding;
-            }
-            default -> {
-                Vec bodyDelta = target.add(0, 0.9, 0).sub(origin);
-                yield Math.min(delta.lengthSquared(), bodyDelta.lengthSquared()) <= radius * radius;
-            }
-        };
     }
 
     private void handleDamageEntity(Instance world, JsonObject cmd) {
@@ -942,10 +865,9 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     }
 
     private static NormalAttack.Kind parseNormalAttackKind(String raw) {
-        if (raw == null) return NormalAttack.Kind.MAGIC;
-        return switch (raw.toUpperCase(Locale.ROOT)) {
-            case "MELEE" -> NormalAttack.Kind.MELEE;
-            case "RANGED" -> NormalAttack.Kind.RANGED;
+        return switch (ScriptCommandCodec.parseAttack(raw)) {
+            case MELEE -> NormalAttack.Kind.MELEE;
+            case RANGED -> NormalAttack.Kind.RANGED;
             default -> NormalAttack.Kind.MAGIC;
         };
     }
@@ -1005,24 +927,22 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             if (homingStrength > 1.0e-4) {
                 for (Player candidate : eligiblePlayers(world)) {
                     if (hitPlayers.contains(candidate.getUuid())) continue;
-                    Vec toTarget = candidate.getPosition().asVec().add(0, 0.9, 0).sub(cursor[0]);
-                    if (toTarget.lengthSquared() <= homingRange * homingRange && toTarget.lengthSquared() > 1.0e-4) {
-                        dir = ScriptCommandCodec.normalizeOrDefault(
-                                dir.mul(1.0 - homingStrength).add(toTarget.normalize().mul(homingStrength)), dir);
+                    Vec targetCenter = candidate.getPosition().asVec().add(0, 0.9, 0);
+                    double distSq = targetCenter.distanceSquared(cursor[0]);
+                    if (distSq <= homingRange * homingRange && distSq > 1.0e-4) {
+                        dir = ScriptWorldPhysics.steerToward(dir, cursor[0], targetCenter, homingStrength);
                         break;
                     }
                 }
             }
-            if (Math.abs(gravity) > 1.0e-5) {
-                dir = ScriptCommandCodec.normalizeOrDefault(dir.sub(0, gravity, 0), dir);
-            }
+            dir = ScriptWorldPhysics.applyGravity(dir, gravity);
             dirRef[0] = dir;
 
             Vec start = cursor[0];
-            Vec next = start.add(dir.mul(step));
-            var blockHit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
-                    world, start, dir.mul(step));
-            Vec segEnd = blockHit != null ? blockHit.position() : next;
+            var projStep = ScriptWorldPhysics.stepProjectile(world, start, dir, step);
+            Vec next = projStep.next();
+            var blockHit = projStep.blockHit();
+            Vec segEnd = projStep.segmentEnd();
 
             for (Player player : eligiblePlayers(world)) {
                 if (hitPlayers.contains(player.getUuid())) continue;
@@ -1042,11 +962,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 }
             }
 
-            if (!world.isChunkLoaded(next) || blockHit != null || isSolidBlock(world, next)) {
+            if (!world.isChunkLoaded(next) || blockHit != null || ScriptWorldPhysics.isSolidBlock(world, next)) {
                 SkillVisuals.line(world, start, segEnd, 0.45, trail);
                 if (bouncesLeft[0] > 0 && world.isChunkLoaded(next)) {
                     bouncesLeft[0]--;
-                    dirRef[0] = reflectDirection(world, start, segEnd, dir);
+                    dirRef[0] = ScriptWorldPhysics.reflectDirection(world, start, segEnd, dir);
                     SkillVisuals.point(world, start, hitFx);
                     traveled[0] += Math.max(0.25, step * 0.5);
                     return TaskSchedule.tick(1);
@@ -1062,9 +982,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             cursor[0] = next;
             traveled[0] += step;
             if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == world) {
-                float yaw = (float) Math.toDegrees(Math.atan2(-dir.x(), dir.z()));
-                float pitch = (float) Math.toDegrees(-Math.asin(Math.clamp(dir.y(), -1.0, 1.0)));
-                modelEntity.teleport(new Pos(next.x(), next.y(), next.z(), yaw, pitch));
+                modelEntity.teleport(ScriptWorldPhysics.posAlongDirection(next, dir));
             }
             if (traveled[0] >= range - 1.0e-4) {
                 notifyProjectileHit(onHitTag, "range", next, dir, null);
@@ -1140,9 +1058,8 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 dispatchHook("onZoneTick", () -> {
                     var inZone = new JsonArray();
                     for (Player player : eligiblePlayers(world)) {
-                        String matchShape = "line".equals(shape) ? "box" : "ring".equals(shape) ? "ring" : "radius";
-                        if (matchesAreaShape(matchShape, snapOrigin, direction, player.getPosition().asVec(),
-                                radius, innerRadius, 3.0, length, length, width, 60.0, -30.0, 30.0, 1.0)) {
+                        if (ScriptWorldPhysics.matchesZoneShape(shape, snapOrigin, direction,
+                                player.getPosition().asVec(), radius, innerRadius, length, width)) {
                             inZone.add(ScriptCommandCodec.entitySnapshot(player, snapOrigin));
                         }
                     }
@@ -1399,7 +1316,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         Vec origin = mob.getPosition().asVec();
         var ctx = new JsonObject();
         ctx.addProperty("mobId", scriptId);
-        ctx.addProperty("entityId", mob.getUuid().toString());
+        ctx.addProperty("entityId", entityIdText);
         ctx.addProperty("tick", tick);
         ctx.addProperty("phase", phase);
         ctx.add("self", ScriptCommandCodec.entitySnapshot(mob, null));
@@ -1418,13 +1335,8 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         }
         ctx.add("nearbyPlayers", playersArr);
 
-        var statsObj = new JsonObject();
-        mob.skillStats().forEach((k, v) -> {
-            if (v != null && Double.isFinite(v)) statsObj.addProperty(k, v);
-        });
-        statsObj.addProperty("ATTACK", mob.attackPower());
-        ctx.add("stats", statsObj);
-        ctx.add("params", mob.scriptParams());
+        ctx.add("stats", cachedStats.deepCopy());
+        ctx.add("params", cachedParams.deepCopy());
 
         ctx.add("state", (stateOverride != null ? stateOverride : state).deepCopy());
         if (timerId != null) ctx.addProperty("timerId", timerId);
@@ -1437,13 +1349,26 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         return ctx;
     }
 
+    private boolean hasEligiblePlayer(Instance world) {
+        Vec origin = mob.getPosition().asVec();
+        for (Player p : world.getPlayers()) {
+            if (isEligiblePlayer(p, origin)) return true;
+        }
+        return false;
+    }
+
     private List<Player> eligiblePlayers(Instance world) {
         Vec origin = mob.getPosition().asVec();
         return world.getPlayers().stream()
-                .filter(p -> p.isOnline() && !p.isDead() && p.getGameMode() != GameMode.SPECTATOR && p.getGameMode() != GameMode.CREATIVE)
-                .filter(p -> p.getPosition().distanceSquared(origin) <= PLAYER_SEARCH_RADIUS * PLAYER_SEARCH_RADIUS)
+                .filter(p -> isEligiblePlayer(p, origin))
                 .sorted(Comparator.comparingDouble(p -> p.getPosition().distanceSquared(origin)))
                 .toList();
+    }
+
+    private static boolean isEligiblePlayer(Player p, Vec origin) {
+        return p.isOnline() && !p.isDead()
+                && p.getGameMode() != GameMode.SPECTATOR && p.getGameMode() != GameMode.CREATIVE
+                && p.getPosition().distanceSquared(origin) <= PLAYER_SEARCH_RADIUS_SQ;
     }
 
     private Player nearestPlayer(Instance world) {
@@ -1459,20 +1384,6 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         } catch (IllegalArgumentException ignored) {
             return null;
         }
-    }
-
-    private static boolean isSolidBlock(Instance instance, Vec point) {
-        return instance.getBlock(point.blockX(), point.blockY(), point.blockZ()).solid();
-    }
-
-    private static Vec reflectDirection(Instance world, Vec start, Vec next, Vec dir) {
-        boolean flipX = isSolidBlock(world, new Vec(next.x(), start.y(), start.z()));
-        boolean flipY = isSolidBlock(world, new Vec(start.x(), next.y(), start.z()));
-        boolean flipZ = isSolidBlock(world, new Vec(start.x(), start.y(), next.z()));
-        if (!flipX && !flipY && !flipZ) flipY = true;
-        return ScriptCommandCodec.normalizeOrDefault(
-                new Vec(flipX ? -dir.x() : dir.x(), flipY ? -dir.y() : dir.y(), flipZ ? -dir.z() : dir.z()),
-                dir.neg());
     }
 
     private double healthRatio() {

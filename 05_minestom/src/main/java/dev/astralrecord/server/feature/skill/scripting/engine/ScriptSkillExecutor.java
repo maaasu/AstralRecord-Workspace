@@ -5,7 +5,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
-import dev.astralrecord.server.feature.skill.effect.ScriptEntityTags;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
@@ -597,10 +596,8 @@ public final class ScriptSkillExecutor {
                 case "crowdControl" -> handleCrowdControl(cast, cmd);
                 case "taunt" -> handleTaunt(cast, cmd);
                 case "cooldown" -> handleCooldown(cast, cmd);
-                case "setTag" -> handleSetTag(cast, cmd);
-                case "addStack" -> handleAddStack(cast, cmd);
-                case "consumeStack" -> handleConsumeStack(cast, cmd);
-                case "clearTag" -> handleClearTag(cast, cmd);
+                case "setTag", "addStack", "consumeStack", "clearTag" ->
+                        ScriptCommandPrimitives.applyTagCommand(type, cmd, () -> tagTargets(cast, cmd));
                 case "setInvulnerable" -> handleSetInvulnerable(cast, cmd);
                 case "setDamageGuard" -> handleSetDamageGuard(skillId, cast, cmd);
                 case "removeDamageGuard" -> handleRemoveDamageGuard(cast, cmd);
@@ -729,9 +726,7 @@ public final class ScriptSkillExecutor {
                         cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight(), 0));
                 boolean clipBlocks = ScriptCommandCodec.bool(cmd, "clipBlocks", true);
                 if (clipBlocks) {
-                    var hit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
-                            cast.instance(), lineOrigin, direction.mul(range));
-                    if (hit != null) range = Math.max(0.4, lineOrigin.distance(hit.position()));
+                    range = ScriptWorldPhysics.clipBeamLength(cast.instance(), lineOrigin, direction, range);
                 }
                 yield cast.targeting().line(cast.instance(), lineOrigin, direction, range, padding, requireLos)
                         .limit(queryLimit)
@@ -1119,44 +1114,6 @@ public final class ScriptSkillExecutor {
         };
     }
 
-    private void handleSetTag(SkillEffects.Cast cast, JsonObject cmd) {
-        String key = ScriptCommandCodec.string(cmd, "key", "");
-        if (key.isBlank()) return;
-        double value = ScriptCommandCodec.number(cmd, "value", 1.0);
-        long duration = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 0), 0, 20 * 3600);
-        for (LivingEntity target : tagTargets(cast, cmd)) {
-            ScriptEntityTags.set(target, key, value, duration);
-        }
-    }
-
-    private void handleAddStack(SkillEffects.Cast cast, JsonObject cmd) {
-        String key = ScriptCommandCodec.string(cmd, "key", "");
-        if (key.isBlank()) return;
-        double delta = ScriptCommandCodec.number(cmd, "delta", 1.0);
-        double max = ScriptCommandCodec.number(cmd, "max", 0.0);
-        long duration = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 0), 0, 20 * 3600);
-        for (LivingEntity target : tagTargets(cast, cmd)) {
-            ScriptEntityTags.add(target, key, delta, max, duration);
-        }
-    }
-
-    private void handleConsumeStack(SkillEffects.Cast cast, JsonObject cmd) {
-        String key = ScriptCommandCodec.string(cmd, "key", "");
-        if (key.isBlank()) return;
-        double amount = ScriptCommandCodec.number(cmd, "amount", 0.0);
-        for (LivingEntity target : tagTargets(cast, cmd)) {
-            ScriptEntityTags.consume(target, key, amount);
-        }
-    }
-
-    private void handleClearTag(SkillEffects.Cast cast, JsonObject cmd) {
-        String key = ScriptCommandCodec.string(cmd, "key", "");
-        if (key.isBlank()) return;
-        for (LivingEntity target : tagTargets(cast, cmd)) {
-            ScriptEntityTags.clear(target, key);
-        }
-    }
-
     private void handleSetInvulnerable(SkillEffects.Cast cast, JsonObject cmd) {
         long duration = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 1, 20 * 60);
         for (Player recipient : partyRecipients(cast, cmd)) {
@@ -1249,19 +1206,7 @@ public final class ScriptSkillExecutor {
 
     private void handleVelocity(SkillEffects.Cast cast, JsonObject cmd) {
         if (SkillConditions.movementBlocked(cast.player())) return;
-        Vec velocity;
-        if (cmd.has("x") || cmd.has("y") || cmd.has("z")) {
-            velocity = new Vec(
-                    Math.clamp(ScriptCommandCodec.number(cmd, "x", 0.0), -4.0, 4.0),
-                    Math.clamp(ScriptCommandCodec.number(cmd, "y", 0.0), -4.0, 4.0),
-                    Math.clamp(ScriptCommandCodec.number(cmd, "z", 0.0), -4.0, 4.0));
-        } else {
-            double forward = Math.clamp(ScriptCommandCodec.number(cmd, "forward", 0.0), -4.0, 4.0);
-            double up = Math.clamp(ScriptCommandCodec.number(cmd, "up", 0.0), -4.0, 4.0);
-            Vec dir = cast.player().getPosition().withPitch(0).direction();
-            velocity = dir.mul(forward).withY(up);
-        }
-        cast.player().setVelocity(velocity.mul(20.0));
+        cast.player().setVelocity(ScriptCommandPrimitives.computeVelocityBlocksPerSecond(cast.player().getPosition(), cmd));
     }
 
     private void handleTeleport(SkillEffects.Cast cast, JsonObject cmd) {
@@ -1271,11 +1216,11 @@ public final class ScriptSkillExecutor {
             LivingEntity target = findLivingEntity(cast.instance(), targetId);
             if (target != null) {
                 double behind = Math.clamp(ScriptCommandCodec.number(cmd, "behindDistance", 1.6), 0.5, 16.0);
-                Vec targetPos = target.getPosition().asVec();
-                Vec targetDir = ScriptCommandCodec.normalizeOrDefault(target.getPosition().direction().withY(0), cast.forward());
-                Vec dest = targetPos.sub(targetDir.mul(behind));
-                if (isSafeTeleportDestination(cast.instance(), dest)) {
-                    Pos lookingAt = new Pos(dest.x(), dest.y(), dest.z()).withLookAt(targetPos.add(0, target.getEyeHeight(), 0));
+                Pos targetPos = target.getPosition();
+                Vec dest = ScriptCommandPrimitives.behindDestination(targetPos, cast.forward(), behind);
+                if (ScriptWorldPhysics.isSafeTeleportDestination(cast.instance(), dest)) {
+                    Pos lookingAt = new Pos(dest.x(), dest.y(), dest.z())
+                            .withLookAt(targetPos.asVec().add(0, target.getEyeHeight(), 0));
                     ServerExceptions.observe("ScriptSkillExecutor#handleTeleport", cast.player().teleport(lookingAt));
                 }
             }
@@ -1288,16 +1233,11 @@ public final class ScriptSkillExecutor {
             return;
         }
         Vec targetPos = ScriptCommandCodec.jsonToVec(cmd.get("position"), null);
-        if (targetPos != null && isSafeTeleportDestination(cast.instance(), targetPos)) {
+        if (targetPos != null && ScriptWorldPhysics.isSafeTeleportDestination(cast.instance(), targetPos)) {
             Pos current = cast.player().getPosition();
             ServerExceptions.observe("ScriptSkillExecutor#handleTeleport",
                     cast.player().teleport(new Pos(targetPos.x(), targetPos.y(), targetPos.z(), current.yaw(), current.pitch())));
         }
-    }
-
-    private static boolean isSafeTeleportDestination(Instance world, Vec pos) {
-        return world != null && pos != null && world.isChunkLoaded(pos)
-                && !isSolidBlock(world, pos) && !isSolidBlock(world, pos.add(0, 1.0, 0));
     }
 
     private void handlePull(SkillEffects.Cast cast, JsonObject cmd) {
@@ -1343,8 +1283,8 @@ public final class ScriptSkillExecutor {
 
         Set<Entity> visuals = visualsFor(cast.player());
         Set<Task> tracked = tasksFor(cast.player());
-        float initialYaw = (float) Math.toDegrees(Math.atan2(-initialDir.x(), initialDir.z()));
-        float initialPitch = (float) Math.toDegrees(-Math.asin(Math.clamp(initialDir.y(), -1.0, 1.0)));
+        float initialYaw = ScriptWorldPhysics.yawFromDirection(initialDir);
+        float initialPitch = ScriptWorldPhysics.pitchFromDirection(initialDir);
         Entity modelEntity = itemModel.isBlank() ? null
                 : ScriptDisplayVisuals.spawnModelFollower(cast.instance(), origin, initialYaw, initialPitch,
                         material, itemModel, cmd.get("modelScale"), "java", visuals);
@@ -1405,23 +1345,20 @@ public final class ScriptSkillExecutor {
                     }
                 }
                 if (homingTarget != null) {
-                    Vec toTarget = homingTarget.getPosition().asVec().add(0, homingTarget.getEyeHeight() * 0.5, 0).sub(cursor[0]);
-                    if (toTarget.lengthSquared() > 1.0e-4) {
-                        dir = ScriptCommandCodec.normalizeOrDefault(
-                                dir.mul(1.0 - homingStrength).add(toTarget.normalize().mul(homingStrength)), dir);
-                    }
+                    dir = ScriptWorldPhysics.steerToward(
+                            dir, cursor[0],
+                            homingTarget.getPosition().asVec().add(0, homingTarget.getEyeHeight() * 0.5, 0),
+                            homingStrength);
                 }
             }
-            if (Math.abs(gravity) > 1.0e-5) {
-                dir = ScriptCommandCodec.normalizeOrDefault(dir.sub(0, gravity, 0), dir);
-            }
+            dir = ScriptWorldPhysics.applyGravity(dir, gravity);
             dirRef[0] = dir;
 
             Vec start = cursor[0];
-            Vec next = start.add(dir.mul(step));
-            var blockHit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
-                    cast.instance(), start, dir.mul(step));
-            double clearStep = blockHit == null ? step : Math.min(step, blockHit.clearDistance());
+            var projStep = ScriptWorldPhysics.stepProjectile(cast.instance(), start, dir, step);
+            Vec next = projStep.next();
+            var blockHit = projStep.blockHit();
+            double clearStep = projStep.clearStep();
 
             if (hitEnemies) {
                 var hits = cast.targeting().line(cast.instance(), start, dir, clearStep, hitRadius, blockHit != null).toList();
@@ -1465,12 +1402,12 @@ public final class ScriptSkillExecutor {
                 }
             }
 
-            if (!cast.instance().isChunkLoaded(next) || blockHit != null || isSolidBlock(cast.instance(), next)) {
-                Vec impact = blockHit != null ? blockHit.position() : next;
+            if (!cast.instance().isChunkLoaded(next) || blockHit != null || ScriptWorldPhysics.isSolidBlock(cast.instance(), next)) {
+                Vec impact = projStep.segmentEnd();
                 SkillVisuals.line(cast.instance(), start, impact, 0.45, trail, particleViewers);
                 if (bouncesLeft[0] > 0 && cast.instance().isChunkLoaded(next)) {
                     bouncesLeft[0]--;
-                    dirRef[0] = reflectDirection(cast.instance(), start, impact, dir);
+                    dirRef[0] = ScriptWorldPhysics.reflectDirection(cast.instance(), start, impact, dir);
                     SkillVisuals.point(cast.instance(), start, hitFx, particleViewers);
                     traveled[0] += Math.max(0.25, clearStep * 0.5);
                     return TaskSchedule.tick(1);
@@ -1488,9 +1425,7 @@ public final class ScriptSkillExecutor {
             traveled[0] += step;
             stepCount[0]++;
             if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == cast.instance()) {
-                float yaw = (float) Math.toDegrees(Math.atan2(-dir.x(), dir.z()));
-                float pitch = (float) Math.toDegrees(-Math.asin(Math.clamp(dir.y(), -1.0, 1.0)));
-                modelEntity.teleport(new Pos(next.x(), next.y(), next.z(), yaw, pitch));
+                modelEntity.teleport(ScriptWorldPhysics.posAlongDirection(next, dir));
                 if (Math.abs(modelSpin) > 1.0e-3) {
                     ScriptDisplayVisuals.applyLeftRotationZ(modelEntity, stepCount[0] * modelSpin);
                 }
@@ -1504,16 +1439,6 @@ public final class ScriptSkillExecutor {
             return TaskSchedule.tick(1);
         }), TaskSchedule.nextTick());
         tracked.add(taskRef[0]);
-    }
-
-    private static Vec reflectDirection(Instance world, Vec start, Vec next, Vec dir) {
-        boolean flipX = isSolidBlock(world, new Vec(next.x(), start.y(), start.z()));
-        boolean flipY = isSolidBlock(world, new Vec(start.x(), next.y(), start.z()));
-        boolean flipZ = isSolidBlock(world, new Vec(start.x(), start.y(), next.z()));
-        if (!flipX && !flipY && !flipZ) flipY = true;
-        return ScriptCommandCodec.normalizeOrDefault(
-                new Vec(flipX ? -dir.x() : dir.x(), flipY ? -dir.y() : dir.y(), flipZ ? -dir.z() : dir.z()),
-                dir.neg());
     }
 
     private void handleSpawnZone(String skillId, SkillEffects.Cast cast, JsonObject cmd) {
@@ -1588,7 +1513,8 @@ public final class ScriptSkillExecutor {
                     var alliesArr = new JsonArray();
                     for (Player other : world.getPlayers()) {
                         if (other.isDead() || !cast.resources().sameParty(cast.player(), other)) continue;
-                        if (inZoneShape(shape, origin, direction, other.getPosition().asVec(), radius, innerRadius, length, width)) {
+                        if (ScriptWorldPhysics.matchesZoneShape(
+                                shape, origin, direction, other.getPosition().asVec(), radius, innerRadius, length, width)) {
                             alliesArr.add(ScriptCommandCodec.entitySnapshot(other, origin));
                         }
                     }
@@ -1921,27 +1847,6 @@ public final class ScriptSkillExecutor {
         }
     }
 
-    private static boolean inZoneShape(
-            String shape, Vec origin, Vec direction, Vec target,
-            double radius, double innerRadius, double length, double width) {
-        Vec delta = target.sub(origin);
-        if (Math.abs(delta.y()) > 3.0) return false;
-        return switch (shape) {
-            case "ring" -> {
-                double hSq = delta.x() * delta.x() + delta.z() * delta.z();
-                yield hSq >= innerRadius * innerRadius && hSq <= radius * radius;
-            }
-            case "line" -> {
-                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
-                Vec right = ScriptCommandCodec.rightVector(flatDir);
-                Vec flatDelta = delta.withY(0);
-                double along = flatDelta.dot(flatDir);
-                yield along >= -0.25 && along <= length && Math.abs(flatDelta.dot(right)) <= width * 0.5;
-            }
-            default -> delta.x() * delta.x() + delta.z() * delta.z() <= radius * radius;
-        };
-    }
-
     private void handleSound(SkillEffects.Cast cast, JsonObject cmd) {
         String sound = ScriptCommandCodec.string(cmd, "sound", "");
         if (sound.isBlank()) return;
@@ -2165,9 +2070,7 @@ public final class ScriptSkillExecutor {
         double endAngle = ScriptCommandCodec.number(cmd, "endAngle", angle * 0.5);
         boolean clipBlocks = ScriptCommandCodec.bool(cmd, "clipBlocks", beamLike);
         if (clipBlocks && beamLike) {
-            var hit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
-                    cast.instance(), origin, direction.mul(length));
-            if (hit != null) length = Math.max(0.4, origin.distance(hit.position()));
+            length = ScriptWorldPhysics.clipBeamLength(cast.instance(), origin, direction, length);
         }
         double effectiveLength = length;
         int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 2, 200);
@@ -2201,9 +2104,5 @@ public final class ScriptSkillExecutor {
             // 不正な UUID 文字列は無視する。
         }
         return null;
-    }
-
-    private static boolean isSolidBlock(Instance instance, Vec point) {
-        return instance.getBlock(point.blockX(), point.blockY(), point.blockZ()).solid();
     }
 }
