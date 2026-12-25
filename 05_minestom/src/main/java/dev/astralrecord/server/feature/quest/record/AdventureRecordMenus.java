@@ -8,7 +8,9 @@ import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.challenge.ChallengeLoot;
 import dev.astralrecord.server.feature.challenge.ChallengeMasterValues;
+import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
@@ -18,6 +20,7 @@ import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
 import dev.astralrecord.server.shared.gui.GuiChrome;
 import dev.astralrecord.server.shared.gui.GuiSound;
+import dev.astralrecord.server.shared.gui.PlayerInventoryOverlay;
 import dev.astralrecord.server.shared.gui.StatusSheetKit;
 import dev.astralrecord.server.shared.gui.StatusSheetKit.StatusCategory;
 import dev.astralrecord.server.shared.gui.StatusSheetKit.StatusDef;
@@ -26,6 +29,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -49,6 +53,7 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -61,6 +66,7 @@ public final class AdventureRecordMenus {
     private static final int PAGE_SIZE = 45;
     private static final int BESTIARY_PAGE_SIZE = 36;
     private static final int MAX_DROP_LORE_LINES = 15;
+    private static final int MAX_SEARCH_SUMMARY_ITEMS = 5;
     private static final int MAX_MOB_FETCH_CONCURRENCY = 16;
 
     // モブ詳細画面（5行・45スロット タブ切替シート）のフッター配置
@@ -98,6 +104,10 @@ public final class AdventureRecordMenus {
 
     private record DropEntry(String itemId, double rate, int minAmount, int maxAmount, boolean luckAffected) {}
 
+    private record AggregatedDrop(String itemId, int minAmount, int maxAmount, double minRate, double maxRate) {}
+
+    private record ParsedLevel(LevelProfile profile, Set<String> searchableDropIds) {}
+
     private record LevelProfile(int level, String name, String title, String entityType, String icon, String iconModel,
                                 String iconTexture, String variantKind, List<String> lore,
                                 Map<String, Double> stats, long exp, long goldMin, long goldMax,
@@ -115,44 +125,67 @@ public final class AdventureRecordMenus {
 
     private record DefeatRecord(String mobId, long defeatCount, String firstDefeatedAt, String lastDefeatedAt) {}
 
-    private record Catalog(String revision, List<MobEntry> mobs, List<String> droppableItemIds) {}
+    private record Catalog(String revision, List<MobEntry> mobs) {}
 
     private record State(Catalog catalog, Map<String, DefeatRecord> records, MasterData.Snapshot defs,
                          boolean superMode, boolean javaPack, boolean bedrock, String lang,
-                         Source source, Filter filter, String searchItemId, int listPage, Runnable back) {
+                         Source source, Filter filter, Set<String> searchItemIds, int listPage, Runnable back) {
+        State {
+            searchItemIds = immutableOrderedSet(searchItemIds);
+        }
+
         long defeats(MobEntry mob) {
             DefeatRecord record = records.get(mob.id());
             return record == null ? 0L : record.defeatCount();
         }
 
         State withSource(Source next) {
-            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, next, filter, searchItemId, 0, back);
+            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, next, filter, searchItemIds, 0, back);
         }
 
         State withFilter(Filter next) {
-            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, next, searchItemId, 0, back);
+            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, next, searchItemIds, 0, back);
         }
 
-        State withSearch(String itemId) {
-            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, filter, itemId, 0, back);
+        State toggleSearchItem(String itemId) {
+            LinkedHashSet<String> next = new LinkedHashSet<>(searchItemIds);
+            if (!next.add(itemId)) next.remove(itemId);
+            return withSearchItems(next);
+        }
+
+        State removeSearchItem(String itemId) {
+            if (!searchItemIds.contains(itemId)) return this;
+            LinkedHashSet<String> next = new LinkedHashSet<>(searchItemIds);
+            next.remove(itemId);
+            return withSearchItems(next);
+        }
+
+        State clearSearch() {
+            return searchItemIds.isEmpty() ? this : withSearchItems(Set.of());
+        }
+
+        State withSearchItems(Set<String> itemIds) {
+            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, filter, itemIds, 0, back);
         }
 
         State withListPage(int page) {
-            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, filter, searchItemId, page, back);
+            return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, source, filter, searchItemIds, page, back);
         }
     }
 
     private final AstralApi api;
     private final MasterData masters;
     private final PlayerSessions sessions;
+    private final InventoryActions inventories;
     private final Object catalogLock = new Object();
     private final Map<String, CompletableFuture<Catalog>> inFlightCatalogs = new HashMap<>();
     private volatile Catalog cachedCatalog;
 
-    public AdventureRecordMenus(AstralApi api, MasterData masters, PlayerSessions sessions) {
+    public AdventureRecordMenus(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventories) {
         this.api = Objects.requireNonNull(api);
         this.masters = Objects.requireNonNull(masters);
         this.sessions = Objects.requireNonNull(sessions);
+        this.inventories = Objects.requireNonNull(inventories);
     }
 
     public void open(Player player, Runnable back) {
@@ -179,7 +212,7 @@ public final class AdventureRecordMenus {
             try {
                 Catalog catalog = loadCatalog(defs);
                 Map<String, DefeatRecord> records = loadRecords(accountId);
-                return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, Source.FIELD, Filter.ALL, null, 0, back);
+                return new State(catalog, records, defs, superMode, javaPack, bedrock, lang, Source.FIELD, Filter.ALL, Set.of(), 0, back);
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
@@ -295,18 +328,16 @@ public final class AdventureRecordMenus {
 
         List<JsonObject> rawDetails = fetchMobDetails(List.copyOf(summariesById.keySet()));
         List<MobEntry> mobs = new ArrayList<>();
-        Set<String> droppable = new LinkedHashSet<>();
         for (JsonObject detail : rawDetails) {
             MobEntry entry = parseMob(detail, summariesById.get(text(detail, "id", "")), loot, defs);
             if (entry != null) {
                 mobs.add(entry);
-                droppable.addAll(entry.allDropIds());
             }
         }
         mobs.sort(Comparator.comparing((MobEntry m) -> !"BOSS".equals(m.category()))
                 .thenComparing(m -> m.levels().isEmpty() ? Integer.MAX_VALUE : m.levels().getFirst().level())
                 .thenComparing(MobEntry::id));
-        return new CatalogBuild(new Catalog(revision, List.copyOf(mobs), List.copyOf(droppable)), lootLoaded);
+        return new CatalogBuild(new Catalog(revision, List.copyOf(mobs)), lootLoaded);
     }
 
     private List<JsonObject> fetchMobDetails(List<String> ids) throws IOException {
@@ -378,6 +409,7 @@ public final class AdventureRecordMenus {
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
         menu.useBestiaryPanel();
         GuiChrome.fillPanel(menu);
+        menu.onPlayerInventoryClick((slot, click) -> handleInventorySearchClick(player, current, slot, click, false, 0));
 
         for (Source source : Source.values()) {
             boolean selected = source == current.source();
@@ -406,7 +438,7 @@ public final class AdventureRecordMenus {
             NumberedMob entry = filtered.get(i);
             MobEntry mob = entry.mob();
             boolean known = current.superMode() || entry.defeats() > 0;
-            ItemStack icon = mobListIcon(entry, known, lang);
+            ItemStack icon = mobListIcon(entry, current, known);
             menu.button(9 + i - start, icon, () -> {
                 if (!known) {
                     GuiSound.DENY.play(player);
@@ -436,15 +468,21 @@ public final class AdventureRecordMenus {
             showFilter(player, current);
         });
 
-        String searchLabel = current.searchItemId() == null
-                ? msgPlain(lang, "adventure_search_none")
-                : itemName(current.defs(), current.searchItemId());
+        Component searchSummary = searchSummary(current);
+        List<Component> searchLore = new ArrayList<>();
+        searchLore.add(DIVIDER);
+        searchLore.add(msg(lang, "adventure_search_current", searchSummary).color(NamedTextColor.YELLOW));
+        appendSearchLore(current, searchLore);
+        searchLore.add(DIVIDER);
+        searchLore.add(msg(lang, "adventure_search_hint").color(NamedTextColor.GRAY));
+        searchLore.add(msg(lang, "adventure_search_rule").color(NamedTextColor.GRAY));
+        searchLore.add(msg(lang, "adventure_search_includes_hidden").color(NamedTextColor.DARK_GRAY));
+        searchLore.add(msg(lang, "adventure_search_open_hint").color(NamedTextColor.AQUA));
         menu.button(8, InventoryMenusPaperArt.icon("bestiary_search",
-                control(Material.SPYGLASS, msg(lang, "adventure_search_button").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD),
-                        DIVIDER,
-                        msg(lang, "adventure_search_current", Component.text(searchLabel)).color(NamedTextColor.YELLOW),
-                        msg(lang, "adventure_search_hint").color(NamedTextColor.GRAY)))
-                .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, current.searchItemId() != null)
+                ActionMenu.control(ItemStack.of(Material.SPYGLASS)
+                        .withCustomName(msg(lang, "adventure_search_button").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD))
+                        .withLore(searchLore)))
+                .with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, !current.searchItemIds().isEmpty())
                 .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE), () -> {
             GuiSound.SELECT.play(player);
             showItemSearch(player, current, 0);
@@ -458,19 +496,32 @@ public final class AdventureRecordMenus {
 
         long discovered = current.catalog().mobs().stream().filter(m -> current.defeats(m) > 0).count();
         long totalDefeats = current.records().values().stream().mapToLong(DefeatRecord::defeatCount).sum();
+        List<Component> summaryLore = new ArrayList<>();
+        summaryLore.add(DIVIDER);
+        summaryLore.add(msg(lang, "adventure_summary_discovered", Component.text(discovered),
+                Component.text(current.catalog().mobs().size())).color(NamedTextColor.YELLOW));
+        summaryLore.add(msg(lang, "adventure_summary_total_defeats", Component.text(formatWhole(totalDefeats))).color(NamedTextColor.GRAY));
+        summaryLore.add(DIVIDER);
+        summaryLore.add(msg(lang, "bestiary_results", Component.text(filtered.size())).color(NamedTextColor.AQUA));
+        summaryLore.add(msg(lang, "adventure_filter_current", Component.text(filterLabel(lang, current.filter()))).color(NamedTextColor.GRAY));
+        summaryLore.add(msg(lang, "adventure_search_current", searchSummary).color(NamedTextColor.GRAY));
+        appendSearchLore(current, summaryLore);
         menu.setItemStack(0, InventoryMenusPaperArt.icon("bestiary_summary",
-                control(Material.WRITABLE_BOOK, msg(lang, "adventure_summary_title").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD),
-                        DIVIDER,
-                        msg(lang, "adventure_summary_discovered", Component.text(discovered),
-                                Component.text(current.catalog().mobs().size())).color(NamedTextColor.YELLOW),
-                        msg(lang, "adventure_summary_total_defeats", Component.text(formatWhole(totalDefeats))).color(NamedTextColor.GRAY),
-                        DIVIDER,
-                        msg(lang, "bestiary_results", Component.text(filtered.size())).color(NamedTextColor.AQUA),
-                        msg(lang, "adventure_filter_current", Component.text(filterLabel(lang, current.filter()))).color(NamedTextColor.GRAY),
-                        msg(lang, "adventure_search_current", Component.text(searchLabel)).color(NamedTextColor.GRAY)))
+                ActionMenu.control(ItemStack.of(Material.WRITABLE_BOOK)
+                        .withCustomName(msg(lang, "adventure_summary_title").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD))
+                        .withLore(summaryLore)))
                 .with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE));
 
-        if (BedrockInventoryBridge.open(player, menu) != null && cue != null) cue.play(player);
+        ActionMenu logical = menu;
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu existing
+                && existing.refreshFrom(menu)) {
+            BedrockInventoryBridge.refresh(player, existing);
+            logical = existing;
+        } else if (BedrockInventoryBridge.open(player, menu) == null) {
+            return;
+        }
+        projectSearchInventory(player, current, logical);
+        if (cue != null) cue.play(player);
     }
 
     private void showFilter(Player player, State state) {
@@ -512,24 +563,37 @@ public final class AdventureRecordMenus {
 
     private void showItemSearch(Player player, State state, int pageIndex) {
         String lang = state.lang();
-        List<String> items = state.catalog().droppableItemIds();
+        List<String> items = List.copyOf(state.searchItemIds());
         int totalPages = Math.max(1, Math.ceilDiv(items.size(), PAGE_SIZE));
         int page = Math.clamp(pageIndex, 0, totalPages - 1);
 
         Component title = ChestGuiTitle.plain(msg(lang, "adventure_search_title")
                 .color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD));
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
-        if (state.searchItemId() != null) menu.useListActionPanel();
+        if (!items.isEmpty()) menu.useListActionPanel();
         else menu.useListPagedPanel();
         GuiChrome.fillPanel(menu);
+        menu.onPlayerInventoryClick((slot, click) -> handleInventorySearchClick(player, state, slot, click, true, page));
 
-        int start = page * PAGE_SIZE;
-        int end = Math.min(start + PAGE_SIZE, items.size());
-        for (int i = start; i < end; i++) {
-            String itemId = items.get(i);
-            ItemStack preview = itemPreview(state, itemId, List.of(
-                    DIVIDER, msg(lang, "adventure_search_pick").color(NamedTextColor.GREEN)));
-            menu.button(i - start, preview, () -> showMobList(player, state.withSearch(itemId), GuiSound.SELECT));
+        if (items.isEmpty()) {
+            menu.setItemStack(22, control(Material.PAPER,
+                    msg(lang, "adventure_search_empty").color(NamedTextColor.YELLOW),
+                    DIVIDER,
+                    msg(lang, "adventure_search_empty_hint").color(NamedTextColor.GRAY),
+                    msg(lang, "adventure_search_rule").color(NamedTextColor.GRAY),
+                    msg(lang, "adventure_search_includes_hidden").color(NamedTextColor.DARK_GRAY)));
+        } else {
+            int start = page * PAGE_SIZE;
+            int end = Math.min(start + PAGE_SIZE, items.size());
+            for (int i = start; i < end; i++) {
+                String itemId = items.get(i);
+                ItemStack preview = itemPreview(state, itemId, List.of(
+                        DIVIDER, msg(lang, "adventure_search_remove").color(NamedTextColor.RED)));
+                menu.button(i - start, preview, () -> {
+                    GuiSound.CANCEL.play(player);
+                    showItemSearch(player, state.removeSearchItem(itemId), page);
+                });
+            }
         }
 
         menu.button(45, pageButton(lang, "previous", page > 0, page, totalPages),
@@ -538,16 +602,97 @@ public final class AdventureRecordMenus {
         menu.button(53, pageButton(lang, "next", page + 1 < totalPages, page + 2, totalPages),
                 page + 1 < totalPages ? () -> { GuiSound.PAGE.play(player); showItemSearch(player, state, page + 1); }
                         : () -> GuiSound.DENY.play(player));
-        if (state.searchItemId() != null) {
+        if (!items.isEmpty()) {
             GuiChrome.cancelButton(menu, 47, player,
                     msg(lang, "adventure_search_clear").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
                     List.of(DIVIDER, msg(lang, "adventure_search_clear_hint").color(NamedTextColor.GRAY)),
-                    () -> showMobList(player, state.withSearch(null), null));
+                    () -> showItemSearch(player, state.clearSearch(), 0));
         }
         GuiChrome.backButton(menu, 49, player, () -> showMobList(player, state, null),
                 msg(lang, "adventure_back_list").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
                 msg(lang, "back_hint").color(NamedTextColor.GRAY));
-        BedrockInventoryBridge.open(player, menu);
+
+        ActionMenu logical = menu;
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu existing
+                && existing.refreshFrom(menu)) {
+            BedrockInventoryBridge.refresh(player, existing);
+            logical = existing;
+        } else if (BedrockInventoryBridge.open(player, menu) == null) {
+            return;
+        }
+        projectSearchInventory(player, state, logical);
+    }
+
+    private void handleInventorySearchClick(Player player, State state, int slot, Click click,
+                                            boolean inSearchScreen, int searchPage) {
+        if (!isSelectClick(click) || !player.getInventory().getCursorItem().isAir()) return;
+        InventoryStore.Entry entry = inventories.menus.storageSource(player, slot);
+        if (entry == null || entry.itemId() == null || entry.itemId().isBlank()) return;
+        boolean wasSelected = state.searchItemIds().contains(entry.itemId());
+        State next = state.toggleSearchItem(entry.itemId());
+        GuiSound cue = wasSelected ? GuiSound.CANCEL : GuiSound.TOGGLE;
+        if (inSearchScreen) {
+            cue.play(player);
+            showItemSearch(player, next, searchPage);
+        } else {
+            showMobList(player, next, cue);
+        }
+    }
+
+    private void projectSearchInventory(Player player, State state, ActionMenu logical) {
+        PlayerInventoryOverlay.projectBag(player, logical, () -> buildSearchInventoryOverlay(player, state));
+    }
+
+    private List<ItemStack> buildSearchInventoryOverlay(Player player, State state) {
+        List<ItemStack> items = new ArrayList<>(36);
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack base = player.getInventory().getItemStack(slot);
+            InventoryStore.Entry entry = inventories.menus.storageSource(player, slot);
+            if (entry == null || entry.itemId() == null || entry.itemId().isBlank()) {
+                items.add(base);
+                continue;
+            }
+            boolean selected = state.searchItemIds().contains(entry.itemId());
+            List<Component> lore = new ArrayList<>(base.get(DataComponents.LORE, List.of()));
+            lore.add(DIVIDER);
+            lore.add(msg(state.lang(), selected ? "adventure_search_inv_selected" : "adventure_search_inv_add")
+                    .color(selected ? NamedTextColor.GREEN : NamedTextColor.AQUA)
+                    .decoration(TextDecoration.ITALIC, false));
+            var builder = base.builder().set(DataComponents.LORE, lore);
+            if (selected) {
+                builder.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+            }
+            items.add(builder.build());
+        }
+        return items;
+    }
+
+    private static boolean isSelectClick(Click click) {
+        return click instanceof Click.Left || click instanceof Click.Right
+                || click instanceof Click.LeftShift || click instanceof Click.RightShift;
+    }
+
+    private Component searchSummary(State state) {
+        int count = state.searchItemIds().size();
+        if (count == 0) return msg(state.lang(), "adventure_search_none");
+        if (count == 1) return Component.text(itemName(state.defs(), state.searchItemIds().iterator().next()));
+        return msg(state.lang(), "adventure_search_count", Component.text(count));
+    }
+
+    private void appendSearchLore(State state, List<Component> lore) {
+        if (state.searchItemIds().size() <= 1) return;
+        int shown = 0;
+        for (String itemId : state.searchItemIds()) {
+            if (shown >= MAX_SEARCH_SUMMARY_ITEMS) break;
+            lore.add(Component.text("  ", NamedTextColor.DARK_GRAY)
+                    .append(itemStyledName(state.defs(), itemId)));
+            shown++;
+        }
+        int remaining = state.searchItemIds().size() - shown;
+        if (remaining > 0) {
+            lore.add(msg(state.lang(), "adventure_search_more", Component.text(remaining))
+                    .color(NamedTextColor.GRAY));
+        }
     }
 
     private void showMobDetail(Player player, State state, MobEntry mob, int levelIndex) {
@@ -892,13 +1037,44 @@ public final class AdventureRecordMenus {
     }
 
     private static boolean isRateRevealed(State state, long defeats, DropEntry drop) {
-        return state.superMode() || defeats >= 10 || drop.rate() >= 10.0;
+        return isRateRevealed(state, defeats, drop.rate());
+    }
+
+    private static boolean isRateRevealed(State state, long defeats, double rate) {
+        return state.superMode() || defeats >= 10 || rate >= 10.0;
     }
 
     private static String formatDropAmount(DropEntry drop) {
-        return drop.minAmount() == drop.maxAmount()
-                ? String.valueOf(drop.minAmount())
-                : drop.minAmount() + "〜" + drop.maxAmount();
+        return formatDropAmount(drop.minAmount(), drop.maxAmount());
+    }
+
+    private static String formatDropAmount(int minAmount, int maxAmount) {
+        return minAmount == maxAmount
+                ? String.valueOf(minAmount)
+                : minAmount + "〜" + maxAmount;
+    }
+
+    private static String formatRateRange(double minRate, double maxRate) {
+        String minText = formatRate(minRate);
+        String maxText = formatRate(maxRate);
+        return minText.equals(maxText) ? minText : minText + "〜" + maxText;
+    }
+
+    private static List<AggregatedDrop> aggregateDrops(MobEntry mob) {
+        Map<String, AggregatedDrop> byItem = new LinkedHashMap<>();
+        for (LevelProfile profile : mob.levels()) {
+            for (DropEntry drop : profile.drops()) {
+                byItem.merge(drop.itemId(),
+                        new AggregatedDrop(drop.itemId(), drop.minAmount(), drop.maxAmount(), drop.rate(), drop.rate()),
+                        (a, b) -> new AggregatedDrop(
+                                a.itemId(),
+                                Math.min(a.minAmount(), b.minAmount()),
+                                Math.max(a.maxAmount(), b.maxAmount()),
+                                Math.min(a.minRate(), b.minRate()),
+                                Math.max(a.maxRate(), b.maxRate())));
+            }
+        }
+        return List.copyOf(byItem.values());
     }
 
     private static List<NumberedMob> filterMobs(State state) {
@@ -908,7 +1084,8 @@ public final class AdventureRecordMenus {
             if (!state.source().includes(mob)) continue;
             // 出現元の中で先に採番し、討伐状態・検索条件で図鑑番号を変えない。
             number++;
-            if (state.searchItemId() != null && !mob.allDropIds().contains(state.searchItemId())) continue;
+            if (!state.searchItemIds().isEmpty()
+                    && state.searchItemIds().stream().noneMatch(mob.allDropIds()::contains)) continue;
             long defeats = state.defeats(mob);
             boolean match = switch (state.filter()) {
                 case ALL -> true;
@@ -922,7 +1099,8 @@ public final class AdventureRecordMenus {
         return result;
     }
 
-    private ItemStack mobListIcon(NumberedMob entry, boolean known, String lang) {
+    private ItemStack mobListIcon(NumberedMob entry, State state, boolean known) {
+        String lang = state.lang();
         MobEntry mob = entry.mob();
         long defeats = entry.defeats();
         Component number = Component.text(String.format(Locale.ROOT, "No.%03d ", entry.number()), NamedTextColor.GRAY);
@@ -945,6 +1123,30 @@ public final class AdventureRecordMenus {
             int max = mob.levels().getLast().level();
             String lvRange = min == max ? "Lv." + min : "Lv." + min + "〜" + max;
             lore.add(Component.text(lvRange, NamedTextColor.YELLOW));
+        }
+        lore.add(DIVIDER);
+        lore.add(msg(lang, "adventure_drop_button").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
+        List<AggregatedDrop> drops = aggregateDrops(mob);
+        if (drops.isEmpty()) {
+            lore.add(msg(lang, "adventure_drop_none").color(NamedTextColor.GRAY));
+        } else {
+            int limit = Math.min(drops.size(), MAX_DROP_LORE_LINES);
+            for (int i = 0; i < limit; i++) {
+                AggregatedDrop drop = drops.get(i);
+                // 詳細画面で未開示の低確率を一覧画面で漏らさないよう、レベル間の最小確率で開示判定する。
+                boolean revealRate = isRateRevealed(state, defeats, drop.minRate());
+                Component ratePart = revealRate
+                        ? Component.text(" (" + formatRateRange(drop.minRate(), drop.maxRate()) + "%)", NamedTextColor.GOLD)
+                        : Component.text(" (" + msgPlain(lang, "adventure_drop_rate_short_hidden") + ")", NamedTextColor.DARK_GRAY);
+                lore.add(Component.text("  ", NamedTextColor.DARK_GRAY)
+                        .append(itemStyledName(state.defs(), drop.itemId()))
+                        .append(Component.text(" x" + formatDropAmount(drop.minAmount(), drop.maxAmount()), NamedTextColor.GRAY))
+                        .append(ratePart));
+            }
+            if (drops.size() > MAX_DROP_LORE_LINES) {
+                lore.add(msg(lang, "adventure_drop_more", Component.text(drops.size() - MAX_DROP_LORE_LINES))
+                        .color(NamedTextColor.GRAY));
+            }
         }
         lore.add(DIVIDER);
         lore.add(msg(lang, "adventure_click_detail").color(NamedTextColor.GREEN));
@@ -1021,7 +1223,7 @@ public final class AdventureRecordMenus {
         String iconTexture = text(raw, "iconTexture", "");
         String variantKind = variantKind(raw);
 
-        TreeMap<Integer, LevelProfile> byLevel = new TreeMap<>();
+        TreeMap<Integer, ParsedLevel> byLevel = new TreeMap<>();
         JsonArray levelArray = raw.get("levels") instanceof JsonArray arr ? arr
                 : raw.get("levelProfiles") instanceof JsonArray legacyArr ? legacyArr : null;
         if (levelArray != null && !levelArray.isEmpty()) {
@@ -1039,17 +1241,17 @@ public final class AdventureRecordMenus {
             byLevel.put(lv, parseLevelProfile(id, lv, raw, loot, defs));
         }
 
-        List<LevelProfile> profiles = List.copyOf(byLevel.values());
+        List<LevelProfile> profiles = byLevel.values().stream().map(ParsedLevel::profile).toList();
         Set<String> allDrops = new LinkedHashSet<>();
-        for (LevelProfile lp : profiles) {
-            for (DropEntry drop : lp.drops()) allDrops.add(drop.itemId());
+        for (ParsedLevel parsed : byLevel.values()) {
+            allDrops.addAll(parsed.searchableDropIds());
         }
         return new MobEntry(id, name, category, entityType, icon, iconModel, iconTexture, variantKind,
                 profiles, Set.copyOf(allDrops), spawnSources(summary, raw));
     }
 
-    private static LevelProfile parseLevelProfile(String mobId, int level, JsonObject merged,
-                                                  ChallengeLoot loot, MasterData.Snapshot defs) {
+    private static ParsedLevel parseLevelProfile(String mobId, int level, JsonObject merged,
+                                                 ChallengeLoot loot, MasterData.Snapshot defs) {
         String name = text(merged, "name", mobId);
         String title = text(merged, "title", "");
         String entityType = text(merged, "entityType", "ZOMBIE");
@@ -1064,6 +1266,7 @@ public final class AdventureRecordMenus {
         long goldMin = 0L;
         long goldMax = 0L;
         List<DropEntry> drops = new ArrayList<>();
+        Set<String> searchableDropIds = new LinkedHashSet<>();
         JsonObject dropObj = merged.get("drops") instanceof JsonObject obj ? obj : null;
         if (dropObj != null) {
             exp = Math.max(0L, (long) number(dropObj, "exp", 0));
@@ -1077,13 +1280,15 @@ public final class AdventureRecordMenus {
                 for (JsonElement element : items) {
                     if (!element.isJsonObject()) continue;
                     JsonObject entry = element.getAsJsonObject();
-                    if (bool(entry, "hidden", false)) continue;
+                    boolean hidden = bool(entry, "hidden", false);
                     try {
                         String itemId = ChallengeMasterValues.ref(entry.get("itemId"), "item");
-                        if (!isVisibleDrop(defs, itemId)) continue;
                         double rate = ChallengeMasterValues.number(entry, "rate");
                         ChallengeLoot.Range amount = ChallengeLoot.range(entry, "amount");
                         boolean luckAffected = bool(entry, "luckAffected", true);
+                        // 非表示ドロップや図鑑非表示品（ペット卵など）は一覧へ出さず、ドロップ検索の対象にだけ含める。
+                        searchableDropIds.add(itemId);
+                        if (hidden || !isVisibleDrop(defs, itemId)) continue;
                         drops.add(new DropEntry(itemId, rate, amount.min(), amount.max(), luckAffected));
                     } catch (RuntimeException invalid) {
                         LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} の直接ドロップ定義を除外します: {2}",
@@ -1101,6 +1306,7 @@ public final class AdventureRecordMenus {
                     } else {
                         for (var pool : table.pools()) {
                             for (var entry : pool.entries()) {
+                                searchableDropIds.add(entry.itemId());
                                 if (!isVisibleDrop(defs, entry.itemId())) continue;
                                 drops.add(new DropEntry(entry.itemId(), entry.rate(),
                                         entry.quantity().min(), entry.quantity().max(), entry.luckAffected()));
@@ -1110,8 +1316,9 @@ public final class AdventureRecordMenus {
                 }
             }
         }
-        return new LevelProfile(level, name, title, entityType, icon, iconModel, iconTexture, variantKind,
+        LevelProfile profile = new LevelProfile(level, name, title, entityType, icon, iconModel, iconTexture, variantKind,
                 List.copyOf(lore), Map.copyOf(stats), exp, goldMin, goldMax, List.copyOf(drops));
+        return new ParsedLevel(profile, Set.copyOf(searchableDropIds));
     }
 
     private static Map<String, Double> parseStats(String mobId, int level, JsonObject merged) {
@@ -1274,6 +1481,11 @@ public final class AdventureRecordMenus {
     private static String formatRate(double value) {
         if (!Double.isFinite(value)) return "0";
         return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }
+
+    private static Set<String> immutableOrderedSet(Set<String> source) {
+        if (source == null || source.isEmpty()) return Set.of();
+        return Collections.unmodifiableSet(new LinkedHashSet<>(source));
     }
 
     private static ItemStack control(Material material, Component label, Component... lore) {
